@@ -125,17 +125,6 @@ public static class ApiServiceCollectionExtensions
 
         services.AddScoped<IOutboxPublisher, HubOutboxPublisher>();
 
-        // The events of the platform are written in the transaction of the request that
-        // raised them, and something has to carry them out to the clients.
-        services.AddSingleton(provider => new OutboxDispatchWorker(
-            provider.GetRequiredService<IServiceScopeFactory>(),
-            new OutboxDispatchOptions(
-                BatchSize: configuration.GetValue("Outbox:BatchSize", 100),
-                Interval: TimeSpan.FromSeconds(configuration.GetValue("Outbox:IntervalSeconds", 5))),
-            provider.GetRequiredService<ILogger<OutboxDispatchWorker>>()));
-
-        services.AddHostedService(provider => provider.GetRequiredService<OutboxDispatchWorker>());
-
         return services;
     }
 

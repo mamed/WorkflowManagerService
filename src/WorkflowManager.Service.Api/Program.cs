@@ -20,6 +20,30 @@ if (app.Configuration.GetValue("Database:ApplyMigrations", false))
 // The scheduler reads its storage from the current one.
 JobStorage.Current = app.Services.GetRequiredService<JobStorage>();
 
+// The recurring jobs of the platform: the events it has to carry out to the clients.
+// The scheduler's storage may not be ready when the host starts: the platform says so
+// and starts anyway, because a job that cannot be scheduled must not keep the service
+// from serving the requests it can serve.
+try
+{
+    using var scope = app.Services.CreateScope();
+    var jobs = scope.ServiceProvider.GetRequiredService<WorkflowManager.Application.Jobs.PlatformJobs>();
+
+    await jobs.ScheduleOutboxDispatchAsync(
+        app.Configuration["Jobs:OutboxDispatchCron"]
+            ?? WorkflowManager.Application.Jobs.PlatformJobs.DefaultOutboxDispatchCron,
+        app.Configuration.GetValue(
+            "Jobs:OutboxDispatchBatchSize",
+            WorkflowManager.Application.Jobs.PlatformJobs.DefaultOutboxDispatchBatchSize),
+        CancellationToken.None);
+}
+catch (Exception failure) when (failure is not OperationCanceledException)
+{
+    app.Logger.LogWarning(
+        failure,
+        "The recurring jobs of the platform could not be scheduled. The events of the platform wait for them.");
+}
+
 app.UseWorkflowManagerApi();
 
 app.Run();
