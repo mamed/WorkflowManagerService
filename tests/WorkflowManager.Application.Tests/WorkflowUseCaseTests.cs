@@ -316,7 +316,7 @@ public class WorkflowUseCaseTests
             CancellationToken.None);
 
         var instance = host.Workflows.Instances[started.InstanceId];
-        instance.Suspend();
+        instance.Suspend(TestHost.Now);
         await host.Workflows.SaveInstanceAsync(instance, CancellationToken.None);
 
         var response = await host.Dispatcher.SendAsync<ResumeWorkflowRequest, ResumeWorkflowResponse>(
@@ -450,6 +450,53 @@ public class WorkflowUseCaseTests
 
         Assert.Contains(exception.Failures, failure => failure.Field == nameof(StartWorkflowRequest.DefinitionId));
         Assert.Empty(host.Workflows.Instances);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_workflow_ends_it_and_stops_the_workflow_of_the_engine()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowInstanceCancel,
+            resourceType: "WorkflowInstance",
+            resourceId: "the instance");
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<CancelWorkflowRequest, CancelWorkflowResponse>(
+            new CancelWorkflowRequest
+            {
+                InstanceId = started.InstanceId,
+                Reason = "the invoice was paid elsewhere",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.Equal(WorkflowStatus.Cancelled, response.Status);
+        Assert.Equal("the invoice was paid elsewhere", response.Reason);
+
+        var instance = host.Workflows.Instances[started.InstanceId];
+
+        Assert.Equal(WorkflowStatus.Cancelled, instance.Status);
+        Assert.Equal("the invoice was paid elsewhere", instance.FailureReason);
+
+        // The workflow of the engine is stopped: it waits for a step that is not coming.
+        Assert.Contains(host.Engine.Calls, call => call.StartsWith($"cancel:{started.InstanceId}:"));
+
+        // The clients hear that the workflow will not run on.
+        var outbox = host.Outbox.Messages.Select(message => message.MessageType).ToArray();
+
+        Assert.Contains("WorkflowCancelledEvent", outbox);
     }
 
     [Fact]

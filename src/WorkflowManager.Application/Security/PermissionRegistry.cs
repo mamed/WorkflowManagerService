@@ -21,6 +21,7 @@ public sealed class PermissionRegistry
             PermissionKey.WorkflowInstanceStart,
             PermissionKey.WorkflowInstanceRead,
             PermissionKey.WorkflowInstanceAdvance,
+            PermissionKey.WorkflowInstanceCancel,
             PermissionKey.WorkflowApprovalRequest,
             PermissionKey.WorkflowApprovalDecide,
             PermissionKey.WorkflowAclManage,

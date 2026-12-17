@@ -64,6 +64,39 @@ public sealed record WorkflowFailedEvent : DomainEvent
 }
 
 /// <summary>
+/// A workflow waits: the engine suspended it, and the platform waits for it to run on.
+/// </summary>
+public sealed record WorkflowSuspendedEvent : DomainEvent
+{
+    public Guid InstanceId { get; init; }
+
+    /// <summary>The step the workflow waits at.</summary>
+    public string CurrentStepKey { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// A workflow runs again: it was suspended, or it waited for a gate that was answered.
+/// </summary>
+public sealed record WorkflowResumedEvent : DomainEvent
+{
+    public Guid InstanceId { get; init; }
+
+    /// <summary>The step the workflow waits at.</summary>
+    public string CurrentStepKey { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// A workflow was cancelled: it will not run on.
+/// </summary>
+public sealed record WorkflowCancelledEvent : DomainEvent
+{
+    public Guid InstanceId { get; init; }
+
+    /// <summary>Why the workflow was cancelled.</summary>
+    public string Reason { get; init; } = string.Empty;
+}
+
+/// <summary>
 /// A workflow passed the service level of its definition and nobody moved it on.
 /// </summary>
 public sealed record WorkflowOverdueEvent : DomainEvent

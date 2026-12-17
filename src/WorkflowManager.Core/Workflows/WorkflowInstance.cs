@@ -224,9 +224,39 @@ public sealed class WorkflowInstance : AggregateRoot
         return true;
     }
 
-    public void Suspend() => TransitionTo(WorkflowStatus.Suspended);
+    /// <summary>
+    /// The workflow waits: the engine suspended it.
+    /// </summary>
+    public void Suspend(DateTimeOffset occurredAtUtc)
+    {
+        TransitionTo(WorkflowStatus.Suspended);
 
-    public void Resume() => TransitionTo(WorkflowStatus.Running);
+        Raise(new WorkflowSuspendedEvent
+        {
+            OccurredAtUtc = occurredAtUtc,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+            CurrentStepKey = CurrentStepKey,
+        });
+    }
+
+    /// <summary>
+    /// The workflow runs again: it was suspended, or it waited for a gate that was answered.
+    /// </summary>
+    public void Resume(DateTimeOffset occurredAtUtc)
+    {
+        TransitionTo(WorkflowStatus.Running);
+
+        Raise(new WorkflowResumedEvent
+        {
+            OccurredAtUtc = occurredAtUtc,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+            CurrentStepKey = CurrentStepKey,
+        });
+    }
 
     /// <summary>
     /// Applies the outcome of the engine to the instance.
@@ -255,7 +285,7 @@ public sealed class WorkflowInstance : AggregateRoot
 
             case EngineExecutionStatus.Suspended
                 when WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Suspended):
-                Suspend();
+                Suspend(occurredAtUtc);
                 break;
 
             default:
@@ -292,10 +322,23 @@ public sealed class WorkflowInstance : AggregateRoot
         });
     }
 
-    public void Cancel(string? reason)
+    /// <summary>
+    /// The workflow is cancelled: it will not run on.
+    /// </summary>
+    public void Cancel(string? reason, DateTimeOffset occurredAtUtc)
     {
         TransitionTo(WorkflowStatus.Cancelled);
+
         FailureReason = reason?.Trim();
+
+        Raise(new WorkflowCancelledEvent
+        {
+            OccurredAtUtc = occurredAtUtc,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+            Reason = FailureReason ?? string.Empty,
+        });
     }
 
     private void TransitionTo(WorkflowStatus target)
