@@ -1,3 +1,4 @@
+using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Abstractions;
@@ -27,6 +28,17 @@ public sealed record ApproveTaskRequest
     public string RequiredPermission => PermissionKey.WorkflowApprovalDecide.Value;
 
     public ResourceScope Scope => ResourceScope.ApprovalTask;
+
+    /// <summary>
+    /// The record says that the gate was approved. The notes are the decision maker's
+    /// words and do not belong in the record.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["decision"] = "approved",
+            ["notesLength"] = (Notes?.Length ?? 0).ToString(CultureInfo.InvariantCulture),
+        };
 
     public IEnumerable<ValidationFailure> Validate()
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -20,6 +21,19 @@ public sealed record SaveAccessControlListRequest
     public string TenantId { get; init; } = string.Empty;
 
     public ResourceScope Scope { get; init; }
+
+    /// <summary>
+    /// The record says which list was published and how many entries it holds. The entries
+    /// themselves are the access control of the tenant and do not belong in the record.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["resourceType"] = ResourceType,
+            ["resourceId"] = ResourceId,
+            ["scope"] = Scope.ToString(),
+            ["entryCount"] = Entries.Count.ToString(CultureInfo.InvariantCulture),
+        };
 
     public InheritanceMode Inheritance { get; init; } = InheritanceMode.Explicit;
 
