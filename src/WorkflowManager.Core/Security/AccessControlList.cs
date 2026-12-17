@@ -1,0 +1,64 @@
+namespace WorkflowManager.Core.Security;
+
+/// <summary>
+/// A set of access control entries scoped to one resource.
+/// </summary>
+public sealed class AccessControlList
+{
+    private readonly List<AccessControlEntry> _entries = [];
+
+    private AccessControlList()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    /// <summary>Type of the protected resource, e.g. "WorkflowInstance".</summary>
+    public string ResourceType { get; private set; } = string.Empty;
+
+    public string ResourceId { get; private set; } = string.Empty;
+
+    public string TenantId { get; private set; } = string.Empty;
+
+    public ResourceScope Scope { get; private set; }
+
+    /// <summary>Whether entries of the parent scope apply to this list.</summary>
+    public InheritanceMode Inheritance { get; private set; }
+
+    /// <summary>Parent list in the scope chain, if any.</summary>
+    public Guid? ParentAclId { get; private set; }
+
+    public IReadOnlyList<AccessControlEntry> Entries => _entries;
+
+    public bool InheritFromParent => Inheritance == InheritanceMode.Hierarchical;
+
+    public static AccessControlList Create(
+        string resourceType,
+        string resourceId,
+        string tenantId,
+        ResourceScope scope,
+        InheritanceMode inheritance = InheritanceMode.Explicit,
+        Guid? parentAclId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+
+        return new AccessControlList
+        {
+            Id = Guid.NewGuid(),
+            ResourceType = resourceType.Trim(),
+            ResourceId = resourceId.Trim(),
+            TenantId = tenantId.Trim(),
+            Scope = scope,
+            Inheritance = inheritance,
+            ParentAclId = parentAclId,
+        };
+    }
+
+    public void AddEntry(AccessControlEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        _entries.Add(entry);
+    }
+}

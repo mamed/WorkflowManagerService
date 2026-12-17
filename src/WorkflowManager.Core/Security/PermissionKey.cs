@@ -1,0 +1,33 @@
+namespace WorkflowManager.Core.Security;
+
+/// <summary>
+/// Identifies an action that can be granted or denied. Comparison is case-insensitive so
+/// that upper domain systems can register their own keys without matching conventions.
+/// </summary>
+public sealed class PermissionKey : IEquatable<PermissionKey>
+{
+    private PermissionKey(string value) => Value = value;
+
+    public string Value { get; }
+
+    public static PermissionKey Create(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        return new PermissionKey(value.Trim());
+    }
+
+    public static readonly PermissionKey WorkflowDefinitionRead = Create("Workflow.Definition.Read");
+    public static readonly PermissionKey WorkflowInstanceStart = Create("Workflow.Instance.Start");
+    public static readonly PermissionKey WorkflowInstanceRead = Create("Workflow.Instance.Read");
+    public static readonly PermissionKey WorkflowApprovalDecide = Create("Workflow.Approval.Decide");
+    public static readonly PermissionKey WorkflowAclManage = Create("Workflow.Acl.Manage");
+
+    public bool Equals(PermissionKey? other) =>
+        other is not null && string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);
+
+    public override bool Equals(object? obj) => Equals(obj as PermissionKey);
+
+    public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(Value);
+
+    public override string ToString() => Value;
+}

@@ -1,0 +1,203 @@
+namespace WorkflowManager.Core.Workflows;
+
+/// <summary>
+/// A running execution of a <see cref="WorkflowDefinition"/>. Owns the workflow state
+/// machine and publishes the domain events that the Application layer turns into
+/// audit records, notifications and SignalR broadcasts.
+/// </summary>
+public sealed class WorkflowInstance : AggregateRoot
+{
+    private WorkflowInstance()
+    {
+    }
+
+    public Guid Id { get; private set; }
+
+    public Guid DefinitionId { get; private set; }
+
+    public int DefinitionVersion { get; private set; }
+
+    /// <summary>Groups every record produced by one logical business operation.</summary>
+    public string CorrelationId { get; private set; } = string.Empty;
+
+    /// <summary>Type of the owning entity in an upper domain system, e.g. "Task".</summary>
+    public string? ExternalEntityType { get; private set; }
+
+    /// <summary>Identifier of the owning entity in an upper domain system, e.g. "1042".</summary>
+    public string? ExternalEntityId { get; private set; }
+
+    public string CurrentStepKey { get; private set; } = string.Empty;
+
+    public WorkflowStatus Status { get; private set; }
+
+    public string InitiatedByUserId { get; private set; } = string.Empty;
+
+    public string TenantId { get; private set; } = string.Empty;
+
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+
+    public DateTimeOffset? CompletedAtUtc { get; private set; }
+
+    public string? FailureReason { get; private set; }
+
+    public static WorkflowInstance Create(
+        WorkflowDefinition definition,
+        string initiatedByUserId,
+        string correlationId,
+        string? externalEntityType,
+        string? externalEntityId,
+        DateTimeOffset createdAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(initiatedByUserId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(correlationId);
+
+        return new WorkflowInstance
+        {
+            Id = Guid.NewGuid(),
+            DefinitionId = definition.Id,
+            DefinitionVersion = definition.Version,
+            CorrelationId = correlationId.Trim(),
+            ExternalEntityType = externalEntityType?.Trim(),
+            ExternalEntityId = externalEntityId?.Trim(),
+            CurrentStepKey = string.Empty,
+            Status = WorkflowStatus.Draft,
+            InitiatedByUserId = initiatedByUserId.Trim(),
+            TenantId = definition.TenantId,
+            CreatedAtUtc = createdAtUtc,
+        };
+    }
+
+    public void Start(DateTimeOffset startedAtUtc)
+    {
+        TransitionTo(WorkflowStatus.Running);
+        Raise(new WorkflowStartedEvent
+        {
+            OccurredAtUtc = startedAtUtc,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+            DefinitionId = DefinitionId,
+        });
+    }
+
+    /// <summary>
+    /// Moves the instance to the next step. Checkpoints are recorded separately through
+    /// <see cref="RecordCheckpoint"/>, which is the only operation that publishes a
+    /// checkpoint event.
+    /// </summary>
+    public void AdvanceTo(string stepKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stepKey);
+        EnsureNotTerminal();
+        CurrentStepKey = stepKey.Trim();
+    }
+
+    /// <summary>
+    /// Records a checkpoint against this instance and moves it to the checkpointed step.
+    /// </summary>
+    public void RecordCheckpoint(Checkpoint checkpoint, DateTimeOffset occurredAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(checkpoint);
+        EnsureNotTerminal();
+
+        if (checkpoint.InstanceId != Id)
+        {
+            throw new WorkflowTransitionException(
+                $"Checkpoint {checkpoint.Id} belongs to instance {checkpoint.InstanceId}, not {Id}.");
+        }
+
+        CurrentStepKey = checkpoint.StepKey;
+        Raise(new CheckpointRecordedEvent
+        {
+            OccurredAtUtc = occurredAtUtc,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+            StepKey = checkpoint.StepKey,
+            Sequence = checkpoint.Sequence,
+        });
+    }
+
+    public void RequestApproval(ApprovalTask approvalTask, DateTimeOffset occurredAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(approvalTask);
+
+        if (approvalTask.InstanceId != Id)
+        {
+            throw new WorkflowTransitionException(
+                $"Approval task {approvalTask.Id} belongs to instance {approvalTask.InstanceId}, not {Id}.");
+        }
+
+        TransitionTo(WorkflowStatus.WaitingForApproval);
+        CurrentStepKey = approvalTask.StepKey;
+        Raise(new ApprovalRequestedEvent
+        {
+            OccurredAtUtc = occurredAtUtc,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+            ApprovalTaskId = approvalTask.Id,
+            StepKey = approvalTask.StepKey,
+        });
+    }
+
+    public void Suspend() => TransitionTo(WorkflowStatus.Suspended);
+
+    public void Resume() => TransitionTo(WorkflowStatus.Running);
+
+    public void Complete(DateTimeOffset completedAtUtc)
+    {
+        TransitionTo(WorkflowStatus.Completed);
+        CompletedAtUtc = completedAtUtc;
+        Raise(new WorkflowCompletedEvent
+        {
+            OccurredAtUtc = completedAtUtc,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+        });
+    }
+
+    public void Fail(string reason, DateTimeOffset failedAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        TransitionTo(WorkflowStatus.Failed);
+        FailureReason = reason.Trim();
+        CompletedAtUtc = failedAtUtc;
+        Raise(new WorkflowFailedEvent
+        {
+            OccurredAtUtc = failedAtUtc,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+            Reason = FailureReason,
+        });
+    }
+
+    public void Cancel(string? reason)
+    {
+        TransitionTo(WorkflowStatus.Cancelled);
+        FailureReason = reason?.Trim();
+    }
+
+    private void TransitionTo(WorkflowStatus target)
+    {
+        if (!WorkflowStateMachine.CanTransition(Status, target))
+        {
+            throw new WorkflowTransitionException(
+                $"Workflow instance {Id} cannot move from {Status} to {target}.");
+        }
+
+        Status = target;
+    }
+
+    private void EnsureNotTerminal()
+    {
+        if (WorkflowStateMachine.IsTerminal(Status))
+        {
+            throw new WorkflowTransitionException(
+                $"Workflow instance {Id} is in terminal state {Status} and cannot be modified.");
+        }
+    }
+}

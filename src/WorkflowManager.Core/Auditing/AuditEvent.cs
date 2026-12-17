@@ -1,0 +1,64 @@
+namespace WorkflowManager.Core.Auditing;
+
+/// <summary>
+/// An immutable record of one security-relevant or state-changing operation. Audit records
+/// are written to a dedicated store and are never mixed with diagnostic logs.
+/// </summary>
+public sealed record AuditEvent
+{
+    public Guid EventId { get; init; } = Guid.NewGuid();
+
+    public DateTimeOffset TimestampUtc { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+
+    /// <summary>Groups every record produced by one logical business operation.</summary>
+    public string CorrelationId { get; init; } = string.Empty;
+
+    /// <summary>The user that caused the operation, when known.</summary>
+    public string? ActorUserId { get; init; }
+
+    public string Action { get; init; } = string.Empty;
+
+    public string ResourceType { get; init; } = string.Empty;
+
+    public string ResourceId { get; init; } = string.Empty;
+
+    public AuditOutcome Outcome { get; init; }
+
+    /// <summary>Sanitized payload or diff of the change. Must not contain secrets.</summary>
+    public IReadOnlyDictionary<string, string> Metadata { get; init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    public static AuditEvent Create(
+        string tenantId,
+        string correlationId,
+        string action,
+        string resourceType,
+        string resourceId,
+        AuditOutcome outcome,
+        DateTimeOffset timestampUtc,
+        string? actorUserId = null,
+        IReadOnlyDictionary<string, string>? metadata = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceId);
+
+        return new AuditEvent
+        {
+            TenantId = tenantId.Trim(),
+            CorrelationId = correlationId?.Trim() ?? string.Empty,
+            Action = action.Trim(),
+            ResourceType = resourceType.Trim(),
+            ResourceId = resourceId.Trim(),
+            Outcome = outcome,
+            TimestampUtc = timestampUtc,
+            ActorUserId = actorUserId?.Trim(),
+            Metadata = metadata is null
+                ? new Dictionary<string, string>(StringComparer.Ordinal)
+                : new Dictionary<string, string>(metadata, StringComparer.Ordinal),
+        };
+    }
+}

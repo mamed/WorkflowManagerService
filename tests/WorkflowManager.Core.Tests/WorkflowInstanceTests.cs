@@ -1,0 +1,204 @@
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Core.Tests;
+
+public class WorkflowInstanceTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+
+    private static WorkflowDefinition Definition() =>
+        WorkflowDefinition.Create(
+            key: "invoice-approval",
+            version: 1,
+            name: "Invoice Approval",
+            description: "Two-step invoice approval",
+            definitionPayload: "{}",
+            tenantId: "tenant-1",
+            createdAtUtc: Now);
+
+    private static WorkflowInstance DraftInstance() =>
+        WorkflowInstance.Create(
+            Definition(),
+            initiatedByUserId: "user-1",
+            correlationId: "corr-1",
+            externalEntityType: "Task",
+            externalEntityId: "1042",
+            createdAtUtc: Now);
+
+    [Fact]
+    public void New_instance_starts_in_draft_with_no_events()
+    {
+        var instance = DraftInstance();
+
+        Assert.Equal(WorkflowStatus.Draft, instance.Status);
+        Assert.Empty(instance.DomainEvents);
+        Assert.Equal("corr-1", instance.CorrelationId);
+        Assert.Equal("Task", instance.ExternalEntityType);
+        Assert.Equal("1042", instance.ExternalEntityId);
+        Assert.Equal(1, instance.DefinitionVersion);
+    }
+
+    [Fact]
+    public void Start_moves_to_running_and_publishes_started_event()
+    {
+        var instance = DraftInstance();
+
+        instance.Start(Now);
+
+        Assert.Equal(WorkflowStatus.Running, instance.Status);
+        var started = Assert.IsType<WorkflowStartedEvent>(Assert.Single(instance.DomainEvents));
+        Assert.Equal(instance.Id, started.InstanceId);
+        Assert.Equal("tenant-1", started.TenantId);
+        Assert.Equal("corr-1", started.CorrelationId);
+    }
+
+    [Fact]
+    public void Requesting_approval_moves_to_waiting_and_publishes_request_event()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        var approval = ApprovalTask.Request(
+            instance.Id,
+            stepKey: "manager-signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: null);
+
+        instance.RequestApproval(approval, Now);
+
+        Assert.Equal(WorkflowStatus.WaitingForApproval, instance.Status);
+        Assert.Equal("manager-signoff", instance.CurrentStepKey);
+        var requested = Assert.IsType<ApprovalRequestedEvent>(Assert.Single(instance.DomainEvents));
+        Assert.Equal(approval.Id, requested.ApprovalTaskId);
+    }
+
+    [Fact]
+    public void Recording_a_checkpoint_moves_to_the_checkpointed_step_and_publishes_event()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        var checkpoint = Checkpoint.Create(
+            instance.Id,
+            stepKey: "review",
+            sequence: 3,
+            statePayload: "{}",
+            engineBookmark: "bookmark-1",
+            isResumable: true,
+            createdAtUtc: Now);
+
+        instance.RecordCheckpoint(checkpoint, Now);
+
+        Assert.Equal("review", instance.CurrentStepKey);
+        var recorded = Assert.IsType<CheckpointRecordedEvent>(Assert.Single(instance.DomainEvents));
+        Assert.Equal(3, recorded.Sequence);
+    }
+
+    [Fact]
+    public void Checkpoint_from_another_instance_is_rejected()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        var foreign = Checkpoint.Create(
+            Guid.NewGuid(),
+            stepKey: "review",
+            sequence: 1,
+            statePayload: null,
+            engineBookmark: null,
+            isResumable: true,
+            createdAtUtc: Now);
+
+        var exception = Assert.Throws<WorkflowTransitionException>(() => instance.RecordCheckpoint(foreign, Now));
+        Assert.Contains(instance.Id.ToString(), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(WorkflowStatus.Completed)]
+    [InlineData(WorkflowStatus.Failed)]
+    [InlineData(WorkflowStatus.Cancelled)]
+    public void Terminal_states_reject_further_changes(WorkflowStatus terminal)
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        switch (terminal)
+        {
+            case WorkflowStatus.Completed:
+                instance.Complete(Now);
+                break;
+            case WorkflowStatus.Failed:
+                instance.Fail("engine fault", Now);
+                break;
+            default:
+                instance.Cancel("superseded");
+                break;
+        }
+
+        Assert.Equal(terminal, instance.Status);
+        Assert.Throws<WorkflowTransitionException>(() => instance.AdvanceTo("next"));
+        Assert.Throws<WorkflowTransitionException>(() => instance.Suspend());
+    }
+
+    [Fact]
+    public void Completed_instance_cannot_be_completed_twice()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.Complete(Now);
+
+        var exception = Assert.Throws<WorkflowTransitionException>(() => instance.Complete(Now));
+        Assert.Contains("Completed", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Draft_instance_cannot_jump_straight_to_completed()
+    {
+        var instance = DraftInstance();
+
+        Assert.Throws<WorkflowTransitionException>(() => instance.Complete(Now));
+    }
+
+    [Fact]
+    public void Failing_an_instance_records_the_reason_and_publishes_event()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        instance.Fail("Elsa activity threw", Now);
+
+        Assert.Equal(WorkflowStatus.Failed, instance.Status);
+        Assert.Equal("Elsa activity threw", instance.FailureReason);
+        var failed = Assert.IsType<WorkflowFailedEvent>(Assert.Single(instance.DomainEvents));
+        Assert.Equal("Elsa activity threw", failed.Reason);
+    }
+
+    [Fact]
+    public void Suspended_instance_can_resume_and_run_again()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.Suspend();
+        Assert.Equal(WorkflowStatus.Suspended, instance.Status);
+
+        instance.Resume();
+
+        Assert.Equal(WorkflowStatus.Running, instance.Status);
+    }
+
+    [Fact]
+    public void State_machine_reports_terminal_states()
+    {
+        Assert.True(WorkflowStateMachine.IsTerminal(WorkflowStatus.Completed));
+        Assert.True(WorkflowStateMachine.IsTerminal(WorkflowStatus.Failed));
+        Assert.True(WorkflowStateMachine.IsTerminal(WorkflowStatus.Cancelled));
+        Assert.False(WorkflowStateMachine.IsTerminal(WorkflowStatus.Running));
+        Assert.False(WorkflowStateMachine.CanTransition(WorkflowStatus.Completed, WorkflowStatus.Running));
+        Assert.True(WorkflowStateMachine.CanTransition(WorkflowStatus.WaitingForApproval, WorkflowStatus.Running));
+    }
+}

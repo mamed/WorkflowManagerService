@@ -1,0 +1,240 @@
+using WorkflowManager.Core.Security;
+
+namespace WorkflowManager.Core.Tests;
+
+public class PermissionEvaluatorTests
+{
+    private static readonly PermissionKey ReadPermission = PermissionKey.WorkflowInstanceRead;
+
+    private static PermissionRequest Request(
+        string userId = "user-1",
+        string tenantId = "tenant-1") =>
+        new()
+        {
+            UserId = userId,
+            TenantId = tenantId,
+            PermissionKey = ReadPermission,
+            Scope = ResourceScope.WorkflowInstance,
+            ResourceType = "WorkflowInstance",
+            ResourceId = "instance-1",
+        };
+
+    private static AccessControlList List(
+        ResourceScope scope,
+        InheritanceMode inheritance,
+        string tenantId = "tenant-1",
+        params AccessControlEntry[] entries)
+    {
+        var acl = AccessControlList.Create("WorkflowInstance", "instance-1", tenantId, scope, inheritance);
+        foreach (var entry in entries)
+        {
+            acl.AddEntry(entry);
+        }
+
+        return acl;
+    }
+
+    private static AccessControlEntry Entry(
+        SubjectType subjectType,
+        string subjectId,
+        AclEffect effect,
+        PermissionKey? permissionKey = null,
+        int precedence = 0) =>
+        AccessControlEntry.Create(subjectType, subjectId, permissionKey ?? ReadPermission, effect, precedence);
+
+    private static PermissionDecision Evaluate(
+        AccessControlList[] scopeChain,
+        string userId = "user-1",
+        string tenantId = "tenant-1",
+        string[]? groups = null,
+        string[]? roles = null)
+    {
+        var request = Request(userId, tenantId);
+        return PermissionEvaluator.Evaluate(
+            request,
+            scopeChain,
+            new HashSet<string>(groups ?? [], StringComparer.Ordinal),
+            new HashSet<string>(roles ?? [], StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Allow_entry_for_the_user_permits_access()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl]);
+
+        Assert.True(decision.IsAllowed);
+        Assert.Equal(AclEffect.Allow, decision.Effect);
+    }
+
+    [Fact]
+    public void No_matching_entry_denies_access()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "somebody-else", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl]);
+
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void Empty_list_denies_access()
+    {
+        var decision = Evaluate([List(ResourceScope.WorkflowInstance, InheritanceMode.Explicit)]);
+
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void Explicit_deny_overrides_allow_in_the_same_scope()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries:
+            [
+                Entry(SubjectType.User, "user-1", AclEffect.Allow, precedence: 10),
+                Entry(SubjectType.User, "user-1", AclEffect.Deny, precedence: 1),
+            ]);
+
+        var decision = Evaluate([acl]);
+
+        Assert.False(decision.IsAllowed);
+        Assert.Equal(AclEffect.Deny, decision.Effect);
+    }
+
+    [Fact]
+    public void Explicit_deny_in_a_parent_scope_overrides_allow_in_the_child_scope()
+    {
+        var parent = List(
+            ResourceScope.Tenant,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Deny)]);
+        var leaf = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Hierarchical,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+
+        var decision = Evaluate([leaf, parent]);
+
+        Assert.False(decision.IsAllowed);
+        Assert.Equal(AclEffect.Deny, decision.Effect);
+    }
+
+    [Fact]
+    public void Parent_scope_is_ignored_when_the_child_does_not_inherit()
+    {
+        var parent = List(
+            ResourceScope.Tenant,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+        var leaf = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Deny)]);
+
+        var decision = Evaluate([leaf, parent]);
+
+        // The parent is not consulted, so only the leaf's deny applies.
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void Parent_scope_grants_access_when_the_child_inherits()
+    {
+        var parent = List(
+            ResourceScope.Tenant,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+        var leaf = List(ResourceScope.WorkflowInstance, InheritanceMode.Hierarchical);
+
+        var decision = Evaluate([leaf, parent]);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void Group_subject_matches_a_member_of_that_group()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.Group, "group-devs", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl], groups: ["group-devs"]);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void Group_subject_does_not_match_a_non_member()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.Group, "group-devs", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl], groups: ["group-ops"]);
+
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void System_role_subject_matches_a_held_role()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.SystemRole, "Workflow.Admin", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl], roles: ["Workflow.Admin"]);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void Entry_for_another_permission_does_not_grant_the_requested_one()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow, PermissionKey.WorkflowAclManage)]);
+
+        var decision = Evaluate([acl]);
+
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void List_from_another_tenant_is_ignored()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            tenantId: "tenant-other",
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl]);
+
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void Decision_reports_the_entry_that_decided_it()
+    {
+        var entry = Entry(SubjectType.User, "user-1", AclEffect.Allow);
+        var acl = List(ResourceScope.WorkflowInstance, InheritanceMode.Explicit, entries: [entry]);
+
+        var decision = Evaluate([acl]);
+
+        Assert.Equal(acl.Id, decision.DecidedByAclId);
+        Assert.Equal(entry.Id, decision.DecidedByAceId);
+    }
+}

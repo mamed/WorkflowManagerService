@@ -57,10 +57,23 @@ Layer map: `Core` = domain + ports · `Application` = use cases + policies · `I
 - Init scripts run **only on a fresh volume** — use `docker compose down -v` to re-trigger them.
 - `POSTGRES_PASSWORD` deliberately has no default: compose fails fast when `.env` is missing rather than starting with a guessable credential.
 
+## Domain semantics that are easy to get wrong
+
+The domain rules below are fixed by the spec and are covered by `Core.Tests`. Read them before touching the ACL evaluation or the state machine.
+
+- **Deny overrides Allow, always** — an explicit `Deny` beats an `Allow` from *any* scope in the chain, including a more specific one. This is not the "most specific scope wins" rule; do not implement it that way.
+- **Scope chains are ordered leaf-first** and inheritance stops at the first list whose `InheritanceMode` is `Explicit`. Ancestors above that point are never consulted.
+- **Group membership expands to ancestor groups** — a member of "Junior Devs" is also treated as a member of its parent "Devs", so a group-level entry covers the whole subtree.
+- **Default deny**: no matching entry denies the request. Lists belonging to another tenant are ignored.
+- **Domain events are raised by aggregates** and drained by the Application layer after the unit of work. `WorkflowInstance` publishes `ApprovalRequestedEvent`; `ApprovalTask` publishes `ApprovalDecidedEvent` — neither publishes both.
+- **The AI Manager contract DTOs live in Core** (`IAiManagerClient`, `AiEvaluationRequest/Result`), because the port is defined in Core and `Client.Contracts` must not reference Core. Phase 4 exposes the public client-facing shape separately.
+- `Core` layout: `Workflows/` (entities, state machine, events) · `Security/` (identity, ACL/ACE, pure evaluation) · `Auditing/` · `Abstractions/` (ports).
+
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
-- **Phases 1–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 1** (`Core`: domain entities, ACL/ACE + pure evaluation, audit model, ports) — done.
+- **Phases 2–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
 
 ## Git and host tooling
 
