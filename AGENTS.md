@@ -183,6 +183,7 @@ All eight phases of the execution plan are implemented. The one gap that remains
 ## Git and host tooling
 
 - `develop` is the base branch, `master` the release target. Never commit straight to `develop`.
-- **This repo is not registered yet** in `/home/fekry/Projects/.hermes/youtrack-map.json`, and `gitwf` / `yt-project` are **not installed on this host** — `gitwf start` and `gitwf finish` will fail until they are. Until then branch `feature/<ISSUE-ID>` off `develop` by hand.
-- `codecheck` / `design-review` (the global quality gates) are **not installed here** either; `dotnet build` + `dotnet test` are the gates that actually run.
+- The repo is registered in `/home/fekry/Projects/.hermes/youtrack-map.json`: project `0-28`, board `201-35`, VCS processor `468-35`. `gitwf start` therefore creates the issue and the branch itself; `yt-project` is still missing, so the map is edited by hand.
+- **The remote is `github.com/mamed/WorkflowManagerService`**; `develop` and `feature/phases-2-8` are pushed and track it. The branch that carries phases 2 to 8 takes the issue key of its YouTrack issue once `gitwf start` has run for it.
+- `gitwf` and `design-review` are installed on this host; `codecheck` and `yt-project` are not. `design-review` hands the whole diff to `claude` as one argument, so it cannot run on a repository this size — it works on a small change.
 - Host policy that still applies: `~/.config/opencode/AGENTS.md`, `~/.config/agent-policy/git-workflow.md`, `~/.config/agent-policy/code-quality.md`.
