@@ -76,6 +76,9 @@ public sealed class TestHost : IDisposable
 
     public FakeWorkflowPayloadValidator Payloads => (FakeWorkflowPayloadValidator)Get<IWorkflowPayloadValidator>();
 
+    /// <summary>The unit of work of the request: the commit and the flush.</summary>
+    public FakeUnitOfWork UnitOfWork => (FakeUnitOfWork)Get<IUnitOfWork>();
+
     /// <summary>The AI Manager the steps ask for an evaluation.</summary>
     public FakeAiManagerClient AiManager => (FakeAiManagerClient)Get<IAiManagerClient>();
 

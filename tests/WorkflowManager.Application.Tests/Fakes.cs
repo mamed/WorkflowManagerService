@@ -411,9 +411,28 @@ public sealed class FakeUnitOfWork : IUnitOfWork
 {
     public int Commits { get; private set; }
 
+    public int Flushes { get; private set; }
+
+    /// <summary>
+    /// The failure the flush reports: a request that lost the race against another one.
+    /// </summary>
+    public Exception? FlushFailure { get; set; }
+
     public Task CommitAsync(CancellationToken cancellationToken)
     {
         Commits++;
+        return Task.CompletedTask;
+    }
+
+    public Task FlushAsync(CancellationToken cancellationToken)
+    {
+        Flushes++;
+
+        if (FlushFailure is not null)
+        {
+            throw FlushFailure;
+        }
+
         return Task.CompletedTask;
     }
 }

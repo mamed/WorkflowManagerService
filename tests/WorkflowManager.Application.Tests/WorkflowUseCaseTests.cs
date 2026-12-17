@@ -273,6 +273,38 @@ public class WorkflowUseCaseTests
     }
 
     [Fact]
+    public async Task A_step_that_lost_the_race_never_drives_the_engine()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        // Another request has changed the row of the workflow: the write of this one is
+        // refused.
+        host.UnitOfWork.FlushFailure = new InvalidOperationException(
+            "The workflow was changed by another request while this one was working on it.");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+                new AdvanceWorkflowStepRequest
+                {
+                    InstanceId = started.InstanceId,
+                    StepKey = "review",
+                    TenantId = "tenant-1",
+                },
+                CancellationToken.None));
+
+        // The engine was not driven: the workflow did not move on behind the platform's
+        // back.
+        Assert.DoesNotContain(host.Engine.Calls, call => call.StartsWith("advance:"));
+    }
+
+    [Fact]
     public async Task Recording_a_checkpoint_stores_it_and_advances_the_instance()
     {
         using var host = new TestHost();
