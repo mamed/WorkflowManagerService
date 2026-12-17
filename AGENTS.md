@@ -13,7 +13,7 @@ with Platform 2 (AI Manager) over explicit contracts.
 | Concern | Choice |
 |---|---|
 | TFM | `net10.0`, SDK pinned to `10.0.301` by `global.json` (only SDKs 8/9/10 are installed — no .NET 11 SDK, so `net11.0` is impossible here) |
-| Engine | Elsa Workflows 3.x — `Elsa.Workflows.Core`/`Runtime` `3.11.3`, `Elsa.EntityFrameworkCore.PostgreSql` `3.5.3` (the 3.x EF-persistence line stops at 3.5.3; the skew is intentional) |
+| Engine | Elsa Workflows **3.5.3** across the board (`Core`, `Runtime`, `Management`, `EntityFrameworkCore.PostgreSql`) — the EF-persistence line stops at 3.5.3, and Elsa 3.11 is the rewritten runtime that is *not* compatible with it |
 | Jobs | Hangfire + `Hangfire.PostgreSql` `1.21.1` |
 | Persistence | EF Core `10.0.16` + `Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.4`, schema `workflow_mgr` |
 | API | ASP.NET Core + SignalR + OIDC/JWT bearer |
@@ -91,7 +91,7 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **Hangfire jobs are built from type + method + arguments** (`new Job(typeof(WorkflowJob), method, args)`), not from an expression: an expression that captures an instance is stored with an *empty* invocation and the job never runs.
 - **Hangfire recurring jobs are dispatched through a void method**; the job's `Execute` method is the work itself.
 - **The scheduler's queue is shared** — a job left behind by an earlier run is executed first. The integration tests truncate the scheduler tables before the execution test.
-- **The Elsa *host* registration is not in this layer**: `Elsa.Workflows.Hosting` pulls `Newtonsoft.Json 11.0.1`, which is vulnerable (GHSA-5crp-9r3c-p9vr) and needs a transitive pin. The host wires Elsa's services in Phase 5.
+- **The Elsa *hosting* package is not used**: `Elsa.Workflows.Hosting` pulls `Newtonsoft.Json 11.0.1`, which is vulnerable (GHSA-5crp-9r3c-p9vr) and needs a transitive pin. The engine is wired through Elsa's module system instead, which needs no hosting package.
 - **The integration tests need the local PostgreSQL** and are *skipped*, not failed, when it is not reachable: `cp .env.example .env && docker compose up -d postgres`.
 
 ## Contracts layer
@@ -111,7 +111,10 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The Hangfire dashboard is mapped with `MapHangfireDashboardWithAuthorizationPolicy(policy, pattern, options, storage)`** — the policy comes *before* the pattern, and the title is `DashboardTitle`, not `Title`.
 - **The Elsa runtime host is wired**: `AddWorkflowManagerEngine` builds Elsa's module (`services.CreateModule().UseWorkflowRuntime(...).UseWorkflowManagement(...)` and `feature.UseEntityFrameworkCore(persistence => persistence.UsePostgreSql(migrations, connectionString))`) and applies it to the container. The engine keeps its own schema (`Elsa`) with its own migrations, applied by the `DatabaseMigrator` beside the platform's.
 - **The platform instance id is not the Elsa instance id.** Elsa generates its own id when a workflow starts, so the instance keeps it (`WorkflowInstance.EngineInstanceId`, set through `AttachEngineInstance` and read through `RequireEngineInstance`), and the adapter works on that id. `IWorkflowEngineAdapter.StartAsync` therefore returns the id the engine gave.
-- **A definition's payload is a workflow of the engine, in the engine's own format.** The adapter reads it with Elsa's `IWorkflowSerializer`. What is known: the root activity names its type in a `"type"` property (not `"$type"` — `ActivityJsonConverter.GetActivityDetails` looks for `"type"`), and the named activity has to be in the registry the serializer reads ("Could not find activity type"). The module registers the activities of the engine (`AddActivitiesFrom<TMarker>()`, the marker type choosing the assembly), but the serializer still does not find them — it reads a registry of its own. Publishing a definition is therefore still blocked on that lookup.
+- **A definition's payload is a workflow of the engine, in the engine's own format** — the model the engine serializes a workflow to, with a **flat** identity (`id`, `definitionId`, `version` next to each other, *not* an `identity` object) and the workflow in `root`. The root activity names its type in a `"type"` property (not `"$type"`), and the name is what `ActivityTypeNameHelper` makes of the type — Elsa's own activities are shortened by their `[Activity]` attribute (`Elsa.Flowchart`, `Elsa.WriteLine`), not by the full .NET name. The format is written down in `docs/workflow-definition-payload.md`.
+- **The engine resolves an activity's type through its activity registry, and the registry is filled when the host starts** (a startup task describes the registered activity types). A container that is built but never started has an empty registry, and every activity of a payload becomes a `NotFoundActivity` — a placeholder, not an error, so a wrong payload fails quietly.
+- **The engine does not register the activities of its own core assembly by default.** The module of the platform registers them (`AddActivitiesFrom<TMarker>()`, the marker type choosing the assembly that is scanned); without that, the flowchart of a payload cannot be read. `EngineWorkflowTests` proves both the read and the run.
+- **The engine's tables live in the schema `Elsa`** — that is the engine's own default (`ElsaDbContextBase.ElsaSchema`) — while the tables of the platform live in `workflow_mgr`, so the two never collide. The engine's migrations are applied by the `DatabaseMigrator` beside the platform's.
 - The API's own configuration lives in `appsettings.json` (no secrets) and `appsettings.Development.json` (local values); a deployment sets the connection string and the OIDC authority through the environment.
 
 ## Testing
@@ -173,12 +176,12 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 - **Phase 2** (`Application`: use cases, ACL authorization service, extension hooks, pipeline behaviors) — done.
 - **Phase 3** (`Infrastructure`: PostgreSQL persistence + migrations, Elsa adapter, Hangfire adapter, OIDC mapping, Serilog + OpenTelemetry, AI Manager client, transactional outbox) — done.
 - **Phase 4** (`Client.Contracts`: public DTOs, permission keys, event payloads, typed client SDK) — done.
-- **Phase 5** (`Service.Api`: REST endpoints, SignalR hub, OIDC/JWT bearer, CORS, rate limiting, health probes, secured Hangfire dashboard) — done, except the Elsa runtime host (see above).
+- **Phase 5** (`Service.Api`: REST endpoints, SignalR hub, OIDC/JWT bearer, CORS, rate limiting, health probes, secured Hangfire dashboard, the Elsa runtime host) — done.
 - **Phase 6** (`UI.Web`: dashboard, definitions, instances with the checkpoint timeline, approval inbox with live updates, administration console) — done.
 - **Phase 7** (mobile contract: lean payloads, executive queue, one-tap decision, SLA snapshot, the flow documented in `docs/mobile-integration.md`) — done.
 - **Phase 8** (Dockerfiles, the containerised stack, the secrets/TLS/log-redaction audit, the default-deny hardening, the outbox retry, the CI workflow) — done.
 
-All eight phases of the execution plan are implemented. The one gap that remains is the **Elsa runtime host** (see above): the adapter is written and registered, but the Elsa services it needs have to come from Elsa's module setup, and the package that carries that entry point has not been identified. Everything else of the platform works end to end.
+All eight phases of the execution plan are implemented, and the last gap is closed: the engine host is wired, and a definition's payload is read and run by the engine (`EngineWorkflowTests` writes a payload with the engine's own serializer, reads it back, and publishes a definition of the platform that the engine runs to completion). Nothing is known to be broken; what remains is the polish around the edges (a release tag on `master`, a Flutter app in its own repository).
 
 ## Git and host tooling
 
