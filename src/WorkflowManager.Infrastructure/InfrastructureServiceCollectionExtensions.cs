@@ -43,6 +43,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAclRepository, AclRepository>();
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
         services.AddScoped<IAuditWriter, AuditWriter>();
+        services.AddScoped<IAuditReader, AuditReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();
 

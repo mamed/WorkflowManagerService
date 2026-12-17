@@ -25,6 +25,7 @@ public sealed class PermissionRegistry
             PermissionKey.WorkflowApprovalDecide,
             PermissionKey.WorkflowAclManage,
             PermissionKey.WorkflowJobManage,
+            PermissionKey.WorkflowAuditRead,
         };
 
         foreach (var provider in providers)

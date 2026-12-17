@@ -25,6 +25,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowApprovalDecide = Create("Workflow.Approval.Decide");
     public static readonly PermissionKey WorkflowAclManage = Create("Workflow.Acl.Manage");
     public static readonly PermissionKey WorkflowJobManage = Create("Workflow.Job.Manage");
+    public static readonly PermissionKey WorkflowAuditRead = Create("Workflow.Audit.Read");
 
     public bool Equals(PermissionKey? other) =>
         other is not null && string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);

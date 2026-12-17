@@ -80,6 +80,55 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_trail_is_read_through_the_api()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+        await ApiTestData.GrantPermissionAsync("Workflow.Audit.Read");
+
+        await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            key = "invoice-approval",
+            name = "Invoice approval",
+            description = "An approval of an invoice.",
+            definitionPayload = ApiTestData.Payload,
+            tenantId = ApiFactory.TenantId,
+        });
+
+        // The trail is read through the API: the records of the tenant, newest first.
+        var response = await client.GetAsync("/api/v1/audit?pageSize=10");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(
+            response.StatusCode == HttpStatusCode.OK,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var page = JsonSerializer.Deserialize<JsonElement>(body);
+
+        var record = page.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("action").GetString() == "Workflow.Definition.Create");
+
+        Assert.Equal("Succeeded", record.GetProperty("outcome").GetString());
+        Assert.Equal("user-1", record.GetProperty("actorUserId").GetString());
+        Assert.Equal("invoice-approval", record.GetProperty("metadata").GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public async Task A_caller_without_the_permission_cannot_read_the_trail()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        // The caller may read the definitions of the tenant, but the trail of the tenant
+        // says who did what - it is not for everybody.
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Read");
+
+        var response = await client.GetAsync("/api/v1/audit");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task A_refused_request_leaves_a_record_that_says_why()
     {
         using var client = _factory.CreateAuthenticatedClient();

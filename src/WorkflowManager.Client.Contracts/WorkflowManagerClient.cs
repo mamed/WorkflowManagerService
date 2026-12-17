@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using WorkflowManager.Client.Contracts.Approvals;
+using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Security;
@@ -59,7 +60,7 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         CancellationToken cancellationToken = default) =>
         await SendAsync<PagedResult<WorkflowDefinitionDto>>(
             HttpMethod.Get,
-            $"{ApiRoot}/workflow-definitions?tenantId={Uri.EscapeDataString(tenantId)}{BuildPageQuery(page)}",
+            $"{ApiRoot}/workflow-definitions?tenantId={Uri.EscapeDataString(tenantId)}{BuildPageQuery(page, "&")}",
             null,
             cancellationToken);
 
@@ -125,7 +126,7 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         CancellationToken cancellationToken = default) =>
         await SendAsync<PagedResult<WorkflowInstanceDto>>(
             HttpMethod.Get,
-            $"{ApiRoot}/workflow-instances?correlationId={Uri.EscapeDataString(correlationId)}{BuildPageQuery(page)}",
+            $"{ApiRoot}/workflow-instances?correlationId={Uri.EscapeDataString(correlationId)}{BuildPageQuery(page, "&")}",
             null,
             cancellationToken);
 
@@ -206,6 +207,18 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             HttpMethod.Put,
             $"{ApiRoot}/acl",
             request,
+            cancellationToken);
+
+    /// <summary>
+    /// The audit trail of the tenant, newest first.
+    /// </summary>
+    public async Task<PagedResult<AuditEventDto>> ListAuditEventsAsync(
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<PagedResult<AuditEventDto>>(
+            HttpMethod.Get,
+            $"{ApiRoot}/audit{BuildPageQuery(page)}",
+            null,
             cancellationToken);
 
     /// <summary>
@@ -291,14 +304,22 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         return new ApiException(response.StatusCode, error);
     }
 
-    private static string BuildPageQuery(PageRequest? page)
+    /// <summary>
+    /// The page of a list, as query parameters.
+    /// </summary>
+    /// <remarks>
+    /// The separator matters: a url that already carries a query continues it with an
+    /// ampersand, and one that does not starts it with a question mark. A url that starts
+    /// with an ampersand matches no route, and the service answers "not found".
+    /// </remarks>
+    private static string BuildPageQuery(PageRequest? page, string separator = "?")
     {
         if (page is null)
         {
             return string.Empty;
         }
 
-        return $"&pageNumber={page.PageNumber}&pageSize={page.PageSize}";
+        return $"{separator}pageNumber={page.PageNumber}&pageSize={page.PageSize}";
     }
 }
 
