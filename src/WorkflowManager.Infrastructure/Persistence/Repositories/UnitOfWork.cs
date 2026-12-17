@@ -11,6 +11,19 @@ public sealed class UnitOfWork(WorkflowManagerDbContext context) : IUnitOfWork
 {
     public async Task CommitAsync(CancellationToken cancellationToken)
     {
+        await SaveAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the changes that are tracked so far, without ending the transaction.
+    /// </summary>
+    public async Task FlushAsync(CancellationToken cancellationToken)
+    {
+        await SaveAsync(cancellationToken);
+    }
+
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
         try
         {
             await context.SaveChangesAsync(cancellationToken);

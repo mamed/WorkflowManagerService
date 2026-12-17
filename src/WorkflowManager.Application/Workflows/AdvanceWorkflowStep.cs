@@ -88,6 +88,7 @@ public sealed class AdvanceWorkflowStepHandler(
     EngineOutcomeReconciler reconciler,
     IAiManagerClient aiManager,
     DomainEventOutbox outbox,
+    IUnitOfWork unitOfWork,
     IClock clock)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
 {
@@ -109,6 +110,12 @@ public sealed class AdvanceWorkflowStepHandler(
             ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
 
         instance.AdvanceTo(request.StepKey);
+
+        // The row of the workflow is written before the engine is driven: a request that
+        // lost the race against another one is refused here, and it never drives a
+        // workflow that another request has already moved on.
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+        await unitOfWork.FlushAsync(cancellationToken);
 
         AiEvaluationResult? evaluation = null;
 
