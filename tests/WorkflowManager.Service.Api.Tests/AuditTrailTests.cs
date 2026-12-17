@@ -80,6 +80,56 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_record_of_a_cancellation_says_what_was_changed()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Start");
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Cancel");
+
+        var definition = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            key = "invoice-approval",
+            name = "Invoice approval",
+            description = "An approval of an invoice.",
+            definitionPayload = ApiTestData.Payload,
+            tenantId = ApiFactory.TenantId,
+        });
+
+        var definitionId = JsonSerializer.Deserialize<JsonElement>(await definition.Content.ReadAsStringAsync())
+            .GetProperty("definitionId").GetString();
+
+        var started = await client.PostAsJsonAsync("/api/v1/workflow-instances", new
+        {
+            definitionId,
+            correlationId = "corr-cancel",
+            tenantId = ApiFactory.TenantId,
+        });
+
+        var instanceId = JsonSerializer.Deserialize<JsonElement>(await started.Content.ReadAsStringAsync())
+            .GetProperty("instanceId").GetString();
+
+        var reason = "the invoice was paid elsewhere";
+
+        await client.PostAsJsonAsync(
+            $"/api/v1/workflow-instances/{instanceId}/cancel",
+            new { reason });
+
+        var records = _factory.Query(
+            """
+            select "Metadata"
+            from workflow_mgr.audit_events
+            where "Action" = 'Workflow.Instance.Cancel';
+            """);
+
+        var metadata = JsonSerializer.Deserialize<JsonElement>((string)Assert.Single(records)["Metadata"]!);
+
+        Assert.Equal("cancelled", metadata.GetProperty("decision").GetString());
+        Assert.Equal(reason.Length.ToString(), metadata.GetProperty("reasonLength").GetString());
+    }
+
+    [Fact]
     public async Task The_trail_is_read_through_the_api()
     {
         using var client = _factory.CreateAuthenticatedClient();

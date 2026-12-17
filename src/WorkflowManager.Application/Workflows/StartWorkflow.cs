@@ -43,7 +43,9 @@ public sealed record StartWorkflowRequest
         {
             ["definitionId"] = DefinitionId.ToString(),
             ["correlationId"] = CorrelationId ?? string.Empty,
-            ["externalEntity"] = $"{ExternalEntityType}:{ExternalEntityId}",
+            ["externalEntity"] = string.IsNullOrWhiteSpace(ExternalEntityType)
+                ? string.Empty
+                : $"{ExternalEntityType}:{ExternalEntityId}",
         };
 
     public IEnumerable<ValidationFailure> Validate()
