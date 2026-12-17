@@ -253,6 +253,9 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
         return Task.FromResult($"engine-{instance.Id}");
     }
 
+    /// <summary>The context every step was advanced with.</summary>
+    public List<IReadOnlyDictionary<string, string?>> Contexts { get; } = [];
+
     public Task<EngineOutcome> AdvanceAsync(
         WorkflowInstance instance,
         string stepKey,
@@ -260,6 +263,7 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
         CancellationToken cancellationToken)
     {
         Calls.Add($"advance:{instance.Id}:{stepKey}");
+        Contexts.Add(context);
         return Task.FromResult(Outcome);
     }
 
@@ -350,10 +354,13 @@ public sealed class FakeAiManagerClient : IAiManagerClient
 {
     public List<AiEvaluationRequest> Requests { get; } = [];
 
+    /// <summary>The answer the AI Manager gives. A failure is reported in the answer.</summary>
+    public AiEvaluationResult Answer { get; set; } = new() { Succeeded = true, Output = "ok", ModelId = "a-small-model" };
+
     public Task<AiEvaluationResult> EvaluateAsync(AiEvaluationRequest request, CancellationToken cancellationToken)
     {
         Requests.Add(request);
-        return Task.FromResult(new AiEvaluationResult { Succeeded = true, Output = "ok" });
+        return Task.FromResult(Answer);
     }
 }
 
