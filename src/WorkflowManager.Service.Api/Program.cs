@@ -36,6 +36,16 @@ try
             "Jobs:OutboxDispatchBatchSize",
             WorkflowManager.Application.Jobs.PlatformJobs.DefaultOutboxDispatchBatchSize),
         CancellationToken.None);
+
+    // The check of the service level: the workflows that are late are reported to the
+    // clients of their tenant.
+    await jobs.ScheduleSlaCheckAsync(
+        app.Configuration["Jobs:SlaCheckCron"]
+            ?? WorkflowManager.Application.Jobs.PlatformJobs.DefaultSlaCheckCron,
+        app.Configuration.GetValue(
+            "Jobs:SlaCheckBatchSize",
+            WorkflowManager.Application.Jobs.PlatformJobs.DefaultSlaCheckBatchSize),
+        CancellationToken.None);
 }
 catch (Exception failure) when (failure is not OperationCanceledException)
 {

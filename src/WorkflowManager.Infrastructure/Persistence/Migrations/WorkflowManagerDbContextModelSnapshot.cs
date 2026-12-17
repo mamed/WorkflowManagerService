@@ -529,6 +529,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<DateTimeOffset?>("OverdueReportedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
@@ -547,7 +550,7 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CorrelationId");
 
-                    b.HasIndex("DueAtUtc");
+                    b.HasIndex("DueAtUtc", "OverdueReportedAtUtc");
 
                     b.HasIndex("ExternalEntityType", "ExternalEntityId");
 

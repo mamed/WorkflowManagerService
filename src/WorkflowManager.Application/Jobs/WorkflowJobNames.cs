@@ -14,4 +14,10 @@ public static class WorkflowJobNames
     /// scheduler runs the jobs of the platform behind this name.
     /// </remarks>
     public const string OutboxDispatch = "outbox.dispatch";
+
+    /// <summary>
+    /// The job that checks the service level of the workflows and reports the ones that
+    /// are late.
+    /// </summary>
+    public const string SlaCheck = "sla.check";
 }

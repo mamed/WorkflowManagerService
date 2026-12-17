@@ -122,6 +122,23 @@ public sealed class HubOutboxPublisher(
                         nameof(CoreWorkflows.ApprovalDecidedEvent.DecidedByUserId)) ?? string.Empty,
                 };
 
+            case nameof(CoreWorkflows.WorkflowOverdueEvent):
+                // The alert of the contract: a workflow that passed its service level and
+                // nobody moved it on.
+                return new ExecutiveAlertRaisedEvent
+                {
+                    EventId = Guid.NewGuid(),
+                    OccurredAtUtc = occurredAt,
+                    TenantId = message.TenantId,
+                    CorrelationId = message.CorrelationId,
+                    InstanceId = Read<Guid>(message.Payload, nameof(CoreWorkflows.WorkflowOverdueEvent.InstanceId)),
+                    Severity = "warning",
+                    Message = Read<string>(message.Payload, nameof(CoreWorkflows.WorkflowOverdueEvent.CurrentStepKey)) is { } step
+                        && !string.IsNullOrWhiteSpace(step)
+                            ? $"The workflow waited for {step} past its service level."
+                            : "The workflow waited past its service level.",
+                };
+
             default:
                 return null;
         }
