@@ -92,6 +92,8 @@ public static class ApplicationServiceCollectionExtensions
             GetWorkflowSnapshotHandler>();
         services.AddScoped<IRequestHandler<ListAuditEventsRequest, ListAuditEventsResponse>,
             ListAuditEventsHandler>();
+        services.AddScoped<IRequestHandler<CancelWorkflowRequest, CancelWorkflowResponse>,
+            CancelWorkflowHandler>();
 
         return services;
     }

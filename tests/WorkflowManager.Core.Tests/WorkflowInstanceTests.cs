@@ -136,13 +136,13 @@ public class WorkflowInstanceTests
                 instance.Fail("engine fault", Now);
                 break;
             default:
-                instance.Cancel("superseded");
+                instance.Cancel("superseded", Now);
                 break;
         }
 
         Assert.Equal(terminal, instance.Status);
         Assert.Throws<WorkflowTransitionException>(() => instance.AdvanceTo("next"));
-        Assert.Throws<WorkflowTransitionException>(() => instance.Suspend());
+        Assert.Throws<WorkflowTransitionException>(() => instance.Suspend(Now));
     }
 
     [Fact]
@@ -184,12 +184,28 @@ public class WorkflowInstanceTests
     {
         var instance = DraftInstance();
         instance.Start(Now);
-        instance.Suspend();
+        instance.Suspend(Now);
         Assert.Equal(WorkflowStatus.Suspended, instance.Status);
 
-        instance.Resume();
+        instance.Resume(Now);
 
         Assert.Equal(WorkflowStatus.Running, instance.Status);
+    }
+
+    [Fact]
+    public void A_cancelled_instance_says_why_and_publishes_the_event()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        instance.Cancel("the invoice was paid elsewhere", Now);
+
+        Assert.Equal(WorkflowStatus.Cancelled, instance.Status);
+        Assert.Equal("the invoice was paid elsewhere", instance.FailureReason);
+
+        var cancelled = Assert.IsType<WorkflowCancelledEvent>(Assert.Single(instance.DomainEvents));
+        Assert.Equal("the invoice was paid elsewhere", cancelled.Reason);
     }
 
     [Fact]
@@ -314,7 +330,11 @@ public class WorkflowInstanceTests
         var instance = DraftInstance();
         instance.Start(Now);
         instance.ClearDomainEvents();
-        instance.Suspend();
+        instance.Suspend(Now);
+
+        // The suspension is reported too: the clients hear that the workflow waits.
+        Assert.IsType<WorkflowSuspendedEvent>(Assert.Single(instance.DomainEvents));
+        instance.ClearDomainEvents();
 
         instance.ApplyEngineOutcome(EngineOutcome.Completed, Now);
 

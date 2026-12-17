@@ -90,6 +90,45 @@ public sealed class HubOutboxPublisher(
                     CurrentStepKey = string.Empty,
                 };
 
+            case nameof(CoreWorkflows.WorkflowSuspendedEvent):
+                // The workflow waits: the engine suspended it.
+                return new WorkflowStatusChangedEvent
+                {
+                    EventId = Guid.NewGuid(),
+                    OccurredAtUtc = occurredAt,
+                    TenantId = message.TenantId,
+                    CorrelationId = message.CorrelationId,
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.WorkflowSuspendedEvent.InstanceId)),
+                    Status = WorkflowStatus.Suspended,
+                    CurrentStepKey = Read<string>(payload, nameof(CoreWorkflows.WorkflowSuspendedEvent.CurrentStepKey)) ?? string.Empty,
+                };
+
+            case nameof(CoreWorkflows.WorkflowResumedEvent):
+                // The workflow runs again: it was suspended, or a gate was answered.
+                return new WorkflowStatusChangedEvent
+                {
+                    EventId = Guid.NewGuid(),
+                    OccurredAtUtc = occurredAt,
+                    TenantId = message.TenantId,
+                    CorrelationId = message.CorrelationId,
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.WorkflowResumedEvent.InstanceId)),
+                    Status = WorkflowStatus.Running,
+                    CurrentStepKey = Read<string>(payload, nameof(CoreWorkflows.WorkflowResumedEvent.CurrentStepKey)) ?? string.Empty,
+                };
+
+            case nameof(CoreWorkflows.WorkflowCancelledEvent):
+                // The workflow will not run on.
+                return new WorkflowStatusChangedEvent
+                {
+                    EventId = Guid.NewGuid(),
+                    OccurredAtUtc = occurredAt,
+                    TenantId = message.TenantId,
+                    CorrelationId = message.CorrelationId,
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.WorkflowCancelledEvent.InstanceId)),
+                    Status = WorkflowStatus.Cancelled,
+                    CurrentStepKey = string.Empty,
+                };
+
             case nameof(CoreWorkflows.CheckpointRecordedEvent):
                 return new CheckpointRecordedEvent
                 {

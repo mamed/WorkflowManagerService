@@ -21,6 +21,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowInstanceStart = Create("Workflow.Instance.Start");
     public static readonly PermissionKey WorkflowInstanceRead = Create("Workflow.Instance.Read");
     public static readonly PermissionKey WorkflowInstanceAdvance = Create("Workflow.Instance.Advance");
+    public static readonly PermissionKey WorkflowInstanceCancel = Create("Workflow.Instance.Cancel");
     public static readonly PermissionKey WorkflowApprovalRequest = Create("Workflow.Approval.Request");
     public static readonly PermissionKey WorkflowApprovalDecide = Create("Workflow.Approval.Decide");
     public static readonly PermissionKey WorkflowAclManage = Create("Workflow.Acl.Manage");
