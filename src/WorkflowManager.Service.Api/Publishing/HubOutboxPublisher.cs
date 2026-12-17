@@ -36,9 +36,13 @@ public sealed class HubOutboxPublisher(
 
         var group = WorkflowHub.TenantGroupPrefix + message.TenantId;
 
+        // The event says what it is: the events of the contract share one method, and a
+        // client that knows one shape would read every event as that one.
+        var published = contractEvent with { EventType = contractEvent.GetType().Name };
+
         await hub.Clients
             .Group(group)
-            .SendAsync(WorkflowHub.ReceiveMethod, contractEvent, cancellationToken);
+            .SendAsync(WorkflowHub.ReceiveMethod, published, cancellationToken);
     }
 
     private static WorkflowEvent? Map(OutboxMessage message)

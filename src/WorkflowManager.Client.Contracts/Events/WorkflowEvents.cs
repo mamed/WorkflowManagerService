@@ -7,6 +7,13 @@ namespace WorkflowManager.Client.Contracts.Events;
 /// </summary>
 public abstract record WorkflowEvent
 {
+    /// <summary>
+    /// The name of the event. A message that carries the events of several kinds cannot
+    /// be read without it: a client that knows one shape would read every event as that
+    /// one.
+    /// </summary>
+    public string EventType { get; init; } = string.Empty;
+
     public Guid EventId { get; init; } = Guid.NewGuid();
 
     public DateTimeOffset OccurredAtUtc { get; init; }
