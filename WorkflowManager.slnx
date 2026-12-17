@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WorkflowManager.Application/WorkflowManager.Application.csproj" />
+    <Project Path="src/WorkflowManager.Client.Contracts/WorkflowManager.Client.Contracts.csproj" />
+    <Project Path="src/WorkflowManager.Core/WorkflowManager.Core.csproj" />
+    <Project Path="src/WorkflowManager.Infrastructure/WorkflowManager.Infrastructure.csproj" />
+    <Project Path="src/WorkflowManager.Service.Api/WorkflowManager.Service.Api.csproj" />
+    <Project Path="src/WorkflowManager.UI.Web/WorkflowManager.UI.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj" />
+    <Project Path="tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj" />
+    <Project Path="tests/WorkflowManager.Core.Tests/WorkflowManager.Core.Tests.csproj" />
+  </Folder>
+</Solution>

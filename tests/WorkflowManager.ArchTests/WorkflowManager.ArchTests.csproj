@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="NetArchTest.Rules" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\WorkflowManager.Core\WorkflowManager.Core.csproj" />
+    <ProjectReference Include="..\..\src\WorkflowManager.Application\WorkflowManager.Application.csproj" />
+    <ProjectReference Include="..\..\src\WorkflowManager.Infrastructure\WorkflowManager.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\WorkflowManager.Client.Contracts\WorkflowManager.Client.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\WorkflowManager.Service.Api\WorkflowManager.Service.Api.csproj" />
+    <ProjectReference Include="..\..\src\WorkflowManager.UI.Web\WorkflowManager.UI.Web.csproj" />
+  </ItemGroup>
+
+</Project>
