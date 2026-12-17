@@ -189,7 +189,7 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 - **Phase 7** (mobile contract: lean payloads, executive queue, one-tap decision, SLA snapshot, the flow documented in `docs/mobile-integration.md`) — done.
 - **Phase 8** (Dockerfiles, the containerised stack, the secrets/TLS/log-redaction audit, the default-deny hardening, the outbox retry, the CI workflow) — done.
 
-All eight phases of the execution plan are implemented, and the last gap is closed: the engine host is wired, and a definition's payload is read and run by the engine (`EngineWorkflowTests` writes a payload with the engine's own serializer, reads it back, and publishes a definition of the platform that the engine runs to completion). Nothing is known to be broken; what remains is the polish around the edges (a release tag on `master`, a Flutter app in its own repository).
+All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, run — is proved through the API (`WorkflowLifecycleTests`). Two defects were found and fixed while proving it: the engine's lock could not be taken in the container, so the activity registry was never filled, and the requests that publish a definition asked for no permission. Nothing is known to be broken; what remains is a Flutter app in its own repository.
 
 ## Git and host tooling
 
