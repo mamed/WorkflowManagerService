@@ -14,6 +14,7 @@ if (app.Configuration.GetValue("Database:ApplyMigrations", false))
     using var scope = app.Services.CreateScope();
     var migrator = scope.ServiceProvider.GetRequiredService<WorkflowManager.Infrastructure.Persistence.DatabaseMigrator>();
     await migrator.MigrateAsync(CancellationToken.None);
+    await migrator.MigrateEngineAsync(CancellationToken.None);
 }
 
 // The scheduler reads its storage from the current one.

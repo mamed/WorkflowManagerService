@@ -10,6 +10,7 @@ using WorkflowManager.Application;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure;
+using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 using WorkflowManager.Infrastructure.Observability;
 using WorkflowManager.Service.Api.Health;
@@ -53,6 +54,9 @@ public static class ApiServiceCollectionExtensions
 
         services.AddWorkflowManagerApplication();
         services.AddWorkflowManagerInfrastructure(connectionString);
+
+        // The engine host: Elsa's own services, with its own schema and tables.
+        services.AddWorkflowManagerEngine(connectionString);
         services.AddWorkflowManagerScheduler(storage);
         services.AddWorkflowManagerObservability(
             configuration["ServiceName"] ?? "WorkflowManager",
