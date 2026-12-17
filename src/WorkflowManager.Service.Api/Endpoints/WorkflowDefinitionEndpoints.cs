@@ -31,6 +31,7 @@ public static class WorkflowDefinitionEndpoints
                     Name = request.Name,
                     Description = request.Description,
                     DefinitionPayload = request.DefinitionPayload,
+                    ServiceLevelMinutes = request.ServiceLevelMinutes,
                     TenantId = actor.TenantOf(),
                 },
                 cancellationToken);
@@ -51,6 +52,7 @@ public static class WorkflowDefinitionEndpoints
                     Name = request.Name,
                     Description = request.Description,
                     DefinitionPayload = request.DefinitionPayload,
+                    ServiceLevelMinutes = request.ServiceLevelMinutes,
                     TenantId = actor.TenantOf(),
                 },
                 cancellationToken);
@@ -86,6 +88,7 @@ public static class WorkflowDefinitionEndpoints
                         Name = definition.Name,
                         Description = definition.Description,
                         IsActive = definition.IsActive,
+                        ServiceLevelMinutes = definition.ServiceLevelMinutes,
                         TenantId = definition.TenantId,
                         CreatedAtUtc = definition.CreatedAtUtc,
                     })

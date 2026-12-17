@@ -14,6 +14,12 @@ public sealed record CreateWorkflowDefinitionRequest
     /// <summary>The serialized workflow definition the engine runs.</summary>
     public string DefinitionPayload { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The service level of the workflow, in minutes. Without it the instances of the
+    /// definition have no due date and are never late.
+    /// </summary>
+    public int? ServiceLevelMinutes { get; init; }
+
     public string TenantId { get; init; } = string.Empty;
 }
 
@@ -29,6 +35,12 @@ public sealed record UpdateWorkflowDefinitionRequest
     public string Description { get; init; } = string.Empty;
 
     public string DefinitionPayload { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The service level of the workflow, in minutes. Without it the instances of the
+    /// definition have no due date and are never late.
+    /// </summary>
+    public int? ServiceLevelMinutes { get; init; }
 
     public string TenantId { get; init; } = string.Empty;
 }

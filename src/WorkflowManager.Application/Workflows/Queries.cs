@@ -53,6 +53,7 @@ public sealed record WorkflowDefinitionView(
     string Name,
     string Description,
     bool IsActive,
+    int? ServiceLevelMinutes,
     string TenantId,
     DateTimeOffset CreatedAtUtc);
 
@@ -86,6 +87,7 @@ public sealed class ListWorkflowDefinitionsHandler(IWorkflowRepository repositor
                 definition.Name,
                 definition.Description,
                 definition.IsActive,
+                definition.ServiceLevel is { } serviceLevel ? (int)serviceLevel.TotalMinutes : null,
                 definition.TenantId,
                 definition.CreatedAtUtc))
             .ToArray();
