@@ -131,8 +131,17 @@ public sealed class HubOutboxPublisher(
     {
         using var document = JsonDocument.Parse(payload);
 
-        return document.RootElement.TryGetProperty(propertyName, out var value)
-            ? value.Deserialize<T>(SerializerOptions)!
-            : default!;
+        // The payload is written in the conventions of the web (camelCase), and the name
+        // of the property of the event is the name of the property in the code. The
+        // lookup does not care about the case, so both spellings are found.
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+            {
+                return property.Value.Deserialize<T>(SerializerOptions)!;
+            }
+        }
+
+        return default!;
     }
 }

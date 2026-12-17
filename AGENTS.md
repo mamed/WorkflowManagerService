@@ -146,6 +146,9 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 
 - **The portal talks to the platform only through `Client.Contracts`.** It never references the Application or the Infrastructure layer, so every shape it uses has to exist in the contracts.
 - **The hub's path and method names are part of the contract** (`WorkflowHubContract`): the service and the clients cannot drift apart.
+- **The hub reads the claims of its connection, not the actor of the request.** A hub invocation runs in the scope of the connection, and the actor of the request is filled in the scope of the request: the two are not the same. A hub that read the actor joined **no group at all**, and the client heard nothing. `ActorClaims` is where both the middleware and the hub read the tenant and the user, so they cannot drift apart.
+- **The payload of an event is read without caring about the case.** The payload is written in the conventions of the web (camelCase) and the name of the property of the event is the name of the property in the code: a lookup that wanted the code's spelling found nothing, and every event of the hub carried an empty id and a default status.
+- **A client registers its handler for every event of the contract, and not for the base one**: the base is abstract, and a message cannot be read into an abstract type - the events would be dropped without a word.
 - **`AddWorkflowManagerClient` returns the `IHttpClientBuilder`**, so the host attaches its own handler: `AddWorkflowManagerClient(address).AddHttpMessageHandler<BearerTokenHandler>()`.
 - **The token handler is a transient service**, not a typed client — `AddHttpClient<BearerTokenHandler>()` would demand an `HttpClient` in its constructor.
 - **A `DelegatingHandler` built outside the pipeline needs its own `InnerHandler`** — otherwise the handshake fails with "The inner handler has not been assigned".
@@ -182,6 +185,7 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 
 - **The images are multi-stage** (`src/*/Dockerfile`): the SDK stage restores and publishes, the runtime stage carries only the output and runs as a user that owns nothing it does not need. Nothing may be written into the working directory of the container — see the lock of the engine above.
 - **The compose stack takes its ports from the environment** (`API_PORT`, `UI_PORT`; 8080 and 8081 by default). The YouTrack of this host listens on 8080, so the stack runs on `API_PORT=8090 UI_PORT=8091 docker compose up -d`.
+- **The portal of a local stack takes its token from the environment** (`AUTHENTICATION_DEVELOPMENT_TOKEN`): a stack has no identity provider, and the portal could not talk to the platform at all without it.
 - **The container keeps the data protection keys in its temporary directory** (`/tmp/.aspnet/DataProtection-Keys`), so ASP.NET Core warns that they do not survive the container. The platform authenticates with a bearer token and does not use a cookie, so nothing depends on them.
 - **No secret is ever baked into an image.** The connection string, the OIDC settings and the signing key come from the environment (`ConnectionStrings__*`, `Authentication__*`), and the compose file takes them from `.env`.
 - **The logs are redacted** (`LogRedaction`): a password, a token, a connection string or a key never reaches a log, whatever the case of its name.
@@ -217,6 +221,10 @@ All eight phases of the execution plan are implemented, and the engine works end
 - **A suspended workflow could not be completed**, so the platform and the engine parted ways for good: the engine finished the workflow and the platform dropped the outcome without a word.
 - **A rejected gate left the workflow of the engine waiting** for a platform that was never coming, and the failure of the workflow was never published.
 - **Nothing ever carried the events out**: the outbox was written and never dispatched, so the hub heard nothing at all.
+- **The hub joined no group**, so even a dispatched event reached nobody: the actor of the request and the actor of the hub invocation live in two different scopes.
+- **Every event of the hub carried an empty id and a default status**: the payload of the event was read with the name of the property in the code, and the payload is written in the conventions of the web.
+- **The portal dropped every event**: it registered its handler for the abstract base of the events, and a message cannot be read into an abstract type.
+- **The portal of a containerised stack could not talk to the platform at all**: it had no token.
 - **Two requests could move the same workflow at the same time**, and the second one won — a gate on a workflow that had already ended.
 
 Nothing is known to be broken; what remains is a Flutter app in its own repository.
