@@ -22,6 +22,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestDispatcher, RequestDispatcher>();
         services.AddScoped<IActorContext, ActorContext>();
         services.AddScoped<DomainEventOutbox>();
+        services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
 
         // The order in which these are listed is irrelevant: every behavior declares its
         // own Order, and the dispatcher sorts by it.

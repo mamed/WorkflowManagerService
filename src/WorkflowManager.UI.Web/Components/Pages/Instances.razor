@@ -1,0 +1,179 @@
+@page "/instances"
+@inject WorkflowManagerClient Client
+@inject WorkflowHubConnection Hub
+
+<PageTitle>Workflow instances</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Workflow instances</MudText>
+
+<MudPaper Class="pa-4 mb-6" Elevation="1">
+    <MudText Typo="Typo.h6">Find the instances of one operation</MudText>
+    <MudTextField @bind-Value="_correlationId" Label="Correlation id" Variant="Variant.Outlined"
+                  Class="mt-3" />
+    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Primary"
+               Disabled="@(string.IsNullOrWhiteSpace(_correlationId))" OnClick="LoadAsync">
+        Search
+    </MudButton>
+</MudPaper>
+
+<MudPaper Class="pa-4 mb-6" Elevation="1">
+    <MudText Typo="Typo.h6">Start a workflow</MudText>
+    <MudGrid Class="mt-3">
+        <MudItem xs="12" md="4">
+            <MudSelect T="string" @bind-Value="_definitionId" Label="Definition" Variant="Variant.Outlined">
+                @foreach (var definition in _definitions)
+                {
+                    <MudSelectItem Value="@definition.Id.ToString()">@definition.Key (v@definition.Version)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_externalType" Label="Entity type" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_externalId" Label="Entity id" Variant="Variant.Outlined" />
+        </MudItem>
+    </MudGrid>
+    <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary"
+               Disabled="@(string.IsNullOrWhiteSpace(_definitionId))" OnClick="StartAsync">
+        Start
+    </MudButton>
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <MudAlert Class="mt-4" Severity="@_severity" Variant="Variant.Filled">@_message</MudAlert>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-4" Elevation="1">
+    <MudText Typo="Typo.h6">Instances</MudText>
+    @if (_instances.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mt-2">Nothing found for this correlation id.</MudText>
+    }
+    else
+    {
+        <MudTable Items="_instances" Hover="true" Dense="true" Class="mt-2">
+            <HeaderContent>
+                <MudTh>Instance</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Step</MudTh>
+                <MudTh>Entity</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="instance">
+                <MudTd DataLabel="Instance">@instance.Id</MudTd>
+                <MudTd DataLabel="Status">@instance.Status</MudTd>
+                <MudTd DataLabel="Step">@instance.CurrentStepKey</MudTd>
+                <MudTd DataLabel="Entity">@instance.ExternalEntityType @instance.ExternalEntityId</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-4 mt-6" Elevation="1">
+    <MudText Typo="Typo.h6">Timeline of @_timelineInstanceId</MudText>
+    @if (_checkpoints.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mt-2">No checkpoints yet.</MudText>
+    }
+    else
+    {
+        <MudTimeline TimelinePosition="TimelinePosition.Start" Class="mt-2">
+            @foreach (var checkpoint in _checkpoints)
+            {
+                <MudTimelineItem>
+                    <MudText Typo="Typo.body1">@checkpoint.StepKey</MudText>
+                    <MudText Typo="Typo.caption">@checkpoint.CreatedAtUtc.ToLocalTime() · sequence @checkpoint.Sequence</MudText>
+                </MudTimelineItem>
+            }
+        </MudTimeline>
+    }
+</MudPaper>
+
+@code {
+    private IReadOnlyList<WorkflowDefinitionDto> _definitions = [];
+    private IReadOnlyList<WorkflowInstanceDto> _instances = [];
+    private IReadOnlyList<CheckpointDto> _checkpoints = [];
+    private string? _correlationId;
+    private string? _definitionId;
+    private string? _externalType;
+    private string? _externalId;
+    private string _timelineInstanceId = string.Empty;
+    private string? _message;
+    private Severity _severity = Severity.Info;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var page = await Client.ListDefinitionsAsync(string.Empty);
+            _definitions = page.Items;
+        }
+        catch (Exception)
+        {
+            // The list stays empty; the page still works.
+        }
+
+        Hub.OnEvent += async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+        };
+    }
+
+    private async Task LoadAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_correlationId))
+        {
+            return;
+        }
+
+        try
+        {
+            var page = await Client.ListByCorrelationAsync(_correlationId);
+            _instances = page.Items;
+
+            var first = _instances.FirstOrDefault();
+            if (first is not null)
+            {
+                _timelineInstanceId = first.Id.ToString();
+                var history = await Client.GetHistoryAsync(new GetWorkflowHistoryRequest
+                {
+                    InstanceId = first.Id,
+                });
+
+                _checkpoints = history.Checkpoints;
+            }
+        }
+        catch (ApiException failure)
+        {
+            _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        try
+        {
+            var response = await Client.StartWorkflowAsync(new StartWorkflowRequest
+            {
+                DefinitionId = Guid.Parse(_definitionId!),
+                ExternalEntityType = _externalType,
+                ExternalEntityId = _externalId,
+            });
+
+            _message = $"The instance {response.InstanceId} is {response.Status}.";
+            _severity = Severity.Success;
+            _correlationId = response.CorrelationId;
+            await LoadAsync();
+        }
+        catch (ApiException failure)
+        {
+            _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+    }
+}

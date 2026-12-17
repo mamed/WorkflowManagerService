@@ -119,6 +119,33 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The EF columns are PascalCase and quoted** (`"ResourceType"`, `"TenantId"`, `"Action"`). Hand-written SQL has to quote them.
 - The integration tests are skipped, not failed, when PostgreSQL is not reachable.
 
+## Portal (Blazor)
+
+- **The portal talks to the platform only through `Client.Contracts`.** It never references the Application or the Infrastructure layer, so every shape it uses has to exist in the contracts.
+- **The hub's path and method names are part of the contract** (`WorkflowHubContract`): the service and the clients cannot drift apart.
+- **`AddWorkflowManagerClient` returns the `IHttpClientBuilder`**, so the host attaches its own handler: `AddWorkflowManagerClient(address).AddHttpMessageHandler<BearerTokenHandler>()`.
+- **The token handler is a transient service**, not a typed client — `AddHttpClient<BearerTokenHandler>()` would demand an `HttpClient` in its constructor.
+- **A `DelegatingHandler` built outside the pipeline needs its own `InnerHandler`** — otherwise the handshake fails with "The inner handler has not been assigned".
+- **The identity provider is optional.** Without an authority and a client id the portal runs open; the platform still checks the permissions of the token that is sent.
+- The approval inbox holds its own note field: the contract's records are read-only, so `@bind-Value` cannot write to them.
+
+### Running it locally
+
+```bash
+# the platform
+cd src/WorkflowManager.Service.Api
+Authentication__SigningKey="local-dev-signing-key-long-enough-for-hmac-sha256" \
+  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5050 dotnet run --no-launch-profile
+
+# the portal (the token is signed with the same key)
+cd src/WorkflowManager.UI.Web
+Authentication__DevelopmentToken="<a token signed with the key above>" \
+  WorkflowManager__BaseAddress="http://localhost:5050" \
+  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5052 dotnet run --no-launch-profile
+```
+
+The API's redirect to HTTPS is **production only**: in development it would break every call of a service that listens on HTTP alone.
+
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
@@ -127,7 +154,8 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **Phase 3** (`Infrastructure`: PostgreSQL persistence + migrations, Elsa adapter, Hangfire adapter, OIDC mapping, Serilog + OpenTelemetry, AI Manager client, transactional outbox) — done.
 - **Phase 4** (`Client.Contracts`: public DTOs, permission keys, event payloads, typed client SDK) — done.
 - **Phase 5** (`Service.Api`: REST endpoints, SignalR hub, OIDC/JWT bearer, CORS, rate limiting, health probes, secured Hangfire dashboard) — done, except the Elsa runtime host (see above).
-- **Phases 6–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 6** (`UI.Web`: dashboard, definitions, instances with the checkpoint timeline, approval inbox with live updates, administration console) — done.
+- **Phases 7–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
 
 ## Git and host tooling
 

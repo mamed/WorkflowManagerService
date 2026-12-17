@@ -1,6 +1,7 @@
 using Hangfire;
 using Serilog;
 using WorkflowManager.Service.Api.Endpoints;
+using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Service.Api.Hubs;
 using WorkflowManager.Service.Api.Middleware;
 
@@ -20,6 +21,13 @@ public static class ApiApplicationBuilderExtensions
         app.UseSerilogRequestLogging();
         app.UseMiddleware<ExceptionHandlingMiddleware>();
 
+        // The redirect to HTTPS is only for a deployment that serves TLS; in development
+        // the service listens on HTTP and the redirect would break every call.
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseHttpsRedirection();
+        }
+
         app.UseCors();
         app.UseRateLimiter();
 
@@ -38,7 +46,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapJobEndpoints();
         app.MapUserGroupEndpoints();
 
-        app.MapHub<WorkflowHub>("/hubs/workflow");
+        app.MapHub<WorkflowHub>(WorkflowHubContract.Path);
 
         // The scheduler's dashboard is only for the administrators.
         // The scheduler's dashboard is only for the administrators.

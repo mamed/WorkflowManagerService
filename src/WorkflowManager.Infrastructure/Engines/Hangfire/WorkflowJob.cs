@@ -1,3 +1,4 @@
+using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 
 namespace WorkflowManager.Infrastructure.Engines.Hangfire;

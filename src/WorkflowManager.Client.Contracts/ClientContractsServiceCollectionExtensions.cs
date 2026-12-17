@@ -8,15 +8,13 @@ namespace WorkflowManager.Client.Contracts;
 /// </summary>
 public static class ClientContractsServiceCollectionExtensions
 {
-    public static IServiceCollection AddWorkflowManagerClient(
+    public static IHttpClientBuilder AddWorkflowManagerClient(
         this IServiceCollection services,
         Uri baseAddress)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(baseAddress);
 
-        services.AddHttpClient<WorkflowManagerClient>(client => client.BaseAddress = baseAddress);
-
-        return services;
+        return services.AddHttpClient<WorkflowManagerClient>(client => client.BaseAddress = baseAddress);
     }
 }

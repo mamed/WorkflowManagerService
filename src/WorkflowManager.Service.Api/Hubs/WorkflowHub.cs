@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Client.Contracts.Events;
 
 namespace WorkflowManager.Service.Api.Hubs;
 
@@ -21,7 +22,7 @@ public sealed class WorkflowHub(IActorContext actorContext) : Hub
     /// <summary>
     /// The name of the client method that receives the events.
     /// </summary>
-    public const string ReceiveMethod = "ReceiveWorkflowEvent";
+    public const string ReceiveMethod = WorkflowHubContract.ReceiveMethod;
 
     /// <summary>
     /// Joins the groups of the caller: the events of its tenant and the events of its own

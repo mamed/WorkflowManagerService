@@ -4,6 +4,7 @@ using System.Text.Json;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
+using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Client.Contracts.Workflows;
 
 namespace WorkflowManager.Client.Contracts;
@@ -172,6 +173,32 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         await SendAsync<PagedResult<ApprovalTaskDto>>(
             HttpMethod.Get,
             $"{ApiRoot}/approvals/pending{BuildPageQuery(page)}",
+            null,
+            cancellationToken);
+
+    // ---------------------------------------------------------------- access control
+
+    /// <summary>
+    /// The access control lists that apply to a resource, most specific first.
+    /// </summary>
+    public async Task<IReadOnlyList<AccessControlListDto>> GetAccessControlChainAsync(
+        string resourceType,
+        string resourceId,
+        ResourceScope scope = ResourceScope.WorkflowInstance,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<IReadOnlyList<AccessControlListDto>>(
+            HttpMethod.Get,
+            $"{ApiRoot}/acl/{Uri.EscapeDataString(resourceType)}/{Uri.EscapeDataString(resourceId)}?scope={scope}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// The groups of the tenant.
+    /// </summary>
+    public async Task<IReadOnlyList<GroupDto>> ListGroupsAsync(CancellationToken cancellationToken = default) =>
+        await SendAsync<IReadOnlyList<GroupDto>>(
+            HttpMethod.Get,
+            $"{ApiRoot}/users-groups/groups",
             null,
             cancellationToken);
 

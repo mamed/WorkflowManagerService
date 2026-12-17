@@ -1,0 +1,128 @@
+@page "/approvals"
+@inject WorkflowManagerClient Client
+@inject WorkflowHubConnection Hub
+
+<PageTitle>Approvals</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Approval inbox</MudText>
+
+<MudPaper Class="pa-4" Elevation="1">
+    <MudText Typo="Typo.h6">Waiting for a decision</MudText>
+    <MudText Typo="Typo.body2" Class="mb-4">
+        The inbox follows the live channel, so a new gate arrives without a refresh.
+    </MudText>
+
+    @if (_approvals.Count == 0)
+    {
+        <MudText Typo="Typo.body2">Nothing is waiting for you.</MudText>
+    }
+    else
+    {
+        <MudTable Items="_approvals" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Step</MudTh>
+                <MudTh>Instance</MudTh>
+                <MudTh>Assigned to</MudTh>
+                <MudTh>Decision</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="approval">
+                <MudTd DataLabel="Step">@approval.StepKey</MudTd>
+                <MudTd DataLabel="Instance">@approval.InstanceId</MudTd>
+                <MudTd DataLabel="Assigned to">@approval.AssignedUserId @approval.AssignedGroupId</MudTd>
+                <MudTd DataLabel="Decision">
+                    <MudTextField Value="@NoteFor(approval.Id)"
+                                  ValueChanged="@((string text) => SetNote(approval.Id, text))"
+                                  Label="Comment" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudStack Row="true" Class="mt-2">
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
+                                   @onclick="@(() => DecideAsync(approval, true))">
+                            Approve
+                        </MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Error"
+                                   @onclick="@(() => DecideAsync(approval, false))">
+                            Reject
+                        </MudButton>
+                    </MudStack>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <MudAlert Class="mt-4" Severity="@_severity" Variant="Variant.Filled">@_message</MudAlert>
+    }
+</MudPaper>
+
+@code {
+    private List<ApprovalTaskDto> _approvals = [];
+
+    private readonly Dictionary<Guid, string> _notes = [];
+    private string? _message;
+    private Severity _severity = Severity.Info;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Hub.OnEvent += async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+        };
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var page = await Client.ListPendingApprovalsAsync();
+            _approvals = page.Items.ToList();
+        }
+        catch (ApiException failure)
+        {
+            _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+    }
+
+    private string? NoteFor(Guid approvalTaskId) =>
+        _notes.TryGetValue(approvalTaskId, out var note) ? note : null;
+
+    private void SetNote(Guid approvalTaskId, string? note) => _notes[approvalTaskId] = note ?? string.Empty;
+
+    private async Task DecideAsync(ApprovalTaskDto approval, bool approve)
+    {
+        try
+        {
+            if (approve)
+            {
+                await Client.ApproveAsync(new ApproveTaskRequest
+                {
+                    ApprovalTaskId = approval.Id,
+                    Notes = NoteFor(approval.Id),
+                });
+            }
+            else
+            {
+                await Client.RejectAsync(new RejectTaskRequest
+                {
+                    ApprovalTaskId = approval.Id,
+                    Notes = NoteFor(approval.Id),
+                });
+            }
+
+            _message = approve ? "The gate was approved." : "The gate was rejected.";
+            _severity = Severity.Success;
+            await LoadAsync();
+        }
+        catch (ApiException failure)
+        {
+            _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+    }
+}

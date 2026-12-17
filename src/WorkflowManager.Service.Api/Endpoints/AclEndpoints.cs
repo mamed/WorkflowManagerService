@@ -46,7 +46,11 @@ public static class AclEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(response);
+            return Results.Ok(new
+            {
+                AclId = response.AclId,
+                EntryCount = response.EntryCount,
+            });
         });
 
         group.MapGet("/{resourceType}/{resourceId}", async (
@@ -68,7 +72,28 @@ public static class AclEndpoints
                     },
                     cancellationToken);
 
-            return Results.Ok(response);
+            return Results.Ok(response.Lists
+                .Select(list => new
+                {
+                    Id = list.Id,
+                    ResourceType = list.ResourceType,
+                    ResourceId = list.ResourceId,
+                    TenantId = list.TenantId,
+                    Scope = list.Scope,
+                    InheritFromParent = list.InheritFromParent,
+                    Entries = list.Entries
+                        .Select(entry => new
+                        {
+                            entry.Id,
+                            entry.SubjectType,
+                            entry.SubjectId,
+                            entry.PermissionKey,
+                            entry.Effect,
+                            entry.Precedence,
+                        })
+                        .ToArray(),
+                })
+                .ToArray());
         });
     }
 }

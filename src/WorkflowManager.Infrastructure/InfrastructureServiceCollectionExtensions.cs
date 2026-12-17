@@ -42,9 +42,11 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();
 
-        // The engine adapter is registered here; the Elsa services it depends on are
-        // provided by the Elsa host, which the API wires (see the note in AGENTS.md).
-        services.AddScoped<IWorkflowEngineAdapter, ElsaWorkflowEngineAdapter>();
+        // The engine adapter is built when it is used, not when the container is built:
+        // the Elsa services it needs come from the Elsa host, which is not wired yet (see
+        // the note in AGENTS.md). A host without Elsa still starts, and only the engine
+        // backed endpoints report the missing host.
+        services.AddScoped<IWorkflowEngineAdapter>(provider => CreateEngineAdapter(provider));
 
         services.AddSingleton<OidcIdentityMapper>();
         services.AddHttpClient<AiManagerClient>(client =>
@@ -54,5 +56,19 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAiManagerClient>(provider => provider.GetRequiredService<AiManagerClient>());
 
         return services;
+    }
+
+    private static IWorkflowEngineAdapter CreateEngineAdapter(IServiceProvider provider)
+    {
+        var runtime = provider.GetService<Elsa.Workflows.Runtime.IWorkflowRuntime>()
+            ?? throw new InvalidOperationException(
+                "The workflow engine is not hosted: the Elsa services are missing. Wire the " +
+                "Elsa host before the endpoints that start or advance a workflow are used.");
+
+        var definitionService = provider.GetRequiredService<Elsa.Workflows.Management.IWorkflowDefinitionService>();
+        var definitionStore = provider.GetRequiredService<Elsa.Workflows.Runtime.IWorkflowDefinitionStorePopulator>();
+        var serializer = provider.GetRequiredService<Elsa.Workflows.Management.IWorkflowSerializer>();
+
+        return new ElsaWorkflowEngineAdapter(runtime, definitionService, definitionStore, serializer);
     }
 }

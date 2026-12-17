@@ -117,3 +117,15 @@ public sealed record AccessControlEntryRequest
 
     public int Precedence { get; init; }
 }
+
+/// <summary>
+/// A group of the tenant.
+/// </summary>
+public sealed record GroupDto
+{
+    public string GroupId { get; init; } = string.Empty;
+
+    public string Name { get; init; } = string.Empty;
+
+    public string? ParentGroupId { get; init; }
+}
