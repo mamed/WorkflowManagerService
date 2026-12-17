@@ -1,5 +1,6 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Workflows;
@@ -8,7 +9,7 @@ namespace WorkflowManager.Application.Workflows;
 /// Registers a new workflow template. The first version of a key is version 1.
 /// </summary>
 public sealed record CreateWorkflowDefinitionRequest
-    : IRequest<CreateWorkflowDefinitionResponse>, IValidatableRequest, IAuditableRequest
+    : IRequest<CreateWorkflowDefinitionResponse>, IValidatableRequest, IAuthorizableRequest, IAuditableRequest
 {
     public string Key { get; init; } = string.Empty;
 
@@ -25,6 +26,10 @@ public sealed record CreateWorkflowDefinitionRequest
     public string ResourceType => "WorkflowDefinition";
 
     public string ResourceId => Key;
+
+    public string RequiredPermission => PermissionKey.WorkflowDefinitionWrite.Value;
+
+    public ResourceScope Scope => ResourceScope.WorkflowDefinition;
 
     public IEnumerable<ValidationFailure> Validate()
     {

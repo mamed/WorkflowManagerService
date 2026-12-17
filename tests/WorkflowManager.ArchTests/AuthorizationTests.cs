@@ -1,0 +1,76 @@
+using System.Reflection;
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+
+namespace WorkflowManager.ArchTests;
+
+/// <summary>
+/// A request of the application layer that does not declare a permission is run without
+/// any check at all — the authorization behavior skips it. That is how publishing a
+/// workflow definition was open to every authenticated user. These tests keep the
+/// requests honest.
+/// </summary>
+public class AuthorizationTests
+{
+    /// <summary>
+    /// The requests that ask for no permission, and why that is right. Every other request
+    /// of the application layer has to declare one.
+    /// </summary>
+    private static readonly Dictionary<string, string> RequestsWithoutAPermission = new(StringComparer.Ordinal)
+    {
+        ["SyncUserIdentityRequest"] =
+            "It writes the identity of the caller, and the endpoint fills every field of it from the token.",
+    };
+
+    [Fact]
+    public void Every_request_of_the_application_layer_declares_a_permission()
+    {
+        var assembly = typeof(IRequestDispatcher).Assembly;
+
+        var requests = assembly.GetTypes()
+            .Where(type => type.IsClass && !type.IsAbstract)
+            .Where(type => type.GetInterfaces().Any(contract =>
+                contract.IsGenericType &&
+                contract.GetGenericTypeDefinition() == typeof(IRequest<>)))
+            .ToArray();
+
+        Assert.NotEmpty(requests);
+
+        var unguarded = requests
+            .Where(type => !typeof(IAuthorizableRequest).IsAssignableFrom(type))
+            .Where(type => !RequestsWithoutAPermission.ContainsKey(type.Name))
+            .Select(type => type.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(
+            unguarded.Length == 0,
+            $"These requests run without a permission: {string.Join(", ", unguarded)}. " +
+            "A request that touches a resource has to implement IAuthorizableRequest, " +
+            "or be listed in RequestsWithoutAPermission with the reason why.");
+    }
+
+    [Fact]
+    public void Every_permission_a_request_asks_for_is_registered()
+    {
+        var assembly = typeof(IRequestDispatcher).Assembly;
+
+        var registry = new Application.Security.PermissionRegistry([]);
+
+        var unknown = assembly.GetTypes()
+            .Where(type => type.IsClass && !type.IsAbstract)
+            .Where(type => typeof(IAuthorizableRequest).IsAssignableFrom(type))
+            .Select(type => (Type: type, Permission: type.GetProperty(nameof(IAuthorizableRequest.RequiredPermission))!))
+            .Where(entry => entry.Permission is not null)
+            .Select(entry => (entry.Type.Name, Key: entry.Permission.GetValue(Activator.CreateInstance(entry.Type)!) as string))
+            .Where(entry => entry.Key is not null)
+            .Where(entry => !registry.IsKnown(Core.Security.PermissionKey.Create(entry.Key!)))
+            .Select(entry => $"{entry.Name} asks for '{entry.Key}'")
+            .OrderBy(text => text, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(
+            unknown.Length == 0,
+            $"These requests ask for a permission that is not registered: {string.Join(", ", unknown)}.");
+    }
+}

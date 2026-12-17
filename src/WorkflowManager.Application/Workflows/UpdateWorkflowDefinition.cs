@@ -1,5 +1,6 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Workflows;
@@ -10,7 +11,7 @@ namespace WorkflowManager.Application.Workflows;
 /// is deactivated instead.
 /// </summary>
 public sealed record UpdateWorkflowDefinitionRequest
-    : IRequest<UpdateWorkflowDefinitionResponse>, IValidatableRequest, IAuditableRequest
+    : IRequest<UpdateWorkflowDefinitionResponse>, IValidatableRequest, IAuthorizableRequest, IAuditableRequest
 {
     public string Key { get; init; } = string.Empty;
 
@@ -27,6 +28,10 @@ public sealed record UpdateWorkflowDefinitionRequest
     public string ResourceType => "WorkflowDefinition";
 
     public string ResourceId => Key;
+
+    public string RequiredPermission => PermissionKey.WorkflowDefinitionWrite.Value;
+
+    public ResourceScope Scope => ResourceScope.WorkflowDefinition;
 
     public IEnumerable<ValidationFailure> Validate()
     {
