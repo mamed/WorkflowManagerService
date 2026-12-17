@@ -35,6 +35,7 @@ public sealed class WorkflowInstanceEntityConfiguration : IEntityTypeConfigurati
         builder.Property(instance => instance.TenantId).HasMaxLength(128).IsRequired();
         builder.Property(instance => instance.FailureReason).HasMaxLength(1024);
         builder.Property(instance => instance.DueAtUtc);
+        builder.Property(instance => instance.EngineInstanceId).HasMaxLength(128);
         builder.HasIndex(instance => instance.DueAtUtc);
         builder.HasIndex(instance => instance.CorrelationId);
         builder.HasIndex(instance => new { instance.TenantId, instance.Status });

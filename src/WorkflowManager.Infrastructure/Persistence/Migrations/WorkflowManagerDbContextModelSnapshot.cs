@@ -508,6 +508,10 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DueAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("EngineInstanceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("ExternalEntityId")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");

@@ -213,13 +213,13 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
 {
     public List<string> Calls { get; } = [];
 
-    public Task StartAsync(
+    public Task<string> StartAsync(
         WorkflowDefinition definition,
         WorkflowInstance instance,
         CancellationToken cancellationToken)
     {
         Calls.Add($"start:{instance.Id}");
-        return Task.CompletedTask;
+        return Task.FromResult($"engine-{instance.Id}");
     }
 
     public Task AdvanceAsync(
@@ -239,7 +239,7 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
     }
 
     public Task<EngineExecutionStatus> GetExecutionStatusAsync(
-        Guid instanceId,
+        string engineInstanceId,
         CancellationToken cancellationToken) =>
         Task.FromResult(EngineExecutionStatus.Running);
 }

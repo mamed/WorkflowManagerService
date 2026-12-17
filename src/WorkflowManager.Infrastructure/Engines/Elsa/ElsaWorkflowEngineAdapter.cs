@@ -31,7 +31,7 @@ public sealed class ElsaWorkflowEngineAdapter(
     /// <summary>The input key that carries the platform instance id into the engine.</summary>
     public const string InstanceIdInputKey = "workflowInstanceId";
 
-    public async Task StartAsync(
+    public async Task<string> StartAsync(
         CoreWorkflowDefinition definition,
         CoreWorkflowInstance instance,
         CancellationToken cancellationToken)
@@ -62,6 +62,8 @@ public sealed class ElsaWorkflowEngineAdapter(
             cancellationToken);
 
         ThrowIfFaulted(response);
+
+        return response.WorkflowInstanceId;
     }
 
     public async Task AdvanceAsync(
@@ -115,10 +117,10 @@ public sealed class ElsaWorkflowEngineAdapter(
     }
 
     public async Task<EngineExecutionStatus> GetExecutionStatusAsync(
-        Guid instanceId,
+        string engineInstanceId,
         CancellationToken cancellationToken)
     {
-        var client = await runtime.CreateClientAsync(instanceId.ToString(), cancellationToken);
+        var client = await runtime.CreateClientAsync(engineInstanceId, cancellationToken);
         var state = await client.ExportStateAsync(cancellationToken);
 
         return (state.Status, state.SubStatus) switch

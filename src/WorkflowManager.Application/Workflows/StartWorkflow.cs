@@ -88,8 +88,12 @@ public sealed class StartWorkflowHandler(
 
         await outbox.PublishAsync(instance, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 
+        // The engine starts first: the id of the workflow it starts is kept with the
+        // instance, so the workflow can be continued later.
+        var engineInstanceId = await engine.StartAsync(definition, instance, cancellationToken);
+        instance.AttachEngineInstance(engineInstanceId);
+
         await repository.SaveInstanceAsync(instance, cancellationToken);
-        await engine.StartAsync(definition, instance, cancellationToken);
 
         return new StartWorkflowResponse(instance.Id, instance.Status, instance.CorrelationId);
     }

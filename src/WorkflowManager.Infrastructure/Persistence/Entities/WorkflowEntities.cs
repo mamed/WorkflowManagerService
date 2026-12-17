@@ -53,6 +53,9 @@ public sealed class WorkflowInstanceEntity
     /// <summary>When the instance is due, if its definition carries a service level.</summary>
     public DateTimeOffset? DueAtUtc { get; set; }
 
+    /// <summary>The workflow the engine started for this instance.</summary>
+    public string? EngineInstanceId { get; set; }
+
     public string? FailureReason { get; set; }
 }
 

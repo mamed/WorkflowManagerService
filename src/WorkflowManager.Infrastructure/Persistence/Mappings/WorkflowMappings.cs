@@ -51,6 +51,7 @@ internal static class WorkflowMappings
             CompletedAtUtc = instance.CompletedAtUtc,
             FailureReason = instance.FailureReason,
             DueAtUtc = instance.DueAtUtc,
+            EngineInstanceId = instance.EngineInstanceId,
         };
 
     public static WorkflowInstance ToDomain(this WorkflowInstanceEntity entity) =>
@@ -68,7 +69,8 @@ internal static class WorkflowMappings
             entity.CreatedAtUtc,
             entity.CompletedAtUtc,
             entity.FailureReason,
-            entity.DueAtUtc);
+            entity.DueAtUtc,
+            entity.EngineInstanceId);
 
     public static CheckpointEntity ToEntity(this Checkpoint checkpoint) =>
         new()
