@@ -76,7 +76,7 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **Authorization** applies to any request implementing `IAuthorizableRequest`: it checks the permission *and* the tenant (the actor's tenant must match the resource's tenant). A denial throws `AuthorizationDeniedException`.
 - **Approval rules**: approving releases the instance (it resumes and the engine continues), rejecting fails the parent instance with the reason recorded, delegating reassigns the task and keeps it pending.
 - **Extension hooks**: `IPermissionProvider` (register domain permission keys) and `IAclExtensionProvider` (contribute domain access control entries) live in `Application/Security` and are resolved from DI. An upper system that implements them in-process references the **Application** assembly; a system that only integrates over REST/SignalR uses `Client.Contracts` instead.
-- **Domain events are not published yet** — the audit behavior writes one request-level audit record per request. Publishing domain events (outbox, SignalR) is Phase 3 work.
+- **Domain events are not published to the clients yet** — the audit behavior writes one request-level audit record per request, and the outbox carries the events to the dispatcher. Broadcasting them over SignalR is Phase 5.
 - The Application layer may reference exactly one package: `Microsoft.Extensions.DependencyInjection.Abstractions`, for the request dispatcher. Everything else it needs lives in Core.
 
 ## Infrastructure layer
