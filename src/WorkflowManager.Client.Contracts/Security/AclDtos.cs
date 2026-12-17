@@ -1,0 +1,72 @@
+namespace WorkflowManager.Client.Contracts.Security;
+
+/// <summary>
+/// The kind of subject an access control entry applies to.
+/// </summary>
+public enum SubjectType
+{
+    User = 0,
+    Group = 1,
+    SystemRole = 2,
+}
+
+/// <summary>
+/// The effect of an access control entry. A deny always overrides an allow.
+/// </summary>
+public enum AclEffect
+{
+    Allow = 0,
+    Deny = 1,
+}
+
+/// <summary>
+/// The scope a permission is evaluated in.
+/// </summary>
+public enum ResourceScope
+{
+    Tenant = 0,
+    WorkflowDefinition = 1,
+    WorkflowInstance = 2,
+    Step = 3,
+    ApprovalTask = 4,
+    Domain = 5,
+}
+
+/// <summary>
+/// A set of access control entries scoped to one resource.
+/// </summary>
+public sealed record AccessControlListDto
+{
+    public Guid Id { get; init; }
+
+    public string ResourceType { get; init; } = string.Empty;
+
+    public string ResourceId { get; init; } = string.Empty;
+
+    public string TenantId { get; init; } = string.Empty;
+
+    public ResourceScope Scope { get; init; }
+
+    /// <summary>Whether the entries of the parent scope apply to this list.</summary>
+    public bool InheritFromParent { get; init; }
+
+    public IReadOnlyList<AccessControlEntryDto> Entries { get; init; } = [];
+}
+
+/// <summary>
+/// One rule inside an access control list.
+/// </summary>
+public sealed record AccessControlEntryDto
+{
+    public Guid Id { get; init; }
+
+    public SubjectType SubjectType { get; init; }
+
+    public string SubjectId { get; init; } = string.Empty;
+
+    public string PermissionKey { get; init; } = string.Empty;
+
+    public AclEffect Effect { get; init; }
+
+    public int Precedence { get; init; }
+}

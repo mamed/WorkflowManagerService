@@ -94,13 +94,21 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The Elsa *host* registration is not in this layer**: `Elsa.Workflows.Hosting` pulls `Newtonsoft.Json 11.0.1`, which is vulnerable (GHSA-5crp-9r3c-p9vr) and needs a transitive pin. The host wires Elsa's services in Phase 5.
 - **The integration tests need the local PostgreSQL** and are *skipped*, not failed, when it is not reachable: `cp .env.example .env && docker compose up -d postgres`.
 
+## Contracts layer
+
+- **`Client.Contracts` stands alone**: it may not reference `Core`, `Application`, `Infrastructure`, the API or the UI, and it never references Elsa, Hangfire or EF Core. Every shared type — the status enums, the permission keys, the scopes — is therefore **defined twice**: once in `Core` (the domain) and once here (the contract). The values must stay identical; `Client.Contracts.Tests` pins the permission key values.
+- **The contracts are transport neutral.** The event payloads (`Events/WorkflowEvents.cs`) are plain records, so a client that does not speak SignalR can read the same shape. The .NET SignalR hub client belongs to the UI project, not here.
+- **The typed client** (`WorkflowManagerClient`) takes an `HttpClient` and talks to `/api/v1`. A failure becomes an `ApiException` that carries the parsed `ApiError` body, so a caller can tell a denied request from a broken one.
+- The contracts may reference exactly one package: `Microsoft.Extensions.Http` (for the client registration). Keep it on the 10.0.x line.
+
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
 - **Phase 1** (`Core`: domain entities, ACL/ACE + pure evaluation, audit model, ports) — done.
 - **Phase 2** (`Application`: use cases, ACL authorization service, extension hooks, pipeline behaviors) — done.
 - **Phase 3** (`Infrastructure`: PostgreSQL persistence + migrations, Elsa adapter, Hangfire adapter, OIDC mapping, Serilog + OpenTelemetry, AI Manager client, transactional outbox) — done.
-- **Phases 4–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 4** (`Client.Contracts`: public DTOs, permission keys, event payloads, typed client SDK) — done.
+- **Phases 5–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
 
 ## Git and host tooling
 

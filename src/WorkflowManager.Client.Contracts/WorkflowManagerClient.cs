@@ -1,0 +1,271 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using WorkflowManager.Client.Contracts.Approvals;
+using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Client.Contracts.Jobs;
+using WorkflowManager.Client.Contracts.Workflows;
+
+namespace WorkflowManager.Client.Contracts;
+
+/// <summary>
+/// The typed client of the workflow manager. Consuming services, the Blazor portal and
+/// the Flutter app talk to the platform through this class: they never see an engine type,
+/// a scheduler type or a database type.
+/// </summary>
+/// <remarks>
+/// The client talks to the versioned REST surface under <c>/api/v1</c>. The real-time
+/// events are published over SignalR on the same hub; their payloads are the records in
+/// the <see cref="Events"/> namespace, so a client that does not speak SignalR can still
+/// read the same shape.
+/// </remarks>
+public sealed class WorkflowManagerClient(HttpClient httpClient)
+{
+    private const string ApiRoot = "api/v1";
+
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Registers the client. The bearer token is added by the caller, so the client works
+    /// with a user token and with a service credential alike.
+    /// </summary>
+    public static void Configure(HttpClient client, Uri baseAddress) =>
+        client.BaseAddress = baseAddress;
+
+    // ---------------------------------------------------------------- definitions
+
+    public async Task<WorkflowDefinitionDto> CreateDefinitionAsync(
+        CreateWorkflowDefinitionRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowDefinitionDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/workflow-definitions",
+            request,
+            cancellationToken);
+
+    public async Task<WorkflowDefinitionDto> UpdateDefinitionAsync(
+        UpdateWorkflowDefinitionRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowDefinitionDto>(
+            HttpMethod.Put,
+            $"{ApiRoot}/workflow-definitions",
+            request,
+            cancellationToken);
+
+    public async Task<PagedResult<WorkflowDefinitionDto>> ListDefinitionsAsync(
+        string tenantId,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<PagedResult<WorkflowDefinitionDto>>(
+            HttpMethod.Get,
+            $"{ApiRoot}/workflow-definitions?tenantId={Uri.EscapeDataString(tenantId)}{BuildPageQuery(page)}",
+            null,
+            cancellationToken);
+
+    // ---------------------------------------------------------------- workflows
+
+    public async Task<StartWorkflowResponse> StartWorkflowAsync(
+        StartWorkflowRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<StartWorkflowResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/workflow-instances",
+            request,
+            cancellationToken);
+
+    public async Task<AdvanceWorkflowStepResponse> AdvanceStepAsync(
+        AdvanceWorkflowStepRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<AdvanceWorkflowStepResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/workflow-instances/{request.InstanceId}/advance",
+            request,
+            cancellationToken);
+
+    public async Task<RecordCheckpointResponse> RecordCheckpointAsync(
+        RecordCheckpointRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<RecordCheckpointResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/workflow-instances/{request.InstanceId}/checkpoints",
+            request,
+            cancellationToken);
+
+    public async Task<ResumeWorkflowResponse> ResumeAsync(
+        ResumeWorkflowRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<ResumeWorkflowResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/workflow-instances/{request.InstanceId}/resume",
+            request,
+            cancellationToken);
+
+    public async Task<WorkflowInstanceDto> GetStatusAsync(
+        GetWorkflowStatusRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowInstanceDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/workflow-instances/{request.InstanceId}",
+            null,
+            cancellationToken);
+
+    public async Task<GetWorkflowHistoryResponse> GetHistoryAsync(
+        GetWorkflowHistoryRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<GetWorkflowHistoryResponse>(
+            HttpMethod.Get,
+            $"{ApiRoot}/workflow-instances/{request.InstanceId}/checkpoints",
+            null,
+            cancellationToken);
+
+    public async Task<PagedResult<WorkflowInstanceDto>> ListByCorrelationAsync(
+        string correlationId,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<PagedResult<WorkflowInstanceDto>>(
+            HttpMethod.Get,
+            $"{ApiRoot}/workflow-instances?correlationId={Uri.EscapeDataString(correlationId)}{BuildPageQuery(page)}",
+            null,
+            cancellationToken);
+
+    // ---------------------------------------------------------------- approvals
+
+    public async Task<RequestApprovalResponse> RequestApprovalAsync(
+        RequestApprovalRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<RequestApprovalResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/approvals",
+            request,
+            cancellationToken);
+
+    public async Task<ApproveTaskResponse> ApproveAsync(
+        ApproveTaskRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<ApproveTaskResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/approvals/{request.ApprovalTaskId}/approve",
+            request,
+            cancellationToken);
+
+    public async Task<RejectTaskResponse> RejectAsync(
+        RejectTaskRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<RejectTaskResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/approvals/{request.ApprovalTaskId}/reject",
+            request,
+            cancellationToken);
+
+    public async Task<DelegateApprovalResponse> DelegateAsync(
+        DelegateApprovalRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<DelegateApprovalResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/approvals/{request.ApprovalTaskId}/delegate",
+            request,
+            cancellationToken);
+
+    public async Task<PagedResult<ApprovalTaskDto>> ListPendingApprovalsAsync(
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<PagedResult<ApprovalTaskDto>>(
+            HttpMethod.Get,
+            $"{ApiRoot}/approvals/pending{BuildPageQuery(page)}",
+            null,
+            cancellationToken);
+
+    // ---------------------------------------------------------------- jobs
+
+    public async Task<ScheduleJobResponse> ScheduleJobAsync(
+        ScheduleJobRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<ScheduleJobResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/jobs",
+            request,
+            cancellationToken);
+
+    public async Task<GetJobStatusResponse> GetJobStatusAsync(
+        GetJobStatusRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<GetJobStatusResponse>(
+            HttpMethod.Get,
+            $"{ApiRoot}/jobs/{Uri.EscapeDataString(request.JobId)}",
+            null,
+            cancellationToken);
+
+    // ---------------------------------------------------------------- plumbing
+
+    private async Task<TResponse> SendAsync<TResponse>(
+        HttpMethod method,
+        string path,
+        object? body,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body, options: SerializerOptions);
+        }
+
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await BuildExceptionAsync(response, cancellationToken);
+        }
+
+        var result = await response.Content.ReadFromJsonAsync<TResponse>(SerializerOptions, cancellationToken);
+
+        return result
+            ?? throw new ApiException(
+                response.StatusCode,
+                new ApiError { Message = "The service returned an empty response." });
+    }
+
+    /// <summary>
+    /// Turns a failure into an exception that carries the body of the error, so a caller can
+    /// tell a denied request from a broken one.
+    /// </summary>
+    private static async Task<ApiException> BuildExceptionAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        ApiError? error = null;
+
+        try
+        {
+            error = await response.Content.ReadFromJsonAsync<ApiError>(SerializerOptions, cancellationToken);
+        }
+        catch (JsonException)
+        {
+            // The body is not the expected shape; the status code still tells the story.
+        }
+
+        error ??= new ApiError { Message = response.ReasonPhrase ?? "The request failed." };
+
+        return new ApiException(response.StatusCode, error);
+    }
+
+    private static string BuildPageQuery(PageRequest? page)
+    {
+        if (page is null)
+        {
+            return string.Empty;
+        }
+
+        return $"&pageNumber={page.PageNumber}&pageSize={page.PageSize}";
+    }
+}
+
+/// <summary>
+/// The status codes the client can act on.
+/// </summary>
+public static class ApiStatusCodes
+{
+    public const HttpStatusCode Unauthorized = HttpStatusCode.Unauthorized;
+    public const HttpStatusCode Forbidden = HttpStatusCode.Forbidden;
+    public const HttpStatusCode NotFound = HttpStatusCode.NotFound;
+    public const HttpStatusCode Conflict = HttpStatusCode.Conflict;
+}

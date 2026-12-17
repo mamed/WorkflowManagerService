@@ -1,0 +1,134 @@
+using System.Net;
+using System.Text.Json;
+using WorkflowManager.Client.Contracts.Approvals;
+using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Client.Contracts.Security;
+using WorkflowManager.Client.Contracts.Workflows;
+
+namespace WorkflowManager.Client.Contracts.Tests;
+
+public class WorkflowManagerClientTests
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    private static WorkflowManagerClient CreateClient(HttpStatusCode statusCode, string? body, out StubHttpMessageHandler handler)
+    {
+        handler = new StubHttpMessageHandler(statusCode, body);
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://workflow.example.test/") };
+        return new WorkflowManagerClient(httpClient);
+    }
+
+    [Fact]
+    public async Task Starting_a_workflow_posts_to_the_versioned_endpoint()
+    {
+        var body = JsonSerializer.Serialize(
+            new StartWorkflowResponse(Guid.NewGuid(), WorkflowStatus.Running, "corr-1"),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var response = await client.StartWorkflowAsync(new StartWorkflowRequest
+        {
+            DefinitionId = Guid.Parse("11111111-1111-1111-1111-111111111111"),
+            TenantId = "tenant-1",
+        });
+
+        Assert.Equal(WorkflowStatus.Running, response.Status);
+        Assert.Equal("corr-1", response.CorrelationId);
+        Assert.Equal(HttpMethod.Post, handler.Request!.Method);
+        Assert.Equal("https://workflow.example.test/api/v1/workflow-instances", handler.Request.RequestUri!.AbsoluteUri);
+        Assert.Contains("11111111-1111-1111-1111-111111111111", handler.RequestBody!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_failure_carries_the_error_body()
+    {
+        var body = JsonSerializer.Serialize(
+            new ApiError
+            {
+                Code = "PermissionDenied",
+                Message = "Permission 'Workflow.Instance.Start' was denied.",
+                CorrelationId = "corr-2",
+            },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.Forbidden, body, out _);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => client.StartWorkflowAsync(
+            new StartWorkflowRequest { DefinitionId = Guid.NewGuid(), TenantId = "tenant-1" }));
+
+        Assert.Equal(HttpStatusCode.Forbidden, exception.StatusCode);
+        Assert.Equal("PermissionDenied", exception.Error.Code);
+        Assert.Equal("corr-2", exception.Error.CorrelationId);
+    }
+
+    [Fact]
+    public async Task A_failure_without_the_expected_body_still_throws()
+    {
+        var client = CreateClient(HttpStatusCode.InternalServerError, "not json", out _);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => client.GetStatusAsync(
+            new GetWorkflowStatusRequest { InstanceId = Guid.NewGuid(), TenantId = "tenant-1" }));
+
+        Assert.Equal(HttpStatusCode.InternalServerError, exception.StatusCode);
+        Assert.NotNull(exception.Error.Message);
+    }
+
+    [Fact]
+    public async Task An_empty_body_is_reported_as_a_failure()
+    {
+        var client = CreateClient(HttpStatusCode.OK, "null", out _);
+
+        await Assert.ThrowsAsync<ApiException>(() => client.GetStatusAsync(
+            new GetWorkflowStatusRequest { InstanceId = Guid.NewGuid(), TenantId = "tenant-1" }));
+    }
+
+    [Fact]
+    public async Task A_page_is_part_of_the_query()
+    {
+        var body = JsonSerializer.Serialize(
+            new PagedResult<WorkflowDefinitionDto> { PageNumber = 2, PageSize = 25, TotalCount = 100 },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        await client.ListDefinitionsAsync("tenant 1", new PageRequest { PageNumber = 2, PageSize = 25 });
+
+        var uri = handler.Request!.RequestUri!.AbsoluteUri;
+        Assert.Contains("tenantId=tenant%201", uri, StringComparison.Ordinal);
+        Assert.Contains("pageNumber=2", uri, StringComparison.Ordinal);
+        Assert.Contains("pageSize=25", uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_approval_is_approved_through_its_own_endpoint()
+    {
+        var body = JsonSerializer.Serialize(
+            new ApproveTaskResponse(Guid.NewGuid(), ApprovalStatus.Approved, Guid.NewGuid()),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var approvalTaskId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var response = await client.ApproveAsync(new ApproveTaskRequest
+        {
+            ApprovalTaskId = approvalTaskId,
+            TenantId = "tenant-1",
+        });
+
+        Assert.Equal(ApprovalStatus.Approved, response.Status);
+        Assert.Equal(
+            $"https://workflow.example.test/api/v1/approvals/{approvalTaskId}/approve",
+            handler.Request!.RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public void The_permission_keys_of_the_contract_match_the_platform()
+    {
+        // The contract's values are what an upper system stores in its access control
+        // entries, so they have to be the platform's own values.
+        Assert.Equal("Workflow.Instance.Start", PermissionKeys.WorkflowInstanceStart);
+        Assert.Equal("Workflow.Approval.Decide", PermissionKeys.WorkflowApprovalDecide);
+        Assert.Equal("Workflow.Acl.Manage", PermissionKeys.WorkflowAclManage);
+    }
+}
