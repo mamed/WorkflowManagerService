@@ -9,6 +9,15 @@ public interface IWorkflowRepository
 {
     Task<WorkflowDefinition?> GetDefinitionAsync(Guid definitionId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Returns the newest version of a definition key, which is the one a new instance
+    /// should start from.
+    /// </summary>
+    Task<WorkflowDefinition?> GetLatestDefinitionByKeyAsync(
+        string key,
+        string tenantId,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
         string tenantId,
         CancellationToken cancellationToken);

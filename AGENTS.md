@@ -61,19 +61,30 @@ Layer map: `Core` = domain + ports · `Application` = use cases + policies · `I
 
 The domain rules below are fixed by the spec and are covered by `Core.Tests`. Read them before touching the ACL evaluation or the state machine.
 
-- **Deny overrides Allow, always** — an explicit `Deny` beats an `Allow` from *any* scope in the chain, including a more specific one. This is not the "most specific scope wins" rule; do not implement it that way.
-- **Scope chains are ordered leaf-first** and inheritance stops at the first list whose `InheritanceMode` is `Explicit`. Ancestors above that point are never consulted.
+- **Deny overrides Allow, always** — an explicit `Deny` beats an `Allow` from *any* scope, including a more specific one. This is not the "most specific scope wins" rule; do not implement it that way.
+- **Two hierarchies, evaluated separately** — the platform chain (Tenant → Definition → Instance → Step/ApprovalTask) and the domain chain (an upper system's Project → Task) are independent. Each is evaluated on its own and then combined: a deny in either one denies. A chain with no matching entry has no opinion — it does not veto the other chain.
+- **Scope chains are ordered most-specific-first** and inheritance stops at the first scope that does not inherit from its parent. All lists of one scope belong together and are considered together.
 - **Group membership expands to ancestor groups** — a member of "Junior Devs" is also treated as a member of its parent "Devs", so a group-level entry covers the whole subtree.
-- **Default deny**: no matching entry denies the request. Lists belonging to another tenant are ignored.
+- **Default deny**: no matching entry anywhere denies the request. Lists belonging to another tenant are ignored.
 - **Domain events are raised by aggregates** and drained by the Application layer after the unit of work. `WorkflowInstance` publishes `ApprovalRequestedEvent`; `ApprovalTask` publishes `ApprovalDecidedEvent` — neither publishes both.
 - **The AI Manager contract DTOs live in Core** (`IAiManagerClient`, `AiEvaluationRequest/Result`), because the port is defined in Core and `Client.Contracts` must not reference Core. Phase 4 exposes the public client-facing shape separately.
 - `Core` layout: `Workflows/` (entities, state machine, events) · `Security/` (identity, ACL/ACE, pure evaluation) · `Auditing/` · `Abstractions/` (ports).
+
+## Application layer
+
+- **Pipeline order** is set by each behavior's `Order` (lower runs first, outermost): `Audit` (5) → `CorrelationId` (10) → `Validation` (20) → `Authorization` (30) → handler. The audit behavior wraps the others, so a denied or failed request is still recorded.
+- **Authorization** applies to any request implementing `IAuthorizableRequest`: it checks the permission *and* the tenant (the actor's tenant must match the resource's tenant). A denial throws `AuthorizationDeniedException`.
+- **Approval rules**: approving releases the instance (it resumes and the engine continues), rejecting fails the parent instance with the reason recorded, delegating reassigns the task and keeps it pending.
+- **Extension hooks**: `IPermissionProvider` (register domain permission keys) and `IAclExtensionProvider` (contribute domain access control entries) live in `Application/Security` and are resolved from DI. An upper system that implements them in-process references the **Application** assembly; a system that only integrates over REST/SignalR uses `Client.Contracts` instead.
+- **Domain events are not published yet** — the audit behavior writes one request-level audit record per request. Publishing domain events (outbox, SignalR) is Phase 3 work.
+- The Application layer may reference exactly one package: `Microsoft.Extensions.DependencyInjection.Abstractions`, for the request dispatcher. Everything else it needs lives in Core.
 
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
 - **Phase 1** (`Core`: domain entities, ACL/ACE + pure evaluation, audit model, ports) — done.
-- **Phases 2–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 2** (`Application`: use cases, ACL authorization service, extension hooks, pipeline behaviors) — done.
+- **Phases 3–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
 
 ## Git and host tooling
 

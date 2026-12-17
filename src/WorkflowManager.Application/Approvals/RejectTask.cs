@@ -1,0 +1,73 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Approvals;
+
+/// <summary>
+/// Rejects a gate. A rejection fails the parent workflow instance.
+/// </summary>
+public sealed record RejectTaskRequest
+    : IRequest<RejectTaskResponse>, IValidatableRequest, IAuthorizableRequest
+{
+    public Guid ApprovalTaskId { get; init; }
+
+    public string? Notes { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+
+    public string Action => "Workflow.Approval.Decide";
+
+    public string ResourceType => "ApprovalTask";
+
+    public string ResourceId => ApprovalTaskId.ToString();
+
+    public string RequiredPermission => PermissionKey.WorkflowApprovalDecide.Value;
+
+    public ResourceScope Scope => ResourceScope.ApprovalTask;
+
+    public IEnumerable<ValidationFailure> Validate()
+    {
+        if (ApprovalTaskId == Guid.Empty)
+        {
+            yield return new ValidationFailure(nameof(ApprovalTaskId), "An approval task is required.");
+        }
+    }
+}
+
+public sealed record RejectTaskResponse(Guid ApprovalTaskId, ApprovalStatus Status, Guid InstanceId, WorkflowStatus InstanceStatus);
+
+public sealed class RejectTaskHandler(
+    IApprovalRepository approvalRepository,
+    IWorkflowRepository repository,
+    IActorContext actorContext,
+    IClock clock)
+    : IRequestHandler<RejectTaskRequest, RejectTaskResponse>
+{
+    public async Task<RejectTaskResponse> HandleAsync(
+        RejectTaskRequest request,
+        CancellationToken cancellationToken)
+    {
+        var task = await approvalRepository.GetAsync(request.ApprovalTaskId, cancellationToken)
+            ?? throw new InvalidOperationException($"Approval task {request.ApprovalTaskId} does not exist.");
+
+        task.Reject(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
+
+        var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
+            ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
+
+        // A rejected gate ends the workflow: the instance fails with the reason recorded.
+        if (instance.Status == WorkflowStatus.WaitingForApproval)
+        {
+            instance.Fail(
+                request.Notes ?? $"Approval {task.Id} was rejected.",
+                clock.UtcNow);
+        }
+
+        await approvalRepository.SaveAsync(task, cancellationToken);
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+
+        return new RejectTaskResponse(task.Id, task.Status, instance.Id, instance.Status);
+    }
+}

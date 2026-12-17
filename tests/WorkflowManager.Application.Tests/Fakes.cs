@@ -1,0 +1,298 @@
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Auditing;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Tests;
+
+/// <summary>
+/// A clock that does not move. Tests must never depend on wall-clock time.
+/// </summary>
+public sealed class FakeClock : IClock
+{
+    public FakeClock(DateTimeOffset now) => UtcNow = now;
+
+    public DateTimeOffset UtcNow { get; set; }
+}
+
+public sealed class FakeWorkflowRepository : IWorkflowRepository
+{
+    public Dictionary<Guid, WorkflowDefinition> Definitions { get; } = [];
+
+    public Dictionary<Guid, WorkflowInstance> Instances { get; } = [];
+
+    public Task<WorkflowDefinition?> GetDefinitionAsync(Guid definitionId, CancellationToken cancellationToken) =>
+        Task.FromResult(Definitions.GetValueOrDefault(definitionId));
+
+    public Task<WorkflowDefinition?> GetLatestDefinitionByKeyAsync(
+        string key,
+        string tenantId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Definitions.Values
+            .Where(definition =>
+                string.Equals(definition.Key, key, StringComparison.Ordinal) &&
+                string.Equals(definition.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderByDescending(definition => definition.Version)
+            .FirstOrDefault());
+
+    public Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
+        string tenantId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WorkflowDefinition>>(Definitions.Values
+            .Where(definition => string.Equals(definition.TenantId, tenantId, StringComparison.Ordinal))
+            .ToArray());
+
+    public Task SaveDefinitionAsync(WorkflowDefinition definition, CancellationToken cancellationToken)
+    {
+        Definitions[definition.Id] = definition;
+        return Task.CompletedTask;
+    }
+
+    public Task<WorkflowInstance?> GetInstanceAsync(Guid instanceId, CancellationToken cancellationToken) =>
+        Task.FromResult(Instances.GetValueOrDefault(instanceId));
+
+    public Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
+        string correlationId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
+            .Where(instance => string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal))
+            .ToArray());
+
+    public Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
+    {
+        Instances[instance.Id] = instance;
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeCheckpointRepository : ICheckpointRepository
+{
+    public List<Checkpoint> Checkpoints { get; } = [];
+
+    public Task<Checkpoint?> GetLatestAsync(Guid instanceId, CancellationToken cancellationToken) =>
+        Task.FromResult(Checkpoints
+            .Where(checkpoint => checkpoint.InstanceId == instanceId)
+            .OrderByDescending(checkpoint => checkpoint.Sequence)
+            .FirstOrDefault());
+
+    public Task<IReadOnlyList<Checkpoint>> ListAsync(Guid instanceId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Checkpoint>>(Checkpoints
+            .Where(checkpoint => checkpoint.InstanceId == instanceId)
+            .OrderBy(checkpoint => checkpoint.Sequence)
+            .ToArray());
+
+    public Task AddAsync(Checkpoint checkpoint, CancellationToken cancellationToken)
+    {
+        Checkpoints.Add(checkpoint);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeApprovalRepository : IApprovalRepository
+{
+    public Dictionary<Guid, ApprovalTask> Tasks { get; } = [];
+
+    public Task<ApprovalTask?> GetAsync(Guid approvalTaskId, CancellationToken cancellationToken) =>
+        Task.FromResult(Tasks.GetValueOrDefault(approvalTaskId));
+
+    public Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAsync(
+        string userId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+            .Where(task =>
+                task.Status == ApprovalStatus.Pending &&
+                string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal))
+            .ToArray());
+
+    public Task<IReadOnlyList<ApprovalTask>> ListPendingForGroupAsync(
+        string groupId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+            .Where(task =>
+                task.Status == ApprovalStatus.Pending &&
+                string.Equals(task.AssignedGroupId, groupId, StringComparison.Ordinal))
+            .ToArray());
+
+    public Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationToken)
+    {
+        Tasks[approvalTask.Id] = approvalTask;
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeAclRepository : IAclRepository
+{
+    public List<AccessControlList> Lists { get; } = [];
+
+    public Task<AccessControlList?> GetAsync(Guid aclId, CancellationToken cancellationToken) =>
+        Task.FromResult(Lists.FirstOrDefault(list => list.Id == aclId));
+
+    /// <summary>
+    /// Returns the lists for the requested resource, most specific first, followed by the
+    /// tenant scope. A tenant list applies to every resource of that tenant, so it is
+    /// matched on tenant only.
+    /// </summary>
+    public Task<IReadOnlyList<AccessControlList>> GetScopeChainAsync(
+        ResourceScope scope,
+        string resourceType,
+        string resourceId,
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var chain = Lists
+            .Where(list =>
+                list.Scope != ResourceScope.Tenant &&
+                string.Equals(list.ResourceType, resourceType, StringComparison.Ordinal) &&
+                string.Equals(list.ResourceId, resourceId, StringComparison.Ordinal))
+            .OrderByDescending(list => list.Scope)
+            .ToList();
+
+        chain.AddRange(Lists.Where(list =>
+            list.Scope == ResourceScope.Tenant &&
+            string.Equals(list.TenantId, tenantId, StringComparison.Ordinal)));
+
+        return Task.FromResult<IReadOnlyList<AccessControlList>>(chain);
+    }
+
+    public Task SaveAsync(AccessControlList acl, CancellationToken cancellationToken)
+    {
+        Lists.Add(acl);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeUserGroupRepository : IUserGroupRepository
+{
+    public Dictionary<string, User> Users { get; } = [];
+
+    public List<Group> Groups { get; } = [];
+
+    public List<GroupMember> Memberships { get; } = [];
+
+    public List<UserRole> UserRoles { get; } = [];
+
+    public Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users.GetValueOrDefault(userId));
+
+    public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Group>>(Groups.ToArray());
+
+    public Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<GroupMember>>(Memberships.ToArray());
+
+    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(string userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
+            .Where(role => string.Equals(role.UserId, userId, StringComparison.Ordinal))
+            .ToArray());
+
+    public Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
+        string userId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlySet<string>>(GroupMembershipResolver.Expand(Groups, Memberships, userId));
+
+    public Task SaveUserAsync(User user, CancellationToken cancellationToken)
+    {
+        Users[user.UserId] = user;
+        return Task.CompletedTask;
+    }
+
+    public Task SaveGroupAsync(Group group, CancellationToken cancellationToken)
+    {
+        Groups.Add(group);
+        return Task.CompletedTask;
+    }
+
+    public Task SaveGroupMemberAsync(GroupMember membership, CancellationToken cancellationToken)
+    {
+        Memberships.Add(membership);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
+{
+    public List<string> Calls { get; } = [];
+
+    public Task StartAsync(
+        WorkflowDefinition definition,
+        WorkflowInstance instance,
+        CancellationToken cancellationToken)
+    {
+        Calls.Add($"start:{instance.Id}");
+        return Task.CompletedTask;
+    }
+
+    public Task AdvanceAsync(
+        WorkflowInstance instance,
+        string stepKey,
+        IReadOnlyDictionary<string, string?> context,
+        CancellationToken cancellationToken)
+    {
+        Calls.Add($"advance:{instance.Id}:{stepKey}");
+        return Task.CompletedTask;
+    }
+
+    public Task ResumeAsync(WorkflowInstance instance, string signal, CancellationToken cancellationToken)
+    {
+        Calls.Add($"resume:{instance.Id}:{signal}");
+        return Task.CompletedTask;
+    }
+
+    public Task<EngineExecutionStatus> GetExecutionStatusAsync(
+        Guid instanceId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(EngineExecutionStatus.Running);
+}
+
+public sealed class FakeBackgroundJobScheduler : IBackgroundJobScheduler
+{
+    private int _counter;
+
+    public Task<string> EnqueueAsync(
+        string jobName,
+        IReadOnlyDictionary<string, string?> payload,
+        CancellationToken cancellationToken) =>
+        Task.FromResult($"job-{++_counter}");
+
+    public Task<string> ScheduleAsync(
+        string jobName,
+        IReadOnlyDictionary<string, string?> payload,
+        TimeSpan delay,
+        CancellationToken cancellationToken) =>
+        Task.FromResult($"job-{++_counter}");
+
+    public Task<string> ScheduleRecurringAsync(
+        string jobName,
+        string cronExpression,
+        IReadOnlyDictionary<string, string?> payload,
+        CancellationToken cancellationToken) =>
+        Task.FromResult($"job-{++_counter}");
+
+    public Task<bool> CancelAsync(string jobId, CancellationToken cancellationToken) =>
+        Task.FromResult(true);
+
+    public Task<BackgroundJobStatus> GetStatusAsync(string jobId, CancellationToken cancellationToken) =>
+        Task.FromResult(BackgroundJobStatus.Enqueued);
+}
+
+public sealed class FakeAuditWriter : IAuditWriter
+{
+    public List<AuditEvent> Events { get; } = [];
+
+    public Task WriteAsync(AuditEvent auditEvent, CancellationToken cancellationToken)
+    {
+        Events.Add(auditEvent);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeAiManagerClient : IAiManagerClient
+{
+    public List<AiEvaluationRequest> Requests { get; } = [];
+
+    public Task<AiEvaluationResult> EvaluateAsync(AiEvaluationRequest request, CancellationToken cancellationToken)
+    {
+        Requests.Add(request);
+        return Task.FromResult(new AiEvaluationResult { Succeeded = true, Output = "ok" });
+    }
+}

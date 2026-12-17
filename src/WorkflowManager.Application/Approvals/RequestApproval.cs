@@ -1,0 +1,85 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Approvals;
+
+/// <summary>
+/// Raises a human-in-the-loop gate and parks the workflow instance on it.
+/// </summary>
+public sealed record RequestApprovalRequest
+    : IRequest<RequestApprovalResponse>, IValidatableRequest, IAuthorizableRequest
+{
+    public Guid InstanceId { get; init; }
+
+    public string StepKey { get; init; } = string.Empty;
+
+    public string? AssignedUserId { get; init; }
+
+    public string? AssignedGroupId { get; init; }
+
+    public DateTimeOffset? ExpiresAtUtc { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+
+    public string Action => "Workflow.Approval.Request";
+
+    public string ResourceType => "ApprovalTask";
+
+    public string ResourceId => InstanceId.ToString();
+
+    public string RequiredPermission => PermissionKey.WorkflowApprovalRequest.Value;
+
+    public ResourceScope Scope => ResourceScope.ApprovalTask;
+
+    public IEnumerable<ValidationFailure> Validate()
+    {
+        if (InstanceId == Guid.Empty)
+        {
+            yield return new ValidationFailure(nameof(InstanceId), "An instance is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(StepKey))
+        {
+            yield return new ValidationFailure(nameof(StepKey), "A step key is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(AssignedUserId) && string.IsNullOrWhiteSpace(AssignedGroupId))
+        {
+            yield return new ValidationFailure(nameof(AssignedUserId), "An assignee is required.");
+        }
+    }
+}
+
+public sealed record RequestApprovalResponse(Guid ApprovalTaskId, Guid InstanceId, ApprovalStatus Status);
+
+public sealed class RequestApprovalHandler(
+    IWorkflowRepository repository,
+    IApprovalRepository approvalRepository,
+    IClock clock)
+    : IRequestHandler<RequestApprovalRequest, RequestApprovalResponse>
+{
+    public async Task<RequestApprovalResponse> HandleAsync(
+        RequestApprovalRequest request,
+        CancellationToken cancellationToken)
+    {
+        var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
+            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+
+        var task = ApprovalTask.Request(
+            instance.Id,
+            request.StepKey,
+            request.AssignedUserId,
+            request.AssignedGroupId,
+            clock.UtcNow,
+            request.ExpiresAtUtc);
+
+        instance.RequestApproval(task, clock.UtcNow);
+
+        await approvalRepository.SaveAsync(task, cancellationToken);
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+
+        return new RequestApprovalResponse(task.Id, instance.Id, task.Status);
+    }
+}

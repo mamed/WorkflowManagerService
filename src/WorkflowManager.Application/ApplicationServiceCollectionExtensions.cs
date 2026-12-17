@@ -1,0 +1,66 @@
+using Microsoft.Extensions.DependencyInjection;
+using WorkflowManager.Application.Approvals;
+using WorkflowManager.Application.Behaviors;
+using WorkflowManager.Application.Jobs;
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
+using WorkflowManager.Application.Workflows;
+using WorkflowManager.Core.Abstractions;
+
+namespace WorkflowManager.Application;
+
+/// <summary>
+/// Registers the Application layer. The host only has to call this; the pipeline, the
+/// handlers and the authorization service are wired here.
+/// </summary>
+public static class ApplicationServiceCollectionExtensions
+{
+    public static IServiceCollection AddWorkflowManagerApplication(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddScoped<IRequestDispatcher, RequestDispatcher>();
+        services.AddScoped<IActorContext, ActorContext>();
+
+        // The order in which these are listed is irrelevant: every behavior declares its
+        // own Order, and the dispatcher sorts by it.
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AuditBehavior<,>));
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(CorrelationIdBehavior<,>));
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AuthorizationBehavior<,>));
+
+        services.AddScoped<IAclEvaluator, AclAuthorizationService>();
+        services.AddSingleton<PermissionRegistry>();
+
+        services.AddScoped<IRequestHandler<CreateWorkflowDefinitionRequest, CreateWorkflowDefinitionResponse>,
+            CreateWorkflowDefinitionHandler>();
+        services.AddScoped<IRequestHandler<UpdateWorkflowDefinitionRequest, UpdateWorkflowDefinitionResponse>,
+            UpdateWorkflowDefinitionHandler>();
+        services.AddScoped<IRequestHandler<StartWorkflowRequest, StartWorkflowResponse>,
+            StartWorkflowHandler>();
+        services.AddScoped<IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>,
+            AdvanceWorkflowStepHandler>();
+        services.AddScoped<IRequestHandler<RecordCheckpointRequest, RecordCheckpointResponse>,
+            RecordCheckpointHandler>();
+        services.AddScoped<IRequestHandler<ResumeWorkflowRequest, ResumeWorkflowResponse>,
+            ResumeWorkflowHandler>();
+        services.AddScoped<IRequestHandler<GetWorkflowStatusRequest, GetWorkflowStatusResponse>,
+            GetWorkflowStatusHandler>();
+        services.AddScoped<IRequestHandler<GetWorkflowHistoryRequest, GetWorkflowHistoryResponse>,
+            GetWorkflowHistoryHandler>();
+        services.AddScoped<IRequestHandler<RequestApprovalRequest, RequestApprovalResponse>,
+            RequestApprovalHandler>();
+        services.AddScoped<IRequestHandler<ApproveTaskRequest, ApproveTaskResponse>,
+            ApproveTaskHandler>();
+        services.AddScoped<IRequestHandler<RejectTaskRequest, RejectTaskResponse>,
+            RejectTaskHandler>();
+        services.AddScoped<IRequestHandler<DelegateApprovalRequest, DelegateApprovalResponse>,
+            DelegateApprovalHandler>();
+        services.AddScoped<IRequestHandler<ScheduleJobRequest, ScheduleJobResponse>,
+            ScheduleJobHandler>();
+        services.AddScoped<IRequestHandler<GetJobStatusRequest, GetJobStatusResponse>,
+            GetJobStatusHandler>();
+
+        return services;
+    }
+}

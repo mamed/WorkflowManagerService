@@ -1,0 +1,103 @@
+using Microsoft.Extensions.DependencyInjection;
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
+
+namespace WorkflowManager.Application.Tests;
+
+/// <summary>
+/// Builds the Application layer with the fake ports behind it, so the tests exercise the
+/// real pipeline: validation, correlation, authorization and audit.
+/// </summary>
+public sealed class TestHost : IDisposable
+{
+    public static readonly DateTimeOffset Now = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+
+    private readonly ServiceProvider _provider;
+
+    public TestHost(Action<IServiceCollection>? configure = null)
+    {
+        var services = new ServiceCollection();
+
+        services.AddWorkflowManagerApplication();
+
+        services.AddSingleton<IClock>(new FakeClock(Now));
+        services.AddSingleton<IWorkflowRepository, FakeWorkflowRepository>();
+        services.AddSingleton<ICheckpointRepository, FakeCheckpointRepository>();
+        services.AddSingleton<IApprovalRepository, FakeApprovalRepository>();
+        services.AddSingleton<IAclRepository, FakeAclRepository>();
+        services.AddSingleton<IUserGroupRepository, FakeUserGroupRepository>();
+        services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
+        services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
+        services.AddSingleton<IAuditWriter, FakeAuditWriter>();
+
+        configure?.Invoke(services);
+
+        _provider = services.BuildServiceProvider();
+        Scope = _provider.CreateScope();
+    }
+
+    public IServiceScope Scope { get; }
+
+    public T Get<T>()
+        where T : notnull =>
+        Scope.ServiceProvider.GetRequiredService<T>();
+
+    /// <summary>The actor of the request under test.</summary>
+    public IActorContext Actor
+    {
+        get
+        {
+            var actor = Get<IActorContext>();
+            actor.UserId = "user-1";
+            actor.TenantId = "tenant-1";
+            actor.CorrelationId = "corr-1";
+            return actor;
+        }
+    }
+
+    public FakeAuditWriter Audit => (FakeAuditWriter)Get<IAuditWriter>();
+
+    public FakeWorkflowRepository Workflows => (FakeWorkflowRepository)Get<IWorkflowRepository>();
+
+    public FakeCheckpointRepository Checkpoints => (FakeCheckpointRepository)Get<ICheckpointRepository>();
+
+    public FakeApprovalRepository Approvals => (FakeApprovalRepository)Get<IApprovalRepository>();
+
+    public FakeAclRepository Acls => (FakeAclRepository)Get<IAclRepository>();
+
+    public FakeUserGroupRepository Users => (FakeUserGroupRepository)Get<IUserGroupRepository>();
+
+    public FakeWorkflowEngineAdapter Engine => (FakeWorkflowEngineAdapter)Get<IWorkflowEngineAdapter>();
+
+    public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
+
+    public void Dispose()
+    {
+        Scope.Dispose();
+        _provider.Dispose();
+    }
+}
+
+/// <summary>
+/// Grants a permission to a subject, through the real access control list. The default scope
+/// is the tenant, which applies to every resource of that tenant.
+/// </summary>
+public static class AclTestData
+{
+    public static void Grant(
+        FakeAclRepository acls,
+        string tenantId,
+        string subjectId,
+        SubjectType subjectType,
+        PermissionKey permissionKey,
+        AclEffect effect = AclEffect.Allow,
+        ResourceScope scope = ResourceScope.Tenant,
+        string resourceType = "WorkflowInstance",
+        string resourceId = "instance-1")
+    {
+        var list = AccessControlList.Create(resourceType, resourceId, tenantId, scope, InheritanceMode.Explicit);
+        list.AddEntry(AccessControlEntry.Create(subjectType, subjectId, permissionKey, effect));
+        acls.Lists.Add(list);
+    }
+}

@@ -47,12 +47,14 @@ public class PermissionEvaluatorTests
         string userId = "user-1",
         string tenantId = "tenant-1",
         string[]? groups = null,
-        string[]? roles = null)
+        string[]? roles = null,
+        AccessControlList[]? domainChain = null)
     {
         var request = Request(userId, tenantId);
         return PermissionEvaluator.Evaluate(
             request,
             scopeChain,
+            domainChain ?? [],
             new HashSet<string>(groups ?? [], StringComparer.Ordinal),
             new HashSet<string>(roles ?? [], StringComparer.Ordinal));
     }
@@ -222,6 +224,55 @@ public class PermissionEvaluatorTests
             entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
 
         var decision = Evaluate([acl]);
+
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void A_deny_in_the_domain_hierarchy_overrides_an_allow_in_the_platform_hierarchy()
+    {
+        var platform = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+        var domain = List(
+            ResourceScope.Domain,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Deny)]);
+
+        var decision = Evaluate([platform], domainChain: [domain]);
+
+        Assert.False(decision.IsAllowed);
+        Assert.Equal(AclEffect.Deny, decision.Effect);
+    }
+
+    [Fact]
+    public void An_allow_in_the_domain_hierarchy_grants_access()
+    {
+        var domain = List(
+            ResourceScope.Domain,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.Group, "group-devs", AclEffect.Allow)]);
+
+        var decision = Evaluate([], groups: ["group-devs"], domainChain: [domain]);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void Lists_of_the_same_scope_are_considered_together()
+    {
+        // Two lists at the same scope: the allow and the deny must both be seen.
+        var allow = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+        var deny = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Deny)]);
+
+        var decision = Evaluate([allow, deny]);
 
         Assert.False(decision.IsAllowed);
     }
