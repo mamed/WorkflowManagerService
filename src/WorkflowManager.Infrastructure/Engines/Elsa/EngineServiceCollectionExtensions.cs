@@ -1,4 +1,5 @@
 using Elsa.EntityFrameworkCore.Extensions;
+using Elsa.Workflows.Management;
 using Elsa.Extensions;
 using Elsa.EntityFrameworkCore.Modules.Management;
 using Elsa.EntityFrameworkCore.Modules.Runtime;
@@ -30,6 +31,10 @@ public static class EngineServiceCollectionExtensions
 
         var module = services
             .CreateModule()
+            // The activities of the engine: a definition names its activities by type, so
+            // the registry has to know them before a workflow can be read.
+            .UseWorkflowManagement(feature =>
+                feature.AddActivitiesFrom<global::Elsa.Workflows.Activities.Flowchart.Activities.Flowchart>())
             .UseWorkflowRuntime(feature => feature.UseEntityFrameworkCore(
                 persistence => persistence.UsePostgreSql(migrations, connectionString)))
             .UseWorkflowManagement(feature => feature.UseEntityFrameworkCore(
