@@ -27,4 +27,14 @@ public sealed class GroupMember
             JoinedAtUtc = joinedAtUtc,
         };
     }
+    /// <summary>
+    /// Rebuilds a membership from persisted state.
+    /// </summary>
+    public static GroupMember Restore(string groupId, string userId, DateTimeOffset joinedAtUtc) =>
+        new()
+        {
+            GroupId = groupId,
+            UserId = userId,
+            JoinedAtUtc = joinedAtUtc,
+        };
 }

@@ -1,0 +1,114 @@
+using Microsoft.EntityFrameworkCore;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Workflows;
+using WorkflowManager.Infrastructure.Persistence.Mappings;
+
+namespace WorkflowManager.Infrastructure.Persistence.Repositories;
+
+/// <summary>
+/// Stores workflow definitions and instances.
+/// </summary>
+/// <remarks>
+/// The state of an aggregate is copied into the row when the aggregate is saved, so an
+/// aggregate has to be changed before it is saved, not after. The rows are not written
+/// here: the unit of work commits the whole request in one transaction.
+/// </remarks>
+public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWorkflowRepository
+{
+    public async Task<WorkflowDefinition?> GetDefinitionAsync(
+        Guid definitionId,
+        CancellationToken cancellationToken)
+    {
+        var entity = await context.WorkflowDefinitions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(definition => definition.Id == definitionId, cancellationToken);
+
+        return entity?.ToDomain();
+    }
+
+    public async Task<WorkflowDefinition?> GetLatestDefinitionByKeyAsync(
+        string key,
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var entity = await context.WorkflowDefinitions
+            .AsNoTracking()
+            .Where(definition => definition.Key == key && definition.TenantId == tenantId)
+            .OrderByDescending(definition => definition.Version)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return entity?.ToDomain();
+    }
+
+    public async Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.WorkflowDefinitions
+            .AsNoTracking()
+            .Where(definition => definition.TenantId == tenantId)
+            .OrderBy(definition => definition.Key)
+            .ThenBy(definition => definition.Version)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public async Task SaveDefinitionAsync(WorkflowDefinition definition, CancellationToken cancellationToken)
+    {
+        var entity = await context.WorkflowDefinitions
+            .FirstOrDefaultAsync(stored => stored.Id == definition.Id, cancellationToken);
+
+        if (entity is null)
+        {
+            context.WorkflowDefinitions.Add(definition.ToEntity());
+        }
+        else
+        {
+            context.Entry(entity).CurrentValues.SetValues(definition.ToEntity());
+        }
+
+        return;
+    }
+
+    public async Task<WorkflowInstance?> GetInstanceAsync(
+        Guid instanceId,
+        CancellationToken cancellationToken)
+    {
+        var entity = await context.WorkflowInstances
+            .AsNoTracking()
+            .FirstOrDefaultAsync(instance => instance.Id == instanceId, cancellationToken);
+
+        return entity?.ToDomain();
+    }
+
+    public async Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.WorkflowInstances
+            .AsNoTracking()
+            .Where(instance => instance.CorrelationId == correlationId)
+            .OrderBy(instance => instance.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public async Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
+    {
+        var entity = await context.WorkflowInstances
+            .FirstOrDefaultAsync(stored => stored.Id == instance.Id, cancellationToken);
+
+        if (entity is null)
+        {
+            context.WorkflowInstances.Add(instance.ToEntity());
+        }
+        else
+        {
+            context.Entry(entity).CurrentValues.SetValues(instance.ToEntity());
+        }
+
+        return;
+    }
+}

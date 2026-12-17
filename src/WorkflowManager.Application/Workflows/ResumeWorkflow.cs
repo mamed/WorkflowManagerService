@@ -1,0 +1,70 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Workflows;
+
+/// <summary>
+/// Continues a suspended instance, optionally delivering a signal to the engine.
+/// </summary>
+public sealed record ResumeWorkflowRequest
+    : IRequest<ResumeWorkflowResponse>, IValidatableRequest, IAuthorizableRequest
+{
+    public Guid InstanceId { get; init; }
+
+    /// <summary>Signal delivered to the engine, e.g. "approved".</summary>
+    public string? Signal { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+
+    public string Action => "Workflow.Instance.Resume";
+
+    public string ResourceType => "WorkflowInstance";
+
+    public string ResourceId => InstanceId.ToString();
+
+    public string RequiredPermission => PermissionKey.WorkflowInstanceAdvance.Value;
+
+    public ResourceScope Scope => ResourceScope.WorkflowInstance;
+
+    public IEnumerable<ValidationFailure> Validate()
+    {
+        if (InstanceId == Guid.Empty)
+        {
+            yield return new ValidationFailure(nameof(InstanceId), "An instance is required.");
+        }
+    }
+}
+
+public sealed record ResumeWorkflowResponse(Guid InstanceId, WorkflowStatus Status);
+
+public sealed class ResumeWorkflowHandler(
+    IWorkflowRepository repository,
+    IWorkflowEngineAdapter engine)
+    : IRequestHandler<ResumeWorkflowRequest, ResumeWorkflowResponse>
+{
+    public async Task<ResumeWorkflowResponse> HandleAsync(
+        ResumeWorkflowRequest request,
+        CancellationToken cancellationToken)
+    {
+        var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
+            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+
+        if (instance.Status == WorkflowStatus.WaitingForApproval)
+        {
+            throw new InvalidOperationException(
+                $"Workflow instance {instance.Id} is waiting for approval and cannot be resumed directly.");
+        }
+
+        if (instance.Status == WorkflowStatus.Suspended)
+        {
+            instance.Resume();
+            await repository.SaveInstanceAsync(instance, cancellationToken);
+        }
+
+        await engine.ResumeAsync(instance, request.Signal ?? string.Empty, cancellationToken);
+
+        return new ResumeWorkflowResponse(instance.Id, instance.Status);
+    }
+}

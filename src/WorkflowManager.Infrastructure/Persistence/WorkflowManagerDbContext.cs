@@ -1,0 +1,49 @@
+using Microsoft.EntityFrameworkCore;
+using WorkflowManager.Infrastructure.Persistence.Entities;
+
+namespace WorkflowManager.Infrastructure.Persistence;
+
+/// <summary>
+/// The platform's own database. Every table lives in the isolated <c>workflow_mgr</c> schema
+/// so it never collides with the schemas of the upper domain systems that consume it.
+/// </summary>
+public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbContext> options)
+    : DbContext(options)
+{
+    /// <summary>The PostgreSQL schema that owns every table of this service.</summary>
+    public const string Schema = "workflow_mgr";
+
+    public DbSet<UserEntity> Users => Set<UserEntity>();
+
+    public DbSet<GroupEntity> Groups => Set<GroupEntity>();
+
+    public DbSet<GroupMemberEntity> GroupMembers => Set<GroupMemberEntity>();
+
+    public DbSet<UserRoleEntity> UserRoles => Set<UserRoleEntity>();
+
+    public DbSet<AclEntity> Acls => Set<AclEntity>();
+
+    public DbSet<AceEntity> Aces => Set<AceEntity>();
+
+    public DbSet<WorkflowDefinitionEntity> WorkflowDefinitions => Set<WorkflowDefinitionEntity>();
+
+    public DbSet<WorkflowInstanceEntity> WorkflowInstances => Set<WorkflowInstanceEntity>();
+
+    public DbSet<CheckpointEntity> Checkpoints => Set<CheckpointEntity>();
+
+    public DbSet<ApprovalTaskEntity> ApprovalTasks => Set<ApprovalTaskEntity>();
+
+    public DbSet<AuditEventEntity> AuditEvents => Set<AuditEventEntity>();
+
+    public DbSet<OutboxMessageEntity> OutboxMessages => Set<OutboxMessageEntity>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(modelBuilder);
+
+        modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(WorkflowManagerDbContext).Assembly);
+
+        base.OnModelCreating(modelBuilder);
+    }
+}

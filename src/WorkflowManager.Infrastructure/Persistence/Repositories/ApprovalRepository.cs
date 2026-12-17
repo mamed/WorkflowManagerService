@@ -1,0 +1,61 @@
+using Microsoft.EntityFrameworkCore;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Workflows;
+using WorkflowManager.Infrastructure.Persistence.Mappings;
+
+namespace WorkflowManager.Infrastructure.Persistence.Repositories;
+
+public sealed class ApprovalRepository(WorkflowManagerDbContext context) : IApprovalRepository
+{
+    public async Task<ApprovalTask?> GetAsync(Guid approvalTaskId, CancellationToken cancellationToken)
+    {
+        var entity = await context.ApprovalTasks
+            .AsNoTracking()
+            .FirstOrDefaultAsync(task => task.Id == approvalTaskId, cancellationToken);
+
+        return entity?.ToDomain();
+    }
+
+    public async Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAsync(
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.ApprovalTasks
+            .AsNoTracking()
+            .Where(task => task.Status == nameof(ApprovalStatus.Pending) && task.AssignedUserId == userId)
+            .OrderBy(task => task.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public async Task<IReadOnlyList<ApprovalTask>> ListPendingForGroupAsync(
+        string groupId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.ApprovalTasks
+            .AsNoTracking()
+            .Where(task => task.Status == nameof(ApprovalStatus.Pending) && task.AssignedGroupId == groupId)
+            .OrderBy(task => task.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public async Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationToken)
+    {
+        var entity = await context.ApprovalTasks
+            .FirstOrDefaultAsync(stored => stored.Id == approvalTask.Id, cancellationToken);
+
+        if (entity is null)
+        {
+            context.ApprovalTasks.Add(approvalTask.ToEntity());
+        }
+        else
+        {
+            context.Entry(entity).CurrentValues.SetValues(approvalTask.ToEntity());
+        }
+
+        return;
+    }
+}

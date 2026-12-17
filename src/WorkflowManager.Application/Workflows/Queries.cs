@@ -1,0 +1,175 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Workflows;
+
+/// <summary>
+/// Lists the workflow definitions of the tenant.
+/// </summary>
+public sealed record ListWorkflowDefinitionsRequest
+    : IRequest<ListWorkflowDefinitionsResponse>, IValidatableRequest, IAuthorizableRequest
+{
+    public string TenantId { get; init; } = string.Empty;
+
+    public int PageNumber { get; init; } = 1;
+
+    public int PageSize { get; init; } = 50;
+
+    public string Action => "Workflow.Definition.Read";
+
+    public string ResourceType => "WorkflowDefinition";
+
+    public string ResourceId => "definitions";
+
+    public string RequiredPermission => PermissionKey.WorkflowDefinitionRead.Value;
+
+    public ResourceScope Scope => ResourceScope.Tenant;
+
+    public IEnumerable<ValidationFailure> Validate()
+    {
+        if (string.IsNullOrWhiteSpace(TenantId))
+        {
+            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
+        }
+
+        if (PageNumber < 1)
+        {
+            yield return new ValidationFailure(nameof(PageNumber), "A page number starts at 1.");
+        }
+
+        if (PageSize is < 1 or > 500)
+        {
+            yield return new ValidationFailure(nameof(PageSize), "A page holds between 1 and 500 items.");
+        }
+    }
+}
+
+public sealed record WorkflowDefinitionView(
+    Guid Id,
+    string Key,
+    int Version,
+    string Name,
+    string Description,
+    bool IsActive,
+    string TenantId,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record ListWorkflowDefinitionsResponse(
+    IReadOnlyList<WorkflowDefinitionView> Items,
+    int PageNumber,
+    int PageSize,
+    int TotalCount);
+
+public sealed class ListWorkflowDefinitionsHandler(IWorkflowRepository repository)
+    : IRequestHandler<ListWorkflowDefinitionsRequest, ListWorkflowDefinitionsResponse>
+{
+    public async Task<ListWorkflowDefinitionsResponse> HandleAsync(
+        ListWorkflowDefinitionsRequest request,
+        CancellationToken cancellationToken)
+    {
+        var definitions = await repository.ListDefinitionsAsync(request.TenantId, cancellationToken);
+
+        var ordered = definitions
+            .OrderBy(definition => definition.Key)
+            .ThenBy(definition => definition.Version)
+            .ToArray();
+
+        var items = ordered
+            .Skip((request.PageNumber - 1) * request.PageSize)
+            .Take(request.PageSize)
+            .Select(definition => new WorkflowDefinitionView(
+                definition.Id,
+                definition.Key,
+                definition.Version,
+                definition.Name,
+                definition.Description,
+                definition.IsActive,
+                definition.TenantId,
+                definition.CreatedAtUtc))
+            .ToArray();
+
+        return new ListWorkflowDefinitionsResponse(
+            items,
+            request.PageNumber,
+            request.PageSize,
+            ordered.Length);
+    }
+}
+
+/// <summary>
+/// Lists the workflow instances of one correlation.
+/// </summary>
+public sealed record ListWorkflowInstancesRequest
+    : IRequest<ListWorkflowInstancesResponse>, IValidatableRequest, IAuthorizableRequest
+{
+    public string CorrelationId { get; init; } = string.Empty;
+
+    public string TenantId { get; init; } = string.Empty;
+
+    public string Action => "Workflow.Instance.Read";
+
+    public string ResourceType => "WorkflowInstance";
+
+    public string ResourceId => "instances";
+
+    public string RequiredPermission => PermissionKey.WorkflowInstanceRead.Value;
+
+    public ResourceScope Scope => ResourceScope.Tenant;
+
+    public IEnumerable<ValidationFailure> Validate()
+    {
+        if (string.IsNullOrWhiteSpace(CorrelationId))
+        {
+            yield return new ValidationFailure(nameof(CorrelationId), "A correlation id is required.");
+        }
+    }
+}
+
+public sealed record WorkflowInstanceView(
+    Guid Id,
+    Guid DefinitionId,
+    int DefinitionVersion,
+    string CorrelationId,
+    string? ExternalEntityType,
+    string? ExternalEntityId,
+    string CurrentStepKey,
+    WorkflowStatus Status,
+    string InitiatedByUserId,
+    string TenantId,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset? CompletedAtUtc,
+    string? FailureReason);
+
+public sealed record ListWorkflowInstancesResponse(IReadOnlyList<WorkflowInstanceView> Items);
+
+public sealed class ListWorkflowInstancesHandler(IWorkflowRepository repository)
+    : IRequestHandler<ListWorkflowInstancesRequest, ListWorkflowInstancesResponse>
+{
+    public async Task<ListWorkflowInstancesResponse> HandleAsync(
+        ListWorkflowInstancesRequest request,
+        CancellationToken cancellationToken)
+    {
+        var instances = await repository.ListInstancesByCorrelationAsync(request.CorrelationId, cancellationToken);
+
+        var items = instances
+            .Select(instance => new WorkflowInstanceView(
+                instance.Id,
+                instance.DefinitionId,
+                instance.DefinitionVersion,
+                instance.CorrelationId,
+                instance.ExternalEntityType,
+                instance.ExternalEntityId,
+                instance.CurrentStepKey,
+                instance.Status,
+                instance.InitiatedByUserId,
+                instance.TenantId,
+                instance.CreatedAtUtc,
+                instance.CompletedAtUtc,
+                instance.FailureReason))
+            .ToArray();
+
+        return new ListWorkflowInstancesResponse(items);
+    }
+}

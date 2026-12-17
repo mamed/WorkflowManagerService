@@ -1,0 +1,81 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using WorkflowManager.Infrastructure.Persistence.Entities;
+
+namespace WorkflowManager.Infrastructure.Persistence.Configurations;
+
+public sealed class WorkflowDefinitionEntityConfiguration : IEntityTypeConfiguration<WorkflowDefinitionEntity>
+{
+    public void Configure(EntityTypeBuilder<WorkflowDefinitionEntity> builder)
+    {
+        builder.ToTable("workflow_definitions");
+        builder.HasKey(definition => definition.Id);
+        builder.Property(definition => definition.Key).HasMaxLength(256).IsRequired();
+        builder.Property(definition => definition.Name).HasMaxLength(256).IsRequired();
+        builder.Property(definition => definition.Description).HasMaxLength(1024);
+        builder.Property(definition => definition.TenantId).HasMaxLength(128).IsRequired();
+        builder.Property(definition => definition.ServiceLevelMinutes);
+        builder.HasIndex(definition => new { definition.Key, definition.TenantId, definition.Version }).IsUnique();
+        builder.HasIndex(definition => new { definition.TenantId, definition.IsActive });
+    }
+}
+
+public sealed class WorkflowInstanceEntityConfiguration : IEntityTypeConfiguration<WorkflowInstanceEntity>
+{
+    public void Configure(EntityTypeBuilder<WorkflowInstanceEntity> builder)
+    {
+        builder.ToTable("workflow_instances");
+        builder.HasKey(instance => instance.Id);
+        builder.Property(instance => instance.CorrelationId).HasMaxLength(128).IsRequired();
+        builder.Property(instance => instance.ExternalEntityType).HasMaxLength(128);
+        builder.Property(instance => instance.ExternalEntityId).HasMaxLength(256);
+        builder.Property(instance => instance.CurrentStepKey).HasMaxLength(256);
+        builder.Property(instance => instance.Status).HasMaxLength(32).IsRequired();
+        builder.Property(instance => instance.InitiatedByUserId).HasMaxLength(128).IsRequired();
+        builder.Property(instance => instance.TenantId).HasMaxLength(128).IsRequired();
+        builder.Property(instance => instance.FailureReason).HasMaxLength(1024);
+        builder.Property(instance => instance.DueAtUtc);
+        builder.Property(instance => instance.EngineInstanceId).HasMaxLength(128);
+        builder.HasIndex(instance => instance.DueAtUtc);
+        builder.HasIndex(instance => instance.CorrelationId);
+        builder.HasIndex(instance => new { instance.TenantId, instance.Status });
+        builder.HasIndex(instance => new { instance.ExternalEntityType, instance.ExternalEntityId });
+    }
+}
+
+public sealed class CheckpointEntityConfiguration : IEntityTypeConfiguration<CheckpointEntity>
+{
+    public void Configure(EntityTypeBuilder<CheckpointEntity> builder)
+    {
+        builder.ToTable("checkpoints");
+        builder.HasKey(checkpoint => checkpoint.Id);
+        builder.Property(checkpoint => checkpoint.StepKey).HasMaxLength(256).IsRequired();
+        builder.HasOne<WorkflowInstanceEntity>()
+            .WithMany()
+            .HasForeignKey(checkpoint => checkpoint.InstanceId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(checkpoint => new { checkpoint.InstanceId, checkpoint.Sequence });
+    }
+}
+
+public sealed class ApprovalTaskEntityConfiguration : IEntityTypeConfiguration<ApprovalTaskEntity>
+{
+    public void Configure(EntityTypeBuilder<ApprovalTaskEntity> builder)
+    {
+        builder.ToTable("approval_tasks");
+        builder.HasKey(task => task.Id);
+        builder.Property(task => task.StepKey).HasMaxLength(256).IsRequired();
+        builder.Property(task => task.AssignedUserId).HasMaxLength(128);
+        builder.Property(task => task.AssignedGroupId).HasMaxLength(128);
+        builder.Property(task => task.Status).HasMaxLength(32).IsRequired();
+        builder.Property(task => task.DecisionNotes).HasMaxLength(2048);
+        builder.Property(task => task.DecidedByUserId).HasMaxLength(128);
+        builder.Property(task => task.DelegatedByUserId).HasMaxLength(128);
+        builder.HasOne<WorkflowInstanceEntity>()
+            .WithMany()
+            .HasForeignKey(task => task.InstanceId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(task => new { task.Status, task.AssignedUserId });
+        builder.HasIndex(task => new { task.Status, task.AssignedGroupId });
+    }
+}

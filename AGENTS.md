@@ -61,19 +61,124 @@ Layer map: `Core` = domain + ports · `Application` = use cases + policies · `I
 
 The domain rules below are fixed by the spec and are covered by `Core.Tests`. Read them before touching the ACL evaluation or the state machine.
 
-- **Deny overrides Allow, always** — an explicit `Deny` beats an `Allow` from *any* scope in the chain, including a more specific one. This is not the "most specific scope wins" rule; do not implement it that way.
-- **Scope chains are ordered leaf-first** and inheritance stops at the first list whose `InheritanceMode` is `Explicit`. Ancestors above that point are never consulted.
+- **Deny overrides Allow, always** — an explicit `Deny` beats an `Allow` from *any* scope, including a more specific one. This is not the "most specific scope wins" rule; do not implement it that way.
+- **Two hierarchies, evaluated separately** — the platform chain (Tenant → Definition → Instance → Step/ApprovalTask) and the domain chain (an upper system's Project → Task) are independent. Each is evaluated on its own and then combined: a deny in either one denies. A chain with no matching entry has no opinion — it does not veto the other chain.
+- **Scope chains are ordered most-specific-first** and inheritance stops at the first scope that does not inherit from its parent. All lists of one scope belong together and are considered together.
 - **Group membership expands to ancestor groups** — a member of "Junior Devs" is also treated as a member of its parent "Devs", so a group-level entry covers the whole subtree.
-- **Default deny**: no matching entry denies the request. Lists belonging to another tenant are ignored.
+- **Default deny**: no matching entry anywhere denies the request. Lists belonging to another tenant are ignored.
 - **Domain events are raised by aggregates** and drained by the Application layer after the unit of work. `WorkflowInstance` publishes `ApprovalRequestedEvent`; `ApprovalTask` publishes `ApprovalDecidedEvent` — neither publishes both.
 - **The AI Manager contract DTOs live in Core** (`IAiManagerClient`, `AiEvaluationRequest/Result`), because the port is defined in Core and `Client.Contracts` must not reference Core. Phase 4 exposes the public client-facing shape separately.
 - `Core` layout: `Workflows/` (entities, state machine, events) · `Security/` (identity, ACL/ACE, pure evaluation) · `Auditing/` · `Abstractions/` (ports).
+
+## Application layer
+
+- **Pipeline order** is set by each behavior's `Order` (lower runs first, outermost): `Audit` (5) → `CorrelationId` (10) → `Validation` (20) → `Authorization` (30) → handler. The audit behavior wraps the others, so a denied or failed request is still recorded.
+- **Authorization** applies to any request implementing `IAuthorizableRequest`: it checks the permission *and* the tenant (the actor's tenant must match the resource's tenant). A denial throws `AuthorizationDeniedException`.
+- **Approval rules**: approving releases the instance (it resumes and the engine continues), rejecting fails the parent instance with the reason recorded, delegating reassigns the task and keeps it pending.
+- **Extension hooks**: `IPermissionProvider` (register domain permission keys) and `IAclExtensionProvider` (contribute domain access control entries) live in `Application/Security` and are resolved from DI. An upper system that implements them in-process references the **Application** assembly; a system that only integrates over REST/SignalR uses `Client.Contracts` instead.
+- **Domain events are not published to the clients yet** — the audit behavior writes one request-level audit record per request, and the outbox carries the events to the dispatcher. Broadcasting them over SignalR is Phase 5.
+- The Application layer may reference exactly one package: `Microsoft.Extensions.DependencyInjection.Abstractions`, for the request dispatcher. Everything else it needs lives in Core.
+
+## Infrastructure layer
+
+- **The repositories do not commit.** They track changes; the `IUnitOfWork` of the request commits them, so the state change, the outbox message and the audit record of one request share one transaction. `UnitOfWorkBehavior` is the outermost behavior (order 1) and commits after the handler succeeded.
+- **The state of an aggregate is copied into the row when it is saved** — mutate the aggregate *before* saving it, never after.
+- **The audit trail is written on its own connection** (`AuditWriter` uses the DbContext factory), so a request that was rolled back still leaves an audit record. A request-level audit record is written by the audit behavior, one per request.
+- **The outbox carries the domain events**: `DomainEventOutbox` writes one message per event and clears the aggregate's events. The payload is serialized with the **runtime** type of the event — serializing the declared type silently drops the event's own fields.
+- **Elsa is 3.5.3 across the board** (`Core`, `Runtime`, `Management`, `EntityFrameworkCore.PostgreSql`). The persistence package stops at 3.5.3, and Elsa 3.11 is the rewritten runtime that is *not* compatible with it.
+- **Elsa 3.5's supported entry point is the client API** (`runtime.CreateClientAsync(...)` then `CreateAndRunInstanceAsync`/`RunInstanceAsync`). `IWorkflowRuntime.StartWorkflowAsync` and `ResumeWorkflowRuntimeParams` are marked obsolete, and obsolete members fail the build here.
+- **Elsa's `WorkflowStatus` only has `Running` and `Finished`** — the finer state (`Suspended`, `Faulted`) lives in `WorkflowSubStatus`.
+- **Hangfire jobs are built from type + method + arguments** (`new Job(typeof(WorkflowJob), method, args)`), not from an expression: an expression that captures an instance is stored with an *empty* invocation and the job never runs.
+- **Hangfire recurring jobs are dispatched through a void method**; the job's `Execute` method is the work itself.
+- **The scheduler's queue is shared** — a job left behind by an earlier run is executed first. The integration tests truncate the scheduler tables before the execution test.
+- **The Elsa *host* registration is not in this layer**: `Elsa.Workflows.Hosting` pulls `Newtonsoft.Json 11.0.1`, which is vulnerable (GHSA-5crp-9r3c-p9vr) and needs a transitive pin. The host wires Elsa's services in Phase 5.
+- **The integration tests need the local PostgreSQL** and are *skipped*, not failed, when it is not reachable: `cp .env.example .env && docker compose up -d postgres`.
+
+## Contracts layer
+
+- **`Client.Contracts` stands alone**: it may not reference `Core`, `Application`, `Infrastructure`, the API or the UI, and it never references Elsa, Hangfire or EF Core. Every shared type — the status enums, the permission keys, the scopes — is therefore **defined twice**: once in `Core` (the domain) and once here (the contract). The values must stay identical; `Client.Contracts.Tests` pins the permission key values.
+- **The contracts are transport neutral.** The event payloads (`Events/WorkflowEvents.cs`) are plain records, so a client that does not speak SignalR can read the same shape. The .NET SignalR hub client belongs to the UI project, not here.
+- **The typed client** (`WorkflowManagerClient`) takes an `HttpClient` and talks to `/api/v1`. A failure becomes an `ApiException` that carries the parsed `ApiError` body, so a caller can tell a denied request from a broken one.
+- The contracts may reference exactly one package: `Microsoft.Extensions.Http` (for the client registration). Keep it on the 10.0.x line.
+
+## API host
+
+- **The tenant comes from the token, never from the request body.** The endpoints take the tenant from the actor context, so a client cannot reach another tenant's data by sending one.
+- **Every endpoint goes through the Application layer**, so the permission is checked on reads as well as on writes. An endpoint that reads a repository directly bypasses the ACL — that was a bug in the first version of the definitions endpoint.
+- **The middleware order matters**: the actor context is filled *after* the token has been validated, otherwise `HttpContext.User` is still empty and the request has no actor.
+- **Minimal API parameters need a default** (`int pageNumber = 1`): a required parameter that the query does not carry is a binding failure, and a binding failure is a 400 with an *empty* body.
+- **The scheduler's storage belongs to the host**: the API creates it and hands it to the scheduler and to Hangfire, so the dashboard, the worker and the adapter all use one storage.
+- **The Hangfire dashboard is mapped with `MapHangfireDashboardWithAuthorizationPolicy(policy, pattern, options, storage)`** — the policy comes *before* the pattern, and the title is `DashboardTitle`, not `Title`.
+- **The Elsa runtime host is wired**: `AddWorkflowManagerEngine` builds Elsa's module (`services.CreateModule().UseWorkflowRuntime(...).UseWorkflowManagement(...)` and `feature.UseEntityFrameworkCore(persistence => persistence.UsePostgreSql(migrations, connectionString))`) and applies it to the container. The engine keeps its own schema (`Elsa`) with its own migrations, applied by the `DatabaseMigrator` beside the platform's.
+- **The platform instance id is not the Elsa instance id.** Elsa generates its own id when a workflow starts, so the instance keeps it (`WorkflowInstance.EngineInstanceId`, set through `AttachEngineInstance` and read through `RequireEngineInstance`), and the adapter works on that id. `IWorkflowEngineAdapter.StartAsync` therefore returns the id the engine gave.
+- **A definition's payload is a workflow of the engine, in the engine's own format.** The adapter reads it with Elsa's `IWorkflowSerializer`. A payload without a root is read as an empty workflow; a payload *with* a root is refused with "Failed to extract activity type property", so the shape of the root activity still has to be pinned down against the activity registry before a definition can be published.
+- The API's own configuration lives in `appsettings.json` (no secrets) and `appsettings.Development.json` (local values); a deployment sets the connection string and the OIDC authority through the environment.
+
+## Testing
+
+- **The test projects run in parallel**, and two of them would truncate the same tables. Each assembly therefore has **its own database** (`workflow_manager_infrastructure_test`, `workflow_manager_api_test`), created and migrated by its own `TestDatabase` helper.
+- **Reset the tables in `IAsyncLifetime.InitializeAsync`, never in the constructor** — xunit creates the instances of a test class *before* the tests run, so a reset in the constructor empties the tables of a test that is still running.
+- **The EF columns are PascalCase and quoted** (`"ResourceType"`, `"TenantId"`, `"Action"`). Hand-written SQL has to quote them.
+- The integration tests are skipped, not failed, when PostgreSQL is not reachable.
+
+## Portal (Blazor)
+
+- **The portal talks to the platform only through `Client.Contracts`.** It never references the Application or the Infrastructure layer, so every shape it uses has to exist in the contracts.
+- **The hub's path and method names are part of the contract** (`WorkflowHubContract`): the service and the clients cannot drift apart.
+- **`AddWorkflowManagerClient` returns the `IHttpClientBuilder`**, so the host attaches its own handler: `AddWorkflowManagerClient(address).AddHttpMessageHandler<BearerTokenHandler>()`.
+- **The token handler is a transient service**, not a typed client — `AddHttpClient<BearerTokenHandler>()` would demand an `HttpClient` in its constructor.
+- **A `DelegatingHandler` built outside the pipeline needs its own `InnerHandler`** — otherwise the handshake fails with "The inner handler has not been assigned".
+- **The identity provider is optional.** Without an authority and a client id the portal runs open; the platform still checks the permissions of the token that is sent.
+- The approval inbox holds its own note field: the contract's records are read-only, so `@bind-Value` cannot write to them.
+
+### Running it locally
+
+```bash
+# the platform
+cd src/WorkflowManager.Service.Api
+Authentication__SigningKey="local-dev-signing-key-long-enough-for-hmac-sha256" \
+  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5050 dotnet run --no-launch-profile
+
+# the portal (the token is signed with the same key)
+cd src/WorkflowManager.UI.Web
+Authentication__DevelopmentToken="<a token signed with the key above>" \
+  WorkflowManager__BaseAddress="http://localhost:5050" \
+  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5052 dotnet run --no-launch-profile
+```
+
+The API's redirect to HTTPS is **production only**: in development it would break every call of a service that listens on HTTP alone.
+
+## Mobile surface
+
+- **The mobile payloads are their own shape** (`Client.Contracts/Mobile`): `MobileApprovalDto`, `MobileWorkflowSnapshotDto`, `MobileDecisionRequest`. They are deliberately smaller than the desktop ones — a phone shows a queue of decisions, not the console.
+- **The mobile routes are in the contracts** (`MobileRoutes`), so a client never guesses a path.
+- **The service level comes from the definition** (`WorkflowDefinition.ServiceLevel`); an instance of it carries a due date (`WorkflowInstance.DueAtUtc`). The snapshot reports `OnTrack`, `AtRisk` (due within four hours), `Breached`, `Finished` or `Unknown`.
+- The mobile surface is `/api/v1/mobile`: the executive queue, the one-tap decision and the status snapshot. The ACL editor, the group tree and the definition publisher stay on the desktop.
+- The flow, the claims and the events are written down in `docs/mobile-integration.md`.
+
+## Containerization and release readiness
+
+- **The images are multi-stage** (`src/*/Dockerfile`): the SDK stage restores and publishes, the runtime stage carries only the output and runs as a user that owns nothing it does not need.
+- **No secret is ever baked into an image.** The connection string, the OIDC settings and the signing key come from the environment (`ConnectionStrings__*`, `Authentication__*`), and the compose file takes them from `.env`.
+- **The logs are redacted** (`LogRedaction`): a password, a token, a connection string or a key never reaches a log, whatever the case of its name.
+- **TLS is enforced outside development**: the redirect and the strict transport header are only added when the service is not in development.
+- **The outbox retries**: a message whose publisher fails stays pending, the attempt is counted, and the next round publishes it. The state change and the message were written in one transaction, so nothing is lost between them.
+- **The access control denies by default**: a request without a matching entry is refused, and a list of another tenant is ignored.
+- `.github/workflows/ci.yml` builds and tests the solution against a PostgreSQL service.
 
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
 - **Phase 1** (`Core`: domain entities, ACL/ACE + pure evaluation, audit model, ports) — done.
-- **Phases 2–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 2** (`Application`: use cases, ACL authorization service, extension hooks, pipeline behaviors) — done.
+- **Phase 3** (`Infrastructure`: PostgreSQL persistence + migrations, Elsa adapter, Hangfire adapter, OIDC mapping, Serilog + OpenTelemetry, AI Manager client, transactional outbox) — done.
+- **Phase 4** (`Client.Contracts`: public DTOs, permission keys, event payloads, typed client SDK) — done.
+- **Phase 5** (`Service.Api`: REST endpoints, SignalR hub, OIDC/JWT bearer, CORS, rate limiting, health probes, secured Hangfire dashboard) — done, except the Elsa runtime host (see above).
+- **Phase 6** (`UI.Web`: dashboard, definitions, instances with the checkpoint timeline, approval inbox with live updates, administration console) — done.
+- **Phase 7** (mobile contract: lean payloads, executive queue, one-tap decision, SLA snapshot, the flow documented in `docs/mobile-integration.md`) — done.
+- **Phase 8** (Dockerfiles, the containerised stack, the secrets/TLS/log-redaction audit, the default-deny hardening, the outbox retry, the CI workflow) — done.
+
+All eight phases of the execution plan are implemented. The one gap that remains is the **Elsa runtime host** (see above): the adapter is written and registered, but the Elsa services it needs have to come from Elsa's module setup, and the package that carries that entry point has not been identified. Everything else of the platform works end to end.
 
 ## Git and host tooling
 

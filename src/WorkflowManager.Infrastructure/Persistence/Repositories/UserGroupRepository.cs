@@ -1,0 +1,119 @@
+using Microsoft.EntityFrameworkCore;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Infrastructure.Persistence.Mappings;
+
+namespace WorkflowManager.Infrastructure.Persistence.Repositories;
+
+public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUserGroupRepository
+{
+    public async Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken)
+    {
+        var entity = await context.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(user => user.UserId == userId, cancellationToken);
+
+        return entity?.ToDomain();
+    }
+
+    public async Task<IReadOnlyList<Group>> ListGroupsAsync(
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.Groups
+            .AsNoTracking()
+            .Where(group => group.TenantId == tenantId)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public async Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.GroupMembers
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public async Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.UserRoles
+            .AsNoTracking()
+            .Where(role => role.UserId == userId)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public async Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        var groups = await context.Groups
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        var memberships = await context.GroupMembers
+            .AsNoTracking()
+            .Where(membership => membership.UserId == userId)
+            .ToListAsync(cancellationToken);
+
+        return GroupMembershipResolver.Expand(
+            groups.Select(entity => entity.ToDomain()),
+            memberships.Select(entity => entity.ToDomain()),
+            userId);
+    }
+
+    public async Task SaveUserAsync(User user, CancellationToken cancellationToken)
+    {
+        var entity = await context.Users
+            .FirstOrDefaultAsync(stored => stored.UserId == user.UserId, cancellationToken);
+
+        if (entity is null)
+        {
+            context.Users.Add(user.ToEntity());
+        }
+        else
+        {
+            context.Entry(entity).CurrentValues.SetValues(user.ToEntity());
+        }
+
+        return;
+    }
+
+    public async Task SaveGroupAsync(Group group, CancellationToken cancellationToken)
+    {
+        var entity = await context.Groups
+            .FirstOrDefaultAsync(stored => stored.GroupId == group.GroupId, cancellationToken);
+
+        if (entity is null)
+        {
+            context.Groups.Add(group.ToEntity());
+        }
+        else
+        {
+            context.Entry(entity).CurrentValues.SetValues(group.ToEntity());
+        }
+
+        return;
+    }
+
+    public async Task SaveGroupMemberAsync(GroupMember membership, CancellationToken cancellationToken)
+    {
+        var exists = await context.GroupMembers
+            .AnyAsync(
+                stored => stored.GroupId == membership.GroupId && stored.UserId == membership.UserId,
+                cancellationToken);
+
+        if (!exists)
+        {
+            context.GroupMembers.Add(membership.ToEntity());
+        }
+    }
+}

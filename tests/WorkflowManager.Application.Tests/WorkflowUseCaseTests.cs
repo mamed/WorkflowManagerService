@@ -1,0 +1,265 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Workflows;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Tests;
+
+public class WorkflowUseCaseTests
+{
+    private static void AllowStart(TestHost host) =>
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowInstanceStart);
+
+    private static void AllowAll(TestHost host)
+    {
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceStart);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceAdvance);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceRead);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowApprovalRequest);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowApprovalDecide);
+    }
+
+    private static WorkflowDefinition AddDefinition(TestHost host)
+    {
+        var definition = WorkflowDefinition.Create(
+            "invoice-approval",
+            1,
+            "Invoice Approval",
+            "Two-step approval",
+            "{}",
+            "tenant-1",
+            TestHost.Now);
+
+        host.Workflows.Definitions[definition.Id] = definition;
+        return definition;
+    }
+
+    [Fact]
+    public async Task Starting_a_workflow_creates_a_running_instance_and_starts_the_engine()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowStart(host);
+        var definition = AddDefinition(host);
+
+        var response = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest
+            {
+                DefinitionId = definition.Id,
+                ExternalEntityType = "Task",
+                ExternalEntityId = "1042",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.NotEqual(Guid.Empty, response.InstanceId);
+        Assert.Equal(WorkflowStatus.Running, response.Status);
+        Assert.Equal("corr-1", response.CorrelationId);
+
+        var instance = host.Workflows.Instances[response.InstanceId];
+        Assert.Equal("Task", instance.ExternalEntityType);
+        Assert.Equal("1042", instance.ExternalEntityId);
+        Assert.Equal("user-1", instance.InitiatedByUserId);
+        Assert.Contains($"start:{response.InstanceId}", host.Engine.Calls);
+    }
+
+    [Fact]
+    public async Task The_domain_events_of_a_started_workflow_reach_the_outbox()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowStart(host);
+        var definition = AddDefinition(host);
+
+        await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest
+            {
+                DefinitionId = definition.Id,
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        var message = Assert.Single(host.Outbox.Messages);
+        Assert.Equal("WorkflowStartedEvent", message.MessageType);
+        Assert.Equal("corr-1", message.CorrelationId);
+        Assert.Equal("tenant-1", message.TenantId);
+        Assert.Contains("instanceId", message.Payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Advancing_a_step_moves_the_instance_and_tells_the_engine()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.Equal("manager-review", response.CurrentStepKey);
+        Assert.Contains($"advance:{started.InstanceId}:manager-review", host.Engine.Calls);
+    }
+
+    [Fact]
+    public async Task Recording_a_checkpoint_stores_it_and_advances_the_instance()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<RecordCheckpointRequest, RecordCheckpointResponse>(
+            new RecordCheckpointRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "review",
+                Sequence = 2,
+                EngineBookmark = "bookmark-1",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.NotEqual(Guid.Empty, response.CheckpointId);
+        var checkpoint = Assert.Single(host.Checkpoints.Checkpoints);
+        Assert.Equal("review", checkpoint.StepKey);
+        Assert.Equal(2, checkpoint.Sequence);
+        Assert.Equal("bookmark-1", checkpoint.EngineBookmark);
+        Assert.Equal("review", host.Workflows.Instances[started.InstanceId].CurrentStepKey);
+    }
+
+    [Fact]
+    public async Task A_suspended_instance_can_be_resumed()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var instance = host.Workflows.Instances[started.InstanceId];
+        instance.Suspend();
+        await host.Workflows.SaveInstanceAsync(instance, CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<ResumeWorkflowRequest, ResumeWorkflowResponse>(
+            new ResumeWorkflowRequest { InstanceId = started.InstanceId, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        Assert.Equal(WorkflowStatus.Running, response.Status);
+        Assert.Contains($"resume:{started.InstanceId}:", host.Engine.Calls);
+    }
+
+    [Fact]
+    public async Task An_instance_waiting_for_approval_cannot_be_resumed_directly()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var instance = host.Workflows.Instances[started.InstanceId];
+        var task = ApprovalTask.Request(instance.Id, "signoff", "user-2", null, TestHost.Now, null);
+        instance.RequestApproval(task, TestHost.Now);
+        await host.Workflows.SaveInstanceAsync(instance, CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.Dispatcher.SendAsync<ResumeWorkflowRequest, ResumeWorkflowResponse>(
+                new ResumeWorkflowRequest { InstanceId = started.InstanceId, TenantId = "tenant-1" },
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_history_of_an_instance_lists_its_checkpoints_in_order()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        foreach (var sequence in new[] { 3, 1, 2 })
+        {
+            await host.Dispatcher.SendAsync<RecordCheckpointRequest, RecordCheckpointResponse>(
+                new RecordCheckpointRequest
+                {
+                    InstanceId = started.InstanceId,
+                    StepKey = $"step-{sequence}",
+                    Sequence = sequence,
+                    TenantId = "tenant-1",
+                },
+                CancellationToken.None);
+        }
+
+        var history = await host.Dispatcher.SendAsync<GetWorkflowHistoryRequest, GetWorkflowHistoryResponse>(
+            new GetWorkflowHistoryRequest { InstanceId = started.InstanceId, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        Assert.Equal([1, 2, 3], history.Checkpoints.Select(checkpoint => checkpoint.Sequence).ToArray());
+    }
+
+    [Fact]
+    public async Task A_request_with_missing_input_fails_validation_before_any_state_change()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+
+        var exception = await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+                new StartWorkflowRequest { DefinitionId = Guid.Empty, TenantId = "tenant-1" },
+                CancellationToken.None));
+
+        Assert.Contains(exception.Failures, failure => failure.Field == nameof(StartWorkflowRequest.DefinitionId));
+        Assert.Empty(host.Workflows.Instances);
+    }
+
+    [Fact]
+    public async Task Updating_a_definition_publishes_a_new_version_and_deactivates_the_old_one()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        var definition = AddDefinition(host);
+
+        var response = await host.Dispatcher.SendAsync<UpdateWorkflowDefinitionRequest, UpdateWorkflowDefinitionResponse>(
+            new UpdateWorkflowDefinitionRequest
+            {
+                Key = "invoice-approval",
+                DefinitionPayload = "{\"v\":2}",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.Equal(2, response.Version);
+        Assert.False(definition.IsActive);
+        Assert.Equal(2, host.Workflows.Definitions.Count);
+    }
+}

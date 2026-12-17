@@ -1,0 +1,10 @@
+@inject NavigationManager Navigation
+
+<AuthorizeView>
+    <Authorized>
+        <MudText Typo="Typo.body2" Class="mr-3">@context.User.Identity?.Name</MudText>
+    </Authorized>
+    <NotAuthorized>
+        <MudText Typo="Typo.body2">Not signed in</MudText>
+    </NotAuthorized>
+</AuthorizeView>

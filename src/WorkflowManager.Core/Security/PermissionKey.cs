@@ -17,10 +17,14 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     }
 
     public static readonly PermissionKey WorkflowDefinitionRead = Create("Workflow.Definition.Read");
+    public static readonly PermissionKey WorkflowDefinitionWrite = Create("Workflow.Definition.Write");
     public static readonly PermissionKey WorkflowInstanceStart = Create("Workflow.Instance.Start");
     public static readonly PermissionKey WorkflowInstanceRead = Create("Workflow.Instance.Read");
+    public static readonly PermissionKey WorkflowInstanceAdvance = Create("Workflow.Instance.Advance");
+    public static readonly PermissionKey WorkflowApprovalRequest = Create("Workflow.Approval.Request");
     public static readonly PermissionKey WorkflowApprovalDecide = Create("Workflow.Approval.Decide");
     public static readonly PermissionKey WorkflowAclManage = Create("Workflow.Acl.Manage");
+    public static readonly PermissionKey WorkflowJobManage = Create("Workflow.Job.Manage");
 
     public bool Equals(PermissionKey? other) =>
         other is not null && string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);

@@ -51,4 +51,27 @@ public sealed class Checkpoint
             CreatedAtUtc = createdAtUtc,
         };
     }
+    /// <summary>
+    /// Rebuilds a checkpoint from persisted state.
+    /// </summary>
+    public static Checkpoint Restore(
+        Guid id,
+        Guid instanceId,
+        string stepKey,
+        int sequence,
+        string? statePayload,
+        string? engineBookmark,
+        bool isResumable,
+        DateTimeOffset createdAtUtc) =>
+        new()
+        {
+            Id = id,
+            InstanceId = instanceId,
+            StepKey = stepKey,
+            Sequence = sequence,
+            StatePayload = statePayload,
+            EngineBookmark = engineBookmark,
+            IsResumable = isResumable,
+            CreatedAtUtc = createdAtUtc,
+        };
 }

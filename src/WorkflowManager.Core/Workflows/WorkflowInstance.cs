@@ -38,7 +38,19 @@ public sealed class WorkflowInstance : AggregateRoot
 
     public DateTimeOffset? CompletedAtUtc { get; private set; }
 
+    /// <summary>
+    /// When the instance is due. It is the start of the run plus the service level of the
+    /// definition; without a service level the instance carries no due date.
+    /// </summary>
+    public DateTimeOffset? DueAtUtc { get; private set; }
+
     public string? FailureReason { get; private set; }
+
+    /// <summary>
+    /// The workflow the engine started for this instance. The engine gives the workflow an
+    /// id of its own, so the instance has to keep it to be able to continue the workflow.
+    /// </summary>
+    public string? EngineInstanceId { get; private set; }
 
     public static WorkflowInstance Create(
         WorkflowDefinition definition,
@@ -61,6 +73,9 @@ public sealed class WorkflowInstance : AggregateRoot
             ExternalEntityType = externalEntityType?.Trim(),
             ExternalEntityId = externalEntityId?.Trim(),
             CurrentStepKey = string.Empty,
+            DueAtUtc = definition.ServiceLevel is null
+                ? null
+                : createdAtUtc.Add(definition.ServiceLevel.Value),
             Status = WorkflowStatus.Draft,
             InitiatedByUserId = initiatedByUserId.Trim(),
             TenantId = definition.TenantId,
@@ -142,6 +157,30 @@ public sealed class WorkflowInstance : AggregateRoot
         });
     }
 
+    /// <summary>
+    /// Keeps the id of the workflow the engine started. It is set once: the engine does not
+    /// replace the workflow of an instance.
+    /// </summary>
+    public void AttachEngineInstance(string engineInstanceId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(engineInstanceId);
+
+        if (EngineInstanceId is not null && !string.Equals(EngineInstanceId, engineInstanceId.Trim(), StringComparison.Ordinal))
+        {
+            throw new WorkflowTransitionException(
+                $"The workflow instance {Id} already runs the engine workflow {EngineInstanceId}.");
+        }
+
+        EngineInstanceId = engineInstanceId.Trim();
+    }
+
+    /// <summary>
+    /// The workflow of the engine, when one was started.
+    /// </summary>
+    public string RequireEngineInstance() =>
+        EngineInstanceId ?? throw new WorkflowTransitionException(
+            $"The workflow instance {Id} has no engine workflow, so it cannot be continued.");
+
     public void Suspend() => TransitionTo(WorkflowStatus.Suspended);
 
     public void Resume() => TransitionTo(WorkflowStatus.Running);
@@ -200,4 +239,41 @@ public sealed class WorkflowInstance : AggregateRoot
                 $"Workflow instance {Id} is in terminal state {Status} and cannot be modified.");
         }
     }
+    /// <summary>
+    /// Rebuilds an instance from persisted state, keeping its identity and status.
+    /// </summary>
+    public static WorkflowInstance Restore(
+        Guid id,
+        Guid definitionId,
+        int definitionVersion,
+        string correlationId,
+        string? externalEntityType,
+        string? externalEntityId,
+        string currentStepKey,
+        WorkflowStatus status,
+        string initiatedByUserId,
+        string tenantId,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset? completedAtUtc,
+        string? failureReason,
+        DateTimeOffset? dueAtUtc = null,
+        string? engineInstanceId = null) =>
+        new()
+        {
+            Id = id,
+            DefinitionId = definitionId,
+            DefinitionVersion = definitionVersion,
+            CorrelationId = correlationId,
+            ExternalEntityType = externalEntityType,
+            ExternalEntityId = externalEntityId,
+            CurrentStepKey = currentStepKey,
+            Status = status,
+            InitiatedByUserId = initiatedByUserId,
+            TenantId = tenantId,
+            CreatedAtUtc = createdAtUtc,
+            CompletedAtUtc = completedAtUtc,
+            FailureReason = failureReason,
+            DueAtUtc = dueAtUtc,
+            EngineInstanceId = engineInstanceId,
+        };
 }

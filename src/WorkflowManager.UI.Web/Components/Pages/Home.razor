@@ -1,7 +1,111 @@
-﻿@page "/"
+@page "/"
+@inject WorkflowManagerClient Client
+@inject WorkflowHubConnection Hub
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Dashboard</PageTitle>
 
-<h1>Hello, world!</h1>
+<MudText Typo="Typo.h4" Class="mb-4">Dashboard</MudText>
 
-Welcome to your new app.
+<MudGrid>
+    <MudItem xs="12" md="4">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.subtitle2">Definitions</MudText>
+            <MudText Typo="Typo.h3">@_definitionCount</MudText>
+        </MudPaper>
+    </MudItem>
+    <MudItem xs="12" md="4">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.subtitle2">Approvals waiting</MudText>
+            <MudText Typo="Typo.h3">@_approvalCount</MudText>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+<MudPaper Class="pa-4 mt-6" Elevation="1">
+    <MudText Typo="Typo.h6" Class="mb-2">Live events</MudText>
+    <MudText Typo="Typo.body2" Class="mb-4">@(_live ? "The live channel is connected." : "The live channel is not connected.")</MudText>
+
+    @if (_events.Count == 0)
+    {
+        <MudText Typo="Typo.body2">Nothing has arrived yet.</MudText>
+    }
+    else
+    {
+        <MudTable Items="_events" Dense="true" Hover="true" Elevation="0">
+            <HeaderContent>
+                <MudTh>When</MudTh>
+                <MudTh>Event</MudTh>
+                <MudTh>Instance</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="received">
+                <MudTd DataLabel="When">@received.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss")</MudTd>
+                <MudTd DataLabel="Event">@received.GetType().Name</MudTd>
+                <MudTd DataLabel="Instance">@InstanceOf(received)</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    private List<WorkflowEvent> _events = [];
+    private int _definitionCount;
+    private int _approvalCount;
+    private bool _live;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _events = Hub.Events;
+
+        Hub.OnEvent += _ =>
+        {
+            InvokeAsync(StateHasChanged);
+            return Task.CompletedTask;
+        };
+
+        try
+        {
+            await Hub.StartAsync(CancellationToken.None);
+            await Hub.SubscribeAsync(CancellationToken.None);
+            _live = true;
+        }
+        catch (Exception)
+        {
+            // The portal stays usable without the live channel.
+            _live = false;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var definitions = await Client.ListDefinitionsAsync(string.Empty);
+            _definitionCount = definitions.TotalCount;
+        }
+        catch (Exception)
+        {
+            _definitionCount = 0;
+        }
+
+        try
+        {
+            var approvals = await Client.ListPendingApprovalsAsync();
+            _approvalCount = approvals.TotalCount;
+        }
+        catch (Exception)
+        {
+            _approvalCount = 0;
+        }
+    }
+
+    private static string InstanceOf(WorkflowEvent received) => received switch
+    {
+        WorkflowStatusChangedEvent status => status.InstanceId.ToString(),
+        CheckpointRecordedEvent checkpoint => checkpoint.InstanceId.ToString(),
+        ApprovalRequestedEvent requested => requested.InstanceId.ToString(),
+        ApprovalResolvedEvent resolved => resolved.InstanceId.ToString(),
+        _ => string.Empty,
+    };
+}

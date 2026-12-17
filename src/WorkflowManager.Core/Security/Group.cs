@@ -33,4 +33,19 @@ public sealed class Group
             ParentGroupId = parentGroupId?.Trim(),
         };
     }
+    /// <summary>
+    /// Rebuilds a group from persisted state.
+    /// </summary>
+    public static Group Restore(
+        string groupId,
+        string tenantId,
+        string name,
+        string? parentGroupId) =>
+        new()
+        {
+            GroupId = groupId,
+            TenantId = tenantId,
+            Name = name,
+            ParentGroupId = parentGroupId,
+        };
 }

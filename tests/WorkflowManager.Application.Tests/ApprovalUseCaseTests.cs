@@ -1,0 +1,203 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Approvals;
+using WorkflowManager.Application.Workflows;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Tests;
+
+public class ApprovalUseCaseTests
+{
+    private static void Allow(TestHost host)
+    {
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceStart);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceAdvance);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowApprovalRequest);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowApprovalDecide);
+    }
+
+    private static WorkflowDefinition AddDefinition(TestHost host)
+    {
+        var definition = WorkflowDefinition.Create(
+            "invoice-approval",
+            1,
+            "Invoice Approval",
+            "Two-step approval",
+            "{}",
+            "tenant-1",
+            TestHost.Now);
+
+        host.Workflows.Definitions[definition.Id] = definition;
+        return definition;
+    }
+
+    private static async Task<Guid> StartInstanceAsync(TestHost host)
+    {
+        var definition = AddDefinition(host);
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        return started.InstanceId;
+    }
+
+    [Fact]
+    public async Task Requesting_an_approval_parks_the_instance()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var response = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "user-2",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.Equal(ApprovalStatus.Pending, response.Status);
+        Assert.Equal(WorkflowStatus.WaitingForApproval, host.Workflows.Instances[instanceId].Status);
+    }
+
+    [Fact]
+    public async Task Approving_a_gate_releases_the_instance()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "user-1",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        var approved = await host.Dispatcher.SendAsync<ApproveTaskRequest, ApproveTaskResponse>(
+            new ApproveTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, Notes = "ok", TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        Assert.Equal(ApprovalStatus.Approved, approved.Status);
+        Assert.Equal(WorkflowStatus.Running, host.Workflows.Instances[instanceId].Status);
+        Assert.Contains($"resume:{instanceId}:approved", host.Engine.Calls);
+    }
+
+    [Fact]
+    public async Task Rejecting_a_gate_fails_the_workflow()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "user-1",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        var rejected = await host.Dispatcher.SendAsync<RejectTaskRequest, RejectTaskResponse>(
+            new RejectTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, Notes = "too expensive", TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        Assert.Equal(ApprovalStatus.Rejected, rejected.Status);
+        Assert.Equal(WorkflowStatus.Failed, rejected.InstanceStatus);
+        Assert.Equal("too expensive", host.Workflows.Instances[instanceId].FailureReason);
+    }
+
+    [Fact]
+    public async Task Delegating_a_gate_moves_it_to_another_assignee()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "user-2",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<DelegateApprovalRequest, DelegateApprovalResponse>(
+            new DelegateApprovalRequest
+            {
+                ApprovalTaskId = requested.ApprovalTaskId,
+                NewAssigneeUserId = "user-3",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.Equal("user-3", response.AssignedUserId);
+        Assert.Equal(ApprovalStatus.Pending, host.Approvals.Tasks[requested.ApprovalTaskId].Status);
+        Assert.Equal("user-1", host.Approvals.Tasks[requested.ApprovalTaskId].DelegatedByUserId);
+    }
+
+    [Fact]
+    public async Task A_user_who_is_not_the_assignee_cannot_approve()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "somebody-else",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
+            host.Dispatcher.SendAsync<ApproveTaskRequest, ApproveTaskResponse>(
+                new ApproveTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, TenantId = "tenant-1" },
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_member_of_the_assigned_group_may_approve()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        host.Users.Groups.Add(Group.Create("group-managers", "tenant-1", "Managers"));
+        host.Users.Memberships.Add(GroupMember.Create("group-managers", "user-1", TestHost.Now));
+
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedGroupId = "group-managers",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        var approved = await host.Dispatcher.SendAsync<ApproveTaskRequest, ApproveTaskResponse>(
+            new ApproveTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        Assert.Equal(ApprovalStatus.Approved, approved.Status);
+    }
+}

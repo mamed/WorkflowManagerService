@@ -1,0 +1,83 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using WorkflowManager.Infrastructure.Persistence;
+
+namespace WorkflowManager.Service.Api.Tests;
+
+/// <summary>
+/// The database of the API tests.
+/// </summary>
+/// <remarks>
+/// The test projects of the solution run in parallel, and two of them would truncate the
+/// same tables. Every assembly therefore gets its own database, which is created and
+/// migrated once.
+/// </remarks>
+public static class TestDatabase
+{
+    private const string DatabaseName = "workflow_manager_api_test";
+
+    private static bool _ready;
+
+    public static string ConnectionString { get; } = BuildConnectionString();
+
+    public static string AdminConnectionString => BuildConnectionString("postgres");
+
+    /// <summary>
+    /// Creates the database if it is missing, applies the migrations and prepares the
+    /// scheduler's schema.
+    /// </summary>
+    public static void EnsureReady()
+    {
+        if (_ready)
+        {
+            return;
+        }
+
+        using (var connection = new NpgsqlConnection(AdminConnectionString))
+        {
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = $"CREATE DATABASE \"{DatabaseName}\";";
+
+            try
+            {
+                command.ExecuteNonQuery();
+            }
+            catch (PostgresException)
+            {
+                // The database is already there.
+            }
+        }
+
+        var options = new DbContextOptionsBuilder<WorkflowManagerDbContext>()
+            .UseNpgsql(ConnectionString)
+            .Options;
+
+        using var context = new WorkflowManagerDbContext(options);
+        context.Database.Migrate();
+
+        using (var connection = new NpgsqlConnection(ConnectionString))
+        {
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = """CREATE SCHEMA IF NOT EXISTS hangfire;""";
+            command.ExecuteNonQuery();
+        }
+
+        _ready = true;
+    }
+
+    private static string BuildConnectionString(string database = DatabaseName)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(
+            Environment.GetEnvironmentVariable("ConnectionStrings__WorkflowManager")
+            ?? "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=change-me-local-only")
+        {
+            Database = database,
+        };
+
+        return builder.ConnectionString;
+    }
+}

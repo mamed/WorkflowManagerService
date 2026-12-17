@@ -1,0 +1,139 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Hangfire;
+using Hangfire.PostgreSql;
+using Hangfire.PostgreSql.Factories;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
+using WorkflowManager.Application;
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Infrastructure;
+using WorkflowManager.Infrastructure.Engines.Elsa;
+using WorkflowManager.Infrastructure.Engines.Hangfire;
+using WorkflowManager.Infrastructure.Observability;
+using WorkflowManager.Service.Api.Health;
+using WorkflowManager.Service.Api.Hubs;
+using WorkflowManager.Service.Api.Publishing;
+
+namespace WorkflowManager.Service.Api.Hosting;
+
+/// <summary>
+/// Registers everything the host needs.
+/// </summary>
+public static class ApiServiceCollectionExtensions
+{
+    /// <summary>
+    /// The policy that guards the scheduler dashboard and the administration endpoints.
+    /// </summary>
+    public const string AdministratorPolicy = "WorkflowAdministrator";
+
+    /// <summary>
+    /// The claim that carries the roles of the caller.
+    /// </summary>
+    public const string RoleClaimType = "role";
+
+    public static IServiceCollection AddWorkflowManagerApi(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var connectionString = configuration.GetConnectionString("WorkflowManager")
+            ?? throw new InvalidOperationException(
+                "The connection string 'WorkflowManager' is not configured.");
+
+        // The host owns the scheduler's storage, so the dashboard, the worker and the
+        // adapter all use the same one.
+        var storageOptions = new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true };
+        var storage = new PostgreSqlStorage(
+            new NpgsqlConnectionFactory(connectionString, storageOptions),
+            storageOptions);
+
+        services.AddWorkflowManagerApplication();
+        services.AddWorkflowManagerInfrastructure(connectionString);
+
+        // The engine host: Elsa's own services, with its own schema and tables.
+        services.AddWorkflowManagerEngine(connectionString);
+        services.AddWorkflowManagerScheduler(storage);
+        services.AddWorkflowManagerObservability(
+            configuration["ServiceName"] ?? "WorkflowManager",
+            configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString);
+
+        services.AddScoped<CorrelationContext>();
+        services.AddScoped<IActorContext, ActorContext>();
+
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(options =>
+            {
+                options.Authority = configuration["Authentication:Authority"];
+                options.Audience = configuration["Authentication:Audience"];
+                options.RequireHttpsMetadata = configuration.GetValue("Authentication:RequireHttpsMetadata", true);
+
+                var signingKey = configuration["Authentication:SigningKey"];
+
+                if (!string.IsNullOrWhiteSpace(signingKey))
+                {
+                    // A symmetric key is only for local development and for the tests; a
+                    // deployment uses the authority of the identity provider.
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = !string.IsNullOrWhiteSpace(options.Authority),
+                        ValidateAudience = !string.IsNullOrWhiteSpace(options.Audience),
+                        ValidateIssuerSigningKey = true,
+                        IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(signingKey)),
+                        ValidateLifetime = true,
+                    };
+                }
+            });
+
+        services.AddAuthorization(options =>
+        {
+            options.AddPolicy(AdministratorPolicy, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => HasAdministratorRole(context.User)));
+        });
+
+        var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+
+        services.AddCors(options => options.AddDefaultPolicy(policy => policy
+            .WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials()));
+
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddFixedWindowLimiter("api", limiter =>
+            {
+                limiter.PermitLimit = configuration.GetValue("RateLimiting:PermitLimit", 120);
+                limiter.Window = TimeSpan.FromSeconds(60);
+                limiter.QueueLimit = 0;
+            });
+        });
+
+        // The dashboard and the background worker use the storage the infrastructure
+        // registered, so the scheduler has exactly one.
+        services.AddHangfire(configuration => configuration.UseStorage(storage));
+        services.AddHangfireServer(options => options.WorkerCount = 4);
+
+        services.AddSignalR();
+        services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
+
+        services.AddScoped<IOutboxPublisher, HubOutboxPublisher>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Whether the caller holds the administrator role.
+    /// </summary>
+    private static bool HasAdministratorRole(System.Security.Claims.ClaimsPrincipal user) =>
+        user.IsInRole("Workflow.Admin")
+        || user.HasClaim(RoleClaimType, "Workflow.Admin")
+        || user.HasClaim(RoleClaimType, "Administrator")
+        || user.HasClaim("scope", "workflow.admin");
+}

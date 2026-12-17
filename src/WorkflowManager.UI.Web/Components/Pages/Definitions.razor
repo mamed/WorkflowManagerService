@@ -1,0 +1,107 @@
+@page "/definitions"
+@inject WorkflowManagerClient Client
+
+<PageTitle>Workflow definitions</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Workflow definitions</MudText>
+
+<MudPaper Class="pa-4 mb-6" Elevation="1">
+    <MudText Typo="Typo.h6">Publish a new version</MudText>
+    <MudText Typo="Typo.body2" Class="mb-4">
+        A definition is versioned: publishing replaces the active version with a new one, so
+        the running instances keep the version they started with.
+    </MudText>
+
+    <MudGrid>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_key" Label="Key" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudTextField @bind-Value="_payload" Label="Definition payload" Variant="Variant.Outlined" />
+        </MudItem>
+    </MudGrid>
+
+    <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary"
+               Disabled="@(_key is null || _name is null)" OnClick="PublishAsync">
+        Publish
+    </MudButton>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <MudAlert Class="mt-4" Severity="@_severity" Variant="Variant.Filled">@_message</MudAlert>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-4" Elevation="1">
+    @if (_definitions.Count == 0)
+    {
+        <MudText Typo="Typo.body2">There are no definitions yet.</MudText>
+    }
+    else
+    {
+        <MudTable Items="_definitions" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Key</MudTh>
+                <MudTh>Version</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>Active</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="definition">
+                <MudTd DataLabel="Key">@definition.Key</MudTd>
+                <MudTd DataLabel="Version">@definition.Version</MudTd>
+                <MudTd DataLabel="Name">@definition.Name</MudTd>
+                <MudTd DataLabel="Active">@(definition.IsActive ? "yes" : "no")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    private IReadOnlyList<WorkflowDefinitionDto> _definitions = [];
+    private string? _key;
+    private string? _name;
+    private string? _payload = "{}";
+    private string? _message;
+    private Severity _severity = Severity.Info;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var page = await Client.ListDefinitionsAsync(string.Empty);
+            _definitions = page.Items;
+        }
+        catch (Exception failure)
+        {
+            _message = failure.Message;
+            _severity = Severity.Error;
+        }
+    }
+
+    private async Task PublishAsync()
+    {
+        try
+        {
+            await Client.UpdateDefinitionAsync(new UpdateWorkflowDefinitionRequest
+            {
+                Key = _key!,
+                Name = _name!,
+                DefinitionPayload = _payload ?? "{}",
+            });
+
+            _message = "The definition was published.";
+            _severity = Severity.Success;
+            await LoadAsync();
+        }
+        catch (ApiException failure)
+        {
+            _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+    }
+}

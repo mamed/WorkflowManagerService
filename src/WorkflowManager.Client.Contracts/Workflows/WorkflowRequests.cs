@@ -1,0 +1,131 @@
+namespace WorkflowManager.Client.Contracts.Workflows;
+
+/// <summary>
+/// Registers a new workflow template.
+/// </summary>
+public sealed record CreateWorkflowDefinitionRequest
+{
+    public string Key { get; init; } = string.Empty;
+
+    public string Name { get; init; } = string.Empty;
+
+    public string Description { get; init; } = string.Empty;
+
+    /// <summary>The serialized workflow definition the engine runs.</summary>
+    public string DefinitionPayload { get; init; } = string.Empty;
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Publishes the next version of a workflow template.
+/// </summary>
+public sealed record UpdateWorkflowDefinitionRequest
+{
+    public string Key { get; init; } = string.Empty;
+
+    public string Name { get; init; } = string.Empty;
+
+    public string Description { get; init; } = string.Empty;
+
+    public string DefinitionPayload { get; init; } = string.Empty;
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Starts a workflow on behalf of the calling system.
+/// </summary>
+public sealed record StartWorkflowRequest
+{
+    public Guid DefinitionId { get; init; }
+
+    /// <summary>Groups every record of one logical operation. Optional.</summary>
+    public string? CorrelationId { get; init; }
+
+    public string? ExternalEntityType { get; init; }
+
+    public string? ExternalEntityId { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+public sealed record StartWorkflowResponse(Guid InstanceId, WorkflowStatus Status, string CorrelationId);
+
+/// <summary>
+/// Moves a running workflow to its next step.
+/// </summary>
+public sealed record AdvanceWorkflowStepRequest
+{
+    public Guid InstanceId { get; init; }
+
+    public string StepKey { get; init; } = string.Empty;
+
+    public IReadOnlyDictionary<string, string?> Context { get; init; } =
+        new Dictionary<string, string?>(StringComparer.Ordinal);
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+public sealed record AdvanceWorkflowStepResponse(Guid InstanceId, string CurrentStepKey);
+
+/// <summary>
+/// Stores a resumable snapshot of a workflow.
+/// </summary>
+public sealed record RecordCheckpointRequest
+{
+    public Guid InstanceId { get; init; }
+
+    public string StepKey { get; init; } = string.Empty;
+
+    public int Sequence { get; init; }
+
+    public string? StatePayload { get; init; }
+
+    public string? EngineBookmark { get; init; }
+
+    public bool IsResumable { get; init; } = true;
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+public sealed record RecordCheckpointResponse(Guid CheckpointId, Guid InstanceId);
+
+/// <summary>
+/// Continues a suspended workflow.
+/// </summary>
+public sealed record ResumeWorkflowRequest
+{
+    public Guid InstanceId { get; init; }
+
+    public string? Signal { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+public sealed record ResumeWorkflowResponse(Guid InstanceId, WorkflowStatus Status);
+
+/// <summary>
+/// Reads the state of a workflow.
+/// </summary>
+public sealed record GetWorkflowStatusRequest
+{
+    public Guid InstanceId { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// Reads the checkpoint timeline of a workflow.
+/// </summary>
+public sealed record GetWorkflowHistoryRequest
+{
+    public Guid InstanceId { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+public sealed record GetWorkflowHistoryResponse(
+    Guid InstanceId,
+    WorkflowStatus Status,
+    IReadOnlyList<CheckpointDto> Checkpoints);

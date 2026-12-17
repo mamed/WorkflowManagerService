@@ -28,6 +28,12 @@ public sealed class WorkflowDefinition
 
     public string TenantId { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// How long an instance of this definition may run before it is late. Without one the
+    /// instances of this definition carry no service level.
+    /// </summary>
+    public TimeSpan? ServiceLevel { get; private set; }
+
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
     public static WorkflowDefinition Create(
@@ -37,7 +43,8 @@ public sealed class WorkflowDefinition
         string description,
         string definitionPayload,
         string tenantId,
-        DateTimeOffset createdAtUtc)
+        DateTimeOffset createdAtUtc,
+        TimeSpan? serviceLevel = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -56,10 +63,38 @@ public sealed class WorkflowDefinition
             IsActive = true,
             TenantId = tenantId.Trim(),
             CreatedAtUtc = createdAtUtc,
+            ServiceLevel = serviceLevel,
         };
     }
 
     public void Deactivate() => IsActive = false;
 
     public void Activate() => IsActive = true;
+    /// <summary>
+    /// Rebuilds a definition from persisted state, keeping its identity and version.
+    /// </summary>
+    public static WorkflowDefinition Restore(
+        Guid id,
+        string key,
+        int version,
+        string name,
+        string description,
+        string definitionPayload,
+        bool isActive,
+        string tenantId,
+        DateTimeOffset createdAtUtc,
+        TimeSpan? serviceLevel = null) =>
+        new()
+        {
+            Id = id,
+            Key = key,
+            Version = version,
+            Name = name,
+            Description = description,
+            DefinitionPayload = definitionPayload,
+            IsActive = isActive,
+            TenantId = tenantId,
+            CreatedAtUtc = createdAtUtc,
+            ServiceLevel = serviceLevel,
+        };
 }

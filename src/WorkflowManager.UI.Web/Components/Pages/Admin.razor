@@ -1,0 +1,100 @@
+@page "/admin"
+@inject WorkflowManagerClient Client
+
+<PageTitle>Administration</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Administration</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.h6">Groups</MudText>
+            @if (_groups.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2">There are no groups.</MudText>
+            }
+            else
+            {
+                <MudTable Items="_groups" Dense="true" Hover="true" Class="mt-2">
+                    <HeaderContent>
+                        <MudTh>Group</MudTh>
+                        <MudTh>Parent</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="group">
+                        <MudTd DataLabel="Group">@group.Name</MudTd>
+                        <MudTd DataLabel="Parent">@group.ParentGroupId</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="6">
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.h6">Access control</MudText>
+            <MudText Typo="Typo.body2" Class="mt-2">
+                A list holds the entries of one scope. A deny always overrides an allow, and a
+                list that inherits brings in the entries of its parent scope.
+            </MudText>
+
+            <MudTextField @bind-Value="_resourceType" Label="Resource type" Variant="Variant.Outlined"
+                          Class="mt-3" />
+            <MudTextField @bind-Value="_resourceId" Label="Resource id" Variant="Variant.Outlined"
+                          Class="mt-3" />
+
+            <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary"
+                       Disabled="@(string.IsNullOrWhiteSpace(_resourceType) || string.IsNullOrWhiteSpace(_resourceId))"
+                       OnClick="LoadAsync">
+                Read the chain
+            </MudButton>
+
+            @if (_chain.Count > 0)
+            {
+                <MudTable Items="_chain" Dense="true" Hover="true" Class="mt-4">
+                    <HeaderContent>
+                        <MudTh>Subject</MudTh>
+                        <MudTh>Permission</MudTh>
+                        <MudTh>Effect</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="entry">
+                        <MudTd DataLabel="Subject">@entry.SubjectId</MudTd>
+                        <MudTd DataLabel="Permission">@entry.PermissionKey</MudTd>
+                        <MudTd DataLabel="Effect">@entry.Effect</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private IReadOnlyList<GroupDto> _groups = [];
+    private IReadOnlyList<AccessControlEntryDto> _chain = [];
+    private string? _resourceType = "WorkflowInstance";
+    private string? _resourceId = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _groups = await Client.ListGroupsAsync();
+        }
+        catch (ApiException)
+        {
+            // The console stays empty when the platform refuses the request.
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var chain = await Client.GetAccessControlChainAsync(_resourceType!, _resourceId!);
+            _chain = chain.SelectMany(list => list.Entries).ToArray();
+        }
+        catch (ApiException)
+        {
+            _chain = [];
+        }
+    }
+}

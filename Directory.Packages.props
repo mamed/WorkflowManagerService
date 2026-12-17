@@ -1,27 +1,38 @@
 <Project>
-
   <ItemGroup Label="Workflow engine">
-    <PackageVersion Include="Elsa.Workflows.Core" Version="3.11.3" />
-    <PackageVersion Include="Elsa.Workflows.Runtime" Version="3.11.3" />
+    <!--
+      Elsa 3.5.3 across the board. The persistence package (Elsa.EntityFrameworkCore.PostgreSql)
+      stops at 3.5.3, so the runtime must match it: Elsa 3.11 is the rewritten runtime and
+      is not compatible with the 3.5 persistence line.
+    -->
+    <PackageVersion Include="Elsa.Workflows.Core" Version="3.5.3" />
+    <PackageVersion Include="Elsa.Workflows.Runtime" Version="3.5.3" />
+    <PackageVersion Include="Elsa.Workflows.Management" Version="3.5.3" />
     <PackageVersion Include="Elsa.EntityFrameworkCore.PostgreSql" Version="3.5.3" />
+    <PackageVersion Include="Hangfire.MemoryStorage" Version="1.8.1.2" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.19.2" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+    <PackageVersion Include="Serilog.Sinks.PostgreSQL" Version="2.3.0" />
   </ItemGroup>
-
   <ItemGroup Label="Background jobs">
     <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
     <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />
   </ItemGroup>
-
   <ItemGroup Label="Persistence">
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
-
   <ItemGroup Label="API host">
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.16" />
   </ItemGroup>
-
   <ItemGroup Label="Observability">
     <!--
       Serilog.AspNetCore 11.x pulls Serilog.Extensions.Hosting 11.x, which depends on
@@ -34,11 +45,22 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
   </ItemGroup>
-
   <ItemGroup Label="UI">
     <PackageVersion Include="MudBlazor" Version="9.16.0" />
   </ItemGroup>
-
+  <ItemGroup Label="Lightweight abstractions">
+    <!--
+      The only packages the Application layer is allowed to reference: DI abstractions for
+      the request dispatcher. Everything else it needs lives in Core.
+      Keep these on the 10.0.x line: the 11.0.x line is a net11.0 build.
+    -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Label="Test">
+    <!-- The DI container implementation, needed to build a provider in the tests. -->
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+  </ItemGroup>
   <ItemGroup Label="Test">
     <PackageVersion Include="NetArchTest.Rules" Version="1.3.2" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
@@ -46,8 +68,12 @@
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
-
   <ItemGroup Label="Transitive pins (vulnerability + runtime-line fixes)">
+    <!--
+      Elsa 3.5.3 pulls Snappier 1.1.6, which is vulnerable (GHSA-pggp-6c3x-2xmx, all
+      versions up to 1.3.0). Pin the first release that is past the vulnerable range.
+    -->
+    <PackageVersion Include="Snappier" Version="1.3.3" />
     <!--
       Microsoft.IdentityModel.Tokens (via the ASP.NET Core auth packages) resolves
       Microsoft.Bcl.Cryptography 10.0.2, which is vulnerable
@@ -59,5 +85,4 @@
     <!-- Keep the JSON stack on the net10.0 line. -->
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
-
 </Project>

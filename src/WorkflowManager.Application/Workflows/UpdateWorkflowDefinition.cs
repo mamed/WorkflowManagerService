@@ -1,0 +1,88 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Workflows;
+
+/// <summary>
+/// Publishes a new version of a workflow template. Definitions are versioned, so an update
+/// never rewrites a version that running instances already point at; the previous version
+/// is deactivated instead.
+/// </summary>
+public sealed record UpdateWorkflowDefinitionRequest
+    : IRequest<UpdateWorkflowDefinitionResponse>, IValidatableRequest, IAuditableRequest
+{
+    public string Key { get; init; } = string.Empty;
+
+    public string Name { get; init; } = string.Empty;
+
+    public string Description { get; init; } = string.Empty;
+
+    public string DefinitionPayload { get; init; } = string.Empty;
+
+    public string TenantId { get; init; } = string.Empty;
+
+    public string Action => "Workflow.Definition.Update";
+
+    public string ResourceType => "WorkflowDefinition";
+
+    public string ResourceId => Key;
+
+    public IEnumerable<ValidationFailure> Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Key))
+        {
+            yield return new ValidationFailure(nameof(Key), "A definition key is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(DefinitionPayload))
+        {
+            yield return new ValidationFailure(nameof(DefinitionPayload), "A definition payload is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(TenantId))
+        {
+            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
+        }
+    }
+}
+
+public sealed record UpdateWorkflowDefinitionResponse(Guid DefinitionId, int Version);
+
+public sealed class UpdateWorkflowDefinitionHandler(
+    IWorkflowRepository repository,
+    IClock clock)
+    : IRequestHandler<UpdateWorkflowDefinitionRequest, UpdateWorkflowDefinitionResponse>
+{
+    public async Task<UpdateWorkflowDefinitionResponse> HandleAsync(
+        UpdateWorkflowDefinitionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var current = await repository.GetLatestDefinitionByKeyAsync(
+            request.Key,
+            request.TenantId,
+            cancellationToken);
+
+        if (current is null)
+        {
+            throw new InvalidOperationException(
+                $"No workflow definition with key '{request.Key}' exists for tenant '{request.TenantId}'.");
+        }
+
+        current.Deactivate();
+
+        var next = WorkflowDefinition.Create(
+            current.Key,
+            current.Version + 1,
+            string.IsNullOrWhiteSpace(request.Name) ? current.Name : request.Name,
+            string.IsNullOrWhiteSpace(request.Description) ? current.Description : request.Description,
+            request.DefinitionPayload,
+            current.TenantId,
+            clock.UtcNow);
+
+        await repository.SaveDefinitionAsync(current, cancellationToken);
+        await repository.SaveDefinitionAsync(next, cancellationToken);
+
+        return new UpdateWorkflowDefinitionResponse(next.Id, next.Version);
+    }
+}

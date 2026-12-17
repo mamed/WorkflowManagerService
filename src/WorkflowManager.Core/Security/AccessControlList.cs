@@ -61,4 +61,25 @@ public sealed class AccessControlList
         ArgumentNullException.ThrowIfNull(entry);
         _entries.Add(entry);
     }
+    /// <summary>
+    /// Rebuilds an access control list from persisted state.
+    /// </summary>
+    public static AccessControlList Restore(
+        Guid id,
+        string resourceType,
+        string resourceId,
+        string tenantId,
+        ResourceScope scope,
+        InheritanceMode inheritance,
+        Guid? parentAclId) =>
+        new()
+        {
+            Id = id,
+            ResourceType = resourceType,
+            ResourceId = resourceId,
+            TenantId = tenantId,
+            Scope = scope,
+            Inheritance = inheritance,
+            ParentAclId = parentAclId,
+        };
 }

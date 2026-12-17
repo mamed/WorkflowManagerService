@@ -8,7 +8,10 @@ namespace WorkflowManager.Core.Abstractions;
 /// </summary>
 public interface IWorkflowEngineAdapter
 {
-    Task StartAsync(
+    /// <summary>
+    /// Starts the workflow of the instance and returns the id the engine gave it.
+    /// </summary>
+    Task<string> StartAsync(
         WorkflowDefinition definition,
         WorkflowInstance instance,
         CancellationToken cancellationToken);
@@ -25,7 +28,7 @@ public interface IWorkflowEngineAdapter
         CancellationToken cancellationToken);
 
     Task<EngineExecutionStatus> GetExecutionStatusAsync(
-        Guid instanceId,
+        string engineInstanceId,
         CancellationToken cancellationToken);
 }
 

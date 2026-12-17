@@ -31,6 +31,11 @@ public sealed class ApprovalTask : AggregateRoot
 
     public DateTimeOffset? ExpiresAtUtc { get; private set; }
 
+    /// <summary>The user that handed this task to somebody else, if it was delegated.</summary>
+    public string? DelegatedByUserId { get; private set; }
+
+    public DateTimeOffset? DelegatedAtUtc { get; private set; }
+
     public static ApprovalTask Request(
         Guid instanceId,
         string stepKey,
@@ -80,6 +85,30 @@ public sealed class ApprovalTask : AggregateRoot
         DecidedAtUtc = null;
     }
 
+    /// <summary>
+    /// Hands the task to somebody else. The task stays pending; only the assignee and the
+    /// delegation trail change.
+    /// </summary>
+    public void Delegate(
+        string? newAssigneeUserId,
+        string? newAssigneeGroupId,
+        string delegatedByUserId,
+        DateTimeOffset delegatedAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(delegatedByUserId);
+        EnsurePending();
+
+        if (string.IsNullOrWhiteSpace(newAssigneeUserId) && string.IsNullOrWhiteSpace(newAssigneeGroupId))
+        {
+            throw new ArgumentException("A delegated approval task must be assigned to a user or a group.");
+        }
+
+        AssignedUserId = newAssigneeUserId?.Trim();
+        AssignedGroupId = newAssigneeGroupId?.Trim();
+        DelegatedByUserId = delegatedByUserId.Trim();
+        DelegatedAtUtc = delegatedAtUtc;
+    }
+
     public void Expire(DateTimeOffset expiredAtUtc)
     {
         EnsurePending();
@@ -115,4 +144,37 @@ public sealed class ApprovalTask : AggregateRoot
                 $"Approval task {Id} is already {Status} and cannot be decided again.");
         }
     }
+    /// <summary>
+    /// Rebuilds an approval task from persisted state.
+    /// </summary>
+    public static ApprovalTask Restore(
+        Guid id,
+        Guid instanceId,
+        string stepKey,
+        string? assignedUserId,
+        string? assignedGroupId,
+        ApprovalStatus status,
+        string? decisionNotes,
+        string? decidedByUserId,
+        DateTimeOffset? decidedAtUtc,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset? expiresAtUtc,
+        string? delegatedByUserId,
+        DateTimeOffset? delegatedAtUtc) =>
+        new()
+        {
+            Id = id,
+            InstanceId = instanceId,
+            StepKey = stepKey,
+            AssignedUserId = assignedUserId,
+            AssignedGroupId = assignedGroupId,
+            Status = status,
+            DecisionNotes = decisionNotes,
+            DecidedByUserId = decidedByUserId,
+            DecidedAtUtc = decidedAtUtc,
+            CreatedAtUtc = createdAtUtc,
+            ExpiresAtUtc = expiresAtUtc,
+            DelegatedByUserId = delegatedByUserId,
+            DelegatedAtUtc = delegatedAtUtc,
+        };
 }

@@ -1,0 +1,106 @@
+using Npgsql;
+
+namespace WorkflowManager.Infrastructure.Tests;
+
+/// <summary>
+/// The local PostgreSQL the integration tests run against.
+/// </summary>
+public static class PostgresDatabase
+{
+    private const string FallbackConnectionString =
+        "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=change-me-local-only";
+
+    /// <summary>
+    /// The tables of the platform. They are emptied before each test, so a test never sees
+    /// the rows of another one.
+    /// </summary>
+    private const string PlatformTables = """
+        workflow_mgr.workflow_definitions,
+        workflow_mgr.workflow_instances,
+        workflow_mgr.checkpoints,
+        workflow_mgr.approval_tasks,
+        workflow_mgr.acls,
+        workflow_mgr.aces,
+        workflow_mgr.users,
+        workflow_mgr.groups,
+        workflow_mgr.group_members,
+        workflow_mgr.user_roles,
+        workflow_mgr.audit_events,
+        workflow_mgr.outbox_messages
+        """;
+
+    private static bool? _reachable;
+
+    public static string ConnectionString => TestDatabase.ConnectionString;
+
+    public static bool IsReachable()
+    {
+        if (_reachable is not null)
+        {
+            return _reachable.Value;
+        }
+
+        try
+        {
+            // The server is checked, not the test database: the test database is created
+            // by the test itself.
+            using var connection = new NpgsqlConnection(TestDatabase.AdminConnectionString);
+            connection.Open();
+            _reachable = true;
+        }
+        catch (NpgsqlException)
+        {
+            _reachable = false;
+        }
+        catch (TimeoutException)
+        {
+            _reachable = false;
+        }
+
+        return _reachable.Value;
+    }
+
+    /// <summary>
+    /// The scheduler tables. They are emptied before a scheduler test, so the server does
+    /// not pick up a job that an earlier test or run left behind.
+    /// </summary>
+    private const string SchedulerTables = """
+        hangfire.job,
+        hangfire.jobparameter,
+        hangfire.jobqueue,
+        hangfire.state,
+        hangfire.server,
+        hangfire.counter,
+        hangfire.aggregatedcounter,
+        hangfire.set,
+        hangfire.hash,
+        hangfire.list
+        """;
+
+    /// <summary>
+    /// Empties the platform tables. The Hangfire tables are left alone: they belong to the
+    /// scheduler, not to the platform.
+    /// </summary>
+    public static void ResetPlatformTables()
+    {
+        using var connection = new NpgsqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = $"TRUNCATE {PlatformTables} CASCADE;";
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Empties the scheduler tables.
+    /// </summary>
+    public static void ResetSchedulerTables()
+    {
+        using var connection = new NpgsqlConnection(ConnectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = $"TRUNCATE {SchedulerTables} CASCADE;";
+        command.ExecuteNonQuery();
+    }
+}
