@@ -43,8 +43,12 @@ public sealed class ElsaWorkflowEngineAdapter(
 
         var client = await runtime.CreateClientAsync(cancellationToken);
 
-        var response = await client.CreateAndRunInstanceAsync(
-            new CreateAndRunWorkflowInstanceRequest
+        // The workflow of the engine is created and waits: the platform drives it with its
+        // steps, so the engine's workflow has to be alive while the platform parks the
+        // instance on a gate. Running it here would leave the platform with a workflow
+        // that is over before the first gate is raised.
+        var response = await client.CreateInstanceAsync(
+            new CreateWorkflowInstanceRequest
             {
                 WorkflowDefinitionHandle = new WorkflowDefinitionHandle
                 {
@@ -61,9 +65,9 @@ public sealed class ElsaWorkflowEngineAdapter(
             },
             cancellationToken);
 
-        ThrowIfFaulted(response);
-
-        return response.WorkflowInstanceId;
+        // The workflow has not run yet, so there is no outcome to check: the client holds
+        // the id of the instance it created.
+        return client.WorkflowInstanceId;
     }
 
     public async Task AdvanceAsync(
@@ -85,7 +89,7 @@ public sealed class ElsaWorkflowEngineAdapter(
             input[entry.Key] = entry.Value ?? string.Empty;
         }
 
-        var client = await runtime.CreateClientAsync(instance.Id.ToString(), cancellationToken);
+        var client = await runtime.CreateClientAsync(instance.RequireEngineInstance(), cancellationToken);
 
         var response = await client.RunInstanceAsync(
             new RunWorkflowInstanceRequest { Input = input },
@@ -101,7 +105,7 @@ public sealed class ElsaWorkflowEngineAdapter(
     {
         ArgumentNullException.ThrowIfNull(instance);
 
-        var client = await runtime.CreateClientAsync(instance.Id.ToString(), cancellationToken);
+        var client = await runtime.CreateClientAsync(instance.RequireEngineInstance(), cancellationToken);
 
         var response = await client.RunInstanceAsync(
             new RunWorkflowInstanceRequest

@@ -30,7 +30,8 @@ public class EngineWorkflowTests
     }
 
     /// <summary>
-    /// The platform hands a definition to the engine and the engine runs it.
+    /// The platform hands a definition to the engine, and the engine runs it when the
+    /// platform drives it with a step.
     /// </summary>
     [PostgresFact]
     public async Task A_definition_of_the_platform_runs_in_the_engine()
@@ -56,6 +57,8 @@ public class EngineWorkflowTests
             externalEntityId: null,
             createdAtUtc: DateTimeOffset.UtcNow);
 
+        instance.Start(DateTimeOffset.UtcNow);
+
         var adapter = new ElsaWorkflowEngineAdapter(
             engine.Get<IWorkflowRuntime>(),
             engine.Get<IWorkflowDefinitionService>(),
@@ -66,8 +69,19 @@ public class EngineWorkflowTests
 
         Assert.False(string.IsNullOrWhiteSpace(engineInstanceId));
 
-        var status = await adapter.GetExecutionStatusAsync(engineInstanceId, default);
+        // The engine's workflow waits: the platform drives it with its steps, so the
+        // platform can park the instance on a gate while the engine is alive.
+        var waiting = await adapter.GetExecutionStatusAsync(engineInstanceId, default);
 
-        Assert.Equal(EngineExecutionStatus.Completed, status);
+        Assert.Equal(EngineExecutionStatus.Running, waiting);
+
+        // The platform advances it, and the engine runs the workflow to the end.
+        instance.AttachEngineInstance(engineInstanceId);
+
+        await adapter.AdvanceAsync(instance, "review", new Dictionary<string, string?>(), default);
+
+        var finished = await adapter.GetExecutionStatusAsync(engineInstanceId, default);
+
+        Assert.Equal(EngineExecutionStatus.Completed, finished);
     }
 }
