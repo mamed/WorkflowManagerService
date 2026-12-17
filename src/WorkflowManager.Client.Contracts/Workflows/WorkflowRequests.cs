@@ -1,3 +1,5 @@
+using WorkflowManager.Client.Contracts.AI;
+
 namespace WorkflowManager.Client.Contracts.Workflows;
 
 /// <summary>
@@ -76,13 +78,23 @@ public sealed record AdvanceWorkflowStepRequest
     public IReadOnlyDictionary<string, string?> Context { get; init; } =
         new Dictionary<string, string?>(StringComparer.Ordinal);
 
+    /// <summary>
+    /// An evaluation the AI Manager is asked for before the step runs. Without it the step
+    /// runs without the AI Manager.
+    /// </summary>
+    public AiEvaluationInstruction? AiEvaluation { get; init; }
+
     public string TenantId { get; init; } = string.Empty;
 }
 
 /// <summary>
 /// The answer of an advance: the step the workflow is at, and the state it is in.
 /// </summary>
-public sealed record AdvanceWorkflowStepResponse(Guid InstanceId, string CurrentStepKey, WorkflowStatus Status);
+public sealed record AdvanceWorkflowStepResponse(
+    Guid InstanceId,
+    string CurrentStepKey,
+    WorkflowStatus Status,
+    AiEvaluationOutcome? AiEvaluation = null);
 
 /// <summary>
 /// Stores a resumable snapshot of a workflow.
