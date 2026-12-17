@@ -1,3 +1,4 @@
+using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -32,6 +33,17 @@ public sealed record CancelWorkflowRequest
     public string RequiredPermission => PermissionKey.WorkflowInstanceCancel.Value;
 
     public ResourceScope Scope => ResourceScope.WorkflowInstance;
+
+    /// <summary>
+    /// The record says that the workflow was cancelled. The reason is the caller's words
+    /// and does not belong in the record.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["decision"] = "cancelled",
+            ["reasonLength"] = (Reason?.Length ?? 0).ToString(CultureInfo.InvariantCulture),
+        };
 
     public IEnumerable<ValidationFailure> Validate()
     {
