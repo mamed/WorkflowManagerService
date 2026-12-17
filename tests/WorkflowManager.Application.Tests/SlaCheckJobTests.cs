@@ -56,6 +56,7 @@ public class SlaCheckJobTests
         // hour after it began.
         var handler = new SlaCheckJobHandler(
             host.Workflows,
+            host.Get<IUnitOfWork>(),
             host.Get<DomainEventOutbox>(),
             new LateClock());
 
@@ -82,6 +83,7 @@ public class SlaCheckJobTests
 
         var handler = new SlaCheckJobHandler(
             host.Workflows,
+            host.Get<IUnitOfWork>(),
             host.Get<DomainEventOutbox>(),
             new LateClock());
 
@@ -106,6 +108,7 @@ public class SlaCheckJobTests
         // The clock of the test is the moment the workflow began: it is not due yet.
         var handler = new SlaCheckJobHandler(
             host.Workflows,
+            host.Get<IUnitOfWork>(),
             host.Get<DomainEventOutbox>(),
             new FakeClock(Now));
 
