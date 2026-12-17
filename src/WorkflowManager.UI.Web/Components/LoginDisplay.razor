@@ -1,10 +1,84 @@
 @inject NavigationManager Navigation
+@inject IConfiguration Configuration
 
-<AuthorizeView>
-    <Authorized>
-        <MudText Typo="Typo.body2" Class="mr-3">@context.User.Identity?.Name</MudText>
-    </Authorized>
-    <NotAuthorized>
-        <MudText Typo="Typo.body2">Not signed in</MudText>
-    </NotAuthorized>
-</AuthorizeView>
+@if (DevelopmentUser is { } user)
+{
+    <MudText Typo="Typo.body2" Class="mr-3">@user</MudText>
+}
+else
+{
+    <AuthorizeView>
+        <Authorized>
+            <MudText Typo="Typo.body2" Class="mr-3">@context.User.Identity?.Name</MudText>
+        </Authorized>
+        <NotAuthorized>
+            <MudText Typo="Typo.body2">Not signed in</MudText>
+        </NotAuthorized>
+    </AuthorizeView>
+}
+
+@code {
+    /// <summary>
+    /// The user of a stack without an identity provider.
+    /// </summary>
+    /// <remarks>
+    /// A local stack has no identity provider, and the portal takes the token of a single
+    /// user from the environment. The console acts as that user, so it says who it is
+    /// instead of saying that nobody is signed in.
+    /// </remarks>
+    private string? DevelopmentUser => SubjectOf(Configuration["Authentication:DevelopmentToken"]);
+
+    /// <summary>
+    /// The subject of a token, read from its payload. The token is the platform's own and
+    /// the platform checks it on every call, so the console only reads who it is.
+    /// </summary>
+    private static string? SubjectOf(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        var parts = token.Split('.', StringSplitOptions.RemoveEmptyEntries);
+
+        if (parts.Length < 2)
+        {
+            return null;
+        }
+
+        try
+        {
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+
+            var padded = payload.PadRight(payload.Length + ((4 - (payload.Length % 4)) % 4), '=');
+
+            var json = System.Text.Encoding.UTF8.GetString(System.Convert.FromBase64String(padded));
+
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+
+            foreach (var claim in new[] { "sub", "nameidentifier", "name" })
+            {
+                if (document.RootElement.TryGetProperty(claim, out var value)
+                    && value.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    var subject = value.GetString();
+
+                    if (!string.IsNullOrWhiteSpace(subject))
+                    {
+                        return subject;
+                    }
+                }
+            }
+        }
+        catch (FormatException)
+        {
+            // The token is not a token: the console says nobody is signed in.
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // The payload is not a payload: the console says nobody is signed in.
+        }
+
+        return null;
+    }
+}

@@ -19,3 +19,13 @@ public static class PermissionKeys
     public const string WorkflowJobManage = "Workflow.Job.Manage";
     public const string WorkflowAuditRead = "Workflow.Audit.Read";
 }
+
+/// <summary>
+/// The roles a caller can hold. The administrator of a tenant sees the dashboard of the
+/// scheduler, which shows the jobs of every tenant.
+/// </summary>
+public static class Roles
+{
+    /// <summary>The role of the administrator of a tenant.</summary>
+    public const string Administrator = "Workflow.Admin";
+}
