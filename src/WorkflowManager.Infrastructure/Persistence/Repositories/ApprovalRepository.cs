@@ -42,6 +42,25 @@ public sealed class ApprovalRepository(WorkflowManagerDbContext context) : IAppr
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
 
+    public async Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        // The gates that waited for their deadline: the check of the expiry ends them.
+        var entities = await context.ApprovalTasks
+            .AsNoTracking()
+            .Where(task =>
+                task.Status == nameof(ApprovalStatus.Pending)
+                && task.ExpiresAtUtc != null
+                && task.ExpiresAtUtc <= now)
+            .OrderBy(task => task.ExpiresAtUtc)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
     public async Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationToken)
     {
         var entity = await context.ApprovalTasks
