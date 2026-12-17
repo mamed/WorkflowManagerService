@@ -2,6 +2,7 @@ using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Infrastructure.Engines.Hangfire;
 
 namespace WorkflowManager.Service.Api.Tests;
 
@@ -33,9 +34,9 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         // The scheduler keeps every recurring job in a hash of its own storage, under the
         // name of the job. The platform names its job "outbox.dispatch", and the
-        // scheduler gives it the cron expression it runs on.
+        // scheduler gives it an id that is safe in a path.
         var entries = connection.GetAllEntriesFromHash(
-            $"recurring-job:{WorkflowJobNames.OutboxDispatch}:{PlatformJobs.DefaultOutboxDispatchCron}");
+            $"recurring-job:{HangfireBackgroundJobScheduler.RecurringJobId(WorkflowJobNames.OutboxDispatch, PlatformJobs.DefaultOutboxDispatchCron)}");
 
         Assert.NotNull(entries);
         Assert.NotEmpty(entries);
@@ -53,7 +54,13 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
             50,
             CancellationToken.None);
 
-        Assert.Equal($"{WorkflowJobNames.OutboxDispatch}:*/30 * * * * *", jobId);
+        // The id of a recurring job is safe in a path: the status of a job is read
+        // through one.
+        Assert.Equal(
+            HangfireBackgroundJobScheduler.RecurringJobId(
+                WorkflowJobNames.OutboxDispatch,
+                "*/30 * * * * *"),
+            jobId);
     }
 
     [Fact]
@@ -71,6 +78,10 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
             new Dictionary<string, string?>(),
             CancellationToken.None);
 
-        Assert.Equal($"{WorkflowJobNames.OutboxDispatch}:*/45 * * * * *", jobId);
+        Assert.Equal(
+            HangfireBackgroundJobScheduler.RecurringJobId(
+                WorkflowJobNames.OutboxDispatch,
+                "*/45 * * * * *"),
+            jobId);
     }
 }
