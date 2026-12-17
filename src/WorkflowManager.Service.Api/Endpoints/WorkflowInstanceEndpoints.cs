@@ -51,6 +51,7 @@ public static class WorkflowInstanceEndpoints
                     InstanceId = instanceId,
                     StepKey = request.StepKey,
                     Context = request.Context,
+                    AiEvaluation = request.AiEvaluation,
                     TenantId = actor.TenantOf(),
                 },
                 cancellationToken);

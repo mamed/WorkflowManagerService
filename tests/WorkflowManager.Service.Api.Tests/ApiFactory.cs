@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using WorkflowManager.Core.Abstractions;
 
 namespace WorkflowManager.Service.Api.Tests;
 
@@ -79,6 +80,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureLogging(logging => logging
             .AddProvider(new ConsoleTestLoggerProvider())
             .SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Warning));
+
+        // The tests do not talk to an AI Manager: the host answers for it.
+        builder.ConfigureServices(services =>
+        {
+            services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
+        });
     }
 
     /// <summary>

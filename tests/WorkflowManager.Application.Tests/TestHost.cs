@@ -29,6 +29,7 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IUserGroupRepository, FakeUserGroupRepository>();
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
         services.AddSingleton<IWorkflowPayloadValidator, FakeWorkflowPayloadValidator>();
+        services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
@@ -74,6 +75,9 @@ public sealed class TestHost : IDisposable
     public FakeWorkflowEngineAdapter Engine => (FakeWorkflowEngineAdapter)Get<IWorkflowEngineAdapter>();
 
     public FakeWorkflowPayloadValidator Payloads => (FakeWorkflowPayloadValidator)Get<IWorkflowPayloadValidator>();
+
+    /// <summary>The AI Manager the steps ask for an evaluation.</summary>
+    public FakeAiManagerClient AiManager => (FakeAiManagerClient)Get<IAiManagerClient>();
 
     public FakeOutboxWriter Outbox => (FakeOutboxWriter)Get<IOutboxWriter>();
 

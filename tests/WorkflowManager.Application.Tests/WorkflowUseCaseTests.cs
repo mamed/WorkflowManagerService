@@ -118,6 +118,161 @@ public class WorkflowUseCaseTests
     }
 
     [Fact]
+    public async Task A_step_that_asks_the_ai_manager_gets_the_answer_in_its_context()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                AiEvaluation = new AiEvaluationInstruction
+                {
+                    Prompt = "Is this invoice within the limit?",
+                    TaskType = "classification",
+                    Context = new Dictionary<string, string?> { ["invoice"] = "1042" },
+                },
+            },
+            CancellationToken.None);
+
+        // The AI Manager was asked, and the platform asked it what it knows about the work.
+        var asked = Assert.Single(host.AiManager.Requests);
+
+        Assert.Equal("Is this invoice within the limit?", asked.Prompt);
+        Assert.Equal("classification", asked.TaskType);
+        Assert.Equal("1042", asked.Context["invoice"]);
+        Assert.Equal("corr-1", asked.CorrelationId);
+
+        // The answer goes into the context of the step, so the workflow can use it.
+        var context = Assert.Single(host.Engine.Contexts);
+
+        Assert.Equal("ok", context["aiEvaluation.output"]);
+        Assert.Equal("a-small-model", context["aiEvaluation.modelId"]);
+
+        // The answer is in the answer of the request as well.
+        Assert.NotNull(response.AiEvaluation);
+        Assert.True(response.AiEvaluation!.Succeeded);
+        Assert.Equal("ok", response.AiEvaluation.Output);
+        Assert.Equal("a-small-model", response.AiEvaluation.ModelId);
+    }
+
+    [Fact]
+    public async Task A_step_whose_evaluation_failed_fails_the_workflow()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        host.AiManager.Answer = new AiEvaluationResult
+        {
+            Succeeded = false,
+            FailureReason = "the model is not available",
+        };
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                AiEvaluation = new AiEvaluationInstruction { Prompt = "Is this invoice within the limit?" },
+            },
+            CancellationToken.None);
+
+        // The step asked for an answer and did not get one: the workflow fails with the
+        // reason the AI Manager gave.
+        Assert.Equal(WorkflowStatus.Failed, response.Status);
+        Assert.Equal("the model is not available", response.AiEvaluation?.FailureReason);
+        Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[started.InstanceId].Status);
+
+        // The workflow of the engine is stopped: it waits for a step that is not coming.
+        Assert.Contains(host.Engine.Calls, call => call.StartsWith($"cancel:{started.InstanceId}:"));
+        Assert.DoesNotContain(host.Engine.Calls, call => call.StartsWith("advance:"));
+    }
+
+    [Fact]
+    public async Task A_step_whose_evaluation_failed_goes_on_when_the_failure_is_not_fatal()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        host.AiManager.Answer = new AiEvaluationResult
+        {
+            Succeeded = false,
+            FailureReason = "the model is not available",
+        };
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                AiEvaluation = new AiEvaluationInstruction
+                {
+                    Prompt = "Is this invoice within the limit?",
+                    FatalOnFailure = false,
+                },
+            },
+            CancellationToken.None);
+
+        // The failure is reported, and the step goes on without the answer.
+        Assert.False(response.AiEvaluation?.Succeeded);
+        Assert.Equal("the model is not available", response.AiEvaluation?.FailureReason);
+        Assert.Equal(WorkflowStatus.Running, response.Status);
+        Assert.Contains($"advance:{started.InstanceId}:manager-review", host.Engine.Calls);
+    }
+
+    [Fact]
+    public async Task An_evaluation_without_a_prompt_is_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var failure = await Assert.ThrowsAsync<ValidationException>(
+            () => host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+                new AdvanceWorkflowStepRequest
+                {
+                    InstanceId = started.InstanceId,
+                    StepKey = "manager-review",
+                    TenantId = "tenant-1",
+                    AiEvaluation = new AiEvaluationInstruction { Prompt = "  " },
+                },
+                CancellationToken.None));
+
+        Assert.Contains(failure.Failures, detail => detail.Field == "AiEvaluation");
+
+        // The AI Manager was not asked: the request never reached the step.
+        Assert.Empty(host.AiManager.Requests);
+    }
+
+    [Fact]
     public async Task Recording_a_checkpoint_stores_it_and_advances_the_instance()
     {
         using var host = new TestHost();

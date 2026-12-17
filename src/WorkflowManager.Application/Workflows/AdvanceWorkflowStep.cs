@@ -18,6 +18,16 @@ public sealed record AdvanceWorkflowStepRequest
     public IReadOnlyDictionary<string, string?> Context { get; init; } =
         new Dictionary<string, string?>(StringComparer.Ordinal);
 
+    /// <summary>
+    /// An evaluation the AI Manager is asked for before the step runs. Without it the step
+    /// runs without the AI Manager.
+    /// </summary>
+    /// <remarks>
+    /// The platform asks for an evaluation and interprets the answer. It never says which
+    /// model is to answer: the routing of the models is the business of the AI Manager.
+    /// </remarks>
+    public AiEvaluationInstruction? AiEvaluation { get; init; }
+
     public string TenantId { get; init; } = string.Empty;
 
     public string Action => "Workflow.Instance.Advance";
@@ -41,17 +51,41 @@ public sealed record AdvanceWorkflowStepRequest
         {
             yield return new ValidationFailure(nameof(StepKey), "A step key is required.");
         }
+
+        if (AiEvaluation is { } evaluation && string.IsNullOrWhiteSpace(evaluation.Prompt))
+        {
+            yield return new ValidationFailure(
+                nameof(AiEvaluation),
+                "An evaluation needs a prompt: the AI Manager is asked a question.");
+        }
     }
 }
 
-public sealed record AdvanceWorkflowStepResponse(Guid InstanceId, string CurrentStepKey, WorkflowStatus Status);
+public sealed record AdvanceWorkflowStepResponse(
+    Guid InstanceId,
+    string CurrentStepKey,
+    WorkflowStatus Status,
+    AiEvaluationResult? AiEvaluation = null);
 
 public sealed class AdvanceWorkflowStepHandler(
     IWorkflowRepository repository,
     IWorkflowEngineAdapter engine,
-    EngineOutcomeReconciler reconciler)
+    EngineOutcomeReconciler reconciler,
+    IAiManagerClient aiManager,
+    DomainEventOutbox outbox,
+    IClock clock)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
 {
+    /// <summary>
+    /// The key the answer of the AI Manager is handed to the workflow under.
+    /// </summary>
+    public const string EvaluationOutputKey = "aiEvaluation.output";
+
+    /// <summary>
+    /// The key the model that answered is handed to the workflow under.
+    /// </summary>
+    public const string EvaluationModelKey = "aiEvaluation.modelId";
+
     public async Task<AdvanceWorkflowStepResponse> HandleAsync(
         AdvanceWorkflowStepRequest request,
         CancellationToken cancellationToken)
@@ -61,11 +95,90 @@ public sealed class AdvanceWorkflowStepHandler(
 
         instance.AdvanceTo(request.StepKey);
 
+        AiEvaluationResult? evaluation = null;
+
+        if (request.AiEvaluation is { } instruction)
+        {
+            evaluation = await aiManager.EvaluateAsync(
+                new AiEvaluationRequest
+                {
+                    Prompt = instruction.Prompt,
+                    TaskType = instruction.TaskType,
+                    Context = instruction.Context,
+                    CorrelationId = instance.CorrelationId,
+                },
+                cancellationToken);
+
+            if (!evaluation.Succeeded && instruction.FatalOnFailure)
+            {
+                // The step asked for an answer and did not get one: the workflow fails with
+                // the reason the AI Manager gave, and the workflow of the engine is stopped
+                // - it waits for a step that is not coming.
+                await FailAsync(instance, evaluation.FailureReason ?? "The AI Manager did not answer.", cancellationToken);
+
+                return new AdvanceWorkflowStepResponse(
+                    instance.Id,
+                    instance.CurrentStepKey,
+                    instance.Status,
+                    evaluation);
+            }
+
+            if (evaluation.Succeeded)
+            {
+                // The answer goes into the context of the step, so the workflow can use it.
+                request = request with
+                {
+                    Context = WithEvaluation(request.Context, evaluation),
+                };
+            }
+        }
+
         var outcome = await engine.AdvanceAsync(instance, request.StepKey, request.Context, cancellationToken);
 
         // The engine decides whether the workflow runs on or ends; the platform follows it.
         await reconciler.ApplyAsync(instance, outcome, cancellationToken);
 
-        return new AdvanceWorkflowStepResponse(instance.Id, instance.CurrentStepKey, instance.Status);
+        return new AdvanceWorkflowStepResponse(
+            instance.Id,
+            instance.CurrentStepKey,
+            instance.Status,
+            evaluation);
+    }
+
+    /// <summary>
+    /// The context of the step, with the answer of the AI Manager in it.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string?> WithEvaluation(
+        IReadOnlyDictionary<string, string?> context,
+        AiEvaluationResult evaluation) =>
+        new Dictionary<string, string?>(context, StringComparer.Ordinal)
+        {
+            [EvaluationOutputKey] = evaluation.Output,
+            [EvaluationModelKey] = evaluation.ModelId,
+        };
+
+    /// <summary>
+    /// Fails the instance and stops the workflow of the engine.
+    /// </summary>
+    private async Task FailAsync(
+        WorkflowInstance instance,
+        string reason,
+        CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+
+        instance.Fail(reason, now);
+
+        await engine.CancelAsync(instance, reason, cancellationToken);
+
+        // The transition raised its own events; they go out with the state change.
+        await outbox.PublishAsync(
+            instance,
+            instance.TenantId,
+            instance.CorrelationId,
+            now,
+            cancellationToken);
+
+        await repository.SaveInstanceAsync(instance, cancellationToken);
     }
 }
