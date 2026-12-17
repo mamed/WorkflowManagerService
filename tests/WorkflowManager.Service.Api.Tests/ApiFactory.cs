@@ -1,0 +1,169 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.Tokens;
+using Npgsql;
+
+namespace WorkflowManager.Service.Api.Tests;
+
+/// <summary>
+/// Writes the host's own log to the test output, so a failing request says why.
+/// </summary>
+public sealed class ConsoleTestLoggerProvider : ILoggerProvider
+{
+    public ILogger CreateLogger(string categoryName) => new ConsoleTestLogger(categoryName);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class ConsoleTestLogger(string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Console.WriteLine($"[{logLevel}] {category}: {formatter(state, exception)}");
+        }
+    }
+}
+
+/// <summary>
+/// The API, hosted in memory against the local PostgreSQL.
+/// </summary>
+public sealed class ApiFactory : WebApplicationFactory<Program>
+{
+    /// <summary>The key the tests sign their tokens with.</summary>
+    public const string SigningKey = "test-signing-key-that-is-long-enough-for-hmac-sha256";
+
+    public const string TenantId = "tenant-1";
+
+    private readonly string _connectionString;
+
+    public ApiFactory()
+    {
+        TestDatabase.EnsureReady();
+        _connectionString = TestDatabase.ConnectionString;
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+
+        builder.UseSetting("ConnectionStrings:WorkflowManager", _connectionString);
+        builder.UseSetting("Authentication:SigningKey", SigningKey);
+        builder.UseSetting("Authentication:RequireHttpsMetadata", "false");
+        builder.UseSetting("Cors:AllowedOrigins:0", "https://portal.example.test");
+        builder.UseSetting("RateLimiting:PermitLimit", "1000");
+
+        builder.ConfigureLogging(logging => logging
+            .AddProvider(new ConsoleTestLoggerProvider())
+            .SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Warning));
+    }
+
+    /// <summary>
+    /// A client that carries the token of a user.
+    /// </summary>
+    public HttpClient CreateAuthenticatedClient(
+        string? userId = "user-1",
+        string? tenantId = TenantId,
+        string[]? roles = null)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken(userId, tenantId, roles));
+        return client;
+    }
+
+    /// <summary>
+    /// A token with the identity of a user.
+    /// </summary>
+    public static string CreateToken(string? userId = "user-1", string? tenantId = TenantId, string[]? roles = null)
+    {
+        var claims = new List<Claim>();
+
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            claims.Add(new Claim(JwtRegisteredClaimNames.Sub, userId));
+            claims.Add(new Claim(ClaimTypes.NameIdentifier, userId));
+        }
+
+        if (!string.IsNullOrWhiteSpace(tenantId))
+        {
+            claims.Add(new Claim("tenant_id", tenantId));
+        }
+
+        foreach (var role in roles ?? [])
+        {
+            claims.Add(new Claim("role", role));
+        }
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey));
+        var token = new JwtSecurityToken(
+            claims: claims,
+            expires: DateTime.UtcNow.AddHours(1),
+            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    /// <summary>
+    /// Empties the platform tables, so a test never sees the rows of another one.
+    /// </summary>
+    public void ResetPlatformTables()
+    {
+        using var connection = new NpgsqlConnection(_connectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            TRUNCATE workflow_mgr.workflow_definitions, workflow_mgr.workflow_instances,
+                     workflow_mgr.checkpoints, workflow_mgr.approval_tasks, workflow_mgr.acls,
+                     workflow_mgr.aces, workflow_mgr.users, workflow_mgr.groups,
+                     workflow_mgr.group_members, workflow_mgr.user_roles,
+                     workflow_mgr.audit_events, workflow_mgr.outbox_messages CASCADE;
+            """;
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// The rows of a table, for the assertions.
+    /// </summary>
+    public IReadOnlyList<Dictionary<string, object?>> Query(string sql)
+    {
+        using var connection = new NpgsqlConnection(_connectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        using var reader = command.ExecuteReader();
+        var rows = new List<Dictionary<string, object?>>();
+
+        while (reader.Read())
+        {
+            var row = new Dictionary<string, object?>();
+            for (var index = 0; index < reader.FieldCount; index++)
+            {
+                row[reader.GetName(index)] = reader.IsDBNull(index) ? null : reader.GetValue(index);
+            }
+
+            rows.Add(row);
+        }
+
+        return rows;
+    }
+}

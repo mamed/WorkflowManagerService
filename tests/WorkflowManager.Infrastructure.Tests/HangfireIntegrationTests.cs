@@ -17,6 +17,8 @@ public class HangfireIntegrationTests
     [PostgresHangfireFact]
     public async Task A_scheduled_job_is_executed()
     {
+        TestDatabase.EnsureReady();
+
         // The scheduler's queue is shared: a job left behind by an earlier run would be
         // executed first and the server would report the wrong job.
         PostgresDatabase.ResetSchedulerTables();
@@ -66,6 +68,8 @@ public class HangfireIntegrationTests
     [PostgresHangfireFact]
     public async Task The_status_of_a_scheduled_job_can_be_read()
     {
+        TestDatabase.EnsureReady();
+
         var services = new ServiceCollection();
         services.AddSingleton<IWorkflowJobDispatcher>(new RecordingDispatcher(new TaskCompletionSource<string>()));
         services.AddSingleton<WorkflowJob>();

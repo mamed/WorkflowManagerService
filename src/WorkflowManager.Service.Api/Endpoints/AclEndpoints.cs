@@ -1,0 +1,74 @@
+using WorkflowManager.Application.Requests;
+using AppSecurity = WorkflowManager.Application.Security;
+using WorkflowManager.Client.Contracts.Security;
+using CoreSecurity = WorkflowManager.Core.Security;
+using WorkflowManager.Service.Api.Endpoints;
+
+namespace WorkflowManager.Service.Api.Endpoints;
+
+/// <summary>
+/// The access control lists of the platform.
+/// </summary>
+public static class AclEndpoints
+{
+    public static void MapAclEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var group = routes.MapGroup("/api/v1/acl")
+            .WithTags("Access control")
+            .RequireAuthorization();
+
+        group.MapPut("/", async (
+            SaveAccessControlListRequest request,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<AppSecurity.SaveAccessControlListRequest, AppSecurity.SaveAccessControlListResponse>(
+                new AppSecurity.SaveAccessControlListRequest
+                {
+                    Id = request.Id,
+                    ResourceType = request.ResourceType,
+                    ResourceId = request.ResourceId,
+                    TenantId = actor.TenantOf(),
+                    Scope = request.Scope.ToCore(),
+                    Inheritance = request.Inheritance.ToCore(),
+                    ParentAclId = request.ParentAclId,
+                    Entries = request.Entries
+                        .Select(entry => new AppSecurity.AccessControlEntryRequest
+                        {
+                            SubjectType = entry.SubjectType.ToCore(),
+                            SubjectId = entry.SubjectId,
+                            PermissionKey = entry.PermissionKey,
+                            Effect = entry.Effect.ToCore(),
+                            Precedence = entry.Precedence,
+                        })
+                        .ToArray(),
+                },
+                cancellationToken);
+
+            return Results.Ok(response);
+        });
+
+        group.MapGet("/{resourceType}/{resourceId}", async (
+            string resourceType,
+            string resourceId,
+            ResourceScope scope,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher
+                .SendAsync<AppSecurity.GetAccessControlScopeChainRequest, AppSecurity.GetAccessControlScopeChainResponse>(
+                    new AppSecurity.GetAccessControlScopeChainRequest
+                    {
+                        ResourceType = resourceType,
+                        ResourceId = resourceId,
+                        TenantId = actor.TenantOf(),
+                        Scope = scope.ToCore(),
+                    },
+                    cancellationToken);
+
+            return Results.Ok(response);
+        });
+    }
+}

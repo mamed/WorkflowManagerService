@@ -62,6 +62,22 @@ public static class ApplicationServiceCollectionExtensions
             ScheduleJobHandler>();
         services.AddScoped<IRequestHandler<GetJobStatusRequest, GetJobStatusResponse>,
             GetJobStatusHandler>();
+        services.AddScoped<IRequestHandler<SaveAccessControlListRequest, SaveAccessControlListResponse>,
+            SaveAccessControlListHandler>();
+        services.AddScoped<IRequestHandler<GetAccessControlScopeChainRequest, GetAccessControlScopeChainResponse>,
+            GetAccessControlScopeChainHandler>();
+        services.AddScoped<IRequestHandler<SyncUserIdentityRequest, SyncUserIdentityResponse>,
+            SyncUserIdentityHandler>();
+        services.AddScoped<IRequestHandler<ListWorkflowDefinitionsRequest, ListWorkflowDefinitionsResponse>,
+            ListWorkflowDefinitionsHandler>();
+        services.AddScoped<IRequestHandler<ListWorkflowInstancesRequest, ListWorkflowInstancesResponse>,
+            ListWorkflowInstancesHandler>();
+        services.AddScoped<IRequestHandler<ListPendingApprovalsRequest, ListPendingApprovalsResponse>,
+            ListPendingApprovalsHandler>();
+        services.AddScoped<IRequestHandler<GetUserRequest, GetUserResponse>,
+            GetUserHandler>();
+        services.AddScoped<IRequestHandler<ListGroupsRequest, ListGroupsResponse>,
+            ListGroupsHandler>();
 
         return services;
     }

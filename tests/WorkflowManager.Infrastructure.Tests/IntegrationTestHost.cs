@@ -15,7 +15,9 @@ public sealed class IntegrationTestHost : IDisposable
 
     public IntegrationTestHost()
     {
-        // The tests share one database, so it starts empty.
+        TestDatabase.EnsureReady();
+
+        // The tests of this assembly share one database, so it starts empty.
         PostgresDatabase.ResetPlatformTables();
 
         var services = new ServiceCollection();

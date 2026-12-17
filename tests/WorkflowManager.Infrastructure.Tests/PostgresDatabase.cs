@@ -31,9 +31,7 @@ public static class PostgresDatabase
 
     private static bool? _reachable;
 
-    public static string ConnectionString =>
-        Environment.GetEnvironmentVariable("ConnectionStrings__WorkflowManager")
-        ?? FallbackConnectionString;
+    public static string ConnectionString => TestDatabase.ConnectionString;
 
     public static bool IsReachable()
     {
@@ -44,7 +42,9 @@ public static class PostgresDatabase
 
         try
         {
-            using var connection = new NpgsqlConnection(ConnectionString);
+            // The server is checked, not the test database: the test database is created
+            // by the test itself.
+            using var connection = new NpgsqlConnection(TestDatabase.AdminConnectionString);
             connection.Open();
             _reachable = true;
         }

@@ -7,8 +7,22 @@ using WorkflowManager.Infrastructure.Persistence.Repositories;
 
 namespace WorkflowManager.Infrastructure.Tests;
 
-public class RepositoryIntegrationTests
+public class RepositoryIntegrationTests : IAsyncLifetime
 {
+    /// <summary>
+    /// The database starts empty for every test. The reset happens here and not in the
+    /// constructor: the instances of the test class are created before the tests run, so a
+    /// reset in the constructor would empty the tables of a test that is still running.
+    /// </summary>
+    public Task InitializeAsync()
+    {
+        TestDatabase.EnsureReady();
+        PostgresDatabase.ResetPlatformTables();
+        return Task.CompletedTask;
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     private static readonly DateTimeOffset Now = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
 
     [PostgresFact]

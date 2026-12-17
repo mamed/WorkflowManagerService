@@ -37,12 +37,14 @@ public sealed record GetWorkflowStatusRequest
 public sealed record GetWorkflowStatusResponse(
     Guid InstanceId,
     Guid DefinitionId,
+    int DefinitionVersion,
     WorkflowStatus Status,
     string CurrentStepKey,
     string CorrelationId,
     string? ExternalEntityType,
     string? ExternalEntityId,
     string InitiatedByUserId,
+    string TenantId,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? CompletedAtUtc,
     string? FailureReason);
@@ -60,12 +62,14 @@ public sealed class GetWorkflowStatusHandler(IWorkflowRepository repository)
         return new GetWorkflowStatusResponse(
             instance.Id,
             instance.DefinitionId,
+            instance.DefinitionVersion,
             instance.Status,
             instance.CurrentStepKey,
             instance.CorrelationId,
             instance.ExternalEntityType,
             instance.ExternalEntityId,
             instance.InitiatedByUserId,
+            instance.TenantId,
             instance.CreatedAtUtc,
             instance.CompletedAtUtc,
             instance.FailureReason);

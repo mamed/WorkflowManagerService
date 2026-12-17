@@ -70,3 +70,50 @@ public sealed record AccessControlEntryDto
 
     public int Precedence { get; init; }
 }
+
+/// <summary>
+/// Whether a list inherits the entries of its parent scope.
+/// </summary>
+public enum InheritanceMode
+{
+    Explicit = 0,
+    Hierarchical = 1,
+}
+
+/// <summary>
+/// Publishes an access control list.
+/// </summary>
+public sealed record SaveAccessControlListRequest
+{
+    public Guid? Id { get; init; }
+
+    public string ResourceType { get; init; } = string.Empty;
+
+    public string ResourceId { get; init; } = string.Empty;
+
+    public string TenantId { get; init; } = string.Empty;
+
+    public ResourceScope Scope { get; init; }
+
+    public InheritanceMode Inheritance { get; init; } = InheritanceMode.Explicit;
+
+    public Guid? ParentAclId { get; init; }
+
+    public IReadOnlyList<AccessControlEntryRequest> Entries { get; init; } = [];
+}
+
+/// <summary>
+/// One entry of an access control list.
+/// </summary>
+public sealed record AccessControlEntryRequest
+{
+    public SubjectType SubjectType { get; init; }
+
+    public string SubjectId { get; init; } = string.Empty;
+
+    public string PermissionKey { get; init; } = string.Empty;
+
+    public AclEffect Effect { get; init; } = AclEffect.Allow;
+
+    public int Precedence { get; init; }
+}

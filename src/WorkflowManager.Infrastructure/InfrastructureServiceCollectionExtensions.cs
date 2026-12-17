@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 using WorkflowManager.Infrastructure.Integrations;
 using WorkflowManager.Infrastructure.Persistence;
@@ -30,6 +31,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<WorkflowManagerDbContext>(
             provider => provider.GetRequiredService<IDbContextFactory<WorkflowManagerDbContext>>().CreateDbContext());
 
+        services.AddSingleton<IClock, SystemClock>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IWorkflowRepository, WorkflowRepository>();
         services.AddScoped<ICheckpointRepository, CheckpointRepository>();
@@ -40,7 +42,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();
 
-        services.AddWorkflowManagerScheduler(connectionString);
+        // The engine adapter is registered here; the Elsa services it depends on are
+        // provided by the Elsa host, which the API wires (see the note in AGENTS.md).
+        services.AddScoped<IWorkflowEngineAdapter, ElsaWorkflowEngineAdapter>();
 
         services.AddSingleton<OidcIdentityMapper>();
         services.AddHttpClient<AiManagerClient>(client =>

@@ -1,0 +1,63 @@
+using Hangfire;
+using Serilog;
+using WorkflowManager.Service.Api.Endpoints;
+using WorkflowManager.Service.Api.Hubs;
+using WorkflowManager.Service.Api.Middleware;
+
+namespace WorkflowManager.Service.Api.Hosting;
+
+/// <summary>
+/// The request pipeline of the host.
+/// </summary>
+public static class ApiApplicationBuilderExtensions
+{
+    public static WebApplication UseWorkflowManagerApi(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        // The exception handling is the middleware's own, so the errors are written in
+        // the shape the contracts define.
+        app.UseSerilogRequestLogging();
+        app.UseMiddleware<ExceptionHandlingMiddleware>();
+
+        app.UseCors();
+        app.UseRateLimiter();
+
+        app.UseAuthentication();
+
+        // The actor is read from the token, so the middleware runs after the token has
+        // been validated.
+        app.UseMiddleware<ActorContextMiddleware>();
+
+        app.UseAuthorization();
+
+        app.MapWorkflowDefinitionEndpoints();
+        app.MapWorkflowInstanceEndpoints();
+        app.MapApprovalEndpoints();
+        app.MapAclEndpoints();
+        app.MapJobEndpoints();
+        app.MapUserGroupEndpoints();
+
+        app.MapHub<WorkflowHub>("/hubs/workflow");
+
+        // The scheduler's dashboard is only for the administrators.
+        // The scheduler's dashboard is only for the administrators.
+        app.MapHangfireDashboardWithAuthorizationPolicy(
+            ApiServiceCollectionExtensions.AdministratorPolicy,
+            "/hangfire",
+            new DashboardOptions { DashboardTitle = "Workflow Manager — background jobs" },
+            app.Services.GetRequiredService<JobStorage>());
+
+        app.MapHealthChecks("/health", new()
+        {
+            Predicate = _ => false,
+        });
+
+        app.MapHealthChecks("/health/ready", new()
+        {
+            Predicate = check => check.Tags.Contains("ready"),
+        });
+
+        return app;
+    }
+}

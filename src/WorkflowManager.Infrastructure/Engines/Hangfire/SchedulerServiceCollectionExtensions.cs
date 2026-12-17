@@ -1,7 +1,5 @@
 using Hangfire;
 using Hangfire.Common;
-using Hangfire.PostgreSql;
-using Hangfire.PostgreSql.Factories;
 using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Core.Abstractions;
 
@@ -15,16 +13,13 @@ public static class SchedulerServiceCollectionExtensions
 {
     public static IServiceCollection AddWorkflowManagerScheduler(
         this IServiceCollection services,
-        string connectionString)
+        JobStorage storage)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(storage);
 
-        var options = new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true };
-
-        services.AddSingleton(_ => new PostgreSqlStorage(
-            new NpgsqlConnectionFactory(connectionString, options),
-            options));
+        services.AddSingleton(storage);
+        services.AddSingleton<JobStorage>(storage);
 
         services.AddSingleton<IBackgroundJobClient>(provider =>
             new BackgroundJobClient(provider.GetRequiredService<JobStorage>()));

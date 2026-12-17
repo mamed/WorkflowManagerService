@@ -101,6 +101,24 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The typed client** (`WorkflowManagerClient`) takes an `HttpClient` and talks to `/api/v1`. A failure becomes an `ApiException` that carries the parsed `ApiError` body, so a caller can tell a denied request from a broken one.
 - The contracts may reference exactly one package: `Microsoft.Extensions.Http` (for the client registration). Keep it on the 10.0.x line.
 
+## API host
+
+- **The tenant comes from the token, never from the request body.** The endpoints take the tenant from the actor context, so a client cannot reach another tenant's data by sending one.
+- **Every endpoint goes through the Application layer**, so the permission is checked on reads as well as on writes. An endpoint that reads a repository directly bypasses the ACL — that was a bug in the first version of the definitions endpoint.
+- **The middleware order matters**: the actor context is filled *after* the token has been validated, otherwise `HttpContext.User` is still empty and the request has no actor.
+- **Minimal API parameters need a default** (`int pageNumber = 1`): a required parameter that the query does not carry is a binding failure, and a binding failure is a 400 with an *empty* body.
+- **The scheduler's storage belongs to the host**: the API creates it and hands it to the scheduler and to Hangfire, so the dashboard, the worker and the adapter all use one storage.
+- **The Hangfire dashboard is mapped with `MapHangfireDashboardWithAuthorizationPolicy(policy, pattern, options, storage)`** — the policy comes *before* the pattern, and the title is `DashboardTitle`, not `Title`.
+- **The Elsa runtime host is still missing.** The adapter (`ElsaWorkflowEngineAdapter`) is registered, but the Elsa services it needs (`IWorkflowRuntime`, `IWorkflowDefinitionService`, `IWorkflowDefinitionStorePopulator`, `IWorkflowSerializer`) come from Elsa's *module* setup (`IModule`, `UseWorkflowRuntime`, `UseWorkflowManagement`, `UsePostgreSql` on a persistence feature) and the package that carries the entry point has not been identified. Until it is wired, the endpoints that start or advance a workflow cannot resolve the engine. The Elsa persistence also needs its own schema and migrations.
+- The API's own configuration lives in `appsettings.json` (no secrets) and `appsettings.Development.json` (local values); a deployment sets the connection string and the OIDC authority through the environment.
+
+## Testing
+
+- **The test projects run in parallel**, and two of them would truncate the same tables. Each assembly therefore has **its own database** (`workflow_manager_infrastructure_test`, `workflow_manager_api_test`), created and migrated by its own `TestDatabase` helper.
+- **Reset the tables in `IAsyncLifetime.InitializeAsync`, never in the constructor** — xunit creates the instances of a test class *before* the tests run, so a reset in the constructor empties the tables of a test that is still running.
+- **The EF columns are PascalCase and quoted** (`"ResourceType"`, `"TenantId"`, `"Action"`). Hand-written SQL has to quote them.
+- The integration tests are skipped, not failed, when PostgreSQL is not reachable.
+
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
@@ -108,7 +126,8 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **Phase 2** (`Application`: use cases, ACL authorization service, extension hooks, pipeline behaviors) — done.
 - **Phase 3** (`Infrastructure`: PostgreSQL persistence + migrations, Elsa adapter, Hangfire adapter, OIDC mapping, Serilog + OpenTelemetry, AI Manager client, transactional outbox) — done.
 - **Phase 4** (`Client.Contracts`: public DTOs, permission keys, event payloads, typed client SDK) — done.
-- **Phases 5–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 5** (`Service.Api`: REST endpoints, SignalR hub, OIDC/JWT bearer, CORS, rate limiting, health probes, secured Hangfire dashboard) — done, except the Elsa runtime host (see above).
+- **Phases 6–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
 
 ## Git and host tooling
 
