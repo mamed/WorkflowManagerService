@@ -1,0 +1,53 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Infrastructure.Persistence;
+using WorkflowManager.Infrastructure.Persistence.Repositories;
+
+namespace WorkflowManager.Infrastructure.Tests;
+
+/// <summary>
+/// The real persistence, against the local PostgreSQL.
+/// </summary>
+public sealed class IntegrationTestHost : IDisposable
+{
+    private readonly ServiceProvider _provider;
+
+    public IntegrationTestHost()
+    {
+        // The tests share one database, so it starts empty.
+        PostgresDatabase.ResetPlatformTables();
+
+        var services = new ServiceCollection();
+
+        services.AddDbContextFactory<WorkflowManagerDbContext>(
+            options => options.UseNpgsql(PostgresDatabase.ConnectionString));
+        services.AddScoped<WorkflowManagerDbContext>(
+            provider => provider.GetRequiredService<IDbContextFactory<WorkflowManagerDbContext>>().CreateDbContext());
+
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IWorkflowRepository, WorkflowRepository>();
+        services.AddScoped<ICheckpointRepository, CheckpointRepository>();
+        services.AddScoped<IApprovalRepository, ApprovalRepository>();
+        services.AddScoped<IAclRepository, AclRepository>();
+        services.AddScoped<IUserGroupRepository, UserGroupRepository>();
+        services.AddScoped<IOutboxWriter, OutboxWriter>();
+
+        _provider = services.BuildServiceProvider();
+        Scope = _provider.CreateScope();
+    }
+
+    public IServiceScope Scope { get; }
+
+    public T Get<T>()
+        where T : notnull =>
+        Scope.ServiceProvider.GetRequiredService<T>();
+
+    public WorkflowManagerDbContext Context => Get<WorkflowManagerDbContext>();
+
+    public void Dispose()
+    {
+        Scope.Dispose();
+        _provider.Dispose();
+    }
+}

@@ -1,0 +1,238 @@
+using Microsoft.EntityFrameworkCore;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Auditing;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+using WorkflowManager.Infrastructure.Persistence.Repositories;
+
+namespace WorkflowManager.Infrastructure.Tests;
+
+public class RepositoryIntegrationTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
+
+    [PostgresFact]
+    public async Task A_definition_survives_a_round_trip()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create(
+            "invoice-approval",
+            1,
+            "Invoice Approval",
+            "Two-step approval",
+            "{}",
+            "tenant-definition",
+            Now);
+
+        await repository.SaveDefinitionAsync(definition, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var loaded = await repository.GetDefinitionAsync(definition.Id, CancellationToken.None);
+
+        Assert.NotNull(loaded);
+        Assert.Equal("invoice-approval", loaded!.Key);
+        Assert.Equal(1, loaded.Version);
+        Assert.True(loaded.IsActive);
+    }
+
+    [PostgresFact]
+    public async Task The_latest_version_of_a_key_is_the_one_that_is_returned()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        var first = WorkflowDefinition.Create("v2-definition", 1, "V2", "d", "{}", "tenant-versions", Now);
+        var second = WorkflowDefinition.Create("v2-definition", 2, "V2", "d", "{}", "tenant-versions", Now);
+
+        await repository.SaveDefinitionAsync(first, CancellationToken.None);
+        await repository.SaveDefinitionAsync(second, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var latest = await repository.GetLatestDefinitionByKeyAsync("v2-definition", "tenant-versions", CancellationToken.None);
+
+        Assert.NotNull(latest);
+        Assert.Equal(2, latest!.Version);
+    }
+
+    [PostgresFact]
+    public async Task An_instance_and_its_checkpoints_are_persisted()
+    {
+        using var host = new IntegrationTestHost();
+        var definitions = host.Get<IWorkflowRepository>();
+        var checkpoints = host.Get<ICheckpointRepository>();
+
+        var definition = WorkflowDefinition.Create("v3-definition", 1, "V3", "d", "{}", "tenant-instance", Now);
+        await definitions.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-3", "Task", "1042", Now);
+        instance.Start(Now);
+
+        var checkpoint = Checkpoint.Create(instance.Id, "review", 1, "{}", "bookmark-1", true, Now);
+        instance.RecordCheckpoint(checkpoint, Now);
+
+        await definitions.SaveInstanceAsync(instance, CancellationToken.None);
+        await checkpoints.AddAsync(checkpoint, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var loadedInstance = await definitions.GetInstanceAsync(instance.Id, CancellationToken.None);
+        var loadedCheckpoints = await checkpoints.ListAsync(instance.Id, CancellationToken.None);
+
+        Assert.NotNull(loadedInstance);
+        Assert.Equal(WorkflowStatus.Running, loadedInstance!.Status);
+        Assert.Equal("review", loadedInstance.CurrentStepKey);
+        Assert.Single(loadedCheckpoints);
+        Assert.Equal("bookmark-1", loadedCheckpoints[0].EngineBookmark);
+    }
+
+    [PostgresFact]
+    public async Task An_approval_task_is_persisted_with_its_decision()
+    {
+        using var host = new IntegrationTestHost();
+        var approvals = host.Get<IApprovalRepository>();
+
+        var definitions = host.Get<IWorkflowRepository>();
+        var definition = WorkflowDefinition.Create("v4-definition", 1, "V4", "d", "{}", "tenant-approval", Now);
+        await definitions.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-approval", null, null, Now);
+        instance.Start(Now);
+        await definitions.SaveInstanceAsync(instance, CancellationToken.None);
+
+        var task = ApprovalTask.Request(instance.Id, "signoff", "user-2", null, Now, null);
+        task.Approve("user-2", "looks good", Now);
+
+        await approvals.SaveAsync(task, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var loaded = await approvals.GetAsync(task.Id, CancellationToken.None);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(ApprovalStatus.Approved, loaded!.Status);
+        Assert.Equal("looks good", loaded.DecisionNotes);
+    }
+
+    [PostgresFact]
+    public async Task The_scope_chain_of_a_resource_is_returned_from_the_widest_to_the_narrowest()
+    {
+        using var host = new IntegrationTestHost();
+        var acls = host.Get<IAclRepository>();
+
+        var tenantList = AccessControlList.Create(
+            AclRepository.TenantResourceType,
+            "tenant-chain",
+            "tenant-chain",
+            ResourceScope.Tenant,
+            InheritanceMode.Explicit);
+        tenantList.AddEntry(AccessControlEntry.Create(
+            SubjectType.User,
+            "user-1",
+            PermissionKey.WorkflowInstanceRead,
+            AclEffect.Allow));
+
+        var instanceList = AccessControlList.Create(
+            "WorkflowInstance",
+            "instance-9",
+            "tenant-chain",
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Hierarchical);
+        instanceList.AddEntry(AccessControlEntry.Create(
+            SubjectType.User,
+            "user-2",
+            PermissionKey.WorkflowInstanceRead,
+            AclEffect.Deny));
+
+        await acls.SaveAsync(tenantList, CancellationToken.None);
+        await acls.SaveAsync(instanceList, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var chain = await acls.GetScopeChainAsync(
+            ResourceScope.WorkflowInstance,
+            "WorkflowInstance",
+            "instance-9",
+            "tenant-chain",
+            CancellationToken.None);
+
+        Assert.Equal(2, chain.Count);
+        Assert.Equal(ResourceScope.WorkflowInstance, chain[0].Scope);
+        Assert.Equal(ResourceScope.Tenant, chain[1].Scope);
+        Assert.Single(chain[0].Entries);
+    }
+
+    [PostgresFact]
+    public async Task The_membership_of_a_user_expands_to_the_ancestor_groups()
+    {
+        using var host = new IntegrationTestHost();
+        var users = host.Get<IUserGroupRepository>();
+
+        var junior = Group.Create("junior-devs", "tenant-groups", "Junior Devs", parentGroupId: "devs");
+        var devs = Group.Create("devs", "tenant-groups", "Devs", parentGroupId: "engineering");
+        var engineering = Group.Create("engineering", "tenant-groups", "Engineering");
+
+        await users.SaveGroupAsync(junior, CancellationToken.None);
+        await users.SaveGroupAsync(devs, CancellationToken.None);
+        await users.SaveGroupAsync(engineering, CancellationToken.None);
+        await users.SaveUserAsync(
+            User.Create("user-1", "sub-1", "user-1", "user@example.test", "User One", "tenant-groups"),
+            CancellationToken.None);
+        await users.SaveGroupMemberAsync(GroupMember.Create("junior-devs", "user-1", Now), CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var memberships = await users.GetEffectiveGroupMembershipsAsync("user-1", CancellationToken.None);
+
+        Assert.Contains("junior-devs", memberships);
+        Assert.Contains("devs", memberships);
+        Assert.Contains("engineering", memberships);
+    }
+
+    [PostgresFact]
+    public async Task An_outbox_message_is_written_with_the_state_change()
+    {
+        using var host = new IntegrationTestHost();
+        var outbox = host.Get<IOutboxWriter>();
+        var context = host.Context;
+
+        var message = OutboxMessage.Create(
+            "WorkflowStartedEvent",
+            "{\"instanceId\":\"42\"}",
+            Now,
+            "corr-4",
+            "tenant-1");
+
+        await outbox.EnqueueAsync(message, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var stored = await context.OutboxMessages.SingleAsync();
+
+        Assert.Equal("WorkflowStartedEvent", stored.MessageType);
+        Assert.Equal("Pending", stored.Status);
+        Assert.Equal("corr-4", stored.CorrelationId);
+    }
+
+    [PostgresFact]
+    public async Task An_audit_record_is_written_on_its_own_connection()
+    {
+        using var host = new IntegrationTestHost();
+        var factory = host.Get<IDbContextFactory<Infrastructure.Persistence.WorkflowManagerDbContext>>();
+        var writer = new AuditWriter(factory);
+
+        await writer.WriteAsync(
+            AuditEvent.Create(
+                "tenant-1",
+                "corr-5",
+                "Workflow.Approval.Decide",
+                "ApprovalTask",
+                "task-1",
+                AuditOutcome.Succeeded,
+                Now,
+                "user-1"),
+            CancellationToken.None);
+
+        await using var verification = await factory.CreateDbContextAsync(CancellationToken.None);
+        var stored = await verification.AuditEvents.SingleAsync();
+
+        Assert.Equal("Workflow.Approval.Decide", stored.Action);
+        Assert.Equal("Succeeded", stored.Outcome);
+    }
+}

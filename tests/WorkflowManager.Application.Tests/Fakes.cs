@@ -296,3 +296,31 @@ public sealed class FakeAiManagerClient : IAiManagerClient
         return Task.FromResult(new AiEvaluationResult { Succeeded = true, Output = "ok" });
     }
 }
+
+/// <summary>
+/// Records the outbox messages the domain events produced.
+/// </summary>
+public sealed class FakeOutboxWriter : IOutboxWriter
+{
+    public List<OutboxMessage> Messages { get; } = [];
+
+    public Task EnqueueAsync(OutboxMessage message, CancellationToken cancellationToken)
+    {
+        Messages.Add(message);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// The unit of work of a test does not have to commit anything.
+/// </summary>
+public sealed class FakeUnitOfWork : IUnitOfWork
+{
+    public int Commits { get; private set; }
+
+    public Task CommitAsync(CancellationToken cancellationToken)
+    {
+        Commits++;
+        return Task.CompletedTask;
+    }
+}

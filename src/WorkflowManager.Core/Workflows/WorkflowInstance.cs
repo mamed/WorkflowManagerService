@@ -200,4 +200,37 @@ public sealed class WorkflowInstance : AggregateRoot
                 $"Workflow instance {Id} is in terminal state {Status} and cannot be modified.");
         }
     }
+    /// <summary>
+    /// Rebuilds an instance from persisted state, keeping its identity and status.
+    /// </summary>
+    public static WorkflowInstance Restore(
+        Guid id,
+        Guid definitionId,
+        int definitionVersion,
+        string correlationId,
+        string? externalEntityType,
+        string? externalEntityId,
+        string currentStepKey,
+        WorkflowStatus status,
+        string initiatedByUserId,
+        string tenantId,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset? completedAtUtc,
+        string? failureReason) =>
+        new()
+        {
+            Id = id,
+            DefinitionId = definitionId,
+            DefinitionVersion = definitionVersion,
+            CorrelationId = correlationId,
+            ExternalEntityType = externalEntityType,
+            ExternalEntityId = externalEntityId,
+            CurrentStepKey = currentStepKey,
+            Status = status,
+            InitiatedByUserId = initiatedByUserId,
+            TenantId = tenantId,
+            CreatedAtUtc = createdAtUtc,
+            CompletedAtUtc = completedAtUtc,
+            FailureReason = failureReason,
+        };
 }

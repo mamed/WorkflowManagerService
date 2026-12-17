@@ -1,8 +1,18 @@
 <Project>
   <ItemGroup Label="Workflow engine">
-    <PackageVersion Include="Elsa.Workflows.Core" Version="3.11.3" />
-    <PackageVersion Include="Elsa.Workflows.Runtime" Version="3.11.3" />
+    <!--
+      Elsa 3.5.3 across the board. The persistence package (Elsa.EntityFrameworkCore.PostgreSql)
+      stops at 3.5.3, so the runtime must match it: Elsa 3.11 is the rewritten runtime and
+      is not compatible with the 3.5 persistence line.
+    -->
+    <PackageVersion Include="Elsa.Workflows.Core" Version="3.5.3" />
+    <PackageVersion Include="Elsa.Workflows.Runtime" Version="3.5.3" />
+    <PackageVersion Include="Elsa.Workflows.Management" Version="3.5.3" />
     <PackageVersion Include="Elsa.EntityFrameworkCore.PostgreSql" Version="3.5.3" />
+    <PackageVersion Include="Hangfire.MemoryStorage" Version="1.8.1.2" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
+    <PackageVersion Include="Serilog.Sinks.PostgreSQL" Version="2.3.0" />
   </ItemGroup>
   <ItemGroup Label="Background jobs">
     <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
@@ -10,6 +20,7 @@
   </ItemGroup>
   <ItemGroup Label="Persistence">
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
@@ -40,7 +51,6 @@
     -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
   </ItemGroup>
-
   <ItemGroup Label="Test">
     <!-- The DI container implementation, needed to build a provider in the tests. -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
@@ -54,6 +64,11 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
   <ItemGroup Label="Transitive pins (vulnerability + runtime-line fixes)">
+    <!--
+      Elsa 3.5.3 pulls Snappier 1.1.6, which is vulnerable (GHSA-pggp-6c3x-2xmx, all
+      versions up to 1.3.0). Pin the first release that is past the vulnerable range.
+    -->
+    <PackageVersion Include="Snappier" Version="1.3.3" />
     <!--
       Microsoft.IdentityModel.Tokens (via the ASP.NET Core auth packages) resolves
       Microsoft.Bcl.Cryptography 10.0.2, which is vulnerable

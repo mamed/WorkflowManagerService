@@ -21,6 +21,7 @@ public static class ApplicationServiceCollectionExtensions
 
         services.AddScoped<IRequestDispatcher, RequestDispatcher>();
         services.AddScoped<IActorContext, ActorContext>();
+        services.AddScoped<DomainEventOutbox>();
 
         // The order in which these are listed is irrelevant: every behavior declares its
         // own Order, and the dispatcher sorts by it.
@@ -28,6 +29,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(CorrelationIdBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AuthorizationBehavior<,>));
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(UnitOfWorkBehavior<,>));
 
         services.AddScoped<IAclEvaluator, AclAuthorizationService>();
         services.AddSingleton<PermissionRegistry>();

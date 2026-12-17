@@ -27,4 +27,14 @@ public sealed class UserRole
             GrantedAtUtc = grantedAtUtc,
         };
     }
+    /// <summary>
+    /// Rebuilds a role grant from persisted state.
+    /// </summary>
+    public static UserRole Restore(string userId, string roleId, DateTimeOffset grantedAtUtc) =>
+        new()
+        {
+            UserId = userId,
+            RoleId = roleId,
+            GrantedAtUtc = grantedAtUtc,
+        };
 }

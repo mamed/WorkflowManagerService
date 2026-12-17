@@ -79,12 +79,28 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **Domain events are not published yet** — the audit behavior writes one request-level audit record per request. Publishing domain events (outbox, SignalR) is Phase 3 work.
 - The Application layer may reference exactly one package: `Microsoft.Extensions.DependencyInjection.Abstractions`, for the request dispatcher. Everything else it needs lives in Core.
 
+## Infrastructure layer
+
+- **The repositories do not commit.** They track changes; the `IUnitOfWork` of the request commits them, so the state change, the outbox message and the audit record of one request share one transaction. `UnitOfWorkBehavior` is the outermost behavior (order 1) and commits after the handler succeeded.
+- **The state of an aggregate is copied into the row when it is saved** — mutate the aggregate *before* saving it, never after.
+- **The audit trail is written on its own connection** (`AuditWriter` uses the DbContext factory), so a request that was rolled back still leaves an audit record. A request-level audit record is written by the audit behavior, one per request.
+- **The outbox carries the domain events**: `DomainEventOutbox` writes one message per event and clears the aggregate's events. The payload is serialized with the **runtime** type of the event — serializing the declared type silently drops the event's own fields.
+- **Elsa is 3.5.3 across the board** (`Core`, `Runtime`, `Management`, `EntityFrameworkCore.PostgreSql`). The persistence package stops at 3.5.3, and Elsa 3.11 is the rewritten runtime that is *not* compatible with it.
+- **Elsa 3.5's supported entry point is the client API** (`runtime.CreateClientAsync(...)` then `CreateAndRunInstanceAsync`/`RunInstanceAsync`). `IWorkflowRuntime.StartWorkflowAsync` and `ResumeWorkflowRuntimeParams` are marked obsolete, and obsolete members fail the build here.
+- **Elsa's `WorkflowStatus` only has `Running` and `Finished`** — the finer state (`Suspended`, `Faulted`) lives in `WorkflowSubStatus`.
+- **Hangfire jobs are built from type + method + arguments** (`new Job(typeof(WorkflowJob), method, args)`), not from an expression: an expression that captures an instance is stored with an *empty* invocation and the job never runs.
+- **Hangfire recurring jobs are dispatched through a void method**; the job's `Execute` method is the work itself.
+- **The scheduler's queue is shared** — a job left behind by an earlier run is executed first. The integration tests truncate the scheduler tables before the execution test.
+- **The Elsa *host* registration is not in this layer**: `Elsa.Workflows.Hosting` pulls `Newtonsoft.Json 11.0.1`, which is vulnerable (GHSA-5crp-9r3c-p9vr) and needs a transitive pin. The host wires Elsa's services in Phase 5.
+- **The integration tests need the local PostgreSQL** and are *skipped*, not failed, when it is not reachable: `cp .env.example .env && docker compose up -d postgres`.
+
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
 - **Phase 1** (`Core`: domain entities, ACL/ACE + pure evaluation, audit model, ports) — done.
 - **Phase 2** (`Application`: use cases, ACL authorization service, extension hooks, pipeline behaviors) — done.
-- **Phases 3–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 3** (`Infrastructure`: PostgreSQL persistence + migrations, Elsa adapter, Hangfire adapter, OIDC mapping, Serilog + OpenTelemetry, AI Manager client, transactional outbox) — done.
+- **Phases 4–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
 
 ## Git and host tooling
 

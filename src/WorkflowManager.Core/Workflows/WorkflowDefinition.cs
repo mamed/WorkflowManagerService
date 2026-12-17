@@ -62,4 +62,29 @@ public sealed class WorkflowDefinition
     public void Deactivate() => IsActive = false;
 
     public void Activate() => IsActive = true;
+    /// <summary>
+    /// Rebuilds a definition from persisted state, keeping its identity and version.
+    /// </summary>
+    public static WorkflowDefinition Restore(
+        Guid id,
+        string key,
+        int version,
+        string name,
+        string description,
+        string definitionPayload,
+        bool isActive,
+        string tenantId,
+        DateTimeOffset createdAtUtc) =>
+        new()
+        {
+            Id = id,
+            Key = key,
+            Version = version,
+            Name = name,
+            Description = description,
+            DefinitionPayload = definitionPayload,
+            IsActive = isActive,
+            TenantId = tenantId,
+            CreatedAtUtc = createdAtUtc,
+        };
 }

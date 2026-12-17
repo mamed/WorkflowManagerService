@@ -47,4 +47,26 @@ public sealed class User
             IsActive = isActive,
         };
     }
+    /// <summary>
+    /// Rebuilds a user from persisted state. A repository reads a row and restores the record
+    /// instead of creating a new one.
+    /// </summary>
+    public static User Restore(
+        string userId,
+        string externalSubjectId,
+        string username,
+        string email,
+        string displayName,
+        string tenantId,
+        bool isActive) =>
+        new()
+        {
+            UserId = userId,
+            ExternalSubjectId = externalSubjectId,
+            Username = username,
+            Email = email,
+            DisplayName = displayName,
+            TenantId = tenantId,
+            IsActive = isActive,
+        };
 }

@@ -57,7 +57,8 @@ public sealed record RequestApprovalResponse(Guid ApprovalTaskId, Guid InstanceI
 public sealed class RequestApprovalHandler(
     IWorkflowRepository repository,
     IApprovalRepository approvalRepository,
-    IClock clock)
+    IClock clock,
+    DomainEventOutbox outbox)
     : IRequestHandler<RequestApprovalRequest, RequestApprovalResponse>
 {
     public async Task<RequestApprovalResponse> HandleAsync(
@@ -76,6 +77,8 @@ public sealed class RequestApprovalHandler(
             request.ExpiresAtUtc);
 
         instance.RequestApproval(task, clock.UtcNow);
+
+        await outbox.PublishAsync(instance, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 
         await approvalRepository.SaveAsync(task, cancellationToken);
         await repository.SaveInstanceAsync(instance, cancellationToken);

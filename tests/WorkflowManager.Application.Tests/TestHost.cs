@@ -30,6 +30,8 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
+        services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
+        services.AddSingleton<IUnitOfWork, FakeUnitOfWork>();
 
         configure?.Invoke(services);
 
@@ -69,6 +71,8 @@ public sealed class TestHost : IDisposable
     public FakeUserGroupRepository Users => (FakeUserGroupRepository)Get<IUserGroupRepository>();
 
     public FakeWorkflowEngineAdapter Engine => (FakeWorkflowEngineAdapter)Get<IWorkflowEngineAdapter>();
+
+    public FakeOutboxWriter Outbox => (FakeOutboxWriter)Get<IOutboxWriter>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

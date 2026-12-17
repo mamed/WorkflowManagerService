@@ -54,7 +54,8 @@ public sealed class StartWorkflowHandler(
     IWorkflowRepository repository,
     IWorkflowEngineAdapter engine,
     IActorContext actorContext,
-    IClock clock)
+    IClock clock,
+    DomainEventOutbox outbox)
     : IRequestHandler<StartWorkflowRequest, StartWorkflowResponse>
 {
     public async Task<StartWorkflowResponse> HandleAsync(
@@ -84,6 +85,8 @@ public sealed class StartWorkflowHandler(
             clock.UtcNow);
 
         instance.Start(clock.UtcNow);
+
+        await outbox.PublishAsync(instance, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 
         await repository.SaveInstanceAsync(instance, cancellationToken);
         await engine.StartAsync(definition, instance, cancellationToken);

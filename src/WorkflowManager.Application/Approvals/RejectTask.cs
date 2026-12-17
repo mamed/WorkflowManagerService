@@ -42,7 +42,8 @@ public sealed class RejectTaskHandler(
     IApprovalRepository approvalRepository,
     IWorkflowRepository repository,
     IActorContext actorContext,
-    IClock clock)
+    IClock clock,
+    DomainEventOutbox outbox)
     : IRequestHandler<RejectTaskRequest, RejectTaskResponse>
 {
     public async Task<RejectTaskResponse> HandleAsync(
@@ -54,8 +55,11 @@ public sealed class RejectTaskHandler(
 
         task.Reject(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
 
+
         var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
             ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
+
+        await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 
         // A rejected gate ends the workflow: the instance fails with the reason recorded.
         if (instance.Status == WorkflowStatus.WaitingForApproval)

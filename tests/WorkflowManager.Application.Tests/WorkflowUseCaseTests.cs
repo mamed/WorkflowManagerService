@@ -69,6 +69,29 @@ public class WorkflowUseCaseTests
     }
 
     [Fact]
+    public async Task The_domain_events_of_a_started_workflow_reach_the_outbox()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowStart(host);
+        var definition = AddDefinition(host);
+
+        await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest
+            {
+                DefinitionId = definition.Id,
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        var message = Assert.Single(host.Outbox.Messages);
+        Assert.Equal("WorkflowStartedEvent", message.MessageType);
+        Assert.Equal("corr-1", message.CorrelationId);
+        Assert.Equal("tenant-1", message.TenantId);
+        Assert.Contains("instanceId", message.Payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Advancing_a_step_moves_the_instance_and_tells_the_engine()
     {
         using var host = new TestHost();

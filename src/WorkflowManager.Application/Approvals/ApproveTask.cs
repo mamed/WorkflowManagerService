@@ -44,7 +44,8 @@ public sealed class ApproveTaskHandler(
     IUserGroupRepository userGroupRepository,
     IWorkflowEngineAdapter engine,
     IActorContext actorContext,
-    IClock clock)
+    IClock clock,
+    DomainEventOutbox outbox)
     : IRequestHandler<ApproveTaskRequest, ApproveTaskResponse>
 {
     public async Task<ApproveTaskResponse> HandleAsync(
@@ -58,8 +59,11 @@ public sealed class ApproveTaskHandler(
 
         task.Approve(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
 
+
         var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
             ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
+
+        await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 
         // An approval releases the instance; the engine decides what happens next.
         if (instance.Status == WorkflowStatus.WaitingForApproval)

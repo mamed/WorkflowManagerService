@@ -144,4 +144,37 @@ public sealed class ApprovalTask : AggregateRoot
                 $"Approval task {Id} is already {Status} and cannot be decided again.");
         }
     }
+    /// <summary>
+    /// Rebuilds an approval task from persisted state.
+    /// </summary>
+    public static ApprovalTask Restore(
+        Guid id,
+        Guid instanceId,
+        string stepKey,
+        string? assignedUserId,
+        string? assignedGroupId,
+        ApprovalStatus status,
+        string? decisionNotes,
+        string? decidedByUserId,
+        DateTimeOffset? decidedAtUtc,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset? expiresAtUtc,
+        string? delegatedByUserId,
+        DateTimeOffset? delegatedAtUtc) =>
+        new()
+        {
+            Id = id,
+            InstanceId = instanceId,
+            StepKey = stepKey,
+            AssignedUserId = assignedUserId,
+            AssignedGroupId = assignedGroupId,
+            Status = status,
+            DecisionNotes = decisionNotes,
+            DecidedByUserId = decidedByUserId,
+            DecidedAtUtc = decidedAtUtc,
+            CreatedAtUtc = createdAtUtc,
+            ExpiresAtUtc = expiresAtUtc,
+            DelegatedByUserId = delegatedByUserId,
+            DelegatedAtUtc = delegatedAtUtc,
+        };
 }

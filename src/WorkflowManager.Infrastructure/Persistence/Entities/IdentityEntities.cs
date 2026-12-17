@@ -1,0 +1,51 @@
+namespace WorkflowManager.Infrastructure.Persistence.Entities;
+
+/// <summary>
+/// Persistence shape of a user. The domain model lives in Core and is mapped explicitly,
+/// so the ORM never sees the domain aggregates.
+/// </summary>
+public sealed class UserEntity
+{
+    public string UserId { get; set; } = string.Empty;
+
+    public string ExternalSubjectId { get; set; } = string.Empty;
+
+    public string Username { get; set; } = string.Empty;
+
+    public string Email { get; set; } = string.Empty;
+
+    public string DisplayName { get; set; } = string.Empty;
+
+    public string TenantId { get; set; } = string.Empty;
+
+    public bool IsActive { get; set; }
+}
+
+public sealed class GroupEntity
+{
+    public string GroupId { get; set; } = string.Empty;
+
+    public string TenantId { get; set; } = string.Empty;
+
+    public string Name { get; set; } = string.Empty;
+
+    public string? ParentGroupId { get; set; }
+}
+
+public sealed class GroupMemberEntity
+{
+    public string GroupId { get; set; } = string.Empty;
+
+    public string UserId { get; set; } = string.Empty;
+
+    public DateTimeOffset JoinedAtUtc { get; set; }
+}
+
+public sealed class UserRoleEntity
+{
+    public string UserId { get; set; } = string.Empty;
+
+    public string RoleId { get; set; } = string.Empty;
+
+    public DateTimeOffset GrantedAtUtc { get; set; }
+}

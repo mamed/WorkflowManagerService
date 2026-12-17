@@ -47,4 +47,23 @@ public sealed class AccessControlEntry
             Precedence = precedence,
         };
     }
+    /// <summary>
+    /// Rebuilds an access control entry from persisted state.
+    /// </summary>
+    public static AccessControlEntry Restore(
+        Guid id,
+        SubjectType subjectType,
+        string subjectId,
+        PermissionKey permissionKey,
+        AclEffect effect,
+        int precedence) =>
+        new()
+        {
+            Id = id,
+            SubjectType = subjectType,
+            SubjectId = subjectId,
+            PermissionKey = permissionKey,
+            Effect = effect,
+            Precedence = precedence,
+        };
 }

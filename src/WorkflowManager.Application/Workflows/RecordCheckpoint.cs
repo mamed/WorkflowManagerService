@@ -60,7 +60,8 @@ public sealed record RecordCheckpointResponse(Guid CheckpointId, Guid InstanceId
 public sealed class RecordCheckpointHandler(
     IWorkflowRepository repository,
     ICheckpointRepository checkpointRepository,
-    IClock clock)
+    IClock clock,
+    DomainEventOutbox outbox)
     : IRequestHandler<RecordCheckpointRequest, RecordCheckpointResponse>
 {
     public async Task<RecordCheckpointResponse> HandleAsync(
@@ -80,6 +81,8 @@ public sealed class RecordCheckpointHandler(
             clock.UtcNow);
 
         instance.RecordCheckpoint(checkpoint, clock.UtcNow);
+
+        await outbox.PublishAsync(instance, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 
         await checkpointRepository.AddAsync(checkpoint, cancellationToken);
         await repository.SaveInstanceAsync(instance, cancellationToken);
