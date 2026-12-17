@@ -6,6 +6,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="DistributedLock.Filesystem" />
     <PackageReference Include="Elsa.EntityFrameworkCore.PostgreSql" />
     <PackageReference Include="Elsa.Workflows.Core" />
     <PackageReference Include="Elsa.Workflows.Runtime" />
