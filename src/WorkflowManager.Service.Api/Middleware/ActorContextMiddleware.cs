@@ -1,6 +1,4 @@
-using System.Security.Claims;
 using WorkflowManager.Application.Requests;
-using WorkflowManager.Infrastructure.Security;
 using WorkflowManager.Service.Api.Hosting;
 
 namespace WorkflowManager.Service.Api.Middleware;
@@ -16,11 +14,8 @@ public sealed class ActorContextMiddleware(RequestDelegate next)
     {
         if (context.User.Identity?.IsAuthenticated == true)
         {
-            actorContext.UserId = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-                ?? context.User.FindFirst(OidcIdentityMapper.SubjectClaim)?.Value;
-
-            actorContext.TenantId = context.User.FindFirst("tenant_id")?.Value
-                ?? context.User.FindFirst("tid")?.Value;
+            actorContext.UserId = ActorClaims.UserOf(context.User);
+            actorContext.TenantId = ActorClaims.TenantOf(context.User);
         }
 
         correlation.CorrelationId = context.Request.Headers[CorrelationContext.HeaderName].FirstOrDefault()
