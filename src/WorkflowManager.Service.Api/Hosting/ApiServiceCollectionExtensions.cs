@@ -46,8 +46,14 @@ public static class ApiServiceCollectionExtensions
                 "The connection string 'WorkflowManager' is not configured.");
 
         // The host owns the scheduler's storage, so the dashboard, the worker and the
-        // adapter all use the same one.
-        var storageOptions = new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true };
+        // adapter all use the same one. The workers ask the storage for work every few
+        // seconds: how often is a decision of the deployment.
+        var storageOptions = new PostgreSqlStorageOptions
+        {
+            PrepareSchemaIfNecessary = true,
+            QueuePollInterval = configuration.GetValue("Jobs:QueuePollInterval", TimeSpan.FromSeconds(15)),
+        };
+
         var storage = new PostgreSqlStorage(
             new NpgsqlConnectionFactory(connectionString, storageOptions),
             storageOptions);
@@ -118,7 +124,20 @@ public static class ApiServiceCollectionExtensions
         // The dashboard and the background worker use the storage the infrastructure
         // registered, so the scheduler has exactly one.
         services.AddHangfire(configuration => configuration.UseStorage(storage));
-        services.AddHangfireServer(options => options.WorkerCount = 4);
+
+        // The jobs of the platform run in a scope of their own: the activator of the
+        // platform is named here, so the workers do not depend on the static one that
+        // Hangfire falls back to.
+        services.AddHangfireServer((provider, options) =>
+        {
+            options.WorkerCount = configuration.GetValue("Jobs:WorkerCount", 4);
+            options.Activator = provider.GetRequiredService<JobActivator>();
+
+            // The scheduler of the host moves the jobs whose time has come into the queue.
+            options.SchedulePollingInterval = configuration.GetValue(
+                "Jobs:SchedulePollingInterval",
+                TimeSpan.FromSeconds(15));
+        });
 
         services.AddSignalR();
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
