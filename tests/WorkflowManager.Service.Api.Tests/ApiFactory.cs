@@ -70,6 +70,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Cors:AllowedOrigins:0", "https://portal.example.test");
         builder.UseSetting("RateLimiting:PermitLimit", "1000");
 
+        // The worker of the outbox waits an hour here: the test that needs it calls it
+        // itself, so the round of the host cannot take the message away from under it.
+        builder.UseSetting("Outbox:IntervalSeconds", "3600");
+
         builder.ConfigureLogging(logging => logging
             .AddProvider(new ConsoleTestLoggerProvider())
             .SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Warning));
