@@ -12,52 +12,6 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
-    /// <summary>
-    /// A workflow of the engine, in the format the service expects. It is the example of
-    /// <c>docs/workflow-definition-payload.md</c>.
-    /// </summary>
-    private const string Payload = """
-        {
-          "id": "invoice-approval",
-          "definitionId": "invoice-approval",
-          "createdAt": "2026-12-17T12:00:00+00:00",
-          "version": 1,
-          "variables": [],
-          "inputs": [],
-          "outputs": [],
-          "outcomes": [],
-          "customProperties": {},
-          "isReadonly": false,
-          "isSystem": false,
-          "isLatest": true,
-          "isPublished": true,
-          "options": { "autoUpdateConsumingWorkflows": false },
-          "root": {
-            "type": "Elsa.Flowchart",
-            "version": 1,
-            "start": {
-              "type": "Elsa.WriteLine",
-              "version": 1,
-              "text": {
-                "typeName": "String",
-                "expression": { "type": "Literal", "value": "The workflow ran." }
-              }
-            },
-            "connections": [],
-            "activities": [
-              {
-                "type": "Elsa.WriteLine",
-                "version": 1,
-                "text": {
-                  "typeName": "String",
-                  "expression": { "type": "Literal", "value": "The workflow ran." }
-                }
-              }
-            ],
-            "variables": []
-          }
-        }
-        """;
 
     private readonly ApiFactory _factory;
 
@@ -82,14 +36,14 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
         using var client = _factory.CreateAuthenticatedClient();
 
         // The user may read the definitions of the tenant, but not write them.
-        await GrantPermissionAsync("Workflow.Definition.Read");
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Read");
 
         var response = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
         {
             key = "invoice-approval",
             name = "Invoice approval",
             description = "An approval of an invoice.",
-            definitionPayload = Payload,
+            definitionPayload = ApiTestData.Payload,
             tenantId = "tenant-1",
         });
 
@@ -109,11 +63,11 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
     {
         using var client = _factory.CreateAuthenticatedClient();
 
-        await GrantPermissionAsync("Workflow.Definition.Write");
-        await GrantPermissionAsync("Workflow.Instance.Start");
-        await GrantPermissionAsync("Workflow.Instance.Read");
-        await GrantPermissionAsync("Workflow.Approval.Request");
-        await GrantPermissionAsync("Workflow.Approval.Decide");
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Start");
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Read");
+        await ApiTestData.GrantPermissionAsync("Workflow.Approval.Request");
+        await ApiTestData.GrantPermissionAsync("Workflow.Approval.Decide");
 
         // 1. The definition is published.
         var definitionResponse = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
@@ -121,7 +75,7 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
             key = "invoice-approval",
             name = "Invoice approval",
             description = "An approval of an invoice.",
-            definitionPayload = Payload,
+            definitionPayload = ApiTestData.Payload,
             tenantId = "tenant-1",
         });
 
@@ -211,30 +165,13 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Single(engineInstances);
         Assert.Equal("Finished", (string?)engineInstances[0]["Status"]);
         Assert.Equal("Finished", (string?)engineInstances[0]["SubStatus"]);
+
+        // The event of the completed workflow is written with the state change, in the
+        // transaction of the request. Carrying it out to the clients is the work of the
+        // host, which `OutboxDispatchTests` proves.
+        var events = _factory.Query(
+            """select "MessageType", "Status" from workflow_mgr.outbox_messages where "CorrelationId" = 'correlation-1' order by "OccurredAtUtc";""");
+        Assert.Contains(events, message => (string?)message["MessageType"] == "WorkflowCompletedEvent");
     }
 
-    /// <summary>
-    /// Grants a permission to the user of the token, at the tenant scope.
-    /// </summary>
-    private async Task GrantPermissionAsync(string permissionKey, string tenantId = "tenant-1")
-    {
-        using var connection = new Npgsql.NpgsqlConnection(TestDatabase.ConnectionString);
-        await connection.OpenAsync();
-
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO workflow_mgr.acls ("Id", "ResourceType", "ResourceId", "TenantId", "Scope", "Inheritance")
-            VALUES (gen_random_uuid(), 'Tenant', @tenant, @tenant, 'Tenant', 'Explicit');
-
-            INSERT INTO workflow_mgr.aces ("Id", "AclId", "SubjectType", "SubjectId", "PermissionKey", "Effect", "Precedence")
-            SELECT gen_random_uuid(), a."Id", 'User', 'user-1', @permission, 'Allow', 0
-            FROM workflow_mgr.acls a
-            WHERE a."TenantId" = @tenant AND a."Scope" = 'Tenant'
-            ORDER BY a."ResourceId" DESC
-            LIMIT 1;
-            """;
-        command.Parameters.AddWithValue("@tenant", tenantId);
-        command.Parameters.AddWithValue("@permission", permissionKey);
-        await command.ExecuteNonQueryAsync();
-    }
 }
