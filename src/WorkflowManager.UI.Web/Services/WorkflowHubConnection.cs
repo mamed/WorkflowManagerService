@@ -14,6 +14,7 @@ public sealed class WorkflowHubConnection(
     IHttpContextAccessor httpContextAccessor,
     IConfiguration configuration,
     ILogger<WorkflowHubConnection> logger)
+    : IAsyncDisposable
 {
     private HubConnection? _connection;
 
@@ -97,4 +98,19 @@ public sealed class WorkflowHubConnection(
         await _connection.InvokeAsync(WorkflowHubContract.SubscribeMethod, cancellationToken);
     }
 
+    /// <summary>
+    /// Closes the live channel. The connection lives in the scope of the circuit, and a
+    /// channel that is left open outlives it.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_connection is null)
+        {
+            return;
+        }
+
+        await _connection.DisposeAsync();
+
+        _connection = null;
+    }
 }
