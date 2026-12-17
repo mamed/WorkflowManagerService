@@ -67,7 +67,10 @@ public sealed record AdvanceWorkflowStepRequest
     public string TenantId { get; init; } = string.Empty;
 }
 
-public sealed record AdvanceWorkflowStepResponse(Guid InstanceId, string CurrentStepKey);
+/// <summary>
+/// The answer of an advance: the step the workflow is at, and the state it is in.
+/// </summary>
+public sealed record AdvanceWorkflowStepResponse(Guid InstanceId, string CurrentStepKey, WorkflowStatus Status);
 
 /// <summary>
 /// Stores a resumable snapshot of a workflow.

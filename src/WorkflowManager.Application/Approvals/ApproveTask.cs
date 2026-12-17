@@ -65,7 +65,6 @@ public sealed class ApproveTaskHandler(
 
         task.Approve(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
 
-
         var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
             ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
 
@@ -77,12 +76,12 @@ public sealed class ApproveTaskHandler(
             instance.Resume();
         }
 
-        await approvalRepository.SaveAsync(task, cancellationToken);
-        await repository.SaveInstanceAsync(instance, cancellationToken);
-        await engine.ResumeAsync(instance, "approved", cancellationToken);
+        var outcome = await engine.ResumeAsync(instance, "approved", cancellationToken);
 
-        // The engine may have run the workflow to the end already; the platform follows it.
-        await reconciler.ReconcileAsync(instance, cancellationToken);
+        // The engine decides whether the workflow runs on or ends; the platform follows it.
+        await reconciler.ApplyAsync(instance, outcome, cancellationToken);
+
+        await approvalRepository.SaveAsync(task, cancellationToken);
 
         return new ApproveTaskResponse(task.Id, task.Status, instance.Id, instance.Status);
     }

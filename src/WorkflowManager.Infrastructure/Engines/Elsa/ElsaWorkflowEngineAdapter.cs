@@ -2,8 +2,10 @@ using Elsa.Workflows.Management;
 using Elsa.Workflows.Management.Services;
 using Elsa.Workflows.Models;
 using Elsa.Workflows.Runtime;
+using Elsa.Workflows.Runtime.Exceptions;
 using Elsa.Workflows.Runtime.Messages;
 using Elsa.Workflows;
+using Microsoft.Extensions.Logging;
 using WorkflowManager.Core.Abstractions;
 using ElsaVersionOptions = Elsa.Common.Models.VersionOptions;
 using ElsaWorkflowDefinition = Elsa.Workflows.Management.Entities.WorkflowDefinition;
@@ -25,7 +27,8 @@ public sealed class ElsaWorkflowEngineAdapter(
     IWorkflowRuntime runtime,
     IWorkflowDefinitionService definitionService,
     IWorkflowDefinitionStorePopulator definitionStore,
-    IWorkflowSerializer serializer)
+    IWorkflowSerializer serializer,
+    ILogger<ElsaWorkflowEngineAdapter> logger)
     : IWorkflowEngineAdapter
 {
     /// <summary>The input key that carries the platform instance id into the engine.</summary>
@@ -47,7 +50,7 @@ public sealed class ElsaWorkflowEngineAdapter(
         // steps, so the engine's workflow has to be alive while the platform parks the
         // instance on a gate. Running it here would leave the platform with a workflow
         // that is over before the first gate is raised.
-        var response = await client.CreateInstanceAsync(
+        await client.CreateInstanceAsync(
             new CreateWorkflowInstanceRequest
             {
                 WorkflowDefinitionHandle = new WorkflowDefinitionHandle
@@ -70,7 +73,7 @@ public sealed class ElsaWorkflowEngineAdapter(
         return client.WorkflowInstanceId;
     }
 
-    public async Task AdvanceAsync(
+    public async Task<EngineOutcome> AdvanceAsync(
         CoreWorkflowInstance instance,
         string stepKey,
         IReadOnlyDictionary<string, string?> context,
@@ -91,14 +94,19 @@ public sealed class ElsaWorkflowEngineAdapter(
 
         var client = await runtime.CreateClientAsync(instance.RequireEngineInstance(), cancellationToken);
 
+        if (!await client.InstanceExistsAsync(cancellationToken))
+        {
+            return MissingWorkflow(instance);
+        }
+
         var response = await client.RunInstanceAsync(
             new RunWorkflowInstanceRequest { Input = input },
             cancellationToken);
 
-        ThrowIfFaulted(response);
+        return OutcomeOf(response);
     }
 
-    public async Task ResumeAsync(
+    public async Task<EngineOutcome> ResumeAsync(
         CoreWorkflowInstance instance,
         string signal,
         CancellationToken cancellationToken)
@@ -106,6 +114,11 @@ public sealed class ElsaWorkflowEngineAdapter(
         ArgumentNullException.ThrowIfNull(instance);
 
         var client = await runtime.CreateClientAsync(instance.RequireEngineInstance(), cancellationToken);
+
+        if (!await client.InstanceExistsAsync(cancellationToken))
+        {
+            return MissingWorkflow(instance);
+        }
 
         var response = await client.RunInstanceAsync(
             new RunWorkflowInstanceRequest
@@ -117,25 +130,43 @@ public sealed class ElsaWorkflowEngineAdapter(
             },
             cancellationToken);
 
-        ThrowIfFaulted(response);
+        return OutcomeOf(response);
     }
 
-    public async Task<EngineExecutionStatus> GetExecutionStatusAsync(
-        string engineInstanceId,
+    public async Task CancelAsync(
+        CoreWorkflowInstance instance,
+        string? reason,
         CancellationToken cancellationToken)
     {
-        var client = await runtime.CreateClientAsync(engineInstanceId, cancellationToken);
-        var state = await client.ExportStateAsync(cancellationToken);
+        ArgumentNullException.ThrowIfNull(instance);
 
-        return (state.Status, state.SubStatus) switch
+        // An instance that never reached the engine has no workflow to stop.
+        if (string.IsNullOrWhiteSpace(instance.EngineInstanceId))
         {
-            (WorkflowStatus.Running, WorkflowSubStatus.Suspended) => EngineExecutionStatus.Suspended,
-            (WorkflowStatus.Running, WorkflowSubStatus.Faulted) => EngineExecutionStatus.Faulted,
-            (WorkflowStatus.Running, _) => EngineExecutionStatus.Running,
-            (WorkflowStatus.Finished, WorkflowSubStatus.Faulted) => EngineExecutionStatus.Faulted,
-            (WorkflowStatus.Finished, _) => EngineExecutionStatus.Completed,
-            _ => EngineExecutionStatus.Unknown,
-        };
+            return;
+        }
+
+        var client = await runtime.CreateClientAsync(instance.RequireEngineInstance(), cancellationToken);
+
+        try
+        {
+            await client.CancelAsync(cancellationToken);
+        }
+        catch (WorkflowInstanceNotFoundException)
+        {
+            // The engine has no workflow for this instance: there is nothing to stop.
+            logger.LogWarning(
+                "The engine has no workflow {EngineInstanceId} for instance {InstanceId}; nothing was stopped.",
+                instance.EngineInstanceId,
+                instance.Id);
+            return;
+        }
+
+        logger.LogInformation(
+            "The engine's workflow {EngineInstanceId} of instance {InstanceId} was stopped: {Reason}.",
+            instance.EngineInstanceId,
+            instance.Id,
+            reason ?? "no reason given");
     }
 
     /// <summary>
@@ -176,16 +207,30 @@ public sealed class ElsaWorkflowEngineAdapter(
             cancellationToken);
     }
 
-    private static void ThrowIfFaulted(RunWorkflowInstanceResponse response)
+    /// <summary>
+    /// Reads the outcome of a run of the engine.
+    /// </summary>
+    private static EngineOutcome OutcomeOf(RunWorkflowInstanceResponse response)
     {
-        if (response.Status != WorkflowStatus.Finished || response.SubStatus != WorkflowSubStatus.Faulted)
-        {
-            return;
-        }
-
         var incident = response.Incidents.FirstOrDefault();
-        var reason = incident?.Exception?.Message ?? "The workflow engine reported a faulted execution.";
 
-        throw new InvalidOperationException($"The workflow engine reported a fault: {reason}");
+        return EngineOutcomeMapper.Map(
+            response.Status,
+            response.SubStatus,
+            incident?.Exception?.Message);
+    }
+
+    /// <summary>
+    /// The engine has no workflow for the instance: the engine has no opinion, and the
+    /// platform keeps its own state.
+    /// </summary>
+    private EngineOutcome MissingWorkflow(CoreWorkflowInstance instance)
+    {
+        logger.LogWarning(
+            "The engine has no workflow {EngineInstanceId} for instance {InstanceId}; the platform keeps its own state.",
+            instance.EngineInstanceId,
+            instance.Id);
+
+        return EngineOutcome.Unknown;
     }
 }

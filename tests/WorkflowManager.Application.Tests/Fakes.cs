@@ -213,6 +213,13 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
 {
     public List<string> Calls { get; } = [];
 
+    /// <summary>The outcome the engine reports when the platform drives it.</summary>
+    public EngineOutcome Outcome { get; set; } = EngineOutcome.Running;
+
+    /// <summary>The outcome of a resume. It differs from the outcome of an advance when
+    /// the engine faults on one of them and not on the other.</summary>
+    public EngineOutcome? ResumeOutcome { get; set; }
+
     public Task<string> StartAsync(
         WorkflowDefinition definition,
         WorkflowInstance instance,
@@ -222,26 +229,30 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
         return Task.FromResult($"engine-{instance.Id}");
     }
 
-    public Task AdvanceAsync(
+    public Task<EngineOutcome> AdvanceAsync(
         WorkflowInstance instance,
         string stepKey,
         IReadOnlyDictionary<string, string?> context,
         CancellationToken cancellationToken)
     {
         Calls.Add($"advance:{instance.Id}:{stepKey}");
-        return Task.CompletedTask;
+        return Task.FromResult(Outcome);
     }
 
-    public Task ResumeAsync(WorkflowInstance instance, string signal, CancellationToken cancellationToken)
+    public Task<EngineOutcome> ResumeAsync(WorkflowInstance instance, string signal, CancellationToken cancellationToken)
     {
         Calls.Add($"resume:{instance.Id}:{signal}");
-        return Task.CompletedTask;
+        return Task.FromResult(ResumeOutcome ?? Outcome);
     }
 
-    public Task<EngineExecutionStatus> GetExecutionStatusAsync(
-        string engineInstanceId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(EngineExecutionStatus.Running);
+    public Task CancelAsync(
+        WorkflowInstance instance,
+        string? reason,
+        CancellationToken cancellationToken)
+    {
+        Calls.Add($"cancel:{instance.Id}:{reason}");
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class FakeBackgroundJobScheduler : IBackgroundJobScheduler

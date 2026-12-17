@@ -1,5 +1,6 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Workflows;
+using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
 
@@ -169,6 +170,60 @@ public class WorkflowUseCaseTests
 
         Assert.Equal(WorkflowStatus.Running, response.Status);
         Assert.Contains($"resume:{started.InstanceId}:", host.Engine.Calls);
+    }
+
+    [Fact]
+    public async Task A_faulted_engine_fails_the_workflow()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        // The engine's workflow faults: the workflow has ended, and the platform has to
+        // say so instead of leaving the instance running for ever.
+        host.Engine.Outcome = EngineOutcome.Faulted("The invoice service refused the call.");
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "review",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.Equal(WorkflowStatus.Failed, response.Status);
+        Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[started.InstanceId].Status);
+        Assert.Equal("The invoice service refused the call.", host.Workflows.Instances[started.InstanceId].FailureReason);
+    }
+
+    [Fact]
+    public async Task A_finished_workflow_cannot_be_resumed()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var instance = host.Workflows.Instances[started.InstanceId];
+        instance.Complete(TestHost.Now);
+        await host.Workflows.SaveInstanceAsync(instance, CancellationToken.None);
+
+        // The engine would not run a workflow that has ended, so the request says so
+        // instead of pretending the workflow was continued.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.Dispatcher.SendAsync<ResumeWorkflowRequest, ResumeWorkflowResponse>(
+                new ResumeWorkflowRequest { InstanceId = started.InstanceId, TenantId = "tenant-1" },
+                CancellationToken.None));
     }
 
     [Fact]
