@@ -59,6 +59,25 @@ public static class WorkflowInstanceEndpoints
             return Results.Ok(response);
         });
 
+        group.MapPost("/{instanceId:guid}/cancel", async (
+            Guid instanceId,
+            CancelWorkflowRequest request,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<AppWorkflows.CancelWorkflowRequest, AppWorkflows.CancelWorkflowResponse>(
+                new AppWorkflows.CancelWorkflowRequest
+                {
+                    InstanceId = instanceId,
+                    Reason = request.Reason,
+                    TenantId = actor.TenantOf(),
+                },
+                cancellationToken);
+
+            return Results.Ok(response);
+        });
+
         group.MapPost("/{instanceId:guid}/checkpoints", async (
             Guid instanceId,
             AppWorkflows.RecordCheckpointRequest request,

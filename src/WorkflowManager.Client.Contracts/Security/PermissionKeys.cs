@@ -12,6 +12,7 @@ public static class PermissionKeys
     public const string WorkflowInstanceStart = "Workflow.Instance.Start";
     public const string WorkflowInstanceRead = "Workflow.Instance.Read";
     public const string WorkflowInstanceAdvance = "Workflow.Instance.Advance";
+    public const string WorkflowInstanceCancel = "Workflow.Instance.Cancel";
     public const string WorkflowApprovalRequest = "Workflow.Approval.Request";
     public const string WorkflowApprovalDecide = "Workflow.Approval.Decide";
     public const string WorkflowAclManage = "Workflow.Acl.Manage";

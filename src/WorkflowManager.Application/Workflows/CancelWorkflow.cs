@@ -1,0 +1,79 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Workflows;
+
+/// <summary>
+/// Cancels a running workflow: it will not run on.
+/// </summary>
+/// <remarks>
+/// The platform's own steps drive a workflow, and a workflow that is not wanted any more
+/// has to be able to end. The workflow of the engine is stopped with it: it waits for a
+/// step that is not coming.
+/// </remarks>
+public sealed record CancelWorkflowRequest
+    : IRequest<CancelWorkflowResponse>, IValidatableRequest, IAuthorizableRequest
+{
+    public Guid InstanceId { get; init; }
+
+    /// <summary>Why the workflow was cancelled.</summary>
+    public string? Reason { get; init; }
+
+    public string TenantId { get; init; } = string.Empty;
+
+    public string Action => "Workflow.Instance.Cancel";
+
+    public string ResourceType => "WorkflowInstance";
+
+    public string ResourceId => InstanceId.ToString();
+
+    public string RequiredPermission => PermissionKey.WorkflowInstanceCancel.Value;
+
+    public ResourceScope Scope => ResourceScope.WorkflowInstance;
+
+    public IEnumerable<ValidationFailure> Validate()
+    {
+        if (InstanceId == Guid.Empty)
+        {
+            yield return new ValidationFailure(nameof(InstanceId), "An instance is required.");
+        }
+    }
+}
+
+public sealed record CancelWorkflowResponse(Guid InstanceId, WorkflowStatus Status, string? Reason);
+
+public sealed class CancelWorkflowHandler(
+    IWorkflowRepository repository,
+    IWorkflowEngineAdapter engine,
+    DomainEventOutbox outbox,
+    IClock clock)
+    : IRequestHandler<CancelWorkflowRequest, CancelWorkflowResponse>
+{
+    public async Task<CancelWorkflowResponse> HandleAsync(
+        CancelWorkflowRequest request,
+        CancellationToken cancellationToken)
+    {
+        var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
+            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+
+        var now = clock.UtcNow;
+
+        var reason = string.IsNullOrWhiteSpace(request.Reason)
+            ? "The workflow was cancelled."
+            : request.Reason.Trim();
+
+        instance.Cancel(reason, now);
+
+        // The workflow of the engine is stopped: it waits for a step that is not coming.
+        await engine.CancelAsync(instance, reason, cancellationToken);
+
+        // The transition raised its own event; it goes out with the state change.
+        await outbox.PublishAsync(instance, instance.TenantId, instance.CorrelationId, now, cancellationToken);
+
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+
+        return new CancelWorkflowResponse(instance.Id, instance.Status, reason);
+    }
+}

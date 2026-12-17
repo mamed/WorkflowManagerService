@@ -97,6 +97,20 @@ public sealed record AdvanceWorkflowStepResponse(
     AiEvaluationOutcome? AiEvaluation = null);
 
 /// <summary>
+/// Cancels a running workflow: it will not run on.
+/// </summary>
+public sealed record CancelWorkflowRequest
+{
+    /// <summary>Why the workflow was cancelled.</summary>
+    public string? Reason { get; init; }
+}
+
+/// <summary>
+/// The answer of a cancellation: the state of the workflow and the reason it ended.
+/// </summary>
+public sealed record CancelWorkflowResponse(Guid InstanceId, WorkflowStatus Status, string? Reason);
+
+/// <summary>
 /// Stores a resumable snapshot of a workflow.
 /// </summary>
 public sealed record RecordCheckpointRequest

@@ -42,7 +42,8 @@ public sealed record ResumeWorkflowResponse(Guid InstanceId, WorkflowStatus Stat
 public sealed class ResumeWorkflowHandler(
     IWorkflowRepository repository,
     IWorkflowEngineAdapter engine,
-    EngineOutcomeReconciler reconciler)
+    EngineOutcomeReconciler reconciler,
+    IClock clock)
     : IRequestHandler<ResumeWorkflowRequest, ResumeWorkflowResponse>
 {
     public async Task<ResumeWorkflowResponse> HandleAsync(
@@ -67,7 +68,7 @@ public sealed class ResumeWorkflowHandler(
 
         if (instance.Status == WorkflowStatus.Suspended)
         {
-            instance.Resume();
+            instance.Resume(clock.UtcNow);
         }
 
         var outcome = await engine.ResumeAsync(instance, request.Signal ?? string.Empty, cancellationToken);

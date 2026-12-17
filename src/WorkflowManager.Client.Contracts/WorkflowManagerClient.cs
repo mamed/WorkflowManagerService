@@ -210,6 +210,19 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             cancellationToken);
 
     /// <summary>
+    /// Cancels a running workflow: it will not run on.
+    /// </summary>
+    public async Task<CancelWorkflowResponse> CancelWorkflowAsync(
+        Guid instanceId,
+        string? reason = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<CancelWorkflowResponse>(
+            HttpMethod.Post,
+            $"{ApiRoot}/workflow-instances/{instanceId}/cancel",
+            new CancelWorkflowRequest { Reason = reason },
+            cancellationToken);
+
+    /// <summary>
     /// The audit trail of the tenant, newest first.
     /// </summary>
     public async Task<PagedResult<AuditEventDto>> ListAuditEventsAsync(

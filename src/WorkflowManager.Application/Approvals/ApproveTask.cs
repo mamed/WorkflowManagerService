@@ -85,7 +85,7 @@ public sealed class ApproveTaskHandler(
         // An approval releases the instance; the engine decides what happens next.
         if (instance.Status == WorkflowStatus.WaitingForApproval)
         {
-            instance.Resume();
+            instance.Resume(clock.UtcNow);
         }
 
         var outcome = await engine.ResumeAsync(instance, "approved", cancellationToken);
