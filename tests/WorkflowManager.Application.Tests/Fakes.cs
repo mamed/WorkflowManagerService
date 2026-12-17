@@ -245,12 +245,20 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
         return Task.FromResult(ResumeOutcome ?? Outcome);
     }
 
+    /// <summary>The engine cannot stop its workflow when this is set.</summary>
+    public bool CancelFails { get; set; }
+
     public Task CancelAsync(
         WorkflowInstance instance,
         string? reason,
         CancellationToken cancellationToken)
     {
-        Calls.Add($"cancel:{instance.Id}:{reason}");
+        // The port promises that the call reports what it could not do and does not
+        // throw, so the fake does the same.
+        Calls.Add(CancelFails
+            ? $"cancel-failed:{instance.Id}:{reason}"
+            : $"cancel:{instance.Id}:{reason}");
+
         return Task.CompletedTask;
     }
 }

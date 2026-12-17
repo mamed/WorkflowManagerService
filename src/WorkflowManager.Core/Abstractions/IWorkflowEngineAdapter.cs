@@ -44,6 +44,9 @@ public interface IWorkflowEngineAdapter
     /// The engine's workflow waits for the platform's steps. When the platform's instance
     /// ends without those steps coming - a gate that was rejected - the engine's workflow
     /// would wait for ever, so it has to be stopped.
+    ///
+    /// The call reports what it could not do and does not throw: the decision of the
+    /// platform is a fact and does not depend on the engine.
     /// </remarks>
     Task CancelAsync(
         WorkflowInstance instance,
