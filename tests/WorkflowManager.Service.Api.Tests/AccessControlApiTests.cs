@@ -76,6 +76,120 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_list_that_is_saved_twice_holds_exactly_what_was_sent()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
+
+        // The list is saved twice with the same entry: the list holds one entry, not two.
+        foreach (var attempt in new[] { 1, 2 })
+        {
+            var saved = await client.PutAsJsonAsync("/api/v1/acl", new
+            {
+                resourceType = "WorkflowInstance",
+                resourceId = "instance-1",
+                scope = (int)ResourceScope.WorkflowInstance,
+                inheritance = (int)InheritanceMode.Hierarchical,
+                entries = new[]
+                {
+                    new
+                    {
+                        subjectType = (int)SubjectType.User,
+                        subjectId = "user-2",
+                        permissionKey = "Workflow.Instance.Read",
+                        effect = (int)AclEffect.Allow,
+                        precedence = 0,
+                    },
+                },
+            });
+
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        }
+
+        var chain = await client.GetAsync("/api/v1/acl/WorkflowInstance/instance-1?scope=2");
+
+        var list = JsonSerializer.Deserialize<JsonElement>(await chain.Content.ReadAsStringAsync())
+            .EnumerateArray()
+            .Single(item => item.GetProperty("resourceId").GetString() == "instance-1");
+
+        var entries = list.GetProperty("entries").EnumerateArray().ToArray();
+
+        Assert.Single(entries);
+        Assert.Equal("user-2", entries[0].GetProperty("subjectId").GetString());
+    }
+
+    [Fact]
+    public async Task An_entry_that_is_removed_from_a_list_is_gone()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
+
+        var withTwo = await client.PutAsJsonAsync("/api/v1/acl", new
+        {
+            resourceType = "WorkflowInstance",
+            resourceId = "instance-1",
+            scope = (int)ResourceScope.WorkflowInstance,
+            inheritance = (int)InheritanceMode.Hierarchical,
+            entries = new[]
+            {
+                new
+                {
+                    subjectType = (int)SubjectType.User,
+                    subjectId = "user-2",
+                    permissionKey = "Workflow.Instance.Read",
+                    effect = (int)AclEffect.Allow,
+                    precedence = 0,
+                },
+                new
+                {
+                    subjectType = (int)SubjectType.User,
+                    subjectId = "user-3",
+                    permissionKey = "Workflow.Instance.Read",
+                    effect = (int)AclEffect.Allow,
+                    precedence = 0,
+                },
+            },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, withTwo.StatusCode);
+
+        // The second entry is taken out of the list.
+        var withOne = await client.PutAsJsonAsync("/api/v1/acl", new
+        {
+            resourceType = "WorkflowInstance",
+            resourceId = "instance-1",
+            scope = (int)ResourceScope.WorkflowInstance,
+            inheritance = (int)InheritanceMode.Hierarchical,
+            entries = new[]
+            {
+                new
+                {
+                    subjectType = (int)SubjectType.User,
+                    subjectId = "user-2",
+                    permissionKey = "Workflow.Instance.Read",
+                    effect = (int)AclEffect.Allow,
+                    precedence = 0,
+                },
+            },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, withOne.StatusCode);
+
+        var chain = await client.GetAsync("/api/v1/acl/WorkflowInstance/instance-1?scope=2");
+
+        var list = JsonSerializer.Deserialize<JsonElement>(await chain.Content.ReadAsStringAsync())
+            .EnumerateArray()
+            .Single(item => item.GetProperty("resourceId").GetString() == "instance-1");
+
+        var entries = list.GetProperty("entries").EnumerateArray().ToArray();
+
+        Assert.Single(entries);
+        Assert.Equal("user-2", entries[0].GetProperty("subjectId").GetString());
+    }
+
+    [Fact]
     public async Task A_caller_without_the_permission_cannot_write_a_list()
     {
         using var client = _factory.CreateAuthenticatedClient();
