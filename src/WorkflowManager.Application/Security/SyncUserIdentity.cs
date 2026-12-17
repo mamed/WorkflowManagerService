@@ -8,6 +8,11 @@ namespace WorkflowManager.Application.Security;
 /// Writes the identity of the caller into the platform's own records: the user, the groups
 /// it belongs to and the roles it holds.
 /// </summary>
+/// <remarks>
+/// This request asks for no permission on purpose: it writes the identity of the caller
+/// itself, and the endpoint fills every field of it from the token of the caller, so a
+/// client cannot make it write the identity of somebody else.
+/// </remarks>
 public sealed record SyncUserIdentityRequest : IRequest<SyncUserIdentityResponse>, IValidatableRequest
 {
     public string UserId { get; init; } = string.Empty;

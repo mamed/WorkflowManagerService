@@ -247,6 +247,17 @@ public class WorkflowUseCaseTests
     {
         using var host = new TestHost();
         _ = host.Actor;
+
+        // Publishing a version of a definition needs the permission to write them.
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowDefinitionWrite,
+            resourceType: "WorkflowDefinition",
+            resourceId: "invoice-approval");
+
         var definition = AddDefinition(host);
 
         var response = await host.Dispatcher.SendAsync<UpdateWorkflowDefinitionRequest, UpdateWorkflowDefinitionResponse>(
