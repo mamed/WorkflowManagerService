@@ -597,7 +597,10 @@ public class WorkflowUseCaseTests
             },
             CancellationToken.None);
 
-        Assert.Equal(2, response.Version);
+        // The answer is the whole definition: the caller reads the same shape the list of
+        // the definitions answers with.
+        Assert.Equal(2, response.Definition.Version);
+        Assert.Equal("invoice-approval", response.Definition.Key);
         Assert.False(definition.IsActive);
         Assert.Equal(2, host.Workflows.Definitions.Count);
     }

@@ -82,7 +82,7 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, definitionResponse.StatusCode);
 
         var definition = await definitionResponse.Content.ReadFromJsonAsync<JsonElement>(SerializerOptions);
-        var definitionId = definition.GetProperty("definitionId").GetGuid();
+        var definitionId = definition.GetProperty("id").GetGuid();
 
         // 2. An instance of it is started.
         var instanceResponse = await client.PostAsJsonAsync("/api/v1/workflow-instances", new

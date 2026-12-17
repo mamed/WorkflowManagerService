@@ -51,7 +51,7 @@ public class ServiceLevelTests : IClassFixture<ApiFactory>, IAsyncLifetime
             $"The service answered with {(int)definition.StatusCode}: {definitionBody}");
 
         var definitionId = JsonSerializer.Deserialize<JsonElement>(definitionBody)
-            .GetProperty("definitionId").GetString();
+            .GetProperty("id").GetString();
 
         // The definition answers with the service level it was given.
         var definitions = await client.GetFromJsonAsync<JsonElement>(
@@ -108,7 +108,7 @@ public class ServiceLevelTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var definitionBody = await definition.Content.ReadAsStringAsync();
 
         var definitionId = JsonSerializer.Deserialize<JsonElement>(definitionBody)
-            .GetProperty("definitionId").GetString();
+            .GetProperty("id").GetString();
 
         var started = await client.PostAsJsonAsync("/api/v1/workflow-instances", new
         {
