@@ -25,6 +25,12 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
     /// <summary>How many workflows one round of the check looks at.</summary>
     public const int DefaultSlaCheckBatchSize = 100;
 
+    /// <summary>How often the gates that waited for their deadline are ended, in cron.</summary>
+    public const string DefaultApprovalExpiryCron = "*/30 * * * * *";
+
+    /// <summary>How many gates one round of the expiry looks at.</summary>
+    public const int DefaultApprovalExpiryBatchSize = 100;
+
     /// <summary>
     /// Schedules the recurring jobs of the platform.
     /// </summary>
@@ -70,6 +76,29 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
 
         return await scheduler.ScheduleRecurringAsync(
             WorkflowJobNames.SlaCheck,
+            cronExpression,
+            payload,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Schedules the check of the gates that waited for their deadline.
+    /// </summary>
+    public async Task<string> ScheduleApprovalExpiryAsync(
+        string cronExpression,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cronExpression);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+
+        var payload = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["batchSize"] = batchSize.ToString(CultureInfo.InvariantCulture),
+        };
+
+        return await scheduler.ScheduleRecurringAsync(
+            WorkflowJobNames.ApprovalExpiry,
             cronExpression,
             payload,
             cancellationToken);

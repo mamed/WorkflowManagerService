@@ -126,6 +126,17 @@ public sealed class FakeApprovalRepository : IApprovalRepository
                 string.Equals(task.AssignedGroupId, groupId, StringComparison.Ordinal))
             .ToArray());
 
+    public Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+            .Where(task =>
+                task.Status == ApprovalStatus.Pending &&
+                task.ExpiresAtUtc is { } expiry &&
+                expiry <= now)
+            .ToArray());
+
     public Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationToken)
     {
         Tasks[approvalTask.Id] = approvalTask;

@@ -51,6 +51,15 @@ try
             "Jobs:SlaCheckBatchSize",
             WorkflowManager.Application.Jobs.PlatformJobs.DefaultSlaCheckBatchSize),
         CancellationToken.None);
+
+    // The gates that waited for their deadline: the workflow they hold ends.
+    await jobs.ScheduleApprovalExpiryAsync(
+        app.Configuration["Jobs:ApprovalExpiryCron"]
+            ?? WorkflowManager.Application.Jobs.PlatformJobs.DefaultApprovalExpiryCron,
+        app.Configuration.GetValue(
+            "Jobs:ApprovalExpiryBatchSize",
+            WorkflowManager.Application.Jobs.PlatformJobs.DefaultApprovalExpiryBatchSize),
+        CancellationToken.None);
 }
 catch (Exception failure) when (failure is not OperationCanceledException)
 {

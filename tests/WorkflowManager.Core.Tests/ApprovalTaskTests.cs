@@ -79,6 +79,24 @@ public class ApprovalTaskTests
     }
 
     [Fact]
+    public void A_gate_that_waited_for_its_deadline_cannot_be_decided()
+    {
+        var task = ApprovalTask.Request(
+            Guid.NewGuid(),
+            stepKey: "signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: Now.AddHours(1));
+
+        // The deadline has passed and nobody decided the gate: it cannot be decided now.
+        var exception = Assert.Throws<WorkflowTransitionException>(
+            () => task.Approve("user-2", null, Now.AddHours(2)));
+
+        Assert.Contains("expired", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Task_must_be_assigned_to_someone()
     {
         var exception = Assert.Throws<ArgumentException>(() => ApprovalTask.Request(

@@ -20,4 +20,9 @@ public static class WorkflowJobNames
     /// are late.
     /// </summary>
     public const string SlaCheck = "sla.check";
+
+    /// <summary>
+    /// The job that ends the gates that waited for their deadline.
+    /// </summary>
+    public const string ApprovalExpiry = "approval.expiry";
 }
