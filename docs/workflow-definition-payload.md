@@ -100,7 +100,12 @@ advance and the decision of a gate are the signals that run it.
 That order matters. The platform has to park an instance on a gate while the engine is
 still alive, and a workflow that ran to the end at the start would leave nothing to park.
 The platform follows the engine's outcome: when the engine's workflow is finished, the
-instance is **completed**; when it faulted, the instance **failed**.
+instance is **completed**; when it faulted, the instance **failed** with the reason the
+engine reported.
+
+The outcome is data and not an exception. A fault used to roll the request back, which
+left the instance running for ever: every later call failed the same way, and the reason
+the engine had given was thrown away.
 
 A payload therefore does not have to do anything by itself — a workflow that only writes a
 line is a workflow that ends as soon as the platform advances it. A workflow that waits for
