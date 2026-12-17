@@ -57,6 +57,12 @@ public sealed class WorkflowInstanceEntity
     public string? EngineInstanceId { get; set; }
 
     public string? FailureReason { get; set; }
+
+    /// <summary>
+    /// The token of the row. It advances with every write, so a write that lost the race
+    /// against another request is refused instead of overwriting the other change.
+    /// </summary>
+    public int RowVersion { get; set; }
 }
 
 public sealed class CheckpointEntity
