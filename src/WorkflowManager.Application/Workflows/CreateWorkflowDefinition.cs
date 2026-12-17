@@ -19,6 +19,12 @@ public sealed record CreateWorkflowDefinitionRequest
 
     public string DefinitionPayload { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The service level of the workflow, in minutes. Without it the instances of the
+    /// definition have no due date and are never late.
+    /// </summary>
+    public int? ServiceLevelMinutes { get; init; }
+
     public string TenantId { get; init; } = string.Empty;
 
     public string Action => "Workflow.Definition.Create";
@@ -52,6 +58,13 @@ public sealed record CreateWorkflowDefinitionRequest
         {
             yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
         }
+
+        if (ServiceLevelMinutes is { } minutes && minutes <= 0)
+        {
+            yield return new ValidationFailure(
+                nameof(ServiceLevelMinutes),
+                "The service level has to be a positive number of minutes.");
+        }
     }
 }
 
@@ -73,7 +86,8 @@ public sealed class CreateWorkflowDefinitionHandler(
             request.Description,
             request.DefinitionPayload,
             request.TenantId,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.ServiceLevelMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null);
 
         await repository.SaveDefinitionAsync(definition, cancellationToken);
 

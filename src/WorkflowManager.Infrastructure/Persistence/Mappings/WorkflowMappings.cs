@@ -32,7 +32,8 @@ internal static class WorkflowMappings
             entity.DefinitionPayload,
             entity.IsActive,
             entity.TenantId,
-            entity.CreatedAtUtc);
+            entity.CreatedAtUtc,
+            entity.ServiceLevelMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null);
 
     public static WorkflowInstanceEntity ToEntity(this WorkflowInstance instance) =>
         new()

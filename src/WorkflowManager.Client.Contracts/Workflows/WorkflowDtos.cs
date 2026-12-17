@@ -17,6 +17,12 @@ public sealed record WorkflowDefinitionDto
 
     public bool IsActive { get; init; }
 
+    /// <summary>
+    /// The service level of the workflow, in minutes. Without it the instances of the
+    /// definition have no due date and are never late.
+    /// </summary>
+    public int? ServiceLevelMinutes { get; init; }
+
     public string TenantId { get; init; } = string.Empty;
 
     public DateTimeOffset CreatedAtUtc { get; init; }
