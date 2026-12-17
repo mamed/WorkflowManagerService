@@ -23,6 +23,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IActorContext, ActorContext>();
         services.AddScoped<DomainEventOutbox>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
+        services.AddScoped<PlatformJobs>();
         services.AddScoped<EngineOutcomeReconciler>();
 
         // The order in which these are listed is irrelevant: every behavior declares its

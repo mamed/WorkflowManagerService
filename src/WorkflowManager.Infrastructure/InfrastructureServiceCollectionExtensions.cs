@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using WorkflowManager.Application.Jobs;
+using WorkflowManager.Infrastructure.Jobs;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
@@ -43,6 +45,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();
+
+        // The job of the platform that carries the events out to the clients.
+        services.AddScoped<IWorkflowJobHandler, OutboxDispatchJobHandler>();
 
         // The engine adapter is built when it is used, not when the container is built:
         // the Elsa services it needs come from the Elsa host, which is not wired yet (see
