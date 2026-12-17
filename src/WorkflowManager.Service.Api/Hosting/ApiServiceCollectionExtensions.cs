@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Authorization;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
+using OpenTelemetry.Exporter;
+using WorkflowManager.Infrastructure.Observability;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using WorkflowManager.Application;
@@ -12,7 +14,7 @@ using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
-using WorkflowManager.Infrastructure.Observability;
+
 using WorkflowManager.Service.Api.Health;
 using WorkflowManager.Service.Api.Hubs;
 using WorkflowManager.Service.Api.Publishing;
@@ -66,7 +68,8 @@ public static class ApiServiceCollectionExtensions
         services.AddWorkflowManagerScheduler(storage);
         services.AddWorkflowManagerObservability(
             configuration["ServiceName"] ?? "WorkflowManager",
-            configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString);
+            configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString,
+            ReadObservabilityOptions(configuration));
 
         services.AddScoped<CorrelationContext>();
         services.AddScoped<IActorContext, ActorContext>();
@@ -155,4 +158,24 @@ public static class ApiServiceCollectionExtensions
         || user.HasClaim(RoleClaimType, "Workflow.Admin")
         || user.HasClaim(RoleClaimType, "Administrator")
         || user.HasClaim("scope", "workflow.admin");
+
+    /// <summary>
+    /// The collector the traces and the metrics go to.
+    /// </summary>
+    private static ObservabilityOptions ReadObservabilityOptions(IConfiguration configuration)
+    {
+        var protocol = OtlpExportProtocol.Grpc;
+
+        if (Enum.TryParse<OtlpExportProtocol>(configuration["Observability:OtlpProtocol"], ignoreCase: true, out var parsed))
+        {
+            protocol = parsed;
+        }
+
+        return new ObservabilityOptions
+        {
+            OtlpEndpoint = configuration["Observability:OtlpEndpoint"],
+            OtlpProtocol = protocol,
+        };
+    }
+
 }

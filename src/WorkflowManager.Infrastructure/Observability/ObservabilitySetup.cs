@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Serilog;
@@ -21,7 +22,8 @@ public static class ObservabilitySetup
     public static IServiceCollection AddWorkflowManagerObservability(
         this IServiceCollection services,
         string serviceName,
-        string? logConnectionString = null)
+        string? logConnectionString = null,
+        ObservabilityOptions? observability = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
         ArgumentNullException.ThrowIfNull(services);
@@ -47,15 +49,49 @@ public static class ObservabilitySetup
         Log.Logger = loggerConfiguration.CreateLogger();
         services.AddSerilog();
 
-        services.AddOpenTelemetry()
+        var tracing = services.AddOpenTelemetry()
             .WithTracing(tracing => tracing
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
-                .AddSource(serviceName))
+                .AddSource(serviceName));
+
+        var metrics = services.AddOpenTelemetry()
             .WithMetrics(metrics => metrics
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation());
+
+        // The traces and the metrics leave the process only when a collector is named.
+        // Without an exporter they are collected and dropped, which is the same as not
+        // collecting them at all.
+        if (!string.IsNullOrWhiteSpace(observability?.OtlpEndpoint))
+        {
+            var collector = new Uri(observability.OtlpEndpoint);
+            var protocol = observability.OtlpProtocol;
+
+            // The path of the signal is part of the endpoint: an exporter whose endpoint is
+            // set by hand does not add it, and an exporter that posts to the root of the
+            // collector is heard by nobody.
+            var traceEndpoint = protocol == OtlpExportProtocol.HttpProtobuf
+                ? new Uri(collector.AbsoluteUri.TrimEnd('/') + "/v1/traces")
+                : collector;
+
+            var metricEndpoint = protocol == OtlpExportProtocol.HttpProtobuf
+                ? new Uri(collector.AbsoluteUri.TrimEnd('/') + "/v1/metrics")
+                : collector;
+
+            tracing.WithTracing(tracing => tracing.AddOtlpExporter(exporter =>
+            {
+                exporter.Protocol = protocol;
+                exporter.Endpoint = traceEndpoint;
+            }));
+
+            metrics.WithMetrics(metrics => metrics.AddOtlpExporter(exporter =>
+            {
+                exporter.Protocol = protocol;
+                exporter.Endpoint = metricEndpoint;
+            }));
+        }
 
         return services;
     }
