@@ -30,6 +30,8 @@ public static class ObservabilitySetup
             .MinimumLevel.Information()
             .Enrich.FromLogContext()
             .Enrich.WithProperty("Service", serviceName)
+            // A password, a token or a connection string never reaches a log.
+            .Destructure.ByTransforming<object>(LogRedaction.Transform)
             .WriteTo.Console();
 
         if (!string.IsNullOrWhiteSpace(logConnectionString))

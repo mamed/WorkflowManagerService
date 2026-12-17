@@ -21,10 +21,12 @@ public static class ApiApplicationBuilderExtensions
         app.UseSerilogRequestLogging();
         app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-        // The redirect to HTTPS is only for a deployment that serves TLS; in development
-        // the service listens on HTTP and the redirect would break every call.
+        // The redirect and the strict transport header are only for a deployment that
+        // serves TLS; in development the service listens on HTTP and the redirect would
+        // break every call.
         if (!app.Environment.IsDevelopment())
         {
+            app.UseHsts();
             app.UseHttpsRedirection();
         }
 

@@ -154,6 +154,16 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 - The mobile surface is `/api/v1/mobile`: the executive queue, the one-tap decision and the status snapshot. The ACL editor, the group tree and the definition publisher stay on the desktop.
 - The flow, the claims and the events are written down in `docs/mobile-integration.md`.
 
+## Containerization and release readiness
+
+- **The images are multi-stage** (`src/*/Dockerfile`): the SDK stage restores and publishes, the runtime stage carries only the output and runs as a user that owns nothing it does not need.
+- **No secret is ever baked into an image.** The connection string, the OIDC settings and the signing key come from the environment (`ConnectionStrings__*`, `Authentication__*`), and the compose file takes them from `.env`.
+- **The logs are redacted** (`LogRedaction`): a password, a token, a connection string or a key never reaches a log, whatever the case of its name.
+- **TLS is enforced outside development**: the redirect and the strict transport header are only added when the service is not in development.
+- **The outbox retries**: a message whose publisher fails stays pending, the attempt is counted, and the next round publishes it. The state change and the message were written in one transaction, so nothing is lost between them.
+- **The access control denies by default**: a request without a matching entry is refused, and a list of another tenant is ignored.
+- `.github/workflows/ci.yml` builds and tests the solution against a PostgreSQL service.
+
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
@@ -164,7 +174,9 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 - **Phase 5** (`Service.Api`: REST endpoints, SignalR hub, OIDC/JWT bearer, CORS, rate limiting, health probes, secured Hangfire dashboard) — done, except the Elsa runtime host (see above).
 - **Phase 6** (`UI.Web`: dashboard, definitions, instances with the checkpoint timeline, approval inbox with live updates, administration console) — done.
 - **Phase 7** (mobile contract: lean payloads, executive queue, one-tap decision, SLA snapshot, the flow documented in `docs/mobile-integration.md`) — done.
-- **Phase 8** — not started: the Dockerfiles, the secrets/TLS/log-redaction audit, the default-deny hardening and the full suite. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 8** (Dockerfiles, the containerised stack, the secrets/TLS/log-redaction audit, the default-deny hardening, the outbox retry, the CI workflow) — done.
+
+All eight phases of the execution plan are implemented. The one gap that remains is the **Elsa runtime host** (see above): the adapter is written and registered, but the Elsa services it needs have to come from Elsa's module setup, and the package that carries that entry point has not been identified. Everything else of the platform works end to end.
 
 ## Git and host tooling
 

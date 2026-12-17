@@ -32,6 +32,7 @@ public static class InfrastructureServiceCollectionExtensions
             provider => provider.GetRequiredService<IDbContextFactory<WorkflowManagerDbContext>>().CreateDbContext());
 
         services.AddSingleton<IClock, SystemClock>();
+        services.AddScoped<DatabaseMigrator>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IWorkflowRepository, WorkflowRepository>();
         services.AddScoped<ICheckpointRepository, CheckpointRepository>();

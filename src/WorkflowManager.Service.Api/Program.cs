@@ -7,6 +7,15 @@ builder.Services.AddWorkflowManagerApi(builder.Configuration);
 
 var app = builder.Build();
 
+// A containerised stack starts with an empty database; the schema is brought up to date
+// before the first request arrives.
+if (app.Configuration.GetValue("Database:ApplyMigrations", false))
+{
+    using var scope = app.Services.CreateScope();
+    var migrator = scope.ServiceProvider.GetRequiredService<WorkflowManager.Infrastructure.Persistence.DatabaseMigrator>();
+    await migrator.MigrateAsync(CancellationToken.None);
+}
+
 // The scheduler reads its storage from the current one.
 JobStorage.Current = app.Services.GetRequiredService<JobStorage>();
 
