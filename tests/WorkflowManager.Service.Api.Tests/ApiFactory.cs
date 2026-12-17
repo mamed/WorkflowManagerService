@@ -70,6 +70,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Cors:AllowedOrigins:0", "https://portal.example.test");
         builder.UseSetting("RateLimiting:PermitLimit", "1000");
 
+        // The workers of the scheduler ask the storage for work often, and the scheduler
+        // moves the jobs whose time has come into the queue often, so a test does not wait
+        // for the round of the scheduler.
+        builder.UseSetting("Jobs:QueuePollInterval", "00:00:01");
+        builder.UseSetting("Jobs:SchedulePollingInterval", "00:00:01");
+
         builder.ConfigureLogging(logging => logging
             .AddProvider(new ConsoleTestLoggerProvider())
             .SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Warning));

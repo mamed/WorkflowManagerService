@@ -94,4 +94,65 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         // A job without a delay and without a cron has nothing to run on.
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    /// <summary>
+    /// The scheduler of the host runs the jobs of the platform.
+    /// </summary>
+    /// <remarks>
+    /// The job is created by the job activator of the platform, in a scope of its own, and
+    /// its handler takes the database from that scope. A host whose server did not use that
+    /// activator would run the job with the wrong scope - or not at all.
+    /// </remarks>
+    [Fact]
+    public async Task The_scheduler_of_the_host_runs_the_job_of_the_platform()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage");
+
+        var scheduled = await client.PostAsJsonAsync("/api/v1/jobs", new
+        {
+            jobName = "outbox.dispatch",
+            delay = "00:00:01",
+            payload = new Dictionary<string, string?>(),
+        });
+
+        var scheduledBody = await scheduled.Content.ReadAsStringAsync();
+
+        Assert.True(
+            scheduled.StatusCode == HttpStatusCode.Created,
+            $"The service answered with {(int)scheduled.StatusCode}: {scheduledBody}");
+
+        var jobId = JsonSerializer.Deserialize<JsonElement>(scheduledBody)
+            .GetProperty("jobId").GetString();
+
+        // The job runs: the status of the job changes, and it does not fail.
+        var status = await WaitForTheJobAsync(client, jobId!);
+
+        Assert.Equal((int)BackgroundJobStatus.Succeeded, status);
+    }
+
+    /// <summary>
+    /// Reads the status of a job until it has run.
+    /// </summary>
+    private async Task<int> WaitForTheJobAsync(HttpClient client, string jobId)
+    {
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            var response = await client.GetAsync($"/api/v1/jobs/{Uri.EscapeDataString(jobId)}");
+
+            var status = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync())
+                .GetProperty("status").GetInt32();
+
+            if (status is (int)BackgroundJobStatus.Succeeded or (int)BackgroundJobStatus.Failed)
+            {
+                return status;
+            }
+
+            await Task.Delay(500);
+        }
+
+        Assert.Fail($"The job '{jobId}' did not run.");
+        return 0;
+    }
 }
