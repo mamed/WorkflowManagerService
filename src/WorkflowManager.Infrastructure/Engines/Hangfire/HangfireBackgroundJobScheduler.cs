@@ -58,6 +58,18 @@ public sealed class HangfireBackgroundJobScheduler(
         return Task.FromResult(jobId);
     }
 
+    /// <summary>
+    /// The id of a recurring job: the name of the job and a hash of the cron expression it
+    /// runs on.
+    /// </summary>
+    /// <remarks>
+    /// The id travels in a URL - the status of a job is read through one - so it has to be
+    /// safe in a path, and a cron expression is not: it carries a slash and spaces. The
+    /// hash keeps the id short and tells the two schedules of a job apart.
+    /// </remarks>
+    public static string RecurringJobId(string jobName, string cronExpression) =>
+        $"{jobName}:{HashOf(cronExpression)}";
+
     public Task<string> ScheduleRecurringAsync(
         string jobName,
         string cronExpression,
@@ -68,7 +80,7 @@ public sealed class HangfireBackgroundJobScheduler(
         ArgumentException.ThrowIfNullOrWhiteSpace(cronExpression);
         ArgumentNullException.ThrowIfNull(payload);
 
-        var recurringJobId = $"{jobName}:{cronExpression}";
+        var recurringJobId = RecurringJobId(jobName, cronExpression);
         var serialized = WorkflowJobPayload.Serialize(payload);
 
         var job = CreateJob(jobName, payload);
@@ -94,6 +106,15 @@ public sealed class HangfireBackgroundJobScheduler(
         ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
 
         using var connection = storage.GetConnection();
+
+        // The id of a recurring job is not the id of a job: it carries the name of the
+        // job and the cron expression it runs on, and the storage reads the id of a job
+        // as a number. A recurring job is looked up among the recurring ones.
+        if (!long.TryParse(jobId, out _))
+        {
+            return Task.FromResult(StatusOfRecurringJob(connection, jobId));
+        }
+
         var data = connection.GetJobData(jobId);
 
         if (data is null)
@@ -102,6 +123,35 @@ public sealed class HangfireBackgroundJobScheduler(
         }
 
         return Task.FromResult(MapState(data.State));
+    }
+
+    /// <summary>
+    /// The status of a recurring job: it runs on its cron expression, and the state of
+    /// the job it spawns is the state of that job.
+    /// </summary>
+    private static BackgroundJobStatus StatusOfRecurringJob(IStorageConnection connection, string jobId)
+    {
+        // The scheduler keeps a recurring job in a hash of its own storage, under the
+        // name of the job and the cron expression it runs on.
+        var entries = connection.GetAllEntriesFromHash($"{RecurringJobsHash}:{jobId}");
+
+        return entries is { Count: > 0 }
+            ? BackgroundJobStatus.Scheduled
+            : BackgroundJobStatus.Unknown;
+    }
+
+    /// <summary>The prefix of the hash of the storage that keeps the recurring jobs.</summary>
+    private const string RecurringJobsHash = "recurring-job";
+
+    /// <summary>
+    /// A short, stable hash of a cron expression.
+    /// </summary>
+    private static string HashOf(string value)
+    {
+        var bytes = System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(value));
+
+        return Convert.ToHexString(bytes, 0, 4).ToLowerInvariant();
     }
 
     private static Job CreateJob(string jobName, IReadOnlyDictionary<string, string?> payload) =>
