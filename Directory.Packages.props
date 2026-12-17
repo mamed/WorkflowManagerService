@@ -31,6 +31,19 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
     <PackageVersion Include="Serilog.Sinks.PostgreSQL" Version="2.3.0" />
   </ItemGroup>
+  <ItemGroup Label="Portal tests">
+    <!--
+      The portal has its own tests: the components are rendered and driven, and the
+      browser they call is answered by the test.
+    -->
+    <PackageVersion Include="bunit" Version="1.40.0" />
+    <!--
+      bUnit pulls AngleSharp 1.2.0, which has a known moderate severity vulnerability
+      (GHSA-pgww-w46g-26qg, patched in 1.5.0). The tests do not parse untrusted html, but
+      the version is pinned to a patched one so the audit is clean.
+    -->
+    <PackageVersion Include="AngleSharp" Version="1.5.0" />
+  </ItemGroup>
   <ItemGroup Label="Background jobs">
     <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
     <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />
