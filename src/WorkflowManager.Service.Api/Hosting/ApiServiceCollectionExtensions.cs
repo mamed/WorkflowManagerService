@@ -116,11 +116,26 @@ public static class ApiServiceCollectionExtensions
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddFixedWindowLimiter("api", limiter =>
+
+            // The limit belongs to a tenant, not to the platform: a tenant that asks a lot
+            // may not take the room of the others. The caller that carries no tenant is
+            // counted by its address.
+            options.AddPolicy("api", httpContext =>
             {
-                limiter.PermitLimit = configuration.GetValue("RateLimiting:PermitLimit", 120);
-                limiter.Window = TimeSpan.FromSeconds(60);
-                limiter.QueueLimit = 0;
+                var tenant = ActorClaims.TenantOf(httpContext.User);
+
+                var partition = string.IsNullOrWhiteSpace(tenant)
+                    ? $"address:{httpContext.Connection.RemoteIpAddress}"
+                    : $"tenant:{tenant}";
+
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    partition,
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = configuration.GetValue("RateLimiting:PermitLimit", 120),
+                        Window = TimeSpan.FromSeconds(60),
+                        QueueLimit = 0,
+                    });
             });
         });
 

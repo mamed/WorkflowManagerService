@@ -17,7 +17,8 @@ public static class ApprovalEndpoints
     {
         var group = routes.MapGroup("/api/v1/approvals")
             .WithTags("Approvals")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
 
         group.MapPost("/", async (
             AppApprovals.RequestApprovalRequest request,

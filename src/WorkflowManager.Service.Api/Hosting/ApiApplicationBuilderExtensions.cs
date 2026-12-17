@@ -31,7 +31,6 @@ public static class ApiApplicationBuilderExtensions
         }
 
         app.UseCors();
-        app.UseRateLimiter();
 
         app.UseAuthentication();
 
@@ -40,6 +39,10 @@ public static class ApiApplicationBuilderExtensions
         app.UseMiddleware<ActorContextMiddleware>();
 
         app.UseAuthorization();
+
+        // The limiter runs after the token has been validated, so the limit belongs to the
+        // tenant of the caller and not to the platform as a whole.
+        app.UseRateLimiter();
 
         app.MapWorkflowDefinitionEndpoints();
         app.MapWorkflowInstanceEndpoints();

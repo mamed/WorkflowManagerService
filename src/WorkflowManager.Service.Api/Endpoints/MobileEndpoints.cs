@@ -19,7 +19,8 @@ public static class MobileEndpoints
     {
         var group = routes.MapGroup("/api/v1/mobile")
             .WithTags("Mobile")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
 
         group.MapGet("/approvals", async (
             IRequestDispatcher dispatcher,

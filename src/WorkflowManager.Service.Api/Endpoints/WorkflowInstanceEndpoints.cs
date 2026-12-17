@@ -16,7 +16,8 @@ public static class WorkflowInstanceEndpoints
     {
         var group = routes.MapGroup("/api/v1/workflow-instances")
             .WithTags("Workflow instances")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
 
         group.MapPost("/", async (
             AppWorkflows.StartWorkflowRequest request,
