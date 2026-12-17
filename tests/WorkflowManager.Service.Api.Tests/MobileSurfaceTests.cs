@@ -54,7 +54,7 @@ public class MobileSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
         });
 
         var definition = await definitionResponse.Content.ReadFromJsonAsync<JsonElement>(SerializerOptions);
-        var definitionId = definition.GetProperty("definitionId").GetGuid();
+        var definitionId = definition.GetProperty("id").GetGuid();
 
         var instanceResponse = await client.PostAsJsonAsync("/api/v1/workflow-instances", new
         {
