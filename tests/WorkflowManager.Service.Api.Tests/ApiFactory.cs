@@ -53,6 +53,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public const string TenantId = "tenant-1";
 
+    /// <summary>
+    /// How many requests a tenant may make in a minute. The tests need room, and the test
+    /// of the limit needs a small number.
+    /// </summary>
+    public int PermitLimit { get; init; } = 1000;
+
     private readonly string _connectionString;
 
     public ApiFactory()
@@ -69,7 +75,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Authentication:SigningKey", SigningKey);
         builder.UseSetting("Authentication:RequireHttpsMetadata", "false");
         builder.UseSetting("Cors:AllowedOrigins:0", "https://portal.example.test");
-        builder.UseSetting("RateLimiting:PermitLimit", "1000");
+        builder.UseSetting("RateLimiting:PermitLimit", PermitLimit.ToString());
 
         // The workers of the scheduler ask the storage for work often, and the scheduler
         // moves the jobs whose time has come into the queue often, so a test does not wait

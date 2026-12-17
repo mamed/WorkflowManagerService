@@ -18,7 +18,8 @@ public static class UserGroupEndpoints
     {
         var group = routes.MapGroup("/api/v1/users-groups")
             .WithTags("Users and groups")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
 
         // The identity of the caller is written into the platform's own records, so the
         // access control entries of the tenant can refer to it.

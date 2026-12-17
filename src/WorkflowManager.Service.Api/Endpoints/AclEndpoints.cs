@@ -15,7 +15,8 @@ public static class AclEndpoints
     {
         var group = routes.MapGroup("/api/v1/acl")
             .WithTags("Access control")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
 
         group.MapPut("/", async (
             SaveAccessControlListRequest request,

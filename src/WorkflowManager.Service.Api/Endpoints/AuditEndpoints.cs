@@ -21,7 +21,8 @@ public static class AuditEndpoints
     {
         var group = routes.MapGroup("/api/v1/audit")
             .WithTags("Audit trail")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
 
         group.MapGet("/", async (
             IRequestDispatcher dispatcher,

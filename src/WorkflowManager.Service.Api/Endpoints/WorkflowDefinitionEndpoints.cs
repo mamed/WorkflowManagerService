@@ -34,7 +34,8 @@ public static class WorkflowDefinitionEndpoints
     {
         var group = routes.MapGroup("/api/v1/workflow-definitions")
             .WithTags("Workflow definitions")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
 
         group.MapPost("/", async (
             AppWorkflows.CreateWorkflowDefinitionRequest request,
