@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Auditing;
 using WorkflowManager.Core.Security;
@@ -123,6 +124,51 @@ public class RepositoryIntegrationTests : IAsyncLifetime
 
         Assert.NotNull(loaded);
         Assert.Equal(WorkflowStatus.Running, loaded!.Status);
+    }
+
+    [PostgresFact]
+    public async Task A_write_that_lost_the_race_against_another_request_is_refused()
+    {
+        using var host = new IntegrationTestHost();
+
+        var definition = WorkflowDefinition.Create("v5-definition", 1, "V5", "d", "{}", "tenant-race", Now);
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-race", null, null, Now);
+        instance.Start(Now);
+        await host.Get<IWorkflowRepository>().SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // Two requests read the same instance.
+        using var first = host.CreateScope();
+        using var second = host.CreateScope();
+
+        var firstRepository = first.ServiceProvider.GetRequiredService<IWorkflowRepository>();
+        var secondRepository = second.ServiceProvider.GetRequiredService<IWorkflowRepository>();
+
+        var inFirst = await firstRepository.GetInstanceAsync(instance.Id, CancellationToken.None);
+        var inSecond = await secondRepository.GetInstanceAsync(instance.Id, CancellationToken.None);
+
+        // The first request writes and commits.
+        inFirst!.AdvanceTo("review");
+        await firstRepository.SaveInstanceAsync(inFirst, CancellationToken.None);
+        await first.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The second request writes what it read before the first one committed: its
+        // change is refused instead of overwriting the change of the first one.
+        inSecond!.AdvanceTo("signoff");
+        await secondRepository.SaveInstanceAsync(inSecond, CancellationToken.None);
+
+        await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
+            second.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None));
+
+        // The change of the first request is the one that stands.
+        await using var verification = await host.Get<IDbContextFactory<Infrastructure.Persistence.WorkflowManagerDbContext>>()
+            .CreateDbContextAsync(CancellationToken.None);
+
+        var stored = await verification.WorkflowInstances.SingleAsync();
+
+        Assert.Equal("review", stored.CurrentStepKey);
     }
 
     [PostgresFact]
