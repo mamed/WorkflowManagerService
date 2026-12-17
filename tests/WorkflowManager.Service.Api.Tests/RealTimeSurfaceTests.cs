@@ -52,15 +52,20 @@ public class RealTimeSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var received = new TaskCompletionSource<WorkflowStatusChangedEvent>(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
-        connection.On<WorkflowStatusChangedEvent>(
+        connection.On<JsonElement>(
             WorkflowHubContract.ReceiveMethod,
-            (WorkflowStatusChangedEvent receivedEvent) =>
+            (JsonElement payload) =>
             {
+                // The events of the contract share one method, so the payload says which
+                // event it carries.
+                var receivedEvent = WorkflowEventReader.Read(payload);
+
                 // The client hears every event of its tenant; the test waits for the one
                 // that says the workflow ended.
-                if (receivedEvent.Status == WorkflowStatus.Completed)
+                if (receivedEvent is WorkflowStatusChangedEvent statusChanged
+                    && statusChanged.Status == WorkflowStatus.Completed)
                 {
-                    received.TrySetResult(receivedEvent);
+                    received.TrySetResult(statusChanged);
                 }
             });
 
