@@ -32,9 +32,10 @@ public sealed class AuditBehavior<TRequest, TResponse>(
             await WriteAsync(auditable, AuditOutcome.Succeeded, null, cancellationToken);
             return response;
         }
-        catch (AuthorizationDeniedException)
+        catch (AuthorizationDeniedException denied)
         {
-            await WriteAsync(auditable, AuditOutcome.Denied, null, cancellationToken);
+            // The refusal says what was refused: the record of it says why.
+            await WriteAsync(auditable, AuditOutcome.Denied, denied.Message, cancellationToken);
             throw;
         }
         catch (Exception failure)
@@ -43,7 +44,7 @@ public sealed class AuditBehavior<TRequest, TResponse>(
             // fails is attached to it rather than replacing it.
             try
             {
-                await WriteAsync(auditable, AuditOutcome.Failed, null, cancellationToken);
+                await WriteAsync(auditable, AuditOutcome.Failed, failure.Message, cancellationToken);
             }
             catch (Exception auditFailure)
             {
@@ -63,9 +64,18 @@ public sealed class AuditBehavior<TRequest, TResponse>(
         string? reason,
         CancellationToken cancellationToken)
     {
-        var metadata = reason is null
-            ? null
-            : new Dictionary<string, string>(StringComparer.Ordinal) { ["reason"] = reason };
+        // The record says what was changed, and why the request did not go through.
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var detail in auditable.AuditDetails())
+        {
+            metadata[detail.Key] = detail.Value;
+        }
+
+        if (reason is not null)
+        {
+            metadata["reason"] = reason;
+        }
 
         return auditWriter.WriteAsync(
             AuditEvent.Create(

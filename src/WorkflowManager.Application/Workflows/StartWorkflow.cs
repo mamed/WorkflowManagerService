@@ -34,6 +34,18 @@ public sealed record StartWorkflowRequest
 
     public ResourceScope Scope => ResourceScope.WorkflowDefinition;
 
+    /// <summary>
+    /// The record says what was started: the definition, the correlation and the entity of
+    /// the upper system the workflow runs for.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["definitionId"] = DefinitionId.ToString(),
+            ["correlationId"] = CorrelationId ?? string.Empty,
+            ["externalEntity"] = $"{ExternalEntityType}:{ExternalEntityId}",
+        };
+
     public IEnumerable<ValidationFailure> Validate()
     {
         if (DefinitionId == Guid.Empty)

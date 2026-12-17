@@ -26,6 +26,19 @@ public interface IAuditableRequest
     string ResourceType { get; }
 
     string ResourceId { get; }
+
+    /// <summary>
+    /// What the request changed, in a form that is safe to keep: a summary of the payload,
+    /// not the payload itself.
+    /// </summary>
+    /// <remarks>
+    /// The audit record says who did what and with what. A request that reads something
+    /// says nothing; a request that changes something says what it changed. A secret never
+    /// belongs in the record, and neither does a payload that is long enough to fill the
+    /// table.
+    /// </remarks>
+    IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -31,6 +32,17 @@ public sealed record ScheduleJobRequest
     public string RequiredPermission => PermissionKey.WorkflowJobManage.Value;
 
     public ResourceScope Scope => ResourceScope.Domain;
+
+    /// <summary>
+    /// The record says which job was scheduled and when it runs.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["jobName"] = JobName,
+            ["cronExpression"] = CronExpression ?? string.Empty,
+            ["delay"] = Delay?.ToString("c", CultureInfo.InvariantCulture) ?? string.Empty,
+        };
 
     public IEnumerable<ValidationFailure> Validate()
     {

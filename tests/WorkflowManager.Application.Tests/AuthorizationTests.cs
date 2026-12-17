@@ -39,6 +39,11 @@ public class AuthorizationTests
         Assert.Equal(AuditOutcome.Denied, auditEvent.Outcome);
         Assert.Equal("Workflow.Instance.Start", auditEvent.Action);
         Assert.Empty(host.Workflows.Instances);
+
+        // The record says what was refused and why.
+        Assert.Contains("reason", auditEvent.Metadata.Keys);
+        Assert.Contains("Permission", auditEvent.Metadata["reason"], StringComparison.Ordinal);
+        Assert.Equal(definition.Id.ToString(), auditEvent.Metadata["definitionId"]);
     }
 
     [Fact]
@@ -110,7 +115,14 @@ public class AuthorizationTests
         var definition = AddDefinition(host);
 
         await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
-            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            new StartWorkflowRequest
+            {
+                DefinitionId = definition.Id,
+                CorrelationId = "corr-1",
+                ExternalEntityType = "Task",
+                ExternalEntityId = "1042",
+                TenantId = "tenant-1",
+            },
             CancellationToken.None);
 
         var auditEvent = Assert.Single(host.Audit.Events);
@@ -118,6 +130,12 @@ public class AuthorizationTests
         Assert.Equal("user-1", auditEvent.ActorUserId);
         Assert.Equal("tenant-1", auditEvent.TenantId);
         Assert.Equal("corr-1", auditEvent.CorrelationId);
+
+        // The record says what was changed: the definition, the correlation and the entity
+        // of the upper system the workflow runs for.
+        Assert.Equal(definition.Id.ToString(), auditEvent.Metadata["definitionId"]);
+        Assert.Equal("corr-1", auditEvent.Metadata["correlationId"]);
+        Assert.Equal("Task:1042", auditEvent.Metadata["externalEntity"]);
     }
 
     [Fact]
@@ -136,5 +154,9 @@ public class AuthorizationTests
 
         var auditEvent = Assert.Single(host.Audit.Events);
         Assert.Equal(AuditOutcome.Failed, auditEvent.Outcome);
+
+        // The record says why the request did not go through.
+        Assert.Contains("reason", auditEvent.Metadata.Keys);
+        Assert.Contains("does not exist", auditEvent.Metadata["reason"], StringComparison.Ordinal);
     }
 }
