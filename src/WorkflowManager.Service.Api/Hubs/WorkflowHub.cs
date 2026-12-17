@@ -18,7 +18,7 @@ namespace WorkflowManager.Service.Api.Hubs;
 /// would join no group at all, and the client would hear nothing.
 /// </remarks>
 [Authorize]
-public sealed class WorkflowHub : Hub
+public sealed class WorkflowHub(ILogger<WorkflowHub> logger) : Hub
 {
     /// <summary>The prefix of the group that carries the events of one tenant.</summary>
     public const string TenantGroupPrefix = "tenant:";
@@ -35,40 +35,42 @@ public sealed class WorkflowHub : Hub
     /// Joins the groups of the caller: the events of its tenant and the events of its own
     /// user.
     /// </summary>
-    public async Task SubscribeAsync()
-    {
-        var tenantId = ActorClaims.TenantOf(Context.User);
-
-        if (!string.IsNullOrWhiteSpace(tenantId))
-        {
-            await Groups.AddToGroupAsync(Context.ConnectionId, TenantGroupPrefix + tenantId);
-        }
-
-        var userId = ActorClaims.UserOf(Context.User);
-
-        if (!string.IsNullOrWhiteSpace(userId))
-        {
-            await Groups.AddToGroupAsync(Context.ConnectionId, UserGroupPrefix + userId);
-        }
-    }
+    public async Task SubscribeAsync() =>
+        await ChangeGroupsAsync((group, connectionId) => Groups.AddToGroupAsync(connectionId, group));
 
     /// <summary>
     /// Leaves the groups of the caller.
     /// </summary>
-    public async Task UnsubscribeAsync()
+    public async Task UnsubscribeAsync() =>
+        await ChangeGroupsAsync((group, connectionId) => Groups.RemoveFromGroupAsync(connectionId, group));
+
+    /// <summary>
+    /// Joins or leaves the groups of the caller, whichever the caller asked for.
+    /// </summary>
+    private async Task ChangeGroupsAsync(Func<string, string, Task> change)
     {
         var tenantId = ActorClaims.TenantOf(Context.User);
+        var userId = ActorClaims.UserOf(Context.User);
+
+        if (string.IsNullOrWhiteSpace(tenantId) && string.IsNullOrWhiteSpace(userId))
+        {
+            // The token carries neither a tenant nor a user: the client would believe it
+            // is listening and hear nothing at all.
+            logger.LogWarning(
+                "The caller of {ConnectionId} carries neither a tenant nor a user, so it joined no group.",
+                Context.ConnectionId);
+
+            return;
+        }
 
         if (!string.IsNullOrWhiteSpace(tenantId))
         {
-            await Groups.RemoveFromGroupAsync(Context.ConnectionId, TenantGroupPrefix + tenantId);
+            await change(TenantGroupPrefix + tenantId, Context.ConnectionId);
         }
-
-        var userId = ActorClaims.UserOf(Context.User);
 
         if (!string.IsNullOrWhiteSpace(userId))
         {
-            await Groups.RemoveFromGroupAsync(Context.ConnectionId, UserGroupPrefix + userId);
+            await change(UserGroupPrefix + userId, Context.ConnectionId);
         }
     }
 }

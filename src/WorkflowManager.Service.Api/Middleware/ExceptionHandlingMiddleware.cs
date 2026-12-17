@@ -80,6 +80,16 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     CorrelationId = correlationId,
                 });
 
+            case UnauthorizedAccessException unauthorized:
+                // The token is valid but does not say who the caller is: the request
+                // cannot be served for it.
+                return (StatusCodes.Status401Unauthorized, new ApiError
+                {
+                    Code = "Unauthorized",
+                    Message = unauthorized.Message,
+                    CorrelationId = correlationId,
+                });
+
             default:
                 return (StatusCodes.Status500InternalServerError, new ApiError
                 {
