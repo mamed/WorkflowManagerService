@@ -161,6 +161,17 @@ public sealed class ElsaWorkflowEngineAdapter(
                 instance.Id);
             return;
         }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            // The decision of the platform is a fact and does not depend on the engine: a
+            // workflow of the engine that could not be stopped is reported, not hidden.
+            logger.LogWarning(
+                failure,
+                "The workflow {EngineInstanceId} of instance {InstanceId} could not be stopped.",
+                instance.EngineInstanceId,
+                instance.Id);
+            return;
+        }
 
         logger.LogInformation(
             "The engine's workflow {EngineInstanceId} of instance {InstanceId} was stopped: {Reason}.",
