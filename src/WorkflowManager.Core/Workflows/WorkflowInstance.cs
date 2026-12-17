@@ -195,20 +195,21 @@ public sealed class WorkflowInstance : AggregateRoot
     /// tables. An outcome the state machine does not allow is ignored: the platform never
     /// forces a transition the rules forbid.
     /// </summary>
-    public void ApplyEngineOutcome(EngineExecutionStatus outcome, DateTimeOffset occurredAtUtc)
+    public void ApplyEngineOutcome(EngineOutcome outcome, DateTimeOffset occurredAtUtc)
     {
-        switch (outcome)
+        ArgumentNullException.ThrowIfNull(outcome);
+
+        switch (outcome.Status)
         {
             case EngineExecutionStatus.Completed
-                when Status != WorkflowStatus.Completed
-                     && WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Completed):
+                when WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Completed):
                 Complete(occurredAtUtc);
                 break;
 
             case EngineExecutionStatus.Faulted
-                when Status != WorkflowStatus.Failed
-                     && WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Failed):
-                Fail("The workflow failed in the engine.", occurredAtUtc);
+                when WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Failed):
+                // The engine's own reason is kept: it says what actually went wrong.
+                Fail(outcome.Reason ?? "The workflow failed in the engine.", occurredAtUtc);
                 break;
 
             case EngineExecutionStatus.Suspended

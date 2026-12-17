@@ -41,6 +41,7 @@ public sealed record RejectTaskResponse(Guid ApprovalTaskId, ApprovalStatus Stat
 public sealed class RejectTaskHandler(
     IApprovalRepository approvalRepository,
     IWorkflowRepository repository,
+    IWorkflowEngineAdapter engine,
     IActorContext actorContext,
     IClock clock,
     DomainEventOutbox outbox)
@@ -55,7 +56,6 @@ public sealed class RejectTaskHandler(
 
         task.Reject(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
 
-
         var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
             ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
 
@@ -68,6 +68,18 @@ public sealed class RejectTaskHandler(
                 request.Notes ?? $"Approval {task.Id} was rejected.",
                 clock.UtcNow);
         }
+
+        // The engine's workflow waits for the platform's steps, and those steps are not
+        // coming: without this the engine's workflow would run for ever.
+        await engine.CancelAsync(instance, instance.FailureReason, cancellationToken);
+
+        // The failure raised its own event; it goes out with the state change.
+        await outbox.PublishAsync(
+            instance,
+            instance.TenantId,
+            instance.CorrelationId,
+            clock.UtcNow,
+            cancellationToken);
 
         await approvalRepository.SaveAsync(task, cancellationToken);
         await repository.SaveInstanceAsync(instance, cancellationToken);

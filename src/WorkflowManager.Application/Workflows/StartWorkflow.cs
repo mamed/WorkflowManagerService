@@ -53,7 +53,6 @@ public sealed record StartWorkflowResponse(Guid InstanceId, WorkflowStatus Statu
 public sealed class StartWorkflowHandler(
     IWorkflowRepository repository,
     IWorkflowEngineAdapter engine,
-    EngineOutcomeReconciler reconciler,
     IActorContext actorContext,
     IClock clock,
     DomainEventOutbox outbox)
@@ -95,9 +94,6 @@ public sealed class StartWorkflowHandler(
         instance.AttachEngineInstance(engineInstanceId);
 
         await repository.SaveInstanceAsync(instance, cancellationToken);
-
-        // The engine may have run the workflow to the end already; the platform follows it.
-        await reconciler.ReconcileAsync(instance, cancellationToken);
 
         return new StartWorkflowResponse(instance.Id, instance.Status, instance.CorrelationId);
     }

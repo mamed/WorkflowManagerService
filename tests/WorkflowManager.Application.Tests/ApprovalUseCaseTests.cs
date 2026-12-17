@@ -118,6 +118,62 @@ public class ApprovalUseCaseTests
     }
 
     [Fact]
+    public async Task Rejecting_a_gate_stops_the_workflow_of_the_engine()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "user-1",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        await host.Dispatcher.SendAsync<RejectTaskRequest, RejectTaskResponse>(
+            new RejectTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, Notes = "too expensive", TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        // The engine's workflow waits for the platform's steps, and those steps are not
+        // coming: without this the engine's workflow would run for ever.
+        Assert.Contains(host.Engine.Calls, call => call.StartsWith($"cancel:{instanceId}:"));
+    }
+
+    [Fact]
+    public async Task Rejecting_a_gate_publishes_the_failure_of_the_workflow()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "user-1",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        await host.Dispatcher.SendAsync<RejectTaskRequest, RejectTaskResponse>(
+            new RejectTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, Notes = "too expensive", TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        // The clients have to learn that the workflow failed, so the failure is an event
+        // of its own and not only a state in the platform's own tables.
+        Assert.Contains(
+            host.Outbox.Messages,
+            message => message.MessageType == nameof(WorkflowFailedEvent));
+    }
+
+    [Fact]
     public async Task Delegating_a_gate_moves_it_to_another_assignee()
     {
         using var host = new TestHost();

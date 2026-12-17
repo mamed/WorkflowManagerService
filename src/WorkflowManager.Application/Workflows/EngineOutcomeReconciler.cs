@@ -13,35 +13,32 @@ namespace WorkflowManager.Application.Workflows;
 /// workflow that is over as if it were still going on.
 /// </summary>
 public sealed class EngineOutcomeReconciler(
-    IWorkflowEngineAdapter engine,
     IWorkflowRepository repository,
     DomainEventOutbox outbox,
     IClock clock)
 {
     /// <summary>
-    /// Reads the outcome of the engine and applies it to the instance.
+    /// Applies the outcome of the engine to the instance and writes the change.
     /// </summary>
-    public async Task ReconcileAsync(WorkflowInstance instance, CancellationToken cancellationToken)
+    public async Task ApplyAsync(
+        WorkflowInstance instance,
+        EngineOutcome outcome,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(instance);
+        ArgumentNullException.ThrowIfNull(outcome);
 
-        var engineInstanceId = instance.EngineInstanceId;
+        // One reading of the clock: the event and the row carry the same moment.
+        var now = clock.UtcNow;
 
-        if (string.IsNullOrWhiteSpace(engineInstanceId))
-        {
-            return;
-        }
-
-        var outcome = await engine.GetExecutionStatusAsync(engineInstanceId, cancellationToken);
-
-        instance.ApplyEngineOutcome(outcome, clock.UtcNow);
+        instance.ApplyEngineOutcome(outcome, now);
 
         // The transition raised its own events; they go out with the state change.
         await outbox.PublishAsync(
             instance,
             instance.TenantId,
             instance.CorrelationId,
-            clock.UtcNow,
+            now,
             cancellationToken);
 
         await repository.SaveInstanceAsync(instance, cancellationToken);

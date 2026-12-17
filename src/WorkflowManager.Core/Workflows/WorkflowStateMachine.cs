@@ -18,6 +18,9 @@ public static class WorkflowStateMachine
         (WorkflowStatus.WaitingForApproval, WorkflowStatus.Failed) => true,
         (WorkflowStatus.WaitingForApproval, WorkflowStatus.Cancelled) => true,
         (WorkflowStatus.Suspended, WorkflowStatus.Running) => true,
+        // The engine decides whether a workflow runs on or ends, so a suspended workflow
+        // may end: the engine can finish it while the platform waits for it.
+        (WorkflowStatus.Suspended, WorkflowStatus.Completed) => true,
         (WorkflowStatus.Suspended, WorkflowStatus.Failed) => true,
         (WorkflowStatus.Suspended, WorkflowStatus.Cancelled) => true,
         _ => false,

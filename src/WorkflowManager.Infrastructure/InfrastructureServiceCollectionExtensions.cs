@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
@@ -69,7 +70,8 @@ public static class InfrastructureServiceCollectionExtensions
         var definitionService = provider.GetRequiredService<Elsa.Workflows.Management.IWorkflowDefinitionService>();
         var definitionStore = provider.GetRequiredService<Elsa.Workflows.Runtime.IWorkflowDefinitionStorePopulator>();
         var serializer = provider.GetRequiredService<Elsa.Workflows.Management.IWorkflowSerializer>();
+        var logger = provider.GetRequiredService<ILogger<ElsaWorkflowEngineAdapter>>();
 
-        return new ElsaWorkflowEngineAdapter(runtime, definitionService, definitionStore, serializer);
+        return new ElsaWorkflowEngineAdapter(runtime, definitionService, definitionStore, serializer, logger);
     }
 }

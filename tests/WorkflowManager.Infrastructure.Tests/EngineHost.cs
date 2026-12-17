@@ -5,8 +5,10 @@ using Elsa.Workflows.Activities.Flowchart.Activities;
 using Elsa.Workflows.Activities;
 using Elsa.Workflows.Management;
 using Elsa.Workflows.Models;
+using Elsa.Workflows.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 
 namespace WorkflowManager.Infrastructure.Tests;
@@ -76,6 +78,29 @@ public sealed class EngineHost : IAsyncDisposable
     /// </summary>
     public Workflow ReadWorkflow(string payload) =>
         Get<IWorkflowSerializer>().Deserialize(payload);
+
+    /// <summary>
+    /// The adapter of the platform, wired to this host.
+    /// </summary>
+    public ElsaWorkflowEngineAdapter CreateAdapter() =>
+        new(
+            Get<IWorkflowRuntime>(),
+            Get<IWorkflowDefinitionService>(),
+            Get<IWorkflowDefinitionStorePopulator>(),
+            Get<IWorkflowSerializer>(),
+            NullLogger<ElsaWorkflowEngineAdapter>.Instance);
+
+    /// <summary>
+    /// The state of a workflow in the engine, read through the engine's own client.
+    /// </summary>
+    public async Task<WorkflowStatus> StatusOf(string engineInstanceId)
+    {
+        var client = await Get<IWorkflowRuntime>().CreateClientAsync(engineInstanceId, default);
+
+        var state = await client.ExportStateAsync(default);
+
+        return state.Status;
+    }
 
     private async Task ApplyEngineMigrationsAsync()
     {

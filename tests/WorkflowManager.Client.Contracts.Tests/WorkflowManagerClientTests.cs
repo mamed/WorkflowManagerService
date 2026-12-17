@@ -103,8 +103,10 @@ public class WorkflowManagerClientTests
     [Fact]
     public async Task An_approval_is_approved_through_its_own_endpoint()
     {
+        var instanceId = Guid.NewGuid();
+
         var body = JsonSerializer.Serialize(
-            new ApproveTaskResponse(Guid.NewGuid(), ApprovalStatus.Approved, Guid.NewGuid()),
+            new ApproveTaskResponse(Guid.NewGuid(), ApprovalStatus.Approved, instanceId, WorkflowStatus.Completed),
             SerializerOptions);
 
         var client = CreateClient(HttpStatusCode.OK, body, out var handler);
@@ -117,6 +119,12 @@ public class WorkflowManagerClientTests
         });
 
         Assert.Equal(ApprovalStatus.Approved, response.Status);
+
+        // The client has to know how the workflow ended: the approval may have been the
+        // last thing the workflow did.
+        Assert.Equal(WorkflowStatus.Completed, response.InstanceStatus);
+        Assert.Equal(instanceId, response.InstanceId);
+
         Assert.Equal(
             $"https://workflow.example.test/api/v1/approvals/{approvalTaskId}/approve",
             handler.Request!.RequestUri!.AbsoluteUri);

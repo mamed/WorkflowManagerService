@@ -6,6 +6,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The tests reach the parts of the adapter that are not part of the port. -->
+    <InternalsVisibleTo Include="WorkflowManager.Infrastructure.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="DistributedLock.Filesystem" />
     <PackageReference Include="Elsa.EntityFrameworkCore.PostgreSql" />
     <PackageReference Include="Elsa.Workflows.Core" />
