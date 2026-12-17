@@ -9,6 +9,9 @@ namespace WorkflowManager.Service.Api.Hosting;
 /// <remarks>
 /// The hub reads the claims of its connection and the requests read them of their own
 /// request, so both have to agree on where the tenant and the user are written.
+///
+/// A claim that the token does not carry stays <c>null</c>: the endpoints refuse a caller
+/// without a tenant, and an empty string would slip past that refusal.
 /// </remarks>
 public static class ActorClaims
 {
@@ -19,17 +22,18 @@ public static class ActorClaims
     public const string TenantFallback = "tid";
 
     /// <summary>
-    /// The tenant of the caller. It comes from the token and never from the request
-    /// body: a client cannot ask for another tenant's data.
+    /// The tenant of the caller, or <c>null</c> when the token carries none. It comes
+    /// from the token and never from the request body: a client cannot ask for another
+    /// tenant's data.
     /// </summary>
-    public static string TenantOf(ClaimsPrincipal? user) =>
+    public static string? TenantOf(ClaimsPrincipal? user) =>
         user?.FindFirst(Tenant)?.Value
-        ?? user?.FindFirst(TenantFallback)?.Value
-        ?? string.Empty;
+        ?? user?.FindFirst(TenantFallback)?.Value;
 
-    /// <summary>The user of the caller.</summary>
-    public static string UserOf(ClaimsPrincipal? user) =>
+    /// <summary>
+    /// The user of the caller, or <c>null</c> when the token carries none.
+    /// </summary>
+    public static string? UserOf(ClaimsPrincipal? user) =>
         user?.FindFirst(ClaimTypes.NameIdentifier)?.Value
-        ?? user?.FindFirst(OidcIdentityMapper.SubjectClaim)?.Value
-        ?? string.Empty;
+        ?? user?.FindFirst(OidcIdentityMapper.SubjectClaim)?.Value;
 }
