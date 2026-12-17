@@ -41,7 +41,8 @@ public sealed record ResumeWorkflowResponse(Guid InstanceId, WorkflowStatus Stat
 
 public sealed class ResumeWorkflowHandler(
     IWorkflowRepository repository,
-    IWorkflowEngineAdapter engine)
+    IWorkflowEngineAdapter engine,
+    EngineOutcomeReconciler reconciler)
     : IRequestHandler<ResumeWorkflowRequest, ResumeWorkflowResponse>
 {
     public async Task<ResumeWorkflowResponse> HandleAsync(
@@ -64,6 +65,9 @@ public sealed class ResumeWorkflowHandler(
         }
 
         await engine.ResumeAsync(instance, request.Signal ?? string.Empty, cancellationToken);
+
+        // The engine may have run the workflow to the end already; the platform follows it.
+        await reconciler.ReconcileAsync(instance, cancellationToken);
 
         return new ResumeWorkflowResponse(instance.Id, instance.Status);
     }

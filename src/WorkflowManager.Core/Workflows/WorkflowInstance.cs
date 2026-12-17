@@ -1,3 +1,5 @@
+using WorkflowManager.Core.Abstractions;
+
 namespace WorkflowManager.Core.Workflows;
 
 /// <summary>
@@ -184,6 +186,40 @@ public sealed class WorkflowInstance : AggregateRoot
     public void Suspend() => TransitionTo(WorkflowStatus.Suspended);
 
     public void Resume() => TransitionTo(WorkflowStatus.Running);
+
+    /// <summary>
+    /// Applies the outcome of the engine to the instance.
+    ///
+    /// The engine decides whether a workflow runs on or ends; the platform follows it, so
+    /// a workflow that the engine has finished is not left running in the platform's own
+    /// tables. An outcome the state machine does not allow is ignored: the platform never
+    /// forces a transition the rules forbid.
+    /// </summary>
+    public void ApplyEngineOutcome(EngineExecutionStatus outcome, DateTimeOffset occurredAtUtc)
+    {
+        switch (outcome)
+        {
+            case EngineExecutionStatus.Completed
+                when Status != WorkflowStatus.Completed
+                     && WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Completed):
+                Complete(occurredAtUtc);
+                break;
+
+            case EngineExecutionStatus.Faulted
+                when Status != WorkflowStatus.Failed
+                     && WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Failed):
+                Fail("The workflow failed in the engine.", occurredAtUtc);
+                break;
+
+            case EngineExecutionStatus.Suspended
+                when WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Suspended):
+                Suspend();
+                break;
+
+            default:
+                break;
+        }
+    }
 
     public void Complete(DateTimeOffset completedAtUtc)
     {

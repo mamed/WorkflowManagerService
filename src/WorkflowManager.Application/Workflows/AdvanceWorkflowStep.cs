@@ -48,7 +48,8 @@ public sealed record AdvanceWorkflowStepResponse(Guid InstanceId, string Current
 
 public sealed class AdvanceWorkflowStepHandler(
     IWorkflowRepository repository,
-    IWorkflowEngineAdapter engine)
+    IWorkflowEngineAdapter engine,
+    EngineOutcomeReconciler reconciler)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
 {
     public async Task<AdvanceWorkflowStepResponse> HandleAsync(
@@ -62,6 +63,9 @@ public sealed class AdvanceWorkflowStepHandler(
 
         await repository.SaveInstanceAsync(instance, cancellationToken);
         await engine.AdvanceAsync(instance, request.StepKey, request.Context, cancellationToken);
+
+        // The engine may have run the workflow to the end already; the platform follows it.
+        await reconciler.ReconcileAsync(instance, cancellationToken);
 
         return new AdvanceWorkflowStepResponse(instance.Id, instance.CurrentStepKey);
     }

@@ -56,8 +56,11 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
 
     public async Task SaveDefinitionAsync(WorkflowDefinition definition, CancellationToken cancellationToken)
     {
-        var entity = await context.WorkflowDefinitions
-            .FirstOrDefaultAsync(stored => stored.Id == definition.Id, cancellationToken);
+        // The tracked row comes first: a definition that was added in this unit of work is
+        // not in the database yet, so the query alone would add it a second time.
+        var entity = context.WorkflowDefinitions.Local.FirstOrDefault(stored => stored.Id == definition.Id)
+            ?? await context.WorkflowDefinitions
+                .FirstOrDefaultAsync(stored => stored.Id == definition.Id, cancellationToken);
 
         if (entity is null)
         {
@@ -97,8 +100,11 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
 
     public async Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
     {
-        var entity = await context.WorkflowInstances
-            .FirstOrDefaultAsync(stored => stored.Id == instance.Id, cancellationToken);
+        // The tracked row comes first: an instance that was added in this unit of work is
+        // not in the database yet, so the query alone would add it a second time.
+        var entity = context.WorkflowInstances.Local.FirstOrDefault(stored => stored.Id == instance.Id)
+            ?? await context.WorkflowInstances
+                .FirstOrDefaultAsync(stored => stored.Id == instance.Id, cancellationToken);
 
         if (entity is null)
         {

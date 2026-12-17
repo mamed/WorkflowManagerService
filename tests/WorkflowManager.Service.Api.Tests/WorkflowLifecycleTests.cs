@@ -112,6 +112,8 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
         await GrantPermissionAsync("Workflow.Definition.Write");
         await GrantPermissionAsync("Workflow.Instance.Start");
         await GrantPermissionAsync("Workflow.Instance.Read");
+        await GrantPermissionAsync("Workflow.Approval.Request");
+        await GrantPermissionAsync("Workflow.Approval.Decide");
 
         // 1. The definition is published.
         var definitionResponse = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
@@ -145,14 +147,64 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var instance = await instanceResponse.Content.ReadFromJsonAsync<JsonElement>(SerializerOptions);
         var instanceId = instance.GetProperty("instanceId").GetGuid();
 
-        // 3. The instance keeps the id of the workflow the engine started for it.
+        // The instance keeps the id of the workflow the engine started for it.
         var instances = _factory.Query(
             $"""select "EngineInstanceId", "Status" from workflow_mgr.workflow_instances where "Id" = '{instanceId}';""");
 
         Assert.Single(instances);
         Assert.False(string.IsNullOrWhiteSpace((string?)instances[0]["EngineInstanceId"]));
 
-        // 4. The engine ran the workflow of the definition.
+        // The engine's workflow waits: the platform drives it with its steps, so the
+        // platform can park the instance on a gate while the engine is alive.
+        Assert.Equal("Running", (string?)instances[0]["Status"]);
+
+        var waiting = _factory.Query(
+            $"""select "Status", "SubStatus" from "Elsa"."WorkflowInstances" where "Id" = '{(string?)instances[0]["EngineInstanceId"]}';""");
+
+        Assert.Single(waiting);
+        Assert.Equal("Running", (string?)waiting[0]["Status"]);
+
+        // 3. The upper system raises a gate on it.
+        var gateResponse = await client.PostAsJsonAsync("/api/v1/approvals", new
+        {
+            instanceId,
+            stepKey = "review",
+            assignedUserId = "user-1",
+        });
+
+        var gateBody = await gateResponse.Content.ReadAsStringAsync();
+
+        Assert.True(
+            gateResponse.StatusCode == HttpStatusCode.Created,
+            $"The service answered with {(int)gateResponse.StatusCode}: {gateBody}");
+
+        var gate = await gateResponse.Content.ReadFromJsonAsync<JsonElement>(SerializerOptions);
+        var approvalTaskId = gate.GetProperty("approvalTaskId").GetGuid();
+
+        var parked = _factory.Query(
+            $"""select "Status" from workflow_mgr.workflow_instances where "Id" = '{instanceId}';""");
+
+        Assert.Equal("WaitingForApproval", (string?)parked[0]["Status"]);
+
+        // 4. The gate is decided, and the engine runs the workflow of the definition.
+        var decisionResponse = await client.PostAsJsonAsync(
+            $"/api/v1/mobile/approvals/{approvalTaskId}/decision",
+            new { approved = true, notes = "looks good" });
+
+        var decisionBody = await decisionResponse.Content.ReadAsStringAsync();
+
+        Assert.True(
+            decisionResponse.StatusCode == HttpStatusCode.OK,
+            $"The service answered with {(int)decisionResponse.StatusCode}: {decisionBody}");
+
+        // The platform follows the engine: the workflow is over, so the instance is
+        // completed - not left running for ever.
+        var completed = _factory.Query(
+            $"""select "Status" from workflow_mgr.workflow_instances where "Id" = '{instanceId}';""");
+
+        Assert.Equal("Completed", (string?)completed[0]["Status"]);
+
+        // The engine ran the workflow of the definition.
         var engineInstances = _factory.Query(
             $"""select "Status", "SubStatus" from "Elsa"."WorkflowInstances" where "Id" = '{(string?)instances[0]["EngineInstanceId"]}';""");
 
