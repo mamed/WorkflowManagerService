@@ -76,7 +76,7 @@ public static class MobileEndpoints
                     ApprovalTaskId = approved.ApprovalTaskId,
                     Status = approved.Status.ToContract(),
                     InstanceId = approved.InstanceId,
-                    InstanceStatus = WorkflowStatus.Running,
+                    InstanceStatus = approved.InstanceStatus.ToContract(),
                 });
             }
 

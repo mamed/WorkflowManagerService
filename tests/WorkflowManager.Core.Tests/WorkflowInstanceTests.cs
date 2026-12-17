@@ -1,3 +1,4 @@
+using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Core.Tests;
@@ -200,5 +201,85 @@ public class WorkflowInstanceTests
         Assert.False(WorkflowStateMachine.IsTerminal(WorkflowStatus.Running));
         Assert.False(WorkflowStateMachine.CanTransition(WorkflowStatus.Completed, WorkflowStatus.Running));
         Assert.True(WorkflowStateMachine.CanTransition(WorkflowStatus.WaitingForApproval, WorkflowStatus.Running));
+    }
+
+    [Fact]
+    public void A_finished_engine_completes_the_instance()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        instance.ApplyEngineOutcome(EngineExecutionStatus.Completed, Now);
+
+        Assert.Equal(WorkflowStatus.Completed, instance.Status);
+        Assert.Equal(Now, instance.CompletedAtUtc);
+        Assert.IsType<WorkflowCompletedEvent>(Assert.Single(instance.DomainEvents));
+    }
+
+    [Fact]
+    public void A_faulted_engine_fails_the_instance()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        instance.ApplyEngineOutcome(EngineExecutionStatus.Faulted, Now);
+
+        Assert.Equal(WorkflowStatus.Failed, instance.Status);
+        Assert.Equal("The workflow failed in the engine.", instance.FailureReason);
+        Assert.IsType<WorkflowFailedEvent>(Assert.Single(instance.DomainEvents));
+    }
+
+    [Fact]
+    public void A_running_engine_leaves_the_instance_running()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        instance.ApplyEngineOutcome(EngineExecutionStatus.Running, Now);
+
+        Assert.Equal(WorkflowStatus.Running, instance.Status);
+        Assert.Empty(instance.DomainEvents);
+    }
+
+    [Fact]
+    public void A_suspended_engine_suspends_a_running_instance()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        instance.ApplyEngineOutcome(EngineExecutionStatus.Suspended, Now);
+
+        Assert.Equal(WorkflowStatus.Suspended, instance.Status);
+    }
+
+    [Fact]
+    public void The_outcome_of_the_engine_never_forces_an_illegal_transition()
+    {
+        // A suspended instance may not jump straight to completed: the rules forbid it, so
+        // the outcome of the engine is ignored rather than forced through.
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.Suspend();
+
+        instance.ApplyEngineOutcome(EngineExecutionStatus.Completed, Now);
+
+        Assert.Equal(WorkflowStatus.Suspended, instance.Status);
+    }
+
+    [Fact]
+    public void The_outcome_of_the_engine_does_not_complete_an_instance_twice()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ApplyEngineOutcome(EngineExecutionStatus.Completed, Now);
+        instance.ClearDomainEvents();
+
+        instance.ApplyEngineOutcome(EngineExecutionStatus.Completed, Now);
+
+        Assert.Equal(WorkflowStatus.Completed, instance.Status);
+        Assert.Empty(instance.DomainEvents);
     }
 }

@@ -101,6 +101,31 @@ public class RepositoryIntegrationTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task An_instance_can_be_saved_twice_in_the_same_unit_of_work()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create("v3-definition", 1, "V3", "d", "{}", "tenant-instance", Now);
+        await repository.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-3", "Task", "1042", Now);
+        instance.Start(Now);
+
+        // The instance is saved twice before the unit of work commits: the row is not in
+        // the database yet, so the second save has to find the tracked one.
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var loaded = await repository.GetInstanceAsync(instance.Id, CancellationToken.None);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(WorkflowStatus.Running, loaded!.Status);
+    }
+
+    [PostgresFact]
     public async Task An_approval_task_is_persisted_with_its_decision()
     {
         using var host = new IntegrationTestHost();

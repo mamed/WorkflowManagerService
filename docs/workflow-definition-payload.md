@@ -91,6 +91,21 @@ module of the platform registers them:
 The marker type chooses the assembly that is scanned; every activity of that assembly is
 registered. An activity of an assembly that is not scanned cannot be read.
 
+## The workflow waits for the platform
+
+The platform **creates** the workflow of the engine when an instance is started, but it does
+not run it: the workflow waits until the platform drives it with a step. The platform's
+advance and the decision of a gate are the signals that run it.
+
+That order matters. The platform has to park an instance on a gate while the engine is
+still alive, and a workflow that ran to the end at the start would leave nothing to park.
+The platform follows the engine's outcome: when the engine's workflow is finished, the
+instance is **completed**; when it faulted, the instance **failed**.
+
+A payload therefore does not have to do anything by itself — a workflow that only writes a
+line is a workflow that ends as soon as the platform advances it. A workflow that waits for
+something (a gate, a signal) is a workflow that stays alive until the platform releases it.
+
 ## Writing a payload
 
 The safest way to write a payload is to let the engine write it: build the workflow in

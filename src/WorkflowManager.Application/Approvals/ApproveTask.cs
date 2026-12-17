@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -36,13 +37,18 @@ public sealed record ApproveTaskRequest
     }
 }
 
-public sealed record ApproveTaskResponse(Guid ApprovalTaskId, ApprovalStatus Status, Guid InstanceId);
+public sealed record ApproveTaskResponse(
+    Guid ApprovalTaskId,
+    ApprovalStatus Status,
+    Guid InstanceId,
+    WorkflowStatus InstanceStatus);
 
 public sealed class ApproveTaskHandler(
     IApprovalRepository approvalRepository,
     IWorkflowRepository repository,
     IUserGroupRepository userGroupRepository,
     IWorkflowEngineAdapter engine,
+    EngineOutcomeReconciler reconciler,
     IActorContext actorContext,
     IClock clock,
     DomainEventOutbox outbox)
@@ -75,7 +81,10 @@ public sealed class ApproveTaskHandler(
         await repository.SaveInstanceAsync(instance, cancellationToken);
         await engine.ResumeAsync(instance, "approved", cancellationToken);
 
-        return new ApproveTaskResponse(task.Id, task.Status, instance.Id);
+        // The engine may have run the workflow to the end already; the platform follows it.
+        await reconciler.ReconcileAsync(instance, cancellationToken);
+
+        return new ApproveTaskResponse(task.Id, task.Status, instance.Id, instance.Status);
     }
 
     private async Task EnsureMayDecide(ApprovalTask task, CancellationToken cancellationToken)
