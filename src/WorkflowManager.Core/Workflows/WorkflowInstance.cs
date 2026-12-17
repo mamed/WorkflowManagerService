@@ -38,6 +38,12 @@ public sealed class WorkflowInstance : AggregateRoot
 
     public DateTimeOffset? CompletedAtUtc { get; private set; }
 
+    /// <summary>
+    /// When the instance is due. It is the start of the run plus the service level of the
+    /// definition; without a service level the instance carries no due date.
+    /// </summary>
+    public DateTimeOffset? DueAtUtc { get; private set; }
+
     public string? FailureReason { get; private set; }
 
     public static WorkflowInstance Create(
@@ -61,6 +67,9 @@ public sealed class WorkflowInstance : AggregateRoot
             ExternalEntityType = externalEntityType?.Trim(),
             ExternalEntityId = externalEntityId?.Trim(),
             CurrentStepKey = string.Empty,
+            DueAtUtc = definition.ServiceLevel is null
+                ? null
+                : createdAtUtc.Add(definition.ServiceLevel.Value),
             Status = WorkflowStatus.Draft,
             InitiatedByUserId = initiatedByUserId.Trim(),
             TenantId = definition.TenantId,
@@ -216,7 +225,8 @@ public sealed class WorkflowInstance : AggregateRoot
         string tenantId,
         DateTimeOffset createdAtUtc,
         DateTimeOffset? completedAtUtc,
-        string? failureReason) =>
+        string? failureReason,
+        DateTimeOffset? dueAtUtc = null) =>
         new()
         {
             Id = id,
@@ -232,5 +242,6 @@ public sealed class WorkflowInstance : AggregateRoot
             CreatedAtUtc = createdAtUtc,
             CompletedAtUtc = completedAtUtc,
             FailureReason = failureReason,
+            DueAtUtc = dueAtUtc,
         };
 }

@@ -17,6 +17,9 @@ internal static class WorkflowMappings
             IsActive = definition.IsActive,
             TenantId = definition.TenantId,
             CreatedAtUtc = definition.CreatedAtUtc,
+            ServiceLevelMinutes = definition.ServiceLevel?.TotalMinutes is { } minutes
+                ? (int)minutes
+                : null,
         };
 
     public static WorkflowDefinition ToDomain(this WorkflowDefinitionEntity entity) =>
@@ -47,6 +50,7 @@ internal static class WorkflowMappings
             CreatedAtUtc = instance.CreatedAtUtc,
             CompletedAtUtc = instance.CompletedAtUtc,
             FailureReason = instance.FailureReason,
+            DueAtUtc = instance.DueAtUtc,
         };
 
     public static WorkflowInstance ToDomain(this WorkflowInstanceEntity entity) =>
@@ -63,7 +67,8 @@ internal static class WorkflowMappings
             entity.TenantId,
             entity.CreatedAtUtc,
             entity.CompletedAtUtc,
-            entity.FailureReason);
+            entity.FailureReason,
+            entity.DueAtUtc);
 
     public static CheckpointEntity ToEntity(this Checkpoint checkpoint) =>
         new()

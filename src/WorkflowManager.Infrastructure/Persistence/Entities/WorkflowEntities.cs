@@ -19,6 +19,9 @@ public sealed class WorkflowDefinitionEntity
     public string TenantId { get; set; } = string.Empty;
 
     public DateTimeOffset CreatedAtUtc { get; set; }
+
+    /// <summary>The service level of the instances of this definition, in minutes.</summary>
+    public int? ServiceLevelMinutes { get; set; }
 }
 
 public sealed class WorkflowInstanceEntity
@@ -46,6 +49,9 @@ public sealed class WorkflowInstanceEntity
     public DateTimeOffset CreatedAtUtc { get; set; }
 
     public DateTimeOffset? CompletedAtUtc { get; set; }
+
+    /// <summary>When the instance is due, if its definition carries a service level.</summary>
+    public DateTimeOffset? DueAtUtc { get; set; }
 
     public string? FailureReason { get; set; }
 }

@@ -45,6 +45,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapAclEndpoints();
         app.MapJobEndpoints();
         app.MapUserGroupEndpoints();
+        app.MapMobileEndpoints();
 
         app.MapHub<WorkflowHub>(WorkflowHubContract.Path);
 

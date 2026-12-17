@@ -456,6 +456,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<int?>("ServiceLevelMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<string>("TenantId")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -502,6 +505,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<int>("DefinitionVersion")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("DueAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ExternalEntityId")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -532,6 +538,8 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CorrelationId");
+
+                    b.HasIndex("DueAtUtc");
 
                     b.HasIndex("ExternalEntityType", "ExternalEntityId");
 

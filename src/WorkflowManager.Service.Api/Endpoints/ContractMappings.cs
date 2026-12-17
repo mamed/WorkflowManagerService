@@ -1,5 +1,7 @@
+using AppWorkflows = WorkflowManager.Application.Workflows;
 using CoreSecurity = WorkflowManager.Core.Security;
 using CoreWorkflows = WorkflowManager.Core.Workflows;
+using ContractMobile = WorkflowManager.Client.Contracts.Mobile;
 using ContractSecurity = WorkflowManager.Client.Contracts.Security;
 using ContractWorkflows = WorkflowManager.Client.Contracts.Workflows;
 
@@ -32,4 +34,7 @@ public static class ContractMappings
 
     public static CoreWorkflows.WorkflowStatus ToCore(this ContractWorkflows.WorkflowStatus status) =>
         (CoreWorkflows.WorkflowStatus)(int)status;
+
+    public static ContractMobile.SlaState ToContract(this AppWorkflows.SlaState state) =>
+        (ContractMobile.SlaState)(int)state;
 }

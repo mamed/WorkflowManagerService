@@ -146,6 +146,14 @@ Authentication__DevelopmentToken="<a token signed with the key above>" \
 
 The API's redirect to HTTPS is **production only**: in development it would break every call of a service that listens on HTTP alone.
 
+## Mobile surface
+
+- **The mobile payloads are their own shape** (`Client.Contracts/Mobile`): `MobileApprovalDto`, `MobileWorkflowSnapshotDto`, `MobileDecisionRequest`. They are deliberately smaller than the desktop ones — a phone shows a queue of decisions, not the console.
+- **The mobile routes are in the contracts** (`MobileRoutes`), so a client never guesses a path.
+- **The service level comes from the definition** (`WorkflowDefinition.ServiceLevel`); an instance of it carries a due date (`WorkflowInstance.DueAtUtc`). The snapshot reports `OnTrack`, `AtRisk` (due within four hours), `Breached`, `Finished` or `Unknown`.
+- The mobile surface is `/api/v1/mobile`: the executive queue, the one-tap decision and the status snapshot. The ACL editor, the group tree and the definition publisher stay on the desktop.
+- The flow, the claims and the events are written down in `docs/mobile-integration.md`.
+
 ## Phase status
 
 - **Phase 0** (repo, solution, guardrails, local PG) — done.
@@ -155,7 +163,8 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 - **Phase 4** (`Client.Contracts`: public DTOs, permission keys, event payloads, typed client SDK) — done.
 - **Phase 5** (`Service.Api`: REST endpoints, SignalR hub, OIDC/JWT bearer, CORS, rate limiting, health probes, secured Hangfire dashboard) — done, except the Elsa runtime host (see above).
 - **Phase 6** (`UI.Web`: dashboard, definitions, instances with the checkpoint timeline, approval inbox with live updates, administration console) — done.
-- **Phases 7–8** — not started. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
+- **Phase 7** (mobile contract: lean payloads, executive queue, one-tap decision, SLA snapshot, the flow documented in `docs/mobile-integration.md`) — done.
+- **Phase 8** — not started: the Dockerfiles, the secrets/TLS/log-redaction audit, the default-deny hardening and the full suite. Continue from the execution plan; verify each phase with `dotnet build` + `dotnet test` (including `ArchTests`) before moving on.
 
 ## Git and host tooling
 

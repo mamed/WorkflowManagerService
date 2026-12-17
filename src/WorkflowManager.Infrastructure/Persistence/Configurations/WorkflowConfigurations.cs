@@ -14,6 +14,7 @@ public sealed class WorkflowDefinitionEntityConfiguration : IEntityTypeConfigura
         builder.Property(definition => definition.Name).HasMaxLength(256).IsRequired();
         builder.Property(definition => definition.Description).HasMaxLength(1024);
         builder.Property(definition => definition.TenantId).HasMaxLength(128).IsRequired();
+        builder.Property(definition => definition.ServiceLevelMinutes);
         builder.HasIndex(definition => new { definition.Key, definition.TenantId, definition.Version }).IsUnique();
         builder.HasIndex(definition => new { definition.TenantId, definition.IsActive });
     }
@@ -33,6 +34,8 @@ public sealed class WorkflowInstanceEntityConfiguration : IEntityTypeConfigurati
         builder.Property(instance => instance.InitiatedByUserId).HasMaxLength(128).IsRequired();
         builder.Property(instance => instance.TenantId).HasMaxLength(128).IsRequired();
         builder.Property(instance => instance.FailureReason).HasMaxLength(1024);
+        builder.Property(instance => instance.DueAtUtc);
+        builder.HasIndex(instance => instance.DueAtUtc);
         builder.HasIndex(instance => instance.CorrelationId);
         builder.HasIndex(instance => new { instance.TenantId, instance.Status });
         builder.HasIndex(instance => new { instance.ExternalEntityType, instance.ExternalEntityId });

@@ -79,6 +79,8 @@ public static class ApplicationServiceCollectionExtensions
             GetUserHandler>();
         services.AddScoped<IRequestHandler<ListGroupsRequest, ListGroupsResponse>,
             ListGroupsHandler>();
+        services.AddScoped<IRequestHandler<GetWorkflowSnapshotRequest, GetWorkflowSnapshotResponse>,
+            GetWorkflowSnapshotHandler>();
 
         return services;
     }
