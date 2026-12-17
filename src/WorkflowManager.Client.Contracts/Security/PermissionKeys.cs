@@ -16,4 +16,5 @@ public static class PermissionKeys
     public const string WorkflowApprovalDecide = "Workflow.Approval.Decide";
     public const string WorkflowAclManage = "Workflow.Acl.Manage";
     public const string WorkflowJobManage = "Workflow.Job.Manage";
+    public const string WorkflowAuditRead = "Workflow.Audit.Read";
 }

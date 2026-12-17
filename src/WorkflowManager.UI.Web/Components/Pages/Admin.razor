@@ -166,6 +166,36 @@
     }
 </MudPaper>
 
+<MudPaper Class="pa-4 mt-6" Elevation="1">
+    <MudText Typo="Typo.h6">The audit trail</MudText>
+    <MudText Typo="Typo.body2" Class="mt-2">
+        Every request leaves a record - the ones that were refused as well - and the record
+        says who did what, when and with what.
+    </MudText>
+
+    @if (_trail.Count == 0)
+    {
+        <MudText Class="mt-3" Typo="Typo.body2">There is nothing in the trail yet.</MudText>
+    }
+    else
+    {
+        <MudTable Items="_trail" Dense="true" Hover="true" Class="mt-3">
+            <HeaderContent>
+                <MudTh>When</MudTh>
+                <MudTh>Who</MudTh>
+                <MudTh>What</MudTh>
+                <MudTh>Outcome</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="record">
+                <MudTd DataLabel="When">@record.TimestampUtc.ToString("u")</MudTd>
+                <MudTd DataLabel="Who">@record.ActorUserId</MudTd>
+                <MudTd DataLabel="What">@record.Action (@record.ResourceType)</MudTd>
+                <MudTd DataLabel="Outcome">@record.Outcome</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
 @code {
     private static readonly ResourceScope[] Scopes =
     [
@@ -200,6 +230,7 @@
     ];
 
     private IReadOnlyList<GroupDto> _groups = [];
+    private IReadOnlyList<AuditEventDto> _trail = [];
     private IReadOnlyList<AccessControlEntryDto> _chain = [];
     private AccessControlListDto? _list;
     private List<AccessControlEntryDto> _entries = [];
@@ -223,6 +254,26 @@
         catch (ApiException)
         {
             // The console stays empty when the platform refuses the request.
+        }
+
+        await LoadTrailAsync();
+    }
+
+    /// <summary>
+    /// Reads the newest records of the trail.
+    /// </summary>
+    private async Task LoadTrailAsync()
+    {
+        try
+        {
+            var page = await Client.ListAuditEventsAsync(new PageRequest { PageNumber = 1, PageSize = 20 });
+
+            _trail = page.Items;
+        }
+        catch (ApiException)
+        {
+            // The trail is not for everybody: it stays empty when the platform refuses it.
+            _trail = [];
         }
     }
 
