@@ -1,0 +1,35 @@
+using System.Security.Claims;
+using WorkflowManager.Infrastructure.Security;
+
+namespace WorkflowManager.Service.Api.Hosting;
+
+/// <summary>
+/// The claims of the token that say who the caller is.
+/// </summary>
+/// <remarks>
+/// The hub reads the claims of its connection and the requests read them of their own
+/// request, so both have to agree on where the tenant and the user are written.
+/// </remarks>
+public static class ActorClaims
+{
+    /// <summary>The claim that carries the tenant of the caller.</summary>
+    public const string Tenant = "tenant_id";
+
+    /// <summary>The claim that carries the tenant of the caller, in the OIDC form.</summary>
+    public const string TenantFallback = "tid";
+
+    /// <summary>
+    /// The tenant of the caller. It comes from the token and never from the request
+    /// body: a client cannot ask for another tenant's data.
+    /// </summary>
+    public static string TenantOf(ClaimsPrincipal? user) =>
+        user?.FindFirst(Tenant)?.Value
+        ?? user?.FindFirst(TenantFallback)?.Value
+        ?? string.Empty;
+
+    /// <summary>The user of the caller.</summary>
+    public static string UserOf(ClaimsPrincipal? user) =>
+        user?.FindFirst(ClaimTypes.NameIdentifier)?.Value
+        ?? user?.FindFirst(OidcIdentityMapper.SubjectClaim)?.Value
+        ?? string.Empty;
+}

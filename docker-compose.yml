@@ -60,6 +60,9 @@ services:
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__ClientId: ${AUTHENTICATION_CLIENT_ID:-}
       Authentication__ClientSecret: ${AUTHENTICATION_CLIENT_SECRET:-}
+      # A local stack has no identity provider, so the portal takes the token of the
+      # developer from the environment. A deployment leaves it empty and uses its own.
+      Authentication__DevelopmentToken: ${AUTHENTICATION_DEVELOPMENT_TOKEN:-}
     ports:
       - "${UI_PORT:-8081}:8080"
     depends_on:
