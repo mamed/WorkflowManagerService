@@ -15,7 +15,8 @@ public static class JobEndpoints
     {
         var group = routes.MapGroup("/api/v1/jobs")
             .WithTags("Background jobs")
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
 
         group.MapPost("/", async (
             AppJobs.ScheduleJobRequest request,
