@@ -21,6 +21,12 @@ public sealed record UpdateWorkflowDefinitionRequest
 
     public string DefinitionPayload { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The service level of the workflow, in minutes. It keeps the service level of the
+    /// version before when it is not given.
+    /// </summary>
+    public int? ServiceLevelMinutes { get; init; }
+
     public string TenantId { get; init; } = string.Empty;
 
     public string Action => "Workflow.Definition.Update";
@@ -48,6 +54,13 @@ public sealed record UpdateWorkflowDefinitionRequest
         if (string.IsNullOrWhiteSpace(TenantId))
         {
             yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
+        }
+
+        if (ServiceLevelMinutes is { } minutes && minutes <= 0)
+        {
+            yield return new ValidationFailure(
+                nameof(ServiceLevelMinutes),
+                "The service level has to be a positive number of minutes.");
         }
     }
 }
@@ -83,7 +96,10 @@ public sealed class UpdateWorkflowDefinitionHandler(
             string.IsNullOrWhiteSpace(request.Description) ? current.Description : request.Description,
             request.DefinitionPayload,
             current.TenantId,
-            clock.UtcNow);
+            clock.UtcNow,
+            request.ServiceLevelMinutes is { } minutes
+                ? TimeSpan.FromMinutes(minutes)
+                : current.ServiceLevel);
 
         await repository.SaveDefinitionAsync(current, cancellationToken);
         await repository.SaveDefinitionAsync(next, cancellationToken);
