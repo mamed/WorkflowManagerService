@@ -41,6 +41,13 @@
                           Class="mt-3" />
             <MudTextField @bind-Value="_resourceId" Label="Resource id" Variant="Variant.Outlined"
                           Class="mt-3" />
+            <MudSelect T="ResourceScope" @bind-Value="_scope" Label="Scope" Variant="Variant.Outlined"
+                       Class="mt-3">
+                @foreach (var scope in Scopes)
+                {
+                    <MudSelectItem T="ResourceScope" Value="@scope">@scope</MudSelectItem>
+                }
+            </MudSelect>
 
             <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary"
                        Disabled="@(string.IsNullOrWhiteSpace(_resourceType) || string.IsNullOrWhiteSpace(_resourceId))"
@@ -67,11 +74,145 @@
     </MudItem>
 </MudGrid>
 
+<MudPaper Class="pa-4 mt-6" Elevation="1">
+    <MudText Typo="Typo.h6">The list of the scope</MudText>
+    <MudText Typo="Typo.body2" Class="mt-2">
+        A resource has one list per scope, and the list holds exactly the entries that were
+        saved: an entry that is taken away here is gone from the platform.
+    </MudText>
+
+    @if (_list is null)
+    {
+        <MudText Class="mt-3" Typo="Typo.body2">
+            There is no list for @_resourceType / @_resourceId in the scope @_scope. Adding an
+            entry and saving creates it.
+        </MudText>
+    }
+
+    @if (_entries.Count > 0)
+    {
+        <MudTable Items="_entries" Dense="true" Hover="true" Class="mt-3">
+            <HeaderContent>
+                <MudTh>Subject</MudTh>
+                <MudTh>Permission</MudTh>
+                <MudTh>Effect</MudTh>
+                <MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate Context="entry">
+                <MudTd DataLabel="Subject">@entry.SubjectId (@entry.SubjectType)</MudTd>
+                <MudTd DataLabel="Permission">@entry.PermissionKey</MudTd>
+                <MudTd DataLabel="Effect">@entry.Effect</MudTd>
+                <MudTd DataLabel="">
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                                   OnClick="@(() => Remove(entry))" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+
+        <MudText Typo="Typo.subtitle2" Class="mt-4">Add an entry</MudText>
+
+        <MudGrid Class="mt-2">
+            <MudItem xs="12" md="3">
+                <MudSelect T="SubjectType" @bind-Value="_subjectType" Label="Subject type"
+                           Variant="Variant.Outlined">
+                    @foreach (var subjectType in SubjectTypes)
+                    {
+                        <MudSelectItem T="SubjectType" Value="@subjectType">@subjectType</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_subjectId" Label="Subject id" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="string" @bind-Value="_permissionKey" Label="Permission"
+                           Variant="Variant.Outlined">
+                    @foreach (var permission in PermissionKeyList)
+                    {
+                        <MudSelectItem T="string" Value="@permission">@permission</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect T="AclEffect" @bind-Value="_effect" Label="Effect" Variant="Variant.Outlined">
+                    @foreach (var effect in Effects)
+                    {
+                        <MudSelectItem T="AclEffect" Value="@effect">@effect</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+        </MudGrid>
+
+        <MudButton Class="mt-4" Variant="Variant.Outlined" Color="Color.Primary"
+                   Disabled="@(string.IsNullOrWhiteSpace(_subjectId) || string.IsNullOrWhiteSpace(_permissionKey))"
+                   OnClick="Add">
+            Add the entry
+        </MudButton>
+
+    <MudButton Class="mt-4 ml-2" Variant="Variant.Filled" Color="Color.Primary"
+               Disabled="@(!_dirty)" OnClick="SaveAsync">
+        Save the list
+    </MudButton>
+
+    @if (_dirty)
+    {
+        <MudText Class="mt-2" Typo="Typo.body2">The list has changes that are not saved yet.</MudText>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <MudAlert Class="mt-4" Severity="@_severity" Variant="Variant.Filled">@_message</MudAlert>
+    }
+</MudPaper>
+
 @code {
+    private static readonly ResourceScope[] Scopes =
+    [
+        ResourceScope.Tenant,
+        ResourceScope.WorkflowDefinition,
+        ResourceScope.WorkflowInstance,
+        ResourceScope.Step,
+        ResourceScope.ApprovalTask,
+        ResourceScope.Domain,
+    ];
+
+    private static readonly SubjectType[] SubjectTypes =
+    [
+        SubjectType.User,
+        SubjectType.Group,
+        SubjectType.SystemRole,
+    ];
+
+    private static readonly AclEffect[] Effects = [AclEffect.Allow, AclEffect.Deny];
+
+    private static readonly string[] PermissionKeyList =
+    [
+        PermissionKeys.WorkflowDefinitionRead,
+        PermissionKeys.WorkflowDefinitionWrite,
+        PermissionKeys.WorkflowInstanceStart,
+        PermissionKeys.WorkflowInstanceRead,
+        PermissionKeys.WorkflowInstanceAdvance,
+        PermissionKeys.WorkflowApprovalRequest,
+        PermissionKeys.WorkflowApprovalDecide,
+        PermissionKeys.WorkflowAclManage,
+        PermissionKeys.WorkflowJobManage,
+    ];
+
     private IReadOnlyList<GroupDto> _groups = [];
     private IReadOnlyList<AccessControlEntryDto> _chain = [];
+    private AccessControlListDto? _list;
+    private List<AccessControlEntryDto> _entries = [];
+    private bool _dirty;
     private string? _resourceType = "WorkflowInstance";
     private string? _resourceId = string.Empty;
+    private ResourceScope _scope = ResourceScope.WorkflowInstance;
+    private SubjectType _subjectType = SubjectType.User;
+    private AclEffect _effect = AclEffect.Allow;
+    private string? _subjectId = string.Empty;
+    private string? _permissionKey = PermissionKeys.WorkflowInstanceRead;
+    private string? _message;
+    private Severity _severity = Severity.Info;
 
     protected override async Task OnInitializedAsync()
     {
@@ -89,12 +230,88 @@
     {
         try
         {
-            var chain = await Client.GetAccessControlChainAsync(_resourceType!, _resourceId!);
+            var chain = await Client.GetAccessControlChainAsync(_resourceType!, _resourceId!, _scope);
             _chain = chain.SelectMany(list => list.Entries).ToArray();
+
+            // The list of the scope that was asked for is the one that is edited.
+            _list = chain.FirstOrDefault(list => list.Scope == _scope);
+            _entries = _list?.Entries.ToList() ?? [];
+            _dirty = false;
         }
         catch (ApiException)
         {
             _chain = [];
+            _list = null;
+            _entries = [];
+            _dirty = false;
         }
     }
+
+    /// <summary>
+    /// Puts an entry into the list that is edited. The list is saved by the button below.
+    /// </summary>
+    private void Add()
+    {
+        _entries.Add(new AccessControlEntryDto
+        {
+            SubjectType = _subjectType,
+            SubjectId = _subjectId ?? string.Empty,
+            PermissionKey = _permissionKey ?? string.Empty,
+            Effect = _effect,
+        });
+
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// Takes an entry out of the list that is edited. The list is saved by the button below.
+    /// </summary>
+    private void Remove(AccessControlEntryDto entry)
+    {
+        _entries.RemoveAll(candidate => candidate.Id == entry.Id);
+
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// Publishes the list of the scope with the entries that were edited.
+    /// </summary>
+    private async Task SaveAsync()
+    {
+        try
+        {
+            var saved = await Client.SaveAccessControlListAsync(new SaveAccessControlListRequest
+            {
+                Id = _list?.Id,
+                ResourceType = _resourceType ?? string.Empty,
+                ResourceId = _resourceId ?? string.Empty,
+                Scope = _scope,
+                Inheritance = InheritanceMode.Hierarchical,
+                Entries = _entries.Select(ToRequest).ToArray(),
+            });
+
+            _message = $"The list holds {saved.EntryCount} entries.";
+            _severity = Severity.Success;
+
+            await LoadAsync();
+        }
+        catch (ApiException failure)
+        {
+            _message = failure.Message;
+            _severity = Severity.Error;
+        }
+    }
+
+    /// <summary>
+    /// The entry of the list, in the shape the platform publishes.
+    /// </summary>
+    private static AccessControlEntryRequest ToRequest(AccessControlEntryDto entry) =>
+        new()
+        {
+            SubjectType = entry.SubjectType,
+            SubjectId = entry.SubjectId,
+            PermissionKey = entry.PermissionKey,
+            Effect = entry.Effect,
+            Precedence = entry.Precedence,
+        };
 }

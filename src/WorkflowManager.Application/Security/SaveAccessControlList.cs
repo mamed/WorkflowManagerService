@@ -88,32 +88,32 @@ public sealed class SaveAccessControlListHandler(IAclRepository aclRepository)
         SaveAccessControlListRequest request,
         CancellationToken cancellationToken)
     {
-        var acl = request.Id is null
-            ? AccessControlList.Create(
+        // A resource has one list per scope: a client that publishes the same scope twice
+        // publishes the same list, not a second one.
+        var acl = request.Id is { } id
+            ? await aclRepository.GetAsync(id, cancellationToken)
+            : await aclRepository.GetByScopeAsync(
                 request.ResourceType,
                 request.ResourceId,
-                request.TenantId,
                 request.Scope,
-                request.Inheritance,
-                request.ParentAclId)
-            : await aclRepository.GetAsync(request.Id.Value, cancellationToken)
-                ?? AccessControlList.Create(
-                    request.ResourceType,
-                    request.ResourceId,
-                    request.TenantId,
-                    request.Scope,
-                    request.Inheritance,
-                    request.ParentAclId);
+                request.TenantId,
+                cancellationToken);
 
-        foreach (var entry in request.Entries)
-        {
-            acl.AddEntry(AccessControlEntry.Create(
-                entry.SubjectType,
-                entry.SubjectId,
-                PermissionKey.Create(entry.PermissionKey),
-                entry.Effect,
-                entry.Precedence));
-        }
+        acl ??= AccessControlList.Create(
+            request.ResourceType,
+            request.ResourceId,
+            request.TenantId,
+            request.Scope,
+            request.Inheritance,
+            request.ParentAclId);
+
+        // The list is published as a whole: it holds exactly the entries that were sent.
+        acl.ReplaceEntries(request.Entries.Select(entry => AccessControlEntry.Create(
+            entry.SubjectType,
+            entry.SubjectId,
+            PermissionKey.Create(entry.PermissionKey),
+            entry.Effect,
+            entry.Precedence)));
 
         await aclRepository.SaveAsync(acl, cancellationToken);
 

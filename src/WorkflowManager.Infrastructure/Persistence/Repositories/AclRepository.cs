@@ -24,6 +24,29 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
     }
 
     /// <summary>
+    /// Returns the list of one scope, if there is one: a resource has one list per scope.
+    /// </summary>
+    public async Task<AccessControlList?> GetByScopeAsync(
+        string resourceType,
+        string resourceId,
+        ResourceScope scope,
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var entity = await context.Acls
+            .AsNoTracking()
+            .Include(acl => acl.Entries)
+            .FirstOrDefaultAsync(
+                acl => acl.TenantId == tenantId
+                    && acl.ResourceType == resourceType
+                    && acl.ResourceId == resourceId
+                    && acl.Scope == scope.ToString(),
+                cancellationToken);
+
+        return entity?.ToDomain();
+    }
+
+    /// <summary>
     /// Returns the lists that apply to a resource, most specific first. The chain is built
     /// from the resource's own scope up to the tenant scope; a list that does not inherit
     /// from its parent ends the chain, which the evaluator applies as well.
@@ -84,9 +107,16 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
             entity.ParentAclId = acl.ParentAclId;
 
             context.Aces.RemoveRange(entity.Entries);
+
             foreach (var entry in acl.Entries)
             {
-                context.Aces.Add(entry.ToEntity());
+                var ace = entry.ToEntity();
+
+                // The row carries the list it belongs to: the entries are added on their
+                // own, without the navigation of the list, so the link has to be set here.
+                ace.AclId = entity.Id;
+
+                context.Aces.Add(ace);
             }
         }
 

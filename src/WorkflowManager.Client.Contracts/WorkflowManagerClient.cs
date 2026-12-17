@@ -193,6 +193,22 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             cancellationToken);
 
     /// <summary>
+    /// Publishes an access control list.
+    /// </summary>
+    /// <remarks>
+    /// The list of a scope is one list: publishing it again replaces its entries, so the
+    /// list holds exactly what was sent and an entry that is not sent any more is gone.
+    /// </remarks>
+    public async Task<SaveAccessControlListResponse> SaveAccessControlListAsync(
+        SaveAccessControlListRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<SaveAccessControlListResponse>(
+            HttpMethod.Put,
+            $"{ApiRoot}/acl",
+            request,
+            cancellationToken);
+
+    /// <summary>
     /// The groups of the tenant.
     /// </summary>
     public async Task<IReadOnlyList<GroupDto>> ListGroupsAsync(CancellationToken cancellationToken = default) =>
