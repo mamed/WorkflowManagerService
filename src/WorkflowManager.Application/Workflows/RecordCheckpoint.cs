@@ -1,3 +1,4 @@
+using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -35,6 +36,18 @@ public sealed record RecordCheckpointRequest
     public string RequiredPermission => PermissionKey.WorkflowInstanceAdvance.Value;
 
     public ResourceScope Scope => ResourceScope.WorkflowInstance;
+
+    /// <summary>
+    /// The record says which step was checkpointed and whether the workflow can go on
+    /// from there. The state itself is the workflow's own data.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["stepKey"] = StepKey,
+            ["sequence"] = Sequence.ToString(CultureInfo.InvariantCulture),
+            ["isResumable"] = IsResumable ? "yes" : "no",
+        };
 
     public IEnumerable<ValidationFailure> Validate()
     {

@@ -33,6 +33,17 @@ public sealed record RequestApprovalRequest
 
     public ResourceScope Scope => ResourceScope.ApprovalTask;
 
+    /// <summary>
+    /// The record says which step waits and who has to answer.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["stepKey"] = StepKey,
+            ["assignedUserId"] = AssignedUserId ?? string.Empty,
+            ["assignedGroupId"] = AssignedGroupId ?? string.Empty,
+        };
+
     public IEnumerable<ValidationFailure> Validate()
     {
         if (InstanceId == Guid.Empty)

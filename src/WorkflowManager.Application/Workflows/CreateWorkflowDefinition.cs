@@ -1,3 +1,4 @@
+using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -36,6 +37,18 @@ public sealed record CreateWorkflowDefinitionRequest
     public string RequiredPermission => PermissionKey.WorkflowDefinitionWrite.Value;
 
     public ResourceScope Scope => ResourceScope.WorkflowDefinition;
+
+    /// <summary>
+    /// The record says what was published: the key, the name and the size of the payload.
+    /// The payload itself is the source of the workflow and does not belong in the record.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["key"] = Key,
+            ["name"] = Name,
+            ["payloadLength"] = DefinitionPayload.Length.ToString(CultureInfo.InvariantCulture),
+        };
 
     public IEnumerable<ValidationFailure> Validate()
     {

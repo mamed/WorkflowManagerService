@@ -1,3 +1,4 @@
+using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -39,6 +40,20 @@ public sealed record AdvanceWorkflowStepRequest
     public string RequiredPermission => PermissionKey.WorkflowInstanceAdvance.Value;
 
     public ResourceScope Scope => ResourceScope.WorkflowInstance;
+
+    /// <summary>
+    /// The record says which step was advanced, and whether the AI Manager was asked for
+    /// an evaluation. The prompt itself is the caller's data and does not belong in the
+    /// record.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["stepKey"] = StepKey,
+            ["aiEvaluation"] = AiEvaluation is null
+                ? "none"
+                : $"prompt:{AiEvaluation.Prompt.Length.ToString(CultureInfo.InvariantCulture)}",
+        };
 
     public IEnumerable<ValidationFailure> Validate()
     {

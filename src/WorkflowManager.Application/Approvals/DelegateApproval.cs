@@ -29,6 +29,17 @@ public sealed record DelegateApprovalRequest
 
     public ResourceScope Scope => ResourceScope.ApprovalTask;
 
+    /// <summary>
+    /// The record says that the gate was handed to somebody else.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["decision"] = "delegated",
+            ["newAssigneeUserId"] = NewAssigneeUserId ?? string.Empty,
+            ["newAssigneeGroupId"] = NewAssigneeGroupId ?? string.Empty,
+        };
+
     public IEnumerable<ValidationFailure> Validate()
     {
         if (ApprovalTaskId == Guid.Empty)
