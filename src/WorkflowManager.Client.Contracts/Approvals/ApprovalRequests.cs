@@ -34,7 +34,15 @@ public sealed record ApproveTaskRequest
     public string TenantId { get; init; } = string.Empty;
 }
 
-public sealed record ApproveTaskResponse(Guid ApprovalTaskId, ApprovalStatus Status, Guid InstanceId);
+/// <summary>
+/// The answer of an approval: the state of the task, and the state of the workflow the
+/// task belonged to.
+/// </summary>
+public sealed record ApproveTaskResponse(
+    Guid ApprovalTaskId,
+    ApprovalStatus Status,
+    Guid InstanceId,
+    WorkflowStatus InstanceStatus);
 
 /// <summary>
 /// Rejects a gate. The workflow instance fails.

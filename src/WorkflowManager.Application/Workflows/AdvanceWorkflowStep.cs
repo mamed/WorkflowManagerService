@@ -44,7 +44,7 @@ public sealed record AdvanceWorkflowStepRequest
     }
 }
 
-public sealed record AdvanceWorkflowStepResponse(Guid InstanceId, string CurrentStepKey);
+public sealed record AdvanceWorkflowStepResponse(Guid InstanceId, string CurrentStepKey, WorkflowStatus Status);
 
 public sealed class AdvanceWorkflowStepHandler(
     IWorkflowRepository repository,
@@ -61,12 +61,11 @@ public sealed class AdvanceWorkflowStepHandler(
 
         instance.AdvanceTo(request.StepKey);
 
-        await repository.SaveInstanceAsync(instance, cancellationToken);
-        await engine.AdvanceAsync(instance, request.StepKey, request.Context, cancellationToken);
+        var outcome = await engine.AdvanceAsync(instance, request.StepKey, request.Context, cancellationToken);
 
-        // The engine may have run the workflow to the end already; the platform follows it.
-        await reconciler.ReconcileAsync(instance, cancellationToken);
+        // The engine decides whether the workflow runs on or ends; the platform follows it.
+        await reconciler.ApplyAsync(instance, outcome, cancellationToken);
 
-        return new AdvanceWorkflowStepResponse(instance.Id, instance.CurrentStepKey);
+        return new AdvanceWorkflowStepResponse(instance.Id, instance.CurrentStepKey, instance.Status);
     }
 }

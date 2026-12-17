@@ -58,16 +58,22 @@ public sealed class ResumeWorkflowHandler(
                 $"Workflow instance {instance.Id} is waiting for approval and cannot be resumed directly.");
         }
 
+        // A workflow that has ended cannot be resumed: the engine would not run it again.
+        if (WorkflowStateMachine.IsTerminal(instance.Status))
+        {
+            throw new InvalidOperationException(
+                $"Workflow instance {instance.Id} is in terminal state {instance.Status} and cannot be resumed.");
+        }
+
         if (instance.Status == WorkflowStatus.Suspended)
         {
             instance.Resume();
-            await repository.SaveInstanceAsync(instance, cancellationToken);
         }
 
-        await engine.ResumeAsync(instance, request.Signal ?? string.Empty, cancellationToken);
+        var outcome = await engine.ResumeAsync(instance, request.Signal ?? string.Empty, cancellationToken);
 
-        // The engine may have run the workflow to the end already; the platform follows it.
-        await reconciler.ReconcileAsync(instance, cancellationToken);
+        // The engine decides whether the workflow runs on or ends; the platform follows it.
+        await reconciler.ApplyAsync(instance, outcome, cancellationToken);
 
         return new ResumeWorkflowResponse(instance.Id, instance.Status);
     }
