@@ -1,4 +1,6 @@
+@using WorkflowManager.Client.Contracts.Events
 @page "/"
+@implements IDisposable
 @inject WorkflowManagerClient Client
 @inject WorkflowHubConnection Hub
 
@@ -48,6 +50,8 @@
 
 @code {
     private List<WorkflowEvent> _events = [];
+
+    private Func<WorkflowEvent, Task>? _onEvent;
     private int _definitionCount;
     private int _approvalCount;
     private bool _live;
@@ -56,11 +60,16 @@
     {
         _events = Hub.Events;
 
-        Hub.OnEvent += _ =>
+        // The handler is kept, so the page can leave the channel again when it goes: the
+        // connection lives in the scope of the circuit, and every visit would add a
+        // handler that never left.
+        _onEvent = _ =>
         {
             InvokeAsync(StateHasChanged);
             return Task.CompletedTask;
         };
+
+        Hub.OnEvent += _onEvent;
 
         try
         {
@@ -75,6 +84,14 @@
         }
 
         await LoadAsync();
+    }
+
+    public void Dispose()
+    {
+        if (_onEvent is not null)
+        {
+            Hub.OnEvent -= _onEvent;
+        }
     }
 
     private async Task LoadAsync()

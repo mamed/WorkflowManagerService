@@ -1,4 +1,6 @@
+@using WorkflowManager.Client.Contracts.Events
 @page "/instances"
+@implements IDisposable
 @inject WorkflowManagerClient Client
 @inject WorkflowHubConnection Hub
 
@@ -92,6 +94,8 @@
 @code {
     private IReadOnlyList<WorkflowDefinitionDto> _definitions = [];
     private IReadOnlyList<WorkflowInstanceDto> _instances = [];
+
+    private Func<WorkflowEvent, Task>? _onEvent;
     private IReadOnlyList<CheckpointDto> _checkpoints = [];
     private string? _correlationId;
     private string? _definitionId;
@@ -113,7 +117,10 @@
             // The list stays empty; the page still works.
         }
 
-        Hub.OnEvent += async _ =>
+        // The handler is kept, so the page can leave the channel again when it goes: the
+        // connection lives in the scope of the circuit, and every visit would add a
+        // handler that never left.
+        _onEvent = async _ =>
         {
             await InvokeAsync(async () =>
             {
@@ -121,6 +128,16 @@
                 StateHasChanged();
             });
         };
+
+        Hub.OnEvent += _onEvent;
+    }
+
+    public void Dispose()
+    {
+        if (_onEvent is not null)
+        {
+            Hub.OnEvent -= _onEvent;
+        }
     }
 
     private async Task LoadAsync()
