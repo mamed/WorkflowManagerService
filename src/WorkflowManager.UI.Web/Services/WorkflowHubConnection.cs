@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.SignalR.Client;
 using WorkflowManager.Client.Contracts.Events;
@@ -46,14 +47,26 @@ public sealed class WorkflowHubConnection(
             .WithAutomaticReconnect()
             .Build();
 
-        // The handler is registered for every event of the contract, and not for the
-        // base one: the base is abstract, and a message cannot be read into an abstract
-        // type - the events would be dropped without a word.
-        _connection.On<WorkflowStatusChangedEvent>(WorkflowHubContract.ReceiveMethod, HandleAsync);
-        _connection.On<CheckpointRecordedEvent>(WorkflowHubContract.ReceiveMethod, HandleAsync);
-        _connection.On<ApprovalRequestedEvent>(WorkflowHubContract.ReceiveMethod, HandleAsync);
-        _connection.On<ApprovalResolvedEvent>(WorkflowHubContract.ReceiveMethod, HandleAsync);
-        _connection.On<ExecutiveAlertRaisedEvent>(WorkflowHubContract.ReceiveMethod, HandleAsync);
+        // The events of the contract share one method, so the payload says which event it
+        // carries: a client that knows one shape would read every event as that one.
+        _connection.On<JsonElement>(WorkflowHubContract.ReceiveMethod, payload =>
+        {
+            var received = WorkflowEventReader.Read(payload);
+
+            Events.Insert(0, received);
+
+            if (Events.Count > 100)
+            {
+                Events.RemoveAt(Events.Count - 1);
+            }
+
+            if (OnEvent is not null)
+            {
+                return OnEvent(received);
+            }
+
+            return Task.CompletedTask;
+        });
 
         _connection.Closed += async _ =>
         {
@@ -84,21 +97,4 @@ public sealed class WorkflowHubConnection(
         await _connection.InvokeAsync(WorkflowHubContract.SubscribeMethod, cancellationToken);
     }
 
-    /// <summary>
-    /// Keeps an event that arrived and tells the pages about it.
-    /// </summary>
-    private async Task HandleAsync(WorkflowEvent received)
-    {
-        Events.Insert(0, received);
-
-        if (Events.Count > 100)
-        {
-            Events.RemoveAt(Events.Count - 1);
-        }
-
-        if (OnEvent is not null)
-        {
-            await OnEvent(received);
-        }
-    }
 }
