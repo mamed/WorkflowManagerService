@@ -122,12 +122,47 @@ identity of the definition, and publishes it to the engine.
 payload with the engine's serializer, reads it back, and publishes a definition of the
 platform to the engine and runs it.
 
+## The platform asks the engine about the payload
+
+Only the engine can say whether a payload is a workflow it can run, so the platform asks
+through a port (`IWorkflowPayloadValidator`) and the engine answers behind it
+(`ElsaWorkflowPayloadValidator`). The rule lives in one place
+(`ElsaWorkflowPayload`): the payload is a workflow the engine can read when the engine's
+own reader reads it and the workflow carries an activity.
+
+The question is asked when a definition is published, so a definition that could never run
+is refused there:
+
+```
+POST /api/v1/workflow-definitions  {"definitionPayload": "{}"}
+  -> 400 {"code":"ValidationFailed","details":[{"field":"DefinitionPayload",
+          "message":"The payload is not a workflow the engine can read: the payload carries no activity, so the engine has nothing to run."}]}
+```
+
+A definition that carries a broken payload anyway — one published before the platform
+asked — is refused when an instance of it is started. The definition is the problem there,
+not the request, so the answer is a conflict and it says why:
+
+```
+POST /api/v1/workflow-instances  {"definitionId": "..."}
+  -> 409 {"code":"UnreadableDefinitionPayload",
+          "message":"The payload of the definition is not a workflow the engine can read: ..."}
+```
+
 ## The two ways to get a payload wrong
 
-| What the payload says | What the engine does |
-|---|---|
-| No `root` | The workflow is read as an empty one; it finishes immediately and does nothing. |
-| A `root` whose `type` is unknown | The activity becomes a `NotFoundActivity`; the workflow runs, but the activity does nothing. |
+| What the payload says | What the platform does | What the engine does |
+|---|---|---|
+| No `root` | The definition is **refused** when it is published: the request fails validation and says that the payload carries no activity. | The workflow is read as an empty one; it finishes immediately and does nothing. |
+| A `root` whose `type` is unknown | The definition is published — the platform cannot tell an unknown type from a known one. | The activity becomes a `NotFoundActivity`; the workflow runs, but the activity does nothing. |
 
-Both cases fail quietly. A definition that has to do something is worth checking with the
-engine's own serializer before it is published.
+The first case used to fail quietly as well, and worse: the definition was published, and
+starting an instance of it ended in a `500` with an empty reference deep inside the
+engine's own serializer, so the caller learned nothing about the reason. The platform asks
+the engine about the payload **before** it publishes a definition now, and refuses a
+payload the engine cannot read.
+
+The second case is still quiet, and it is a sharp edge of the editor: the engine replaces
+an activity it does not know with a placeholder, and the workflow runs as if the activity
+were there. A definition that has to do something is worth checking with the engine's own
+serializer before it is published.

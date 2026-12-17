@@ -7,6 +7,7 @@ using Elsa.Workflows.Runtime.Messages;
 using Elsa.Workflows;
 using Microsoft.Extensions.Logging;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Workflows;
 using ElsaVersionOptions = Elsa.Common.Models.VersionOptions;
 using ElsaWorkflowDefinition = Elsa.Workflows.Management.Entities.WorkflowDefinition;
 using CoreWorkflowDefinition = WorkflowManager.Core.Workflows.WorkflowDefinition;
@@ -198,8 +199,13 @@ public sealed class ElsaWorkflowEngineAdapter(
         }
 
         // The payload is the serialized Elsa workflow; the serializer is Elsa's own, so the
-        // engine sees exactly what it wrote.
-        var workflow = serializer.Deserialize(definition.DefinitionPayload);
+        // engine sees exactly what it wrote. A payload the engine cannot read is refused
+        // here: the engine would fail on it with an empty reference deep inside its own
+        // serializer, and the caller would learn nothing about the reason.
+        if (!ElsaWorkflowPayload.TryRead(serializer, definition.DefinitionPayload, out var workflow, out var reason))
+        {
+            throw new WorkflowDefinitionPayloadException(reason!);
+        }
 
         workflow.Identity = new WorkflowIdentity(
             definition.Key,

@@ -298,6 +298,45 @@ public class WorkflowUseCaseTests
     }
 
     [Fact]
+    public async Task A_definition_the_engine_cannot_read_is_refused_when_it_is_published()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowDefinitionWrite,
+            resourceType: "WorkflowDefinition",
+            resourceId: "invoice-approval");
+
+        // The engine refused the payload: the definition could never run.
+        host.Payloads.RefusalReason = "the payload carries no activity.";
+
+        var failure = await Assert.ThrowsAsync<ValidationException>(
+            () => host.Dispatcher.SendAsync<CreateWorkflowDefinitionRequest, CreateWorkflowDefinitionResponse>(
+                new CreateWorkflowDefinitionRequest
+                {
+                    Key = "invoice-approval",
+                    Name = "Invoice Approval",
+                    DefinitionPayload = "{}",
+                    TenantId = "tenant-1",
+                },
+                CancellationToken.None));
+
+        // The failure names the field and the reason, so the publisher knows what to fix.
+        var detail = Assert.Single(failure.Failures);
+
+        Assert.Equal("DefinitionPayload", detail.Field);
+        Assert.Contains("activity", detail.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Nothing was published.
+        Assert.Empty(host.Workflows.Definitions);
+    }
+
+    [Fact]
     public async Task Updating_a_definition_publishes_a_new_version_and_deactivates_the_old_one()
     {
         using var host = new TestHost();

@@ -69,6 +69,7 @@ public sealed record UpdateWorkflowDefinitionResponse(Guid DefinitionId, int Ver
 
 public sealed class UpdateWorkflowDefinitionHandler(
     IWorkflowRepository repository,
+    IWorkflowPayloadValidator payloadValidator,
     IClock clock)
     : IRequestHandler<UpdateWorkflowDefinitionRequest, UpdateWorkflowDefinitionResponse>
 {
@@ -86,6 +87,13 @@ public sealed class UpdateWorkflowDefinitionHandler(
             throw new InvalidOperationException(
                 $"No workflow definition with key '{request.Key}' exists for tenant '{request.TenantId}'.");
         }
+
+        // The payload is a workflow of the engine: a definition that the engine cannot
+        // read is refused here, and not when an instance of it is started.
+        await DefinitionPayload.RefuseIfUnreadableAsync(
+            payloadValidator,
+            request.DefinitionPayload,
+            cancellationToken);
 
         current.Deactivate();
 

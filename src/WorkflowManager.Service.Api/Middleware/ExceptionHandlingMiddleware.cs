@@ -1,6 +1,7 @@
 using System.Text.Json;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Core.Workflows;
 using WorkflowManager.Service.Api.Hosting;
 
 namespace WorkflowManager.Service.Api.Middleware;
@@ -62,6 +63,16 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     Details = validation.Failures
                         .Select(failure => new ApiErrorDetail(failure.Field, failure.Message))
                         .ToArray(),
+                });
+
+            case WorkflowDefinitionPayloadException payload:
+                // The definition carries a payload the engine cannot read: the definition is
+                // the problem, not the request that tried to run it.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "UnreadableDefinitionPayload",
+                    Message = payload.Message,
+                    CorrelationId = correlationId,
                 });
 
             case InvalidOperationException invalid:
