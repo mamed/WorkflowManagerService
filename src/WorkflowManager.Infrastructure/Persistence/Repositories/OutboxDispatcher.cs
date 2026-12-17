@@ -15,6 +15,13 @@ public sealed class OutboxDispatcher(
 {
     public async Task<int> DispatchPendingAsync(int batchSize, CancellationToken cancellationToken)
     {
+        // Without a publisher there is nowhere to carry the messages: they stay pending
+        // instead of being marked as published and lost.
+        if (!publishers.Any())
+        {
+            return 0;
+        }
+
         var pending = await context.OutboxMessages
             .Where(message => message.Status == "Pending")
             .OrderBy(message => message.OccurredAtUtc)
