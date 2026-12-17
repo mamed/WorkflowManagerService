@@ -17,5 +17,13 @@ public interface IApprovalRepository
         string groupId,
         CancellationToken cancellationToken);
 
-    Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationToken);
+    /// <summary>
+    /// The gates that waited for their deadline and have not been decided.
+    /// </summary>
+    Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken);
+
+    Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationTask);
 }

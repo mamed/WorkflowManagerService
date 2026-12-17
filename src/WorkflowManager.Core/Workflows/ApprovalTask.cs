@@ -109,17 +109,37 @@ public sealed class ApprovalTask : AggregateRoot
         DelegatedAtUtc = delegatedAtUtc;
     }
 
+    /// <summary>
+    /// The gate waited for its deadline and nobody decided it.
+    /// </summary>
     public void Expire(DateTimeOffset expiredAtUtc)
     {
         EnsurePending();
         Status = ApprovalStatus.Expired;
         DecidedAtUtc = expiredAtUtc;
+
+        Raise(new ApprovalDecidedEvent
+        {
+            OccurredAtUtc = expiredAtUtc,
+            InstanceId = InstanceId,
+            ApprovalTaskId = Id,
+            Status = Status,
+            DecidedByUserId = string.Empty,
+        });
     }
 
     private void Decide(ApprovalStatus outcome, string decidedByUserId, string? notes, DateTimeOffset decidedAtUtc)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(decidedByUserId);
         EnsurePending();
+
+        // A gate that waited for its deadline is not decided any more: the workflow that
+        // waits for it has to be ended by the check of the expiry, not by a decision.
+        if (ExpiresAtUtc is { } expiry && expiry <= decidedAtUtc)
+        {
+            throw new WorkflowTransitionException(
+                $"Approval task {Id} expired at {expiry:u} and cannot be decided.");
+        }
 
         Status = outcome;
         DecidedByUserId = decidedByUserId.Trim();

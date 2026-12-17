@@ -27,6 +27,9 @@ public static class ApplicationServiceCollectionExtensions
 
         // The job that checks the service level of the workflows.
         services.AddScoped<IWorkflowJobHandler, SlaCheckJobHandler>();
+
+        // The job that ends the gates that waited for their deadline.
+        services.AddScoped<IWorkflowJobHandler, ApprovalExpiryJobHandler>();
         services.AddScoped<EngineOutcomeReconciler>();
 
         // The order in which these are listed is irrelevant: every behavior declares its
