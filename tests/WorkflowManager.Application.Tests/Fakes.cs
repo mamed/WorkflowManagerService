@@ -35,6 +35,19 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
             .OrderByDescending(definition => definition.Version)
             .FirstOrDefault());
 
+    public Task<IReadOnlyList<WorkflowInstance>> ListOverdueAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
+            .Where(instance =>
+                instance.DueAtUtc is { } due
+                && due <= now
+                && instance.OverdueReportedAtUtc is null)
+            .OrderBy(instance => instance.DueAtUtc)
+            .Take(batchSize)
+            .ToArray());
+
     public Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
         string tenantId,
         CancellationToken cancellationToken) =>

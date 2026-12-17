@@ -39,7 +39,11 @@ public sealed class WorkflowInstanceEntityConfiguration : IEntityTypeConfigurati
         // The token of the row: a write that lost the race against another request is
         // refused instead of overwriting the change of the other one.
         builder.Property(instance => instance.RowVersion).IsConcurrencyToken();
-        builder.HasIndex(instance => instance.DueAtUtc);
+        builder.Property(instance => instance.OverdueReportedAtUtc);
+
+        // The check of the service level looks for the workflows that are due and have not
+        // been reported yet.
+        builder.HasIndex(instance => new { instance.DueAtUtc, instance.OverdueReportedAtUtc });
         builder.HasIndex(instance => instance.CorrelationId);
         builder.HasIndex(instance => new { instance.TenantId, instance.Status });
         builder.HasIndex(instance => new { instance.ExternalEntityType, instance.ExternalEntityId });

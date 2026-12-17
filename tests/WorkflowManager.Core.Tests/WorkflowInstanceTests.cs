@@ -204,6 +204,57 @@ public class WorkflowInstanceTests
     }
 
     [Fact]
+    public void A_workflow_that_passed_its_service_level_is_reported_once()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        // The instance has no due date without a service level: nobody waits for it.
+        Assert.False(instance.ReportOverdue(Now.AddDays(1)));
+        Assert.Empty(instance.DomainEvents);
+
+        var withServiceLevel = WorkflowInstance.Restore(
+            instance.Id,
+            instance.DefinitionId,
+            instance.DefinitionVersion,
+            instance.CorrelationId,
+            instance.ExternalEntityType,
+            instance.ExternalEntityId,
+            instance.CurrentStepKey,
+            WorkflowStatus.Running,
+            instance.InitiatedByUserId,
+            instance.TenantId,
+            instance.CreatedAtUtc,
+            instance.CompletedAtUtc,
+            instance.FailureReason,
+            dueAtUtc: Now.AddMinutes(30),
+            engineInstanceId: null);
+
+        Assert.True(withServiceLevel.ReportOverdue(Now.AddHours(1)));
+
+        var overdue = Assert.IsType<WorkflowOverdueEvent>(Assert.Single(withServiceLevel.DomainEvents));
+        Assert.Equal(Now.AddMinutes(30), overdue.DueAtUtc);
+
+        // The check of the service level runs again and again, and nobody wants the same
+        // alert twice.
+        Assert.False(withServiceLevel.ReportOverdue(Now.AddHours(2)));
+        Assert.Single(withServiceLevel.DomainEvents);
+    }
+
+    [Fact]
+    public void A_workflow_that_has_ended_is_never_reported()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.Complete(Now);
+        instance.ClearDomainEvents();
+
+        Assert.False(instance.ReportOverdue(Now.AddDays(1)));
+        Assert.Empty(instance.DomainEvents);
+    }
+
+    [Fact]
     public void A_finished_engine_completes_the_instance()
     {
         var instance = DraftInstance();

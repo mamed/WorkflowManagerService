@@ -172,6 +172,56 @@ public class RepositoryIntegrationTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_workflows_that_are_due_and_were_not_reported_are_found()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create(
+            "v6-definition",
+            1,
+            "V6",
+            "d",
+            "{}",
+            "tenant-due",
+            Now,
+            serviceLevel: TimeSpan.FromMinutes(30));
+
+        await repository.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-due", null, null, Now);
+        instance.Start(Now);
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The workflow is due half an hour after it began.
+        var overdue = await repository.ListOverdueAsync(
+            Now.AddHours(1),
+            10,
+            CancellationToken.None);
+
+        Assert.Single(overdue);
+        Assert.Equal(instance.Id, overdue[0].Id);
+
+        // A workflow that is not due yet is not found.
+        var notYet = await repository.ListOverdueAsync(Now.AddMinutes(10), 10, CancellationToken.None);
+
+        Assert.Empty(notYet);
+
+        // A workflow that was reported is not reported again.
+        instance.ReportOverdue(Now.AddHours(1));
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var reported = await repository.ListOverdueAsync(
+            Now.AddHours(2),
+            10,
+            CancellationToken.None);
+
+        Assert.Empty(reported);
+    }
+
+    [PostgresFact]
     public async Task An_approval_task_is_persisted_with_its_decision()
     {
         using var host = new IntegrationTestHost();

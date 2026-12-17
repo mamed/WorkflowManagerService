@@ -63,6 +63,9 @@ public sealed class WorkflowInstanceEntity
     /// against another request is refused instead of overwriting the other change.
     /// </summary>
     public int RowVersion { get; set; }
+
+    /// <summary>When the workflow was reported as overdue.</summary>
+    public DateTimeOffset? OverdueReportedAtUtc { get; set; }
 }
 
 public sealed class CheckpointEntity

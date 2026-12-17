@@ -24,6 +24,9 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<DomainEventOutbox>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
         services.AddScoped<PlatformJobs>();
+
+        // The job that checks the service level of the workflows.
+        services.AddScoped<IWorkflowJobHandler, SlaCheckJobHandler>();
         services.AddScoped<EngineOutcomeReconciler>();
 
         // The order in which these are listed is irrelevant: every behavior declares its
