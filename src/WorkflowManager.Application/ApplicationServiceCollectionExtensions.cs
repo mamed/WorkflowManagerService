@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Application.Approvals;
+using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Requests;
@@ -89,6 +90,8 @@ public static class ApplicationServiceCollectionExtensions
             ListGroupsHandler>();
         services.AddScoped<IRequestHandler<GetWorkflowSnapshotRequest, GetWorkflowSnapshotResponse>,
             GetWorkflowSnapshotHandler>();
+        services.AddScoped<IRequestHandler<ListAuditEventsRequest, ListAuditEventsResponse>,
+            ListAuditEventsHandler>();
 
         return services;
     }

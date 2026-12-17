@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using WorkflowManager.Client.Contracts.Approvals;
+using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Client.Contracts.Workflows;
@@ -131,6 +132,80 @@ public class WorkflowManagerClientTests
     }
 
     [Fact]
+    public async Task The_trail_of_the_tenant_is_read_from_the_versioned_endpoint()
+    {
+        var body = JsonSerializer.Serialize(
+            new PagedResult<AuditEventDto>
+            {
+                Items =
+                [
+                    new AuditEventDto
+                    {
+                        EventId = Guid.NewGuid(),
+                        TimestampUtc = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+                        TenantId = "tenant-1",
+                        ActorUserId = "user-1",
+                        Action = "Workflow.Instance.Start",
+                        ResourceType = "WorkflowInstance",
+                        Outcome = "Succeeded",
+                    },
+                ],
+                PageNumber = 1,
+                PageSize = 50,
+                TotalCount = 1,
+            },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var page = await client.ListAuditEventsAsync();
+
+        Assert.Single(page.Items);
+        Assert.Equal("Workflow.Instance.Start", page.Items[0].Action);
+        Assert.Equal(HttpMethod.Get, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/audit",
+            handler.Request.RequestUri!.AbsoluteUri);
+
+        // A page is asked for when the caller wants one.
+        await client.ListAuditEventsAsync(new PageRequest { PageNumber = 2, PageSize = 10 });
+
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/audit?pageNumber=2&pageSize=10",
+            handler.Request.RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task Every_list_of_the_client_asks_for_its_page_the_right_way()
+    {
+        var body = JsonSerializer.Serialize(
+            new PagedResult<WorkflowDefinitionDto>(),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        // A url that already carries a query continues it.
+        await client.ListDefinitionsAsync("tenant-1", new PageRequest { PageNumber = 2, PageSize = 10 });
+
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/workflow-definitions?tenantId=tenant-1&pageNumber=2&pageSize=10",
+            handler.Request!.RequestUri!.AbsoluteUri);
+
+        await client.ListByCorrelationAsync("corr-1", new PageRequest { PageNumber = 3, PageSize = 20 });
+
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/workflow-instances?correlationId=corr-1&pageNumber=3&pageSize=20",
+            handler.Request.RequestUri!.AbsoluteUri);
+
+        // A url that does not carry a query starts one.
+        await client.ListPendingApprovalsAsync(new PageRequest { PageNumber = 1, PageSize = 5 });
+
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/approvals/pending?pageNumber=1&pageSize=5",
+            handler.Request.RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
     public void The_permission_keys_of_the_contract_match_the_platform()
     {
         // The contract's values are what an upper system stores in its access control
@@ -138,5 +213,6 @@ public class WorkflowManagerClientTests
         Assert.Equal("Workflow.Instance.Start", PermissionKeys.WorkflowInstanceStart);
         Assert.Equal("Workflow.Approval.Decide", PermissionKeys.WorkflowApprovalDecide);
         Assert.Equal("Workflow.Acl.Manage", PermissionKeys.WorkflowAclManage);
+        Assert.Equal("Workflow.Audit.Read", PermissionKeys.WorkflowAuditRead);
     }
 }
