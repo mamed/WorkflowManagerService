@@ -99,6 +99,29 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
 
+    public async Task<IReadOnlyList<WorkflowInstance>> ListOverdueAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        // The workflows that are due and have not been reported: the check of the service
+        // level runs again and again, and nobody wants the same alert twice.
+        var entities = await context.WorkflowInstances
+            .AsNoTracking()
+            .Where(instance =>
+                instance.DueAtUtc != null
+                && instance.DueAtUtc <= now
+                && instance.OverdueReportedAtUtc == null
+                && instance.Status != nameof(WorkflowStatus.Completed)
+                && instance.Status != nameof(WorkflowStatus.Failed)
+                && instance.Status != nameof(WorkflowStatus.Cancelled))
+            .OrderBy(instance => instance.DueAtUtc)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
     public async Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
     {
         // The tracked row comes first: an instance that was added in this unit of work is

@@ -31,4 +31,12 @@ public interface IWorkflowRepository
         CancellationToken cancellationToken);
 
     Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The workflows that passed their service level and have not been reported yet.
+    /// </summary>
+    Task<IReadOnlyList<WorkflowInstance>> ListOverdueAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken);
 }

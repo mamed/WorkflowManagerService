@@ -62,3 +62,17 @@ public sealed record WorkflowFailedEvent : DomainEvent
 
     public string Reason { get; init; } = string.Empty;
 }
+
+/// <summary>
+/// A workflow passed the service level of its definition and nobody moved it on.
+/// </summary>
+public sealed record WorkflowOverdueEvent : DomainEvent
+{
+    public Guid InstanceId { get; init; }
+
+    /// <summary>The moment the workflow was due.</summary>
+    public DateTimeOffset DueAtUtc { get; init; }
+
+    /// <summary>The step the workflow waits at.</summary>
+    public string CurrentStepKey { get; init; } = string.Empty;
+}

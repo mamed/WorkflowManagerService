@@ -54,6 +54,12 @@ public sealed class WorkflowInstance : AggregateRoot
     /// </summary>
     public string? EngineInstanceId { get; private set; }
 
+    /// <summary>
+    /// When the workflow was reported as overdue. A workflow is reported once: the check
+    /// of the service level runs again and again, and nobody wants the same alert twice.
+    /// </summary>
+    public DateTimeOffset? OverdueReportedAtUtc { get; private set; }
+
     public static WorkflowInstance Create(
         WorkflowDefinition definition,
         string initiatedByUserId,
@@ -183,6 +189,41 @@ public sealed class WorkflowInstance : AggregateRoot
         EngineInstanceId ?? throw new WorkflowTransitionException(
             $"The workflow instance {Id} has no engine workflow, so it cannot be continued.");
 
+    /// <summary>
+    /// Reports the workflow as overdue, when it is.
+    /// </summary>
+    /// <remarks>
+    /// A workflow without a service level has no due date, and a workflow that has ended
+    /// is never overdue. A workflow that was already reported is not reported again.
+    /// </remarks>
+    /// <returns>Whether the workflow was reported now.</returns>
+    public bool ReportOverdue(DateTimeOffset now)
+    {
+        if (DueAtUtc is not { } due || due > now)
+        {
+            return false;
+        }
+
+        if (WorkflowStateMachine.IsTerminal(Status) || OverdueReportedAtUtc is not null)
+        {
+            return false;
+        }
+
+        OverdueReportedAtUtc = now;
+
+        Raise(new WorkflowOverdueEvent
+        {
+            OccurredAtUtc = now,
+            TenantId = TenantId,
+            CorrelationId = CorrelationId,
+            InstanceId = Id,
+            DueAtUtc = due,
+            CurrentStepKey = CurrentStepKey,
+        });
+
+        return true;
+    }
+
     public void Suspend() => TransitionTo(WorkflowStatus.Suspended);
 
     public void Resume() => TransitionTo(WorkflowStatus.Running);
@@ -294,7 +335,8 @@ public sealed class WorkflowInstance : AggregateRoot
         DateTimeOffset? completedAtUtc,
         string? failureReason,
         DateTimeOffset? dueAtUtc = null,
-        string? engineInstanceId = null) =>
+        string? engineInstanceId = null,
+        DateTimeOffset? overdueReportedAtUtc = null) =>
         new()
         {
             Id = id,
@@ -312,5 +354,6 @@ public sealed class WorkflowInstance : AggregateRoot
             FailureReason = failureReason,
             DueAtUtc = dueAtUtc,
             EngineInstanceId = engineInstanceId,
+            OverdueReportedAtUtc = overdueReportedAtUtc,
         };
 }
