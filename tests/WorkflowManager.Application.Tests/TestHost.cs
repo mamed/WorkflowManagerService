@@ -28,6 +28,7 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IAclRepository, FakeAclRepository>();
         services.AddSingleton<IUserGroupRepository, FakeUserGroupRepository>();
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
+        services.AddSingleton<IWorkflowPayloadValidator, FakeWorkflowPayloadValidator>();
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
@@ -71,6 +72,8 @@ public sealed class TestHost : IDisposable
     public FakeUserGroupRepository Users => (FakeUserGroupRepository)Get<IUserGroupRepository>();
 
     public FakeWorkflowEngineAdapter Engine => (FakeWorkflowEngineAdapter)Get<IWorkflowEngineAdapter>();
+
+    public FakeWorkflowPayloadValidator Payloads => (FakeWorkflowPayloadValidator)Get<IWorkflowPayloadValidator>();
 
     public FakeOutboxWriter Outbox => (FakeOutboxWriter)Get<IOutboxWriter>();
 

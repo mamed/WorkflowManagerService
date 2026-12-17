@@ -5,6 +5,7 @@ using Elsa.EntityFrameworkCore.Modules.Management;
 using Elsa.EntityFrameworkCore.Modules.Runtime;
 using Medallion.Threading.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
+using WorkflowManager.Core.Abstractions;
 
 namespace WorkflowManager.Infrastructure.Engines.Elsa;
 
@@ -61,6 +62,11 @@ public static class EngineServiceCollectionExtensions
 
         // The module collects the registrations; applying it hands them to the container.
         module.Apply();
+
+        // The payload of a definition is the engine's format, so the engine is the one
+        // that says whether it is readable. The port is scoped: it holds the engine's own
+        // serializer, and the engine's services are not all singletons.
+        services.AddScoped<IWorkflowPayloadValidator, ElsaWorkflowPayloadValidator>();
 
         return services;
     }

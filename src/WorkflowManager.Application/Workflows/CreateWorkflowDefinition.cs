@@ -72,6 +72,7 @@ public sealed record CreateWorkflowDefinitionResponse(Guid DefinitionId, int Ver
 
 public sealed class CreateWorkflowDefinitionHandler(
     IWorkflowRepository repository,
+    IWorkflowPayloadValidator payloadValidator,
     IClock clock)
     : IRequestHandler<CreateWorkflowDefinitionRequest, CreateWorkflowDefinitionResponse>
 {
@@ -79,6 +80,13 @@ public sealed class CreateWorkflowDefinitionHandler(
         CreateWorkflowDefinitionRequest request,
         CancellationToken cancellationToken)
     {
+        // The payload is a workflow of the engine: a definition that the engine cannot
+        // read is refused here, and not when an instance of it is started.
+        await DefinitionPayload.RefuseIfUnreadableAsync(
+            payloadValidator,
+            request.DefinitionPayload,
+            cancellationToken);
+
         var definition = WorkflowDefinition.Create(
             request.Key,
             version: 1,
