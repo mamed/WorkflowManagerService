@@ -115,6 +115,8 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The engine resolves an activity's type through its activity registry, and the registry is filled when the host starts** (a startup task describes the registered activity types). A container that is built but never started has an empty registry, and every activity of a payload becomes a `NotFoundActivity` — a placeholder, not an error, so a wrong payload fails quietly.
 - **The engine does not register the activities of its own core assembly by default.** The module of the platform registers them (`AddActivitiesFrom<TMarker>()`, the marker type choosing the assembly that is scanned); without that, the flowchart of a payload cannot be read. `EngineWorkflowTests` proves both the read and the run.
 - **The engine's tables live in the schema `Elsa`** — that is the engine's own default (`ElsaDbContextBase.ElsaSchema`) — while the tables of the platform live in `workflow_mgr`, so the two never collide. The engine's migrations are applied by the `DatabaseMigrator` beside the platform's.
+- **The engine's single-node tasks lock in a file, and the lock decides whether they run at all.** Elsa's own default puts the lock in `<working directory>/App_Data/locks`, and the image of the API runs as a user that may not write into `/app` — the lock then fails and the task that fills the activity registry **never runs**, which makes every published definition fail quietly. The platform points the lock at the temporary directory instead (`EngineServiceCollectionExtensions.LockDirectory`); `EngineLockTests` reproduces the failure with a working directory that cannot be written to.
+- **Elsa's own migration creates the schema `Elsa`** (`CREATE SCHEMA "Elsa"`), so nothing has to create it before the migrations run.
 - The API's own configuration lives in `appsettings.json` (no secrets) and `appsettings.Development.json` (local values); a deployment sets the connection string and the OIDC authority through the environment.
 
 ## Testing
@@ -161,7 +163,9 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 
 ## Containerization and release readiness
 
-- **The images are multi-stage** (`src/*/Dockerfile`): the SDK stage restores and publishes, the runtime stage carries only the output and runs as a user that owns nothing it does not need.
+- **The images are multi-stage** (`src/*/Dockerfile`): the SDK stage restores and publishes, the runtime stage carries only the output and runs as a user that owns nothing it does not need. Nothing may be written into the working directory of the container — see the lock of the engine above.
+- **The compose stack takes its ports from the environment** (`API_PORT`, `UI_PORT`; 8080 and 8081 by default). The YouTrack of this host listens on 8080, so the stack runs on `API_PORT=8090 UI_PORT=8091 docker compose up -d`.
+- **The container keeps the data protection keys in its temporary directory** (`/tmp/.aspnet/DataProtection-Keys`), so ASP.NET Core warns that they do not survive the container. The platform authenticates with a bearer token and does not use a cookie, so nothing depends on them.
 - **No secret is ever baked into an image.** The connection string, the OIDC settings and the signing key come from the environment (`ConnectionStrings__*`, `Authentication__*`), and the compose file takes them from `.env`.
 - **The logs are redacted** (`LogRedaction`): a password, a token, a connection string or a key never reaches a log, whatever the case of its name.
 - **TLS is enforced outside development**: the redirect and the strict transport header are only added when the service is not in development.
