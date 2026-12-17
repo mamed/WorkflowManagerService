@@ -3,6 +3,7 @@ using Elsa.Workflows.Management;
 using Elsa.Extensions;
 using Elsa.EntityFrameworkCore.Modules.Management;
 using Elsa.EntityFrameworkCore.Modules.Runtime;
+using Medallion.Threading.FileSystem;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace WorkflowManager.Infrastructure.Engines.Elsa;
@@ -19,6 +20,18 @@ namespace WorkflowManager.Infrastructure.Engines.Elsa;
 /// </remarks>
 public static class EngineServiceCollectionExtensions
 {
+    /// <summary>
+    /// The directory the engine locks in.
+    /// </summary>
+    /// <remarks>
+    /// The engine locks its single-node tasks (the one that fills the activity registry
+    /// among them) in a file. Its own default is a directory under the working directory,
+    /// which a deployment may not be allowed to write to — the image of the API runs as a
+    /// user that owns nothing in it. The lock therefore lives under the temporary
+    /// directory, which every deployment can write to.
+    /// </remarks>
+    public static string LockDirectory => Path.Combine(Path.GetTempPath(), "elsa-locks");
+
     public static IServiceCollection AddWorkflowManagerEngine(
         this IServiceCollection services,
         string connectionString)
@@ -35,8 +48,14 @@ public static class EngineServiceCollectionExtensions
             // not register the activities of its own core assembly by default.
             .UseWorkflowManagement(feature =>
                 feature.AddActivitiesFrom<global::Elsa.Workflows.Activities.Flowchart.Activities.Flowchart>())
-            .UseWorkflowRuntime(feature => feature.UseEntityFrameworkCore(
-                persistence => persistence.UsePostgreSql(migrations, connectionString)))
+            .UseWorkflowRuntime(feature =>
+            {
+                feature.DistributedLockProvider = _ =>
+                    new FileDistributedSynchronizationProvider(new DirectoryInfo(LockDirectory));
+
+                feature.UseEntityFrameworkCore(
+                    persistence => persistence.UsePostgreSql(migrations, connectionString));
+            })
             .UseWorkflowManagement(feature => feature.UseEntityFrameworkCore(
                 persistence => persistence.UsePostgreSql(migrations, connectionString)));
 
