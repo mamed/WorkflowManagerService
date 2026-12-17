@@ -9,11 +9,24 @@ namespace WorkflowManager.Service.Api.Tests;
 /// cannot be served for it. The platform refuses it instead of answering with the data
 /// of an empty tenant.
 /// </summary>
-public class TenantlessCallerTests : IClassFixture<ApiFactory>
+public class TenantlessCallerTests : IClassFixture<ApiFactory>, IAsyncLifetime
 {
     private readonly ApiFactory _factory;
 
     public TenantlessCallerTests(ApiFactory factory) => _factory = factory;
+
+    /// <summary>
+    /// The database starts empty for every test. The reset happens here and not in the
+    /// constructor: the instances of the test class are created before the tests run, so a
+    /// reset in the constructor would empty the tables of a test that is still running.
+    /// </summary>
+    public Task InitializeAsync()
+    {
+        _factory.ResetPlatformTables();
+        return Task.CompletedTask;
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task A_token_without_a_tenant_is_refused()
