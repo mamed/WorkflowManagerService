@@ -49,6 +49,11 @@ public sealed class HubOutboxPublisher(
     {
         var occurredAt = message.OccurredAtUtc;
 
+        // The payload is parsed once: a message carries several properties, and parsing
+        // it again for each of them is work for nothing.
+        using var document = JsonDocument.Parse(message.Payload);
+        var payload = document.RootElement;
+
         switch (message.MessageType)
         {
             case nameof(CoreWorkflows.WorkflowStartedEvent):
@@ -58,7 +63,7 @@ public sealed class HubOutboxPublisher(
                     OccurredAtUtc = occurredAt,
                     TenantId = message.TenantId,
                     CorrelationId = message.CorrelationId,
-                    InstanceId = Read<Guid>(message.Payload, nameof(CoreWorkflows.WorkflowStartedEvent.InstanceId)),
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.WorkflowStartedEvent.InstanceId)),
                     Status = WorkflowStatus.Running,
                 };
 
@@ -69,7 +74,7 @@ public sealed class HubOutboxPublisher(
                     OccurredAtUtc = occurredAt,
                     TenantId = message.TenantId,
                     CorrelationId = message.CorrelationId,
-                    InstanceId = Read<Guid>(message.Payload, nameof(CoreWorkflows.WorkflowCompletedEvent.InstanceId)),
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.WorkflowCompletedEvent.InstanceId)),
                     Status = WorkflowStatus.Completed,
                 };
 
@@ -80,7 +85,7 @@ public sealed class HubOutboxPublisher(
                     OccurredAtUtc = occurredAt,
                     TenantId = message.TenantId,
                     CorrelationId = message.CorrelationId,
-                    InstanceId = Read<Guid>(message.Payload, nameof(CoreWorkflows.WorkflowFailedEvent.InstanceId)),
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.WorkflowFailedEvent.InstanceId)),
                     Status = WorkflowStatus.Failed,
                     CurrentStepKey = string.Empty,
                 };
@@ -92,9 +97,9 @@ public sealed class HubOutboxPublisher(
                     OccurredAtUtc = occurredAt,
                     TenantId = message.TenantId,
                     CorrelationId = message.CorrelationId,
-                    InstanceId = Read<Guid>(message.Payload, nameof(CoreWorkflows.CheckpointRecordedEvent.InstanceId)),
-                    StepKey = Read<string>(message.Payload, nameof(CoreWorkflows.CheckpointRecordedEvent.StepKey)) ?? string.Empty,
-                    Sequence = Read<int>(message.Payload, nameof(CoreWorkflows.CheckpointRecordedEvent.Sequence)),
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.CheckpointRecordedEvent.InstanceId)),
+                    StepKey = Read<string>(payload, nameof(CoreWorkflows.CheckpointRecordedEvent.StepKey)) ?? string.Empty,
+                    Sequence = Read<int>(payload, nameof(CoreWorkflows.CheckpointRecordedEvent.Sequence)),
                 };
 
             case nameof(CoreWorkflows.ApprovalRequestedEvent):
@@ -104,9 +109,9 @@ public sealed class HubOutboxPublisher(
                     OccurredAtUtc = occurredAt,
                     TenantId = message.TenantId,
                     CorrelationId = message.CorrelationId,
-                    InstanceId = Read<Guid>(message.Payload, nameof(CoreWorkflows.ApprovalRequestedEvent.InstanceId)),
-                    ApprovalTaskId = Read<Guid>(message.Payload, nameof(CoreWorkflows.ApprovalRequestedEvent.ApprovalTaskId)),
-                    StepKey = Read<string>(message.Payload, nameof(CoreWorkflows.ApprovalRequestedEvent.StepKey)) ?? string.Empty,
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.ApprovalRequestedEvent.InstanceId)),
+                    ApprovalTaskId = Read<Guid>(payload, nameof(CoreWorkflows.ApprovalRequestedEvent.ApprovalTaskId)),
+                    StepKey = Read<string>(payload, nameof(CoreWorkflows.ApprovalRequestedEvent.StepKey)) ?? string.Empty,
                 };
 
             case nameof(CoreWorkflows.ApprovalDecidedEvent):
@@ -116,13 +121,13 @@ public sealed class HubOutboxPublisher(
                     OccurredAtUtc = occurredAt,
                     TenantId = message.TenantId,
                     CorrelationId = message.CorrelationId,
-                    InstanceId = Read<Guid>(message.Payload, nameof(CoreWorkflows.ApprovalDecidedEvent.InstanceId)),
-                    ApprovalTaskId = Read<Guid>(message.Payload, nameof(CoreWorkflows.ApprovalDecidedEvent.ApprovalTaskId)),
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.ApprovalDecidedEvent.InstanceId)),
+                    ApprovalTaskId = Read<Guid>(payload, nameof(CoreWorkflows.ApprovalDecidedEvent.ApprovalTaskId)),
                     Status = Read<ApprovalStatus>(
-                        message.Payload,
+                        payload,
                         nameof(CoreWorkflows.ApprovalDecidedEvent.Status)),
                     DecidedByUserId = Read<string>(
-                        message.Payload,
+                        payload,
                         nameof(CoreWorkflows.ApprovalDecidedEvent.DecidedByUserId)) ?? string.Empty,
                 };
 
@@ -135,9 +140,9 @@ public sealed class HubOutboxPublisher(
                     OccurredAtUtc = occurredAt,
                     TenantId = message.TenantId,
                     CorrelationId = message.CorrelationId,
-                    InstanceId = Read<Guid>(message.Payload, nameof(CoreWorkflows.WorkflowOverdueEvent.InstanceId)),
+                    InstanceId = Read<Guid>(payload, nameof(CoreWorkflows.WorkflowOverdueEvent.InstanceId)),
                     Severity = "warning",
-                    Message = Read<string>(message.Payload, nameof(CoreWorkflows.WorkflowOverdueEvent.CurrentStepKey)) is { } step
+                    Message = Read<string>(payload, nameof(CoreWorkflows.WorkflowOverdueEvent.CurrentStepKey)) is { } step
                         && !string.IsNullOrWhiteSpace(step)
                             ? $"The workflow waited for {step} past its service level."
                             : "The workflow waited past its service level.",
@@ -148,14 +153,17 @@ public sealed class HubOutboxPublisher(
         }
     }
 
-    private static T Read<T>(string payload, string propertyName)
+    /// <summary>
+    /// Reads a property out of the payload of the event.
+    /// </summary>
+    /// <remarks>
+    /// The payload is written in the conventions of the web (camelCase) and the name of
+    /// the property of the event is the name of the property in the code, so the lookup
+    /// does not care about the case: both spellings are found.
+    /// </remarks>
+    private static T Read<T>(JsonElement payload, string propertyName)
     {
-        using var document = JsonDocument.Parse(payload);
-
-        // The payload is written in the conventions of the web (camelCase), and the name
-        // of the property of the event is the name of the property in the code. The
-        // lookup does not care about the case, so both spellings are found.
-        foreach (var property in document.RootElement.EnumerateObject())
+        foreach (var property in payload.EnumerateObject())
         {
             if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase))
             {
@@ -163,6 +171,7 @@ public sealed class HubOutboxPublisher(
             }
         }
 
+        // The property is not in the payload: the event says nothing about it.
         return default!;
     }
 }

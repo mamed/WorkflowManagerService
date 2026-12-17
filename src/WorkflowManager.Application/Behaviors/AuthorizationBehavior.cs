@@ -35,8 +35,16 @@ public sealed class AuthorizationBehavior<TRequest, TResponse>(
         }
 
         // Tenant isolation: the actor must belong to the tenant that owns the resource.
-        if (!string.IsNullOrWhiteSpace(actorContext.TenantId) &&
-            !string.Equals(actorContext.TenantId, authorizable.TenantId, StringComparison.Ordinal))
+        // A caller without a tenant belongs to none of them, so it may not reach any.
+        if (string.IsNullOrWhiteSpace(actorContext.TenantId))
+        {
+            throw new AuthorizationDeniedException(
+                authorizable.RequiredPermission,
+                authorizable.ResourceType,
+                authorizable.ResourceId);
+        }
+
+        if (!string.Equals(actorContext.TenantId, authorizable.TenantId, StringComparison.Ordinal))
         {
             throw new AuthorizationDeniedException(
                 authorizable.RequiredPermission,
