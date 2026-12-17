@@ -27,6 +27,8 @@
   <ItemGroup Label="Background jobs">
     <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
     <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />
+    <!-- The tests read the scheduler's own state, so they name its types. -->
+    <PackageVersion Include="Hangfire.Core" Version="1.8.25" />
   </ItemGroup>
   <ItemGroup Label="Persistence">
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />

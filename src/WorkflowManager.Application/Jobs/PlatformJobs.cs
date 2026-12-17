@@ -1,0 +1,48 @@
+using System.Globalization;
+using WorkflowManager.Core.Abstractions;
+
+namespace WorkflowManager.Application.Jobs;
+
+/// <summary>
+/// The recurring jobs of the platform.
+/// </summary>
+/// <remarks>
+/// The platform has jobs of its own - the events it has to carry out to the clients -
+/// and they are scheduled like any other job of the platform: through the scheduler,
+/// behind the port the domain knows.
+/// </remarks>
+public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
+{
+    /// <summary>How often the events of the platform are carried out, in cron.</summary>
+    public const string DefaultOutboxDispatchCron = "*/10 * * * * *";
+
+    /// <summary>How many messages one round carries out.</summary>
+    public const int DefaultOutboxDispatchBatchSize = 100;
+
+    /// <summary>
+    /// Schedules the recurring jobs of the platform.
+    /// </summary>
+    /// <remarks>
+    /// The call is idempotent: a job that is already scheduled is scheduled again with
+    /// the same definition, so a host that starts twice does not run it twice.
+    /// </remarks>
+    public async Task<string> ScheduleOutboxDispatchAsync(
+        string cronExpression,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cronExpression);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+
+        var payload = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["batchSize"] = batchSize.ToString(CultureInfo.InvariantCulture),
+        };
+
+        return await scheduler.ScheduleRecurringAsync(
+            WorkflowJobNames.OutboxDispatch,
+            cronExpression,
+            payload,
+            cancellationToken);
+    }
+}
