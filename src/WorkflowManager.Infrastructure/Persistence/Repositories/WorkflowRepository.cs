@@ -110,18 +110,19 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         if (entity is null)
         {
             context.WorkflowInstances.Add(instance.ToEntity());
-            return;
         }
+        else
+        {
+            var entry = context.Entry(entity);
+            var token = entity.RowVersion;
+            var loaded = entry.State == EntityState.Unchanged;
 
-        var entry = context.Entry(entity);
-        var token = entity.RowVersion;
-        var loaded = entry.State == EntityState.Unchanged;
+            entry.CurrentValues.SetValues(instance.ToEntity());
 
-        entry.CurrentValues.SetValues(instance.ToEntity());
-
-        // The token advances with every write, so a write that lost the race against
-        // another request changes no row and is refused by the database. The aggregate
-        // does not carry the token: it belongs to the row.
-        entity.RowVersion = loaded ? token + 1 : token;
+            // The token advances with every write, so a write that lost the race against
+            // another request changes no row and is refused by the database. The aggregate
+            // does not carry the token: it belongs to the row.
+            entity.RowVersion = loaded ? token + 1 : token;
+        }
     }
 }
