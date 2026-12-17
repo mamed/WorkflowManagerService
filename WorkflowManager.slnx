@@ -14,5 +14,6 @@
     <Project Path="tests/WorkflowManager.Core.Tests/WorkflowManager.Core.Tests.csproj" />
     <Project Path="tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj" />
     <Project Path="tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj" />
+    <Project Path="tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj" />
   </Folder>
 </Solution>
