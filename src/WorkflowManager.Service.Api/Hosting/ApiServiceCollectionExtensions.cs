@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using WorkflowManager.Application;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure;
 using WorkflowManager.Infrastructure.Engines.Elsa;
@@ -169,8 +170,8 @@ public static class ApiServiceCollectionExtensions
     /// Whether the caller holds the administrator role.
     /// </summary>
     private static bool HasAdministratorRole(System.Security.Claims.ClaimsPrincipal user) =>
-        user.IsInRole("Workflow.Admin")
-        || user.HasClaim(RoleClaimType, "Workflow.Admin")
+        user.IsInRole(Roles.Administrator)
+        || user.HasClaim(RoleClaimType, Roles.Administrator)
         || user.HasClaim(RoleClaimType, "Administrator")
         || user.HasClaim("scope", "workflow.admin");
 
