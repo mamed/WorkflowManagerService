@@ -47,6 +47,12 @@ public sealed class IntegrationTestHost : IDisposable
 
     public WorkflowManagerDbContext Context => Get<WorkflowManagerDbContext>();
 
+    /// <summary>
+    /// Another scope, which stands for another request: the scopes of one host share the
+    /// database but not the tracked rows.
+    /// </summary>
+    public IServiceScope CreateScope() => _provider.CreateScope();
+
     public void Dispose()
     {
         Scope.Dispose();

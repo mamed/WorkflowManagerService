@@ -36,6 +36,9 @@ public sealed class WorkflowInstanceEntityConfiguration : IEntityTypeConfigurati
         builder.Property(instance => instance.FailureReason).HasMaxLength(1024);
         builder.Property(instance => instance.DueAtUtc);
         builder.Property(instance => instance.EngineInstanceId).HasMaxLength(128);
+        // The token of the row: a write that lost the race against another request is
+        // refused instead of overwriting the change of the other one.
+        builder.Property(instance => instance.RowVersion).IsConcurrencyToken();
         builder.HasIndex(instance => instance.DueAtUtc);
         builder.HasIndex(instance => instance.CorrelationId);
         builder.HasIndex(instance => new { instance.TenantId, instance.Status });

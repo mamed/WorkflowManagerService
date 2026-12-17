@@ -78,8 +78,9 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         Guid instanceId,
         CancellationToken cancellationToken)
     {
+        // The row is tracked: the token of the row is what catches a write that lost the
+        // race against another request.
         var entity = await context.WorkflowInstances
-            .AsNoTracking()
             .FirstOrDefaultAsync(instance => instance.Id == instanceId, cancellationToken);
 
         return entity?.ToDomain();
@@ -109,12 +110,18 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         if (entity is null)
         {
             context.WorkflowInstances.Add(instance.ToEntity());
-        }
-        else
-        {
-            context.Entry(entity).CurrentValues.SetValues(instance.ToEntity());
+            return;
         }
 
-        return;
+        var entry = context.Entry(entity);
+        var token = entity.RowVersion;
+        var loaded = entry.State == EntityState.Unchanged;
+
+        entry.CurrentValues.SetValues(instance.ToEntity());
+
+        // The token advances with every write, so a write that lost the race against
+        // another request changes no row and is refused by the database. The aggregate
+        // does not carry the token: it belongs to the row.
+        entity.RowVersion = loaded ? token + 1 : token;
     }
 }
