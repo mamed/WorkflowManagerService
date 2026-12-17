@@ -15,6 +15,7 @@ namespace WorkflowManager.Application.Jobs;
 /// </remarks>
 public sealed class SlaCheckJobHandler(
     IWorkflowRepository repository,
+    IUnitOfWork unitOfWork,
     DomainEventOutbox outbox,
     IClock clock)
     : IWorkflowJobHandler
@@ -52,6 +53,11 @@ public sealed class SlaCheckJobHandler(
 
             await repository.SaveInstanceAsync(instance, cancellationToken);
         }
+
+        // A background job has no request pipeline around it: the unit of work of the
+        // request commits the state change, the events and the report together, and here
+        // the job has to commit them itself.
+        await unitOfWork.CommitAsync(cancellationToken);
     }
 
     private static int ReadBatchSize(IReadOnlyDictionary<string, string?> payload)
