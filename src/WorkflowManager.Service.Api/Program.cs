@@ -20,6 +20,11 @@ if (app.Configuration.GetValue("Database:ApplyMigrations", false))
 // The scheduler reads its storage from the current one.
 JobStorage.Current = app.Services.GetRequiredService<JobStorage>();
 
+// The jobs of the platform run in a scope of their own. Without this the server resolves
+// a job from the root of the container, and the scoped database context of the platform
+// becomes one instance that two workers use at the same time.
+JobActivator.Current = app.Services.GetRequiredService<JobActivator>();
+
 // The recurring jobs of the platform: the events it has to carry out to the clients.
 // The scheduler's storage may not be ready when the host starts: the platform says so
 // and starts anyway, because a job that cannot be scheduled must not keep the service
