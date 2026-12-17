@@ -12,14 +12,13 @@ namespace WorkflowManager.Infrastructure.Engines.Elsa;
 /// module collects the services of the features it uses, and the module is applied to the
 /// container when it is built.
 /// </summary>
+/// <remarks>
+/// The engine keeps its own tables in the schema <c>Elsa</c> — that is the engine's own
+/// default — while the tables of the platform live in <c>workflow_mgr</c>, so the two never
+/// collide.
+/// </remarks>
 public static class EngineServiceCollectionExtensions
 {
-    /// <summary>
-    /// The schema Elsa's own tables live in. It is separate from the schema of the
-    /// platform, so the engine never writes into the tables of the platform.
-    /// </summary>
-    public const string ElsaSchema = "elsa";
-
     public static IServiceCollection AddWorkflowManagerEngine(
         this IServiceCollection services,
         string connectionString)
@@ -32,7 +31,8 @@ public static class EngineServiceCollectionExtensions
         var module = services
             .CreateModule()
             // The activities of the engine: a definition names its activities by type, so
-            // the registry has to know them before a workflow can be read.
+            // the registry has to know them before a workflow can be read. The engine does
+            // not register the activities of its own core assembly by default.
             .UseWorkflowManagement(feature =>
                 feature.AddActivitiesFrom<global::Elsa.Workflows.Activities.Flowchart.Activities.Flowchart>())
             .UseWorkflowRuntime(feature => feature.UseEntityFrameworkCore(
