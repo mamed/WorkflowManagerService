@@ -61,6 +61,22 @@ public sealed class AccessControlList
         ArgumentNullException.ThrowIfNull(entry);
         _entries.Add(entry);
     }
+
+    /// <summary>
+    /// Replaces the entries of the list with the ones given, so the list holds exactly
+    /// what was sent.
+    /// </summary>
+    /// <remarks>
+    /// A list is published as a whole: an entry that is not sent any more is gone, and an
+    /// entry that is sent again is not there twice.
+    /// </remarks>
+    public void ReplaceEntries(IEnumerable<AccessControlEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        _entries.Clear();
+        _entries.AddRange(entries);
+    }
     /// <summary>
     /// Rebuilds an access control list from persisted state.
     /// </summary>

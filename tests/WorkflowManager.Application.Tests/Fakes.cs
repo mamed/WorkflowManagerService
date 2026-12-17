@@ -152,6 +152,21 @@ public sealed class FakeAclRepository : IAclRepository
         Task.FromResult(Lists.FirstOrDefault(list => list.Id == aclId));
 
     /// <summary>
+    /// A resource has one list per scope.
+    /// </summary>
+    public Task<AccessControlList?> GetByScopeAsync(
+        string resourceType,
+        string resourceId,
+        ResourceScope scope,
+        string tenantId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Lists.FirstOrDefault(list =>
+            string.Equals(list.ResourceType, resourceType, StringComparison.Ordinal) &&
+            string.Equals(list.ResourceId, resourceId, StringComparison.Ordinal) &&
+            list.Scope == scope &&
+            string.Equals(list.TenantId, tenantId, StringComparison.Ordinal)));
+
+    /// <summary>
     /// Returns the lists for the requested resource, most specific first, followed by the
     /// tenant scope. A tenant list applies to every resource of that tenant, so it is
     /// matched on tenant only.
@@ -180,7 +195,18 @@ public sealed class FakeAclRepository : IAclRepository
 
     public Task SaveAsync(AccessControlList acl, CancellationToken cancellationToken)
     {
-        Lists.Add(acl);
+        // The list is stored under its own id: saving it again updates it.
+        var index = Lists.FindIndex(list => list.Id == acl.Id);
+
+        if (index >= 0)
+        {
+            Lists[index] = acl;
+        }
+        else
+        {
+            Lists.Add(acl);
+        }
+
         return Task.CompletedTask;
     }
 }

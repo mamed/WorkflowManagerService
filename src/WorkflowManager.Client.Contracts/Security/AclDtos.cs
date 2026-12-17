@@ -103,6 +103,12 @@ public sealed record SaveAccessControlListRequest
 }
 
 /// <summary>
+/// The answer of a published list: the list that was written and how many entries it
+/// holds.
+/// </summary>
+public sealed record SaveAccessControlListResponse(Guid AclId, int EntryCount);
+
+/// <summary>
 /// One entry of an access control list.
 /// </summary>
 public sealed record AccessControlEntryRequest
