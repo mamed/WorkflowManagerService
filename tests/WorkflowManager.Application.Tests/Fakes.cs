@@ -287,6 +287,23 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
     }
 }
 
+/// <summary>
+/// The validator of the payload of a definition. The Application layer does not know what
+/// the engine can read - that is the engine's own business - so the test host answers that
+/// every payload is readable.
+/// </summary>
+public sealed class FakeWorkflowPayloadValidator : IWorkflowPayloadValidator
+{
+    /// <summary>The reason the validator refuses a payload, when it refuses one.</summary>
+    public string? RefusalReason { get; set; }
+
+    public Task<WorkflowPayloadValidation> ValidateAsync(string payload, CancellationToken cancellationToken) =>
+        Task.FromResult(
+            RefusalReason is null
+                ? WorkflowPayloadValidation.Valid
+                : WorkflowPayloadValidation.Invalid(RefusalReason));
+}
+
 public sealed class FakeBackgroundJobScheduler : IBackgroundJobScheduler
 {
     private int _counter;
