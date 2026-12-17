@@ -19,10 +19,6 @@ public class HangfireIntegrationTests
     {
         TestDatabase.EnsureReady();
 
-        // The scheduler's queue is shared: a job left behind by an earlier run would be
-        // executed first and the server would report the wrong job.
-        PostgresDatabase.ResetSchedulerTables();
-
         var executed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var services = new ServiceCollection();
@@ -31,11 +27,18 @@ public class HangfireIntegrationTests
 
         await using var provider = services.BuildServiceProvider();
 
+        // The storage prepares the scheduler's tables when it is created, so it comes
+        // before the tables are emptied: on a database that has never run a job, they do
+        // not exist yet.
         var storage = new PostgreSqlStorage(
             new NpgsqlConnectionFactory(
                 PostgresDatabase.ConnectionString,
                 new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(1) }),
             new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(1) });
+
+        // The scheduler's queue is shared: a job left behind by an earlier run would be
+        // executed first and the server would report the wrong job.
+        PostgresDatabase.ResetSchedulerTables();
 
         JobActivator.Current = new ServiceProviderJobActivator(provider);
 
