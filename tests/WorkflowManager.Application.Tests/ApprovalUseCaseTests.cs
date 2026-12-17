@@ -145,6 +145,41 @@ public class ApprovalUseCaseTests
     }
 
     [Fact]
+    public async Task A_rejection_stands_even_when_the_engine_cannot_stop_its_workflow()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "user-1",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        // The engine is down. The decision of the human is a fact and does not depend on
+        // the engine, so the rejection stands.
+        host.Engine.CancelFails = true;
+
+        var rejected = await host.Dispatcher.SendAsync<RejectTaskRequest, RejectTaskResponse>(
+            new RejectTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, Notes = "too expensive", TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        Assert.Equal(ApprovalStatus.Rejected, rejected.Status);
+        Assert.Equal(WorkflowStatus.Failed, rejected.InstanceStatus);
+        Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[instanceId].Status);
+
+        // The workflow of the engine was tried to be stopped, and the rejection stands
+        // all the same.
+        Assert.Contains(host.Engine.Calls, call => call.StartsWith($"cancel-failed:{instanceId}:"));
+    }
+
+    [Fact]
     public async Task Rejecting_a_gate_publishes_the_failure_of_the_workflow()
     {
         using var host = new TestHost();
