@@ -37,7 +37,10 @@ services:
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:-}
       Authentication__SigningKey: ${AUTHENTICATION_SIGNING_KEY:-}
-      Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:8080}
+      Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:8081}
+      # The collector the traces and the metrics go to. Without it they are collected and
+      # dropped.
+      Observability__OtlpEndpoint: ${OBSERVABILITY_OTLP_ENDPOINT:-}
       # The stack starts with an empty database, so the schema is brought up to date first.
       Database__ApplyMigrations: "true"
       WorkflowManager__BaseAddress: http://api:8080
