@@ -48,6 +48,10 @@
 
 <MudPaper Class="pa-4" Elevation="1">
     <MudText Typo="Typo.h6">Instances</MudText>
+
+    <MudTextField @bind-Value="_cancelReason" Label="Reason for a cancellation" Variant="Variant.Outlined"
+                  Class="mt-2" />
+
     @if (_instances.Count == 0)
     {
         <MudText Typo="Typo.body2" Class="mt-2">Nothing found for this correlation id.</MudText>
@@ -60,14 +64,27 @@
                 <MudTh>Status</MudTh>
                 <MudTh>Step</MudTh>
                 <MudTh>Entity</MudTh>
+                <MudTh></MudTh>
             </HeaderContent>
             <RowTemplate Context="instance">
                 <MudTd DataLabel="Instance">@instance.Id</MudTd>
                 <MudTd DataLabel="Status">@instance.Status</MudTd>
                 <MudTd DataLabel="Step">@instance.CurrentStepKey</MudTd>
                 <MudTd DataLabel="Entity">@instance.ExternalEntityType @instance.ExternalEntityId</MudTd>
+                <MudTd DataLabel="">
+                    @if (!IsEnded(instance.Status))
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error"
+                                       OnClick="@(() => CancelAsync(instance))" />
+                    }
+                </MudTd>
             </RowTemplate>
         </MudTable>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <MudAlert Class="mt-4" Severity="@_severity" Variant="Variant.Filled">@_message</MudAlert>
     }
 </MudPaper>
 
@@ -102,6 +119,7 @@
     private string? _externalType;
     private string? _externalId;
     private string _timelineInstanceId = string.Empty;
+    private string? _cancelReason = "Cancelled from the console.";
     private string? _message;
     private Severity _severity = Severity.Info;
 
@@ -170,6 +188,33 @@
             _severity = Severity.Error;
         }
     }
+
+    /// <summary>
+    /// Cancels a workflow: it will not run on.
+    /// </summary>
+    private async Task CancelAsync(WorkflowInstanceDto instance)
+    {
+        try
+        {
+            var response = await Client.CancelWorkflowAsync(instance.Id, _cancelReason);
+
+            _message = $"The instance {response.InstanceId} is {response.Status}.";
+            _severity = Severity.Success;
+
+            await LoadAsync();
+        }
+        catch (ApiException failure)
+        {
+            _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+    }
+
+    /// <summary>
+    /// Whether the workflow has ended: an ended workflow cannot be cancelled.
+    /// </summary>
+    private static bool IsEnded(WorkflowStatus status) =>
+        status is WorkflowStatus.Completed or WorkflowStatus.Failed or WorkflowStatus.Cancelled;
 
     private async Task StartAsync()
     {
