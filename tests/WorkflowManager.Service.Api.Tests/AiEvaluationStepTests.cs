@@ -187,7 +187,7 @@ public class AiEvaluationStepTests : IClassFixture<ApiFactory>, IAsyncLifetime
             $"The service answered with {(int)definition.StatusCode}: {definitionBody}");
 
         var definitionId = JsonSerializer.Deserialize<JsonElement>(definitionBody)
-            .GetProperty("definitionId").GetString();
+            .GetProperty("id").GetString();
 
         var started = await client.PostAsJsonAsync("/api/v1/workflow-instances", new
         {

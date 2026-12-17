@@ -77,7 +77,11 @@ public sealed record UpdateWorkflowDefinitionRequest
     }
 }
 
-public sealed record UpdateWorkflowDefinitionResponse(Guid DefinitionId, int Version);
+/// <summary>
+/// The definition that was published: the whole of it, so the caller reads the same shape
+/// the list of the definitions answers with.
+/// </summary>
+public sealed record UpdateWorkflowDefinitionResponse(WorkflowDefinitionView Definition);
 
 public sealed class UpdateWorkflowDefinitionHandler(
     IWorkflowRepository repository,
@@ -124,6 +128,16 @@ public sealed class UpdateWorkflowDefinitionHandler(
         await repository.SaveDefinitionAsync(current, cancellationToken);
         await repository.SaveDefinitionAsync(next, cancellationToken);
 
-        return new UpdateWorkflowDefinitionResponse(next.Id, next.Version);
+        return new UpdateWorkflowDefinitionResponse(
+            new WorkflowDefinitionView(
+                next.Id,
+                next.Key,
+                next.Version,
+                next.Name,
+                next.Description,
+                next.IsActive,
+                next.ServiceLevel is { } serviceLevel ? (int)serviceLevel.TotalMinutes : null,
+                next.TenantId,
+                next.CreatedAtUtc));
     }
 }

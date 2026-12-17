@@ -12,6 +12,24 @@ namespace WorkflowManager.Service.Api.Endpoints;
 /// </summary>
 public static class WorkflowDefinitionEndpoints
 {
+    /// <summary>
+    /// The definition in the shape of the contract: the client of the contracts reads the
+    /// same shape from the publish and from the list.
+    /// </summary>
+    private static WorkflowDefinitionDto ToDto(AppWorkflows.WorkflowDefinitionView definition) =>
+        new()
+        {
+            Id = definition.Id,
+            Key = definition.Key,
+            Version = definition.Version,
+            Name = definition.Name,
+            Description = definition.Description,
+            IsActive = definition.IsActive,
+            ServiceLevelMinutes = definition.ServiceLevelMinutes,
+            TenantId = definition.TenantId,
+            CreatedAtUtc = definition.CreatedAtUtc,
+        };
+
     public static void MapWorkflowDefinitionEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/workflow-definitions")
@@ -36,7 +54,7 @@ public static class WorkflowDefinitionEndpoints
                 },
                 cancellationToken);
 
-            return Results.Created($"/api/v1/workflow-definitions/{response.DefinitionId}", response);
+            return Results.Created($"/api/v1/workflow-definitions/{response.Definition.Id}", ToDto(response.Definition));
         });
 
         group.MapPut("/", async (
@@ -57,7 +75,7 @@ public static class WorkflowDefinitionEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(response);
+            return Results.Ok(ToDto(response.Definition));
         });
 
         group.MapGet("/", async (
