@@ -239,6 +239,10 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 
 All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, gate, decide, run — is proved through the API (`WorkflowLifecycleTests`) and through the mobile surface (`MobileSurfaceTests`).
 
+**What the platform can do now, beyond the plan:** a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
+
+**What is still open:** the workflow of the engine is orphaned when the transaction of the request that started it fails to commit — the platform's row is rolled back and the engine's workflow waits for a step that will never come. The failure is rare (the commit of a new row does not race), and the price is one waiting workflow in the engine's tables.
+
 **Defects found while proving it, and fixed:**
 
 - The engine's lock could not be taken in the container, so the activity registry was never filled and every published definition failed quietly.
