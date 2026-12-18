@@ -56,6 +56,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public const string TenantId = "tenant-1";
 
     /// <summary>
+    /// The cron the test host schedules the recurring jobs under: it never fires, so the
+    /// jobs of the host do not run while a test works on the same tables. A test that
+    /// reads the scheduled jobs has to look for this cron and not for the default one.
+    /// </summary>
+    public const string IdleCron = "0 0 1 1 *";
+
+    /// <summary>
     /// How many requests a tenant may make in a minute. The tests need room, and the test
     /// of the limit needs a small number.
     /// </summary>
@@ -97,9 +104,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         // tables: a job of the host would read and write them in the middle of a test,
         // and the test would see rows that belong to another one. The tests carry the
         // messages out themselves.
-        builder.UseSetting("Jobs:OutboxDispatchCron", "0 0 1 1 *");
-        builder.UseSetting("Jobs:SlaCheckCron", "0 0 1 1 *");
-        builder.UseSetting("Jobs:ApprovalExpiryCron", "0 0 1 1 *");
+        builder.UseSetting("Jobs:OutboxDispatchCron", IdleCron);
+        builder.UseSetting("Jobs:SlaCheckCron", IdleCron);
+        builder.UseSetting("Jobs:ApprovalExpiryCron", IdleCron);
 
         builder.ConfigureLogging(logging => logging
             .AddProvider(new ConsoleTestLoggerProvider())
