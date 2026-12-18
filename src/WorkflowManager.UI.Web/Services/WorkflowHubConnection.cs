@@ -11,8 +11,10 @@ namespace WorkflowManager.UI.Web.Services;
 /// the signed-in user, so the inbox updates without a poll.
 /// </summary>
 public sealed class WorkflowHubConnection(
+    CircuitTokenProvider tokenProvider,
     IHttpContextAccessor httpContextAccessor,
     IConfiguration configuration,
+    IHostEnvironment environment,
     ILogger<WorkflowHubConnection> logger)
     : IAsyncDisposable
 {
@@ -40,7 +42,11 @@ public sealed class WorkflowHubConnection(
 
         _connection = new HubConnectionBuilder()
             .WithUrl($"{baseAddress}{WorkflowHubContract.Path}", options =>
-                options.HttpMessageHandlerFactory = _ => new BearerTokenHandler(httpContextAccessor, configuration)
+                options.HttpMessageHandlerFactory = _ => new BearerTokenHandler(
+                    tokenProvider,
+                    httpContextAccessor,
+                    configuration,
+                    environment)
                 {
                     // The handler is built outside the pipeline, so it needs its own.
                     InnerHandler = new HttpClientHandler(),

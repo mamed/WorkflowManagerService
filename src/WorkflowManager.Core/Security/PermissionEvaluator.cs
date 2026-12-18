@@ -45,13 +45,13 @@ public static class PermissionEvaluator
                 $"A request without a tenant is refused for user {request.UserId}.");
         }
 
-        var platform = EvaluateChain(request, scopeChain, groupMemberships, systemRoles);
+        var platform = EvaluateChain(request, scopeChain, groupMemberships, systemRoles, ChainLevel.Scope);
         if (platform.Denied)
         {
             return PermissionDecision.Deny(platform.Reason, platform.AclId, platform.AceId);
         }
 
-        var domain = EvaluateChain(request, domainChain, groupMemberships, systemRoles);
+        var domain = EvaluateChain(request, domainChain, groupMemberships, systemRoles, ChainLevel.Resource);
         if (domain.Denied)
         {
             return PermissionDecision.Deny(domain.Reason, domain.AclId, domain.AceId);
@@ -79,11 +79,12 @@ public static class PermissionEvaluator
         PermissionRequest request,
         IReadOnlyList<AccessControlList> chain,
         IReadOnlySet<string> groupMemberships,
-        IReadOnlySet<string> systemRoles)
+        IReadOnlySet<string> systemRoles,
+        ChainLevel level)
     {
         var matching = new List<(AccessControlList Acl, AccessControlEntry Entry)>();
 
-        foreach (var acl in ApplyInheritance(chain, request.TenantId))
+        foreach (var acl in ApplyInheritance(chain, request.TenantId, level))
         {
             foreach (var entry in acl.Entries)
             {
@@ -130,25 +131,30 @@ public static class PermissionEvaluator
 
     /// <summary>
     /// Keeps the lists that apply to the request. The chain is ordered most specific first;
-    /// the lists of one resource belong together and are considered together. The walk
-    /// stops at the first resource that does not inherit from its parent.
+    /// the lists of one level belong together and are considered together. The walk stops
+    /// at the first level that does not inherit from its parent.
     /// </summary>
+    /// <remarks>
+    /// The platform chain is a chain of scopes (the tenant, the definition, the instance),
+    /// and the lists of one scope belong together. The domain chain is a chain of the
+    /// resources of the upper system (a project, a task), and a task that opts out of its
+    /// project is not reached by it.
+    /// </remarks>
     private static IReadOnlyList<AccessControlList> ApplyInheritance(
         IReadOnlyList<AccessControlList> scopeChain,
-        string tenantId)
+        string tenantId,
+        ChainLevel level)
     {
         var effective = new List<AccessControlList>();
         var index = 0;
 
         while (index < scopeChain.Count)
         {
-            // A level is one resource: the lists of that resource belong together, and the
-            // walk goes from the resource to the resource it inherits from.
-            var level = scopeChain[index];
+            var head = scopeChain[index];
             var inherits = false;
             var anyMatchingTenantAtLevel = false;
 
-            while (index < scopeChain.Count && IsSameLevel(scopeChain[index], level))
+            while (index < scopeChain.Count && IsSameLevel(scopeChain[index], head, level))
             {
                 var acl = scopeChain[index];
                 index++;
@@ -179,13 +185,26 @@ public static class PermissionEvaluator
     }
 
     /// <summary>
-    /// Whether a list belongs to the same level as another: the same scope and the same
-    /// resource.
+    /// Whether a list belongs to the same level as another.
     /// </summary>
-    private static bool IsSameLevel(AccessControlList candidate, AccessControlList level) =>
-        candidate.Scope == level.Scope &&
-        string.Equals(candidate.ResourceType, level.ResourceType, StringComparison.Ordinal) &&
-        string.Equals(candidate.ResourceId, level.ResourceId, StringComparison.Ordinal);
+    private static bool IsSameLevel(AccessControlList candidate, AccessControlList head, ChainLevel level) =>
+        candidate.Scope == head.Scope
+        && (level == ChainLevel.Scope
+            || (string.Equals(candidate.ResourceType, head.ResourceType, StringComparison.Ordinal)
+                && string.Equals(candidate.ResourceId, head.ResourceId, StringComparison.Ordinal)));
+
+    /// <summary>
+    /// What makes two lists one level of a chain.
+    /// </summary>
+    private enum ChainLevel
+    {
+        /// <summary>The scope: the lists of one scope belong together.</summary>
+        Scope,
+
+        /// <summary>The resource: the lists of one resource belong together.</summary>
+        Resource,
+    }
+
 
     private static bool SubjectMatches(
         AccessControlEntry entry,

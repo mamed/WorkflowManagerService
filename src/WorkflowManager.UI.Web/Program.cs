@@ -1,4 +1,5 @@
 using MudBlazor.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using WorkflowManager.Client.Contracts;
@@ -16,6 +17,7 @@ builder.Services.AddMudServices();
 var platformAddress = builder.Configuration["WorkflowManager:BaseAddress"] ?? "http://localhost:5050";
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<CircuitTokenProvider>();
 builder.Services.AddTransient<BearerTokenHandler>();
 builder.Services.AddWorkflowManagerClient(new Uri(platformAddress))
     .AddHttpMessageHandler<BearerTokenHandler>();
@@ -23,6 +25,7 @@ builder.Services.AddScoped<WorkflowHubConnection>();
 
 var authority = builder.Configuration["Authentication:Authority"];
 var clientId = builder.Configuration["Authentication:ClientId"];
+var hasIdentityProvider = !string.IsNullOrWhiteSpace(authority) && !string.IsNullOrWhiteSpace(clientId);
 
 builder.Services.AddAuthentication(options =>
     {
@@ -30,9 +33,15 @@ builder.Services.AddAuthentication(options =>
     })
     .AddCookie();
 
-if (!string.IsNullOrWhiteSpace(authority) && !string.IsNullOrWhiteSpace(clientId))
+if (hasIdentityProvider)
 {
-    builder.Services.AddAuthentication().AddOpenIdConnect(options =>
+    builder.Services.AddAuthentication(options =>
+        {
+            // A page that needs a sign-in challenges the identity provider, and the
+            // sign-out of the menu leaves it.
+            options.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
+        })
+        .AddOpenIdConnect(options =>
     {
         options.Authority = authority;
         options.ClientId = clientId;
@@ -73,6 +82,19 @@ app.UseAntiforgery();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// The sign-in and the sign-out of the portal: the identity provider is the one that
+// knows the people of the organisation. Without one there is nobody to sign in.
+if (hasIdentityProvider)
+{
+    app.MapGet("/auth/login", () => Results.Challenge(
+        new AuthenticationProperties { RedirectUri = "/" },
+        [OpenIdConnectDefaults.AuthenticationScheme]));
+
+    app.MapGet("/auth/logout", () => Results.SignOut(
+        new AuthenticationProperties { RedirectUri = "/" },
+        [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
+}
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
