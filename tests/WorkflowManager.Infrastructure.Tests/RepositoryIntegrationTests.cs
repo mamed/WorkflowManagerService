@@ -604,4 +604,87 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         Assert.Equal("Approved", stored.Status);
         Assert.Equal("user-1", stored.DecidedByUserId);
     }
+
+    [PostgresFact]
+    public async Task The_id_of_an_audit_record_survives_a_round_trip()
+    {
+        using var host = new IntegrationTestHost();
+
+        var record = AuditEvent.Create(
+            "tenant-1",
+            "corr-1",
+            "Workflow.Instance.Start",
+            "WorkflowInstance",
+            "instance-1",
+            AuditOutcome.Succeeded,
+            Now,
+            "user-1");
+
+        await host.Get<IAuditWriter>().WriteAsync(record, CancellationToken.None);
+
+        var read = await host.Get<IAuditReader>().ListAsync("tenant-1", 1, 10, CancellationToken.None);
+
+        var stored = Assert.Single(read);
+        Assert.Equal(record.EventId, stored.EventId);
+        Assert.Equal("corr-1", stored.CorrelationId);
+        Assert.Equal("user-1", stored.ActorUserId);
+    }
+
+    [PostgresFact]
+    public async Task A_group_the_user_was_taken_out_of_is_pruned()
+    {
+        using var host = new IntegrationTestHost();
+        var users = host.Get<IUserGroupRepository>();
+
+        await users.SaveUserAsync(
+            User.Create("user-1", "subject-1", "fekry", "fekry@example.test", "Fekry", "tenant-1"),
+            CancellationToken.None);
+        await users.SaveGroupAsync(Group.Create("group-1", "tenant-1", "One"), CancellationToken.None);
+        await users.SaveGroupAsync(Group.Create("group-2", "tenant-1", "Two"), CancellationToken.None);
+
+        await users.ReplaceUserMembershipsAsync(
+            "tenant-1",
+            "user-1",
+            ["group-1", "group-2"],
+            Now,
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        await users.ReplaceUserMembershipsAsync(
+            "tenant-1",
+            "user-1",
+            ["group-1"],
+            Now,
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var memberships = await users.ListMembershipsAsync("tenant-1", CancellationToken.None);
+
+        var membership = Assert.Single(memberships);
+        Assert.Equal("group-1", membership.GroupId);
+    }
+
+    [PostgresFact]
+    public async Task A_role_that_was_taken_away_is_pruned()
+    {
+        using var host = new IntegrationTestHost();
+        var users = host.Get<IUserGroupRepository>();
+
+        await users.SaveUserAsync(
+            User.Create("user-1", "subject-1", "fekry", "fekry@example.test", "Fekry", "tenant-1"),
+            CancellationToken.None);
+
+        await users.ReplaceUserRolesAsync("user-1", ["Workflow.Admin", "Workflow.Auditor"], Now, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        await users.ReplaceUserRolesAsync("user-1", ["Workflow.Admin"], Now, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var roles = await users.ListUserRolesAsync("user-1", CancellationToken.None);
+
+        var role = Assert.Single(roles);
+        Assert.Equal("Workflow.Admin", role.RoleId);
+    }
 }

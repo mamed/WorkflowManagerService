@@ -13,7 +13,7 @@ namespace WorkflowManager.Application.Security;
 /// itself, and the endpoint fills every field of it from the token of the caller, so a
 /// client cannot make it write the identity of somebody else.
 /// </remarks>
-public sealed record SyncUserIdentityRequest : IRequest<SyncUserIdentityResponse>, IValidatableRequest
+public sealed record SyncUserIdentityRequest : IRequest<SyncUserIdentityResponse>, IValidatableRequest, IAuditableRequest
 {
     public string UserId { get; init; } = string.Empty;
 
@@ -30,6 +30,27 @@ public sealed record SyncUserIdentityRequest : IRequest<SyncUserIdentityResponse
     public IReadOnlyList<string> GroupIds { get; init; } = [];
 
     public IReadOnlyList<string> RoleIds { get; init; } = [];
+
+    /// <inheritdoc />
+    public string Action => "Identity.Sync";
+
+    /// <inheritdoc />
+    public string ResourceType => "User";
+
+    /// <inheritdoc />
+    public string ResourceId => UserId;
+
+    /// <summary>
+    /// The record says how much was written, and not what: the groups and the roles of a
+    /// user are the identity of the user, and they are kept in the records of the
+    /// platform - not in the trail of it.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> AuditDetails() =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["groupCount"] = GroupIds.Count.ToString(),
+            ["roleCount"] = RoleIds.Count.ToString(),
+        };
 
     public IEnumerable<ValidationFailure> Validate()
     {
@@ -66,21 +87,36 @@ public sealed class SyncUserIdentityHandler(
 
         await userGroupRepository.SaveUserAsync(user, cancellationToken);
 
-        foreach (var groupId in request.GroupIds)
-        {
-            if (await userGroupRepository.ListGroupsAsync(request.TenantId, cancellationToken) is { } groups &&
-                groups.All(group => !string.Equals(group.GroupId, groupId, StringComparison.Ordinal)))
-            {
-                // The group belongs to another platform, so it is created here as well.
-                await userGroupRepository.SaveGroupAsync(
-                    Group.Create(groupId, request.TenantId, groupId),
-                    cancellationToken);
-            }
+        // The groups of the tenant are read once: the list of them says which group of
+        // the request belongs to another platform and has to be created here.
+        var groups = await userGroupRepository.ListGroupsAsync(request.TenantId, cancellationToken);
 
-            await userGroupRepository.SaveGroupMemberAsync(
-                GroupMember.Create(groupId, request.UserId, clock.UtcNow),
+        var known = new HashSet<string>(
+            groups.Select(group => group.GroupId),
+            StringComparer.Ordinal);
+
+        foreach (var groupId in request.GroupIds.Where(groupId => !known.Contains(groupId)))
+        {
+            // The group belongs to another platform, so it is created here as well.
+            await userGroupRepository.SaveGroupAsync(
+                Group.Create(groupId, request.TenantId, groupId),
                 cancellationToken);
         }
+
+        // The list of the identity provider is the truth: a group the user was taken out
+        // of and a role that was taken away are gone from the platform as well.
+        await userGroupRepository.ReplaceUserMembershipsAsync(
+            request.TenantId,
+            request.UserId,
+            request.GroupIds,
+            clock.UtcNow,
+            cancellationToken);
+
+        await userGroupRepository.ReplaceUserRolesAsync(
+            request.UserId,
+            request.RoleIds,
+            clock.UtcNow,
+            cancellationToken);
 
         return new SyncUserIdentityResponse(user.UserId, request.GroupIds.Count, request.RoleIds.Count);
     }

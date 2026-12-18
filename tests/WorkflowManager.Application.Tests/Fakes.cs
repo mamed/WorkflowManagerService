@@ -288,10 +288,19 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     public Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken) =>
         Task.FromResult(Users.GetValueOrDefault(userId));
 
-    public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<Group>>(Groups
+    public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken)
+    {
+        ListGroupsCalls++;
+
+        return Task.FromResult<IReadOnlyList<Group>>(Groups
             .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
             .ToArray());
+    }
+
+    /// <summary>
+    /// How many times the groups of a tenant were read: a sync reads them once.
+    /// </summary>
+    public int ListGroupsCalls { get; private set; }
 
     /// <summary>
     /// A membership carries no tenant of its own: the group it belongs to carries it.
@@ -330,6 +339,63 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     public Task SaveGroupMemberAsync(GroupMember membership, CancellationToken cancellationToken)
     {
         Memberships.Add(membership);
+        return Task.CompletedTask;
+    }
+
+    public Task ReplaceUserMembershipsAsync(
+        string tenantId,
+        string userId,
+        IReadOnlyCollection<string> groupIds,
+        DateTimeOffset joinedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var wanted = new HashSet<string>(groupIds, StringComparer.Ordinal);
+
+        var ofTenant = Groups
+            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
+            .Select(group => group.GroupId)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Memberships.RemoveAll(membership =>
+            string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
+            ofTenant.Contains(membership.GroupId) &&
+            !wanted.Contains(membership.GroupId));
+
+        foreach (var groupId in wanted)
+        {
+            if (!Memberships.Any(membership =>
+                    string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
+                    string.Equals(membership.GroupId, groupId, StringComparison.Ordinal)))
+            {
+                Memberships.Add(GroupMember.Create(groupId, userId, joinedAtUtc));
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task ReplaceUserRolesAsync(
+        string userId,
+        IReadOnlyCollection<string> roleIds,
+        DateTimeOffset grantedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var wanted = new HashSet<string>(roleIds, StringComparer.Ordinal);
+
+        UserRoles.RemoveAll(role =>
+            string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
+            !wanted.Contains(role.RoleId));
+
+        foreach (var roleId in wanted)
+        {
+            if (!UserRoles.Any(role =>
+                    string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
+                    string.Equals(role.RoleId, roleId, StringComparison.Ordinal)))
+            {
+                UserRoles.Add(UserRole.Create(userId, roleId, grantedAtUtc));
+            }
+        }
+
         return Task.CompletedTask;
     }
 }
@@ -444,8 +510,18 @@ public sealed class FakeAuditWriter : IAuditWriter
 {
     public List<AuditEvent> Events { get; } = [];
 
+    /// <summary>
+    /// The failure the writer runs into, when the trail cannot be written.
+    /// </summary>
+    public Exception? Failure { get; set; }
+
     public Task WriteAsync(AuditEvent auditEvent, CancellationToken cancellationToken)
     {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
         Events.Add(auditEvent);
         return Task.CompletedTask;
     }

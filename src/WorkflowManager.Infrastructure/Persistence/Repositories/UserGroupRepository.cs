@@ -124,4 +124,86 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
             context.GroupMembers.Add(membership.ToEntity());
         }
     }
+
+    public async Task ReplaceUserMembershipsAsync(
+        string tenantId,
+        string userId,
+        IReadOnlyCollection<string> groupIds,
+        DateTimeOffset joinedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var wanted = new HashSet<string>(groupIds, StringComparer.Ordinal);
+
+        // The memberships of the user are read once: the ones of a group of another
+        // tenant are not the caller's business and stay as they are.
+        var stored = await context.GroupMembers
+            .Where(membership => membership.UserId == userId)
+            .ToListAsync(cancellationToken);
+
+        var tenantGroupIds = await context.Groups
+            .Where(group => group.TenantId == tenantId)
+            .Select(group => group.GroupId)
+            .ToListAsync(cancellationToken);
+
+        var ofTenant = new HashSet<string>(tenantGroupIds, StringComparer.Ordinal);
+
+        foreach (var membership in stored)
+        {
+            if (!ofTenant.Contains(membership.GroupId))
+            {
+                // The membership belongs to a group of another tenant: it is not pruned.
+                continue;
+            }
+
+            if (!wanted.Contains(membership.GroupId))
+            {
+                // The user was taken out of the group: the membership goes away.
+                context.GroupMembers.Remove(membership);
+            }
+        }
+
+        foreach (var groupId in wanted)
+        {
+            if (!stored.Any(membership =>
+                    string.Equals(membership.GroupId, groupId, StringComparison.Ordinal) &&
+                    string.Equals(membership.UserId, userId, StringComparison.Ordinal)))
+            {
+                context.GroupMembers.Add(
+                    GroupMember.Create(groupId, userId, joinedAtUtc).ToEntity());
+            }
+        }
+    }
+
+    public async Task ReplaceUserRolesAsync(
+        string userId,
+        IReadOnlyCollection<string> roleIds,
+        DateTimeOffset grantedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var wanted = new HashSet<string>(roleIds, StringComparer.Ordinal);
+
+        var stored = await context.UserRoles
+            .Where(role => role.UserId == userId)
+            .ToListAsync(cancellationToken);
+
+        foreach (var role in stored)
+        {
+            if (!wanted.Contains(role.RoleId))
+            {
+                // The role was taken away: the grant goes away with it.
+                context.UserRoles.Remove(role);
+            }
+        }
+
+        foreach (var roleId in wanted)
+        {
+            if (!stored.Any(role =>
+                    string.Equals(role.RoleId, roleId, StringComparison.Ordinal) &&
+                    string.Equals(role.UserId, userId, StringComparison.Ordinal)))
+            {
+                context.UserRoles.Add(
+                    UserRole.Create(userId, roleId, grantedAtUtc).ToEntity());
+            }
+        }
+    }
 }
