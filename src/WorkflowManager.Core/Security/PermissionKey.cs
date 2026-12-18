@@ -28,6 +28,30 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowJobManage = Create("Workflow.Job.Manage");
     public static readonly PermissionKey WorkflowAuditRead = Create("Workflow.Audit.Read");
 
+    /// <summary>
+    /// Every permission the platform knows.
+    /// </summary>
+    /// <remarks>
+    /// The keys are defined twice - once here, in the domain, and once in the contract of
+    /// the clients - and the values have to stay identical: a client stores the value of
+    /// the contract in its access control entries, and the platform compares those entries
+    /// with the value of the domain. A test pins the two catalogues to each other.
+    /// </remarks>
+    public static IReadOnlyList<PermissionKey> All { get; } =
+    [
+        WorkflowDefinitionRead,
+        WorkflowDefinitionWrite,
+        WorkflowInstanceStart,
+        WorkflowInstanceRead,
+        WorkflowInstanceAdvance,
+        WorkflowInstanceCancel,
+        WorkflowApprovalRequest,
+        WorkflowApprovalDecide,
+        WorkflowAclManage,
+        WorkflowJobManage,
+        WorkflowAuditRead,
+    ];
+
     public bool Equals(PermissionKey? other) =>
         other is not null && string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);
 

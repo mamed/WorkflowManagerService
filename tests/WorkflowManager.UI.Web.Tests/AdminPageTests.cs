@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
 using WorkflowManager.Client.Contracts;
+using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.UI.Web.Components.Pages;
 
 namespace WorkflowManager.UI.Web.Tests;
@@ -108,6 +109,24 @@ public class AdminPageTests : TestContext
         Assert.Contains("manager-review", cut.Markup, StringComparison.Ordinal);
         Assert.Contains("classification", cut.Markup, StringComparison.Ordinal);
         Assert.Contains("Succeeded", cut.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The editor of the access control offers every permission the platform knows: a
+    /// permission that is not offered can never be granted through the console.
+    /// </summary>
+    [Fact]
+    public void The_editor_offers_every_permission_of_the_platform()
+    {
+        var cut = RenderComponent<Admin>();
+
+        var offered = cut.FindComponents<MudSelectItem<string>>()
+            .Select(item => item.Instance.Value)
+            .ToArray();
+
+        Assert.Equal(
+            PermissionKeys.All.OrderBy(key => key, StringComparer.Ordinal),
+            offered.OrderBy(key => key, StringComparer.Ordinal));
     }
 
     /// <summary>

@@ -18,6 +18,30 @@ public static class PermissionKeys
     public const string WorkflowAclManage = "Workflow.Acl.Manage";
     public const string WorkflowJobManage = "Workflow.Job.Manage";
     public const string WorkflowAuditRead = "Workflow.Audit.Read";
+
+    /// <summary>
+    /// Every permission the platform knows, in the order a surface offers them.
+    /// </summary>
+    /// <remarks>
+    /// The keys are defined twice - once in the domain and once here - and the values must
+    /// stay identical. This list is the catalogue of the platform's own permissions, so a
+    /// surface that lets a caller choose one cannot offer a subset of it by accident: a
+    /// permission that is not offered can never be granted through that surface.
+    /// </remarks>
+    public static IReadOnlyList<string> All { get; } =
+    [
+        WorkflowDefinitionRead,
+        WorkflowDefinitionWrite,
+        WorkflowInstanceStart,
+        WorkflowInstanceRead,
+        WorkflowInstanceAdvance,
+        WorkflowInstanceCancel,
+        WorkflowApprovalRequest,
+        WorkflowApprovalDecide,
+        WorkflowAclManage,
+        WorkflowJobManage,
+        WorkflowAuditRead,
+    ];
 }
 
 /// <summary>
