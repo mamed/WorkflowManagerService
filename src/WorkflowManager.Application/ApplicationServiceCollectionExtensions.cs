@@ -23,6 +23,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestDispatcher, RequestDispatcher>();
         services.AddScoped<IActorContext, ActorContext>();
         services.AddScoped<DomainEventOutbox>();
+        services.AddScoped<AiManagerInvocationOutbox>();
         services.AddScoped<RequestCompensation>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
         services.AddScoped<PlatformJobs>();
@@ -93,6 +94,8 @@ public static class ApplicationServiceCollectionExtensions
             GetWorkflowSnapshotHandler>();
         services.AddScoped<IRequestHandler<ListAuditEventsRequest, ListAuditEventsResponse>,
             ListAuditEventsHandler>();
+        services.AddScoped<IRequestHandler<ListAiInvocationsRequest, ListAiInvocationsResponse>,
+            ListAiInvocationsHandler>();
         services.AddScoped<IRequestHandler<CancelWorkflowRequest, CancelWorkflowResponse>,
             CancelWorkflowHandler>();
 
