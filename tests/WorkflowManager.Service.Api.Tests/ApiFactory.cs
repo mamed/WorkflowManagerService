@@ -69,7 +69,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        // The host refuses a symmetric signing key outside development, and the tests
+        // sign their tokens with one.
+        builder.UseEnvironment("Development");
 
         builder.UseSetting("ConnectionStrings:WorkflowManager", _connectionString);
         builder.UseSetting("Authentication:SigningKey", SigningKey);
@@ -100,17 +102,30 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public HttpClient CreateAuthenticatedClient(
         string? userId = "user-1",
         string? tenantId = TenantId,
-        string[]? roles = null)
+        string[]? roles = null,
+        string[]? scopes = null,
+        string? rolesClaimType = null)
     {
         var client = CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken(userId, tenantId, roles));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            CreateToken(userId, tenantId, roles, scopes, rolesClaimType));
         return client;
     }
 
     /// <summary>
     /// A token with the identity of a user.
     /// </summary>
-    public static string CreateToken(string? userId = "user-1", string? tenantId = TenantId, string[]? roles = null)
+    /// <param name="rolesClaimType">
+    /// The claim the roles are written in. An identity provider writes them as "role" or
+    /// as "roles", and the host has to read both.
+    /// </param>
+    public static string CreateToken(
+        string? userId = "user-1",
+        string? tenantId = TenantId,
+        string[]? roles = null,
+        string[]? scopes = null,
+        string? rolesClaimType = null)
     {
         var claims = new List<Claim>();
 
@@ -127,7 +142,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
         foreach (var role in roles ?? [])
         {
-            claims.Add(new Claim("role", role));
+            claims.Add(new Claim(rolesClaimType ?? "role", role));
+        }
+
+        if (scopes is { Length: > 0 })
+        {
+            // The scope claim carries several scopes separated by spaces.
+            claims.Add(new Claim("scope", string.Join(' ', scopes)));
         }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey));

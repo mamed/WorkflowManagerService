@@ -56,9 +56,10 @@ public static class ApiApplicationBuilderExtensions
 
         app.MapHub<WorkflowHub>(WorkflowHubContract.Path);
 
-        // The scheduler's dashboard is only for the administrators.
+        // The scheduler's dashboard shows the jobs of every tenant, so it is guarded by a
+        // privilege of the platform and not by the role of a tenant.
         app.MapHangfireDashboardWithAuthorizationPolicy(
-            ApiServiceCollectionExtensions.AdministratorPolicy,
+            PlatformOperatorPolicy.Name,
             "/hangfire",
             new DashboardOptions { DashboardTitle = "Workflow Manager — background jobs" },
             app.Services.GetRequiredService<JobStorage>());

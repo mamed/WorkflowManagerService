@@ -3,7 +3,7 @@ using WorkflowManager.Service.Api.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddWorkflowManagerApi(builder.Configuration);
+builder.Services.AddWorkflowManagerApi(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
