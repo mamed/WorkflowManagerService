@@ -72,7 +72,8 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 
 ## Application layer
 
-- **Pipeline order** is set by each behavior's `Order` (lower runs first, outermost): `Audit` (5) → `CorrelationId` (10) → `Validation` (20) → `Authorization` (30) → handler. The audit behavior wraps the others, so a denied or failed request is still recorded.
+- **Pipeline order** is set by each behavior's `Order` (lower runs first, outermost): `Audit` (5) → `CorrelationId` (10) → `Validation` (20) → `Authorization` (30) → `UnitOfWork` (40) → handler. The audit behavior wraps the others, so a denied or failed request is still recorded.
+- **A request that does not go through undoes the work it did outside the transaction** ✓ (`RequestCompensation`): the engine keeps its own tables and writes them with its own transaction, so its workflow is alive while the platform's row is not. The start of a workflow registers a compensation that stops the engine's workflow, and the unit of work behavior runs it when the handler threw or the commit was refused. Without it the engine's workflow waits for a step that is never coming (`OrphanedEngineWorkflowTests` proves it through the real host: a correlation id that is too long for the column makes the database refuse the write, and the engine's workflow is stopped instead of waiting).
 - **Authorization** applies to any request implementing `IAuthorizableRequest`: it checks the permission *and* the tenant (the actor's tenant must match the resource's tenant). A denial throws `AuthorizationDeniedException`.
 - **A request that touches a resource must implement `IAuthorizableRequest`** — otherwise the behavior skips it and the request runs with no permission at all. The two requests that publish a definition (`CreateWorkflowDefinitionRequest`, `UpdateWorkflowDefinitionRequest`) did not, so any authenticated user could publish a workflow of any tenant; they now ask for `Workflow.Definition.Write`. The one request that asks for no permission is the one that writes the identity of the caller (`SyncUserIdentityRequest`), and the endpoint fills every field of it from the token, so a client cannot make it write somebody else's identity.
 - **The scope of a request does not drive the evaluation** — the chain does. The repository builds it from the resource type and id of the request (the lists of that resource) plus the list of the tenant, most specific first; the evaluator applies the inheritance of the chain and stops at the first scope that does not inherit from its parent.
@@ -83,7 +84,7 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 
 ## Infrastructure layer
 
-- **The repositories do not commit.** They track changes; the `IUnitOfWork` of the request commits them, so the state change, the outbox message and the audit record of one request share one transaction. `UnitOfWorkBehavior` is the outermost behavior (order 1) and commits after the handler succeeded.
+- **The repositories do not commit.** They track changes; the `IUnitOfWork` of the request commits them, so the state change, the outbox message and the audit record of one request share one transaction. `UnitOfWorkBehavior` is the **innermost** behavior (order 40 — the audit behavior at 5 is the outermost) and commits after the handler succeeded.
 - **The state of an aggregate is copied into the row when it is saved** — mutate the aggregate *before* saving it, never after.
 - **Saving an aggregate twice in one request has to work**: the row of an aggregate that was added in this unit of work is not in the database yet, so the save looks in the change tracker first (`context.WorkflowInstances.Local`) and only then in the database. The query alone would add the row a second time, and EF throws ("another instance with the same key value is already being tracked").
 - **The audit trail is written on its own connection** (`AuditWriter` uses the DbContext factory), so a request that was rolled back still leaves an audit record. A request-level audit record is written by the audit behavior, one per request.
@@ -251,7 +252,7 @@ All eight phases of the execution plan are implemented, and the engine works end
 
 **What the platform can do now, beyond the plan:** a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
 
-**What is still open:** the workflow of the engine is orphaned when the transaction of the request that started it fails to commit — the platform's row is rolled back and the engine's workflow waits for a step that will never come. The failure is rare (the commit of a new row does not race), and the price is one waiting workflow in the engine's tables.
+**What is still open:** the outbox does not track the invocations of the AI Manager — the specification asks for it (§6), and the platform asks the AI Manager without leaving a trace of the call.
 
 **Defects found while proving it, and fixed:**
 
@@ -294,6 +295,7 @@ All eight phases of the execution plan are implemented, and the engine works end
 - **The identity of the caller had no test through the API** - the sync of the user, the groups and the roles.
 - **The access control surface had no test at all**: the list of the tenant, the chain of a resource and the deny that beats the allow were never exercised through the API.
 - **A token without a tenant was answered with the data of an empty tenant**: the helper that reads the claims of the token returned an empty string instead of nothing, and the refusal of the endpoints - which throws when the tenant is missing - never fired.
+- **The workflow of the engine was orphaned when the request that started it did not go through**: the engine writes its own tables with its own transaction, so its workflow was alive while the platform's row was not - and it waited for a step that was never coming. The request now undoes the work it did outside the transaction (`RequestCompensation`).
 
 Nothing is known to be broken; what remains is a Flutter app in its own repository.
 

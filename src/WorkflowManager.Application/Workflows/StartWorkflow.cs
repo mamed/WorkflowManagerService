@@ -69,7 +69,8 @@ public sealed class StartWorkflowHandler(
     IWorkflowEngineAdapter engine,
     IActorContext actorContext,
     IClock clock,
-    DomainEventOutbox outbox)
+    DomainEventOutbox outbox,
+    RequestCompensation compensation)
     : IRequestHandler<StartWorkflowRequest, StartWorkflowResponse>
 {
     public async Task<StartWorkflowResponse> HandleAsync(
@@ -106,6 +107,15 @@ public sealed class StartWorkflowHandler(
         // instance, so the workflow can be continued later.
         var engineInstanceId = await engine.StartAsync(definition, instance, cancellationToken);
         instance.AttachEngineInstance(engineInstanceId);
+
+        // The engine keeps its own tables and writes them with its own transaction, so its
+        // workflow is alive while the platform's row is not written yet. When the request
+        // does not go through, that workflow would wait for a step that is never coming,
+        // so it is stopped.
+        compensation.Add(_ => engine.CancelAsync(
+            instance,
+            "The platform's transaction did not commit.",
+            CancellationToken.None));
 
         await repository.SaveInstanceAsync(instance, cancellationToken);
 
