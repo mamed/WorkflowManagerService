@@ -6,6 +6,43 @@
 
 ---
 
+## Implementation Status
+
+**Branch:** `feature/WM-60` (YouTrack issue `WM-60`) — off `develop` at `8e1809c`.
+
+### Milestone 1 — complete (T-001 … T-015)
+
+| Task | State | Evidence |
+|---|---|---|
+| `T-001` | done | A disposable `postgres:16-alpine` on port 5433 ran the two PostgreSQL-backed suites: `Infrastructure.Tests` 52/52 and `Service.Api.Tests` 59/59 at the time of the task. The suites use their own databases (`workflow_manager_infrastructure_test`, `workflow_manager_api_test`); the database of the running stack (`workflow_manager`) is never touched. |
+| `T-002` | done | Every NetArchTest rule now asks for its result and asserts it; the guard was proved to fail on a deliberately wrong rule. `Microsoft.AspNetCore` is forbidden in `Core` and `Application`. |
+| `T-003` | done | `FakeAiManagerClient.Reset()` runs with `ResetPlatformTables()`; the smoke test publishes a definition of the other tenant and proves it is not in the answer. |
+| `T-004` | done | `tests/WorkflowManager.Application.Tests/TenantIsolationTests.cs` — 8 characterization tests. |
+| `T-005` | done | `SaveAccessControlListHandler` loads the list by scope and refuses an id of another tenant, scope or resource. |
+| `T-006` | done | The tenant-scoped ports carry the tenant; the repositories filter in SQL. |
+| `T-007` | done | `TenantOwnershipGuard` is called by every handler that loads an aggregate. |
+| `T-008` | done | `ApprovalAssigneePolicy` answers for approving, rejecting and delegating alike (assignee or effective group member). |
+| `T-009` | done | A deployment that carries the symmetric key, or names no identity provider, refuses to start. |
+| `T-010` | done | The development token is read in development only, and the token of the user comes first. |
+| `T-011` | done | The access token is carried from the request into the circuit; the portal signs in and out through the identity provider. |
+| `T-012` | done | The hub asks `Workflow.Instance.Read` before it joins the group of the tenant; `?access_token=` is read for the path of the hub. |
+| `T-013` | done | The evaluator groups the platform chain by scope and the domain chain by resource; an empty tenant is refused; the registry validates the permission keys. |
+| `T-014` | done | The chain is resolved through the resource (gate → instance → definition → tenant); the table of the tenant is no longer scanned per request. |
+| `T-015` | done | The definition of the engine carries the tenant with its key; the lock of the engine is held in PostgreSQL (`DistributedLock.Postgres` 1.3.2). |
+
+### Milestones 2–4 — open (T-016 … T-035)
+
+### Decisions taken (2026-12-18)
+
+| Question | Decision |
+|---|---|
+| Isolated PostgreSQL for the baseline | A disposable `postgres:16-alpine` container on port 5433, separate from the database of the running stack. |
+| `DistributedLock.Postgres` | Approved and added (1.3.2); it replaces `DistributedLock.Filesystem`. |
+| Who may delegate a gate | The assignee or a member of the assigned group. No administrative override. |
+| `R-020` (`StepExecution`, `CancelJob`, User/Group CRUD) | Deferred until the hardening is complete. |
+
+---
+
 ## Task Index
 
 | ID | Type | Milestone | Findings / Recommendations | Prerequisites | Protects | Size |
