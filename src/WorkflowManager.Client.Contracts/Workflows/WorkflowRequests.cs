@@ -164,9 +164,18 @@ public sealed record GetWorkflowHistoryRequest
     public Guid InstanceId { get; init; }
 
     public string TenantId { get; init; } = string.Empty;
+
+    /// <summary>The page the caller asks for. The page number starts at 1.</summary>
+    public int PageNumber { get; init; } = 1;
+
+    /// <summary>The number of checkpoints the page holds.</summary>
+    public int PageSize { get; init; } = 50;
 }
 
 public sealed record GetWorkflowHistoryResponse(
     Guid InstanceId,
     WorkflowStatus Status,
-    IReadOnlyList<CheckpointDto> Checkpoints);
+    IReadOnlyList<CheckpointDto> Checkpoints,
+    int PageNumber = 1,
+    int PageSize = 50,
+    int TotalCount = 0);

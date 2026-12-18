@@ -49,6 +49,19 @@
 
 ### Milestones 2–4 — open (T-016 … T-035)
 
+### Milestone 4 — Milestone 4: Performance & Operational Maturity (T-030, T-032, T-033, T-034, T-035)
+
+**Branch:** `feature/WM-62` (YouTrack issue `WM-62`) — the tasks below were implemented on that branch.
+
+| Task | State | Evidence |
+|---|---|---|
+| `T-030` | done | The page of a list lives in one place (`Core/Abstractions/PageRequest.cs`): a page number below one is the first page, a page size outside the bounds is brought inside them, and the offset is computed in 64 bits. The definitions, the gates (in one query, with the groups of the user), the groups, the instances, the checkpoints, the trail and the invocations of the AI Manager are read a page at a time from the store. The endpoints take the page as a query parameter, and a parameter that the query does not carry (`scope`, `correlationId`) is answered with a structured `ApiError`. Tests: `Core.Tests/PageRequestTests.cs`, `Application.Tests/PaginationTests.cs`, `Infrastructure.Tests/RepositoryIntegrationTests.cs` (the gates are read with **one** command), `Service.Api.Tests/PaginationApiTests.cs`. |
+| `T-031` | not mine | The indexes belong to another agent; the branch of this agent does not carry them. |
+| `T-032` | done | `DatabaseMigrator.MigrateAllAsync` takes a PostgreSQL advisory lock (`pg_advisory_lock`) on a connection of its own and gives it back in a `finally`; the replica that does not have it waits. The recurring jobs of the platform are scheduled by `PlatformJobsRegistrationHostedService` (a `BackgroundService` that tries again with a growing pause until every job is scheduled). Tests: `Infrastructure.Tests/DatabaseMigratorTests.cs`, `Service.Api.Tests/PlatformJobsTests.cs`. |
+| `T-033` | done | The health check of the image asks the service over HTTP whether it is ready (`dotnet WorkflowManager.Service.Api.dll --healthcheck` → `GET /health/ready`); the base images are pinned to `10.0.301`/`10.0.3`; `.env` and `.env.*` are left out of the build context (`.env.example` is kept); the development credentials of the local stack moved to `docker-compose.override.yml`; the actions of the workflow are pinned to their commits, the workflow builds the images and applies the schema of the platform. Tests: `Service.Api.Tests/HealthProbeTests.cs`, `Service.Api.Tests/ReadinessTests.cs`; the image was built and the container reported `healthy`. |
+| `T-034` | done | The traces and the metrics carry `service.name`; an OTLP endpoint that already ends with `/v1/traces` (or `/v1/metrics`) is not given the path twice; the logs are flushed when the host shuts down (`Log.CloseAndFlush()`); the documents of the mobile surface and of the specification match the transport and the routes that are implemented. Tests: `Infrastructure.Tests/ObservabilityTests.cs` (6), `Service.Api.Tests/ApiSmokeTests.cs` (the handshake of the hub is a POST). |
+| `T-035` | done — defect confirmed and fixed | The finding `[F-044]` is **confirmed**: with `X-Forwarded-Proto: https` and `X-Forwarded-Host: portal.example.com`, the challenge of the identity provider carried `redirect_uri=http://localhost/signin-oidc` (the scheme of the container and its address), and the portal answered the client with a redirect to https although the client was already on https. The portal now believes the proxy (`UseForwardedHeaders()`, the proxies of the deployment named in `Forwarded:KnownProxies`), and the challenge carries `redirect_uri=https://portal.example.com/signin-oidc`. Tests: `UI.Web.Tests/ProxyForwardingTests.cs` (2) — both fail without the fix. |
+
 ### Decisions taken (2026-12-18)
 
 | Question | Decision |
@@ -57,6 +70,9 @@
 | `DistributedLock.Postgres` | Approved and added (1.3.2); it replaces `DistributedLock.Filesystem`. |
 | Who may delegate a gate | The assignee or a member of the assigned group. No administrative override. |
 | `R-020` (`StepExecution`, `CancelJob`, User/Group CRUD) | Deferred until the hardening is complete. |
+| The page of a list (`T-030`) | A page number below 1 is the first page and a page size outside the bounds is brought inside them — the platform clamps the page instead of refusing the request, and the answer says which page it was. The maximum page size is 200 (`PageRequest.MaxPageSize`), and the contract of the page says the same. |
+| The migrations of several replicas (`T-032`) | The lock is a PostgreSQL advisory lock on a connection of its own, and it covers the migrations of the platform **and** of the engine (`MigrateAllAsync`). |
+| The local stack and the deployment (`T-033`) | The deployment is `docker-compose.yml` alone; the local stack of a developer is `docker-compose.yml` together with `docker-compose.override.yml`, which compose reads on its own. The symmetric key and the development token live in the overlay only. |
 
 ---
 

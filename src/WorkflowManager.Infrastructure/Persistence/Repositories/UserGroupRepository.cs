@@ -28,6 +28,29 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
 
+    public async Task<IReadOnlyList<Group>> ListGroupsPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        // The page is read from the store: the console of a tenant with many groups does
+        // not need every one of them to draw the first page of the tree.
+        var entities = await context.Groups
+            .AsNoTracking()
+            .Where(group => group.TenantId == tenantId)
+            .OrderBy(group => group.Name)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
+        context.Groups
+            .AsNoTracking()
+            .CountAsync(group => group.TenantId == tenantId, cancellationToken);
+
     public async Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(
         string tenantId,
         CancellationToken cancellationToken)

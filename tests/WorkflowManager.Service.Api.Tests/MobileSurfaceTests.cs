@@ -85,7 +85,7 @@ public class MobileSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var queue = await queueResponse.Content.ReadFromJsonAsync<JsonElement>(SerializerOptions);
 
-        var entry = Assert.Single(queue.EnumerateArray());
+        var entry = Assert.Single(queue.GetProperty("items").EnumerateArray());
 
         Assert.Equal(approvalTaskId, entry.GetProperty("id").GetGuid());
         Assert.Equal(instanceId, entry.GetProperty("instanceId").GetGuid());
@@ -137,7 +137,7 @@ public class MobileSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var empty = await emptyResponse.Content.ReadFromJsonAsync<JsonElement>(SerializerOptions);
 
-        Assert.Empty(empty.EnumerateArray());
+        Assert.Empty(empty.GetProperty("items").EnumerateArray());
     }
 
     [Fact]

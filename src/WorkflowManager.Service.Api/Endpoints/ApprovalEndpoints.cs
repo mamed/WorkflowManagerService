@@ -102,13 +102,17 @@ public static class ApprovalEndpoints
         group.MapGet("/pending", async (
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int pageNumber = 1,
+            int pageSize = 50) =>
         {
             var response = await dispatcher
                 .SendAsync<AppApprovals.ListPendingApprovalsRequest, AppApprovals.ListPendingApprovalsResponse>(
                     new AppApprovals.ListPendingApprovalsRequest
                     {
                         TenantId = actor.TenantOf(),
+                        PageNumber = pageNumber,
+                        PageSize = pageSize,
                     },
                     cancellationToken);
 
@@ -131,7 +135,9 @@ public static class ApprovalEndpoints
                         DelegatedByUserId = task.DelegatedByUserId,
                     })
                     .ToArray(),
-                TotalCount = response.Items.Count,
+                PageNumber = response.PageNumber,
+                PageSize = response.PageSize,
+                TotalCount = response.TotalCount,
             });
         });
     }

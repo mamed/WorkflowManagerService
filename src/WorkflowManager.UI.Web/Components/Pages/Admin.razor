@@ -278,7 +278,7 @@
     {
         try
         {
-            _groups = await Client.ListGroupsAsync();
+            _groups = await LoadGroupsAsync();
         }
         catch (ApiException)
         {
@@ -287,6 +287,34 @@
 
         await LoadTrailAsync();
         await LoadInvocationsAsync();
+    }
+
+    /// <summary>
+    /// Reads every page of the groups of the tenant: the console shows the whole tree,
+    /// and the platform serves the groups a page at a time.
+    /// </summary>
+    private async Task<IReadOnlyList<GroupDto>> LoadGroupsAsync()
+    {
+        var groups = new List<GroupDto>();
+        var pageNumber = 1;
+
+        while (true)
+        {
+            var page = await Client.ListGroupsAsync(new PageRequest
+            {
+                PageNumber = pageNumber,
+                PageSize = PageRequest.MaxPageSize,
+            });
+
+            groups.AddRange(page.Items);
+
+            if (!page.HasMore)
+            {
+                return groups;
+            }
+
+            pageNumber++;
+        }
     }
 
     /// <summary>

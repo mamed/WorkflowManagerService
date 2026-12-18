@@ -18,19 +18,39 @@ public interface IWorkflowRepository
         string tenantId,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// One page of the definitions of the tenant. The page is read from the store, not
+    /// from a list that was loaded and cut afterwards.
+    /// </summary>
     Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
         string tenantId,
+        PageRequest page,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many definitions the tenant has, so a caller knows how many pages there are.
+    /// </summary>
+    Task<int> CountDefinitionsAsync(string tenantId, CancellationToken cancellationToken);
 
     Task SaveDefinitionAsync(WorkflowDefinition definition, CancellationToken cancellationToken);
 
     Task<WorkflowInstance?> GetInstanceAsync(Guid instanceId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Returns the instances that carry a correlation id within one tenant. The
-    /// correlation id is chosen by the caller, so it is not a tenant boundary on its own.
+    /// Returns one page of the instances that carry a correlation id within one tenant.
+    /// The correlation id is chosen by the caller, so it is not a tenant boundary on its
+    /// own.
     /// </summary>
     Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
+        string tenantId,
+        string correlationId,
+        PageRequest page,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many instances carry the correlation id within the tenant.
+    /// </summary>
+    Task<int> CountInstancesByCorrelationAsync(
         string tenantId,
         string correlationId,
         CancellationToken cancellationToken);

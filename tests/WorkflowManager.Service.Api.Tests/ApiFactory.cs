@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -60,6 +61,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// </summary>
     public int PermitLimit { get; init; } = 1000;
 
+    /// <summary>
+    /// Whether the readiness of the service fails. The host answers the probe of the
+    /// container with it, so a test can see what the container sees.
+    /// </summary>
+    public bool ReadyCheckFails { get; init; }
+
     private readonly string _connectionString;
 
     public ApiFactory()
@@ -102,6 +109,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
+
+            if (ReadyCheckFails)
+            {
+                // The readiness of the service is the readiness of its database: a check
+                // that fails carries the tag of the readiness, so the probe of the
+                // container sees it.
+                services.AddHealthChecks().AddCheck(
+                    "unreachable",
+                    () => HealthCheckResult.Unhealthy("The database is not reachable."),
+                    tags: ["ready"]);
+            }
         });
     }
 

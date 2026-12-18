@@ -117,7 +117,7 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         CancellationToken cancellationToken = default) =>
         await SendAsync<GetWorkflowHistoryResponse>(
             HttpMethod.Get,
-            $"{ApiRoot}/workflow-instances/{request.InstanceId}/checkpoints",
+            $"{ApiRoot}/workflow-instances/{request.InstanceId}/checkpoints?pageNumber={request.PageNumber}&pageSize={request.PageSize}",
             null,
             cancellationToken);
 
@@ -250,10 +250,12 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
     /// <summary>
     /// The groups of the tenant.
     /// </summary>
-    public async Task<IReadOnlyList<GroupDto>> ListGroupsAsync(CancellationToken cancellationToken = default) =>
-        await SendAsync<IReadOnlyList<GroupDto>>(
+    public async Task<PagedResult<GroupDto>> ListGroupsAsync(
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<PagedResult<GroupDto>>(
             HttpMethod.Get,
-            $"{ApiRoot}/users-groups/groups",
+            $"{ApiRoot}/users-groups/groups{BuildPageQuery(page)}",
             null,
             cancellationToken);
 

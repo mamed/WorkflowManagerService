@@ -26,7 +26,7 @@ public class AdminPageTests : TestContext
     /// </summary>
     private string Answer(string path) => path switch
     {
-        "/api/v1/users-groups/groups" => "[]",
+        "/api/v1/users-groups/groups" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
         "/api/v1/audit" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
         "/api/v1/ai-invocations" => Invocations,
         "/api/v1/acl" => "{\"aclId\":\"1a5d0a14-2131-4e6f-b4d6-00a1b8a396ca\",\"entryCount\":1}",

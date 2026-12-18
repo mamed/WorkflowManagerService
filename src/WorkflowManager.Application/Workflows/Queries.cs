@@ -13,9 +13,13 @@ public sealed record ListWorkflowDefinitionsRequest
 {
     public string TenantId { get; init; } = string.Empty;
 
-    public int PageNumber { get; init; } = 1;
+    /// <summary>
+    /// The page the caller asks for. The page number starts at 1 and the size of a page is
+    /// bounded; a value outside the bounds is brought inside them.
+    /// </summary>
+    public int PageNumber { get; init; } = PageRequest.FirstPageNumber;
 
-    public int PageSize { get; init; } = 50;
+    public int PageSize { get; init; } = PageRequest.DefaultPageSize;
 
     public string Action => "Workflow.Definition.Read";
 
@@ -32,16 +36,6 @@ public sealed record ListWorkflowDefinitionsRequest
         if (string.IsNullOrWhiteSpace(TenantId))
         {
             yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
-        }
-
-        if (PageNumber < 1)
-        {
-            yield return new ValidationFailure(nameof(PageNumber), "A page number starts at 1.");
-        }
-
-        if (PageSize is < 1 or > 500)
-        {
-            yield return new ValidationFailure(nameof(PageSize), "A page holds between 1 and 500 items.");
         }
     }
 }
@@ -70,16 +64,18 @@ public sealed class ListWorkflowDefinitionsHandler(IWorkflowRepository repositor
         ListWorkflowDefinitionsRequest request,
         CancellationToken cancellationToken)
     {
-        var definitions = await repository.ListDefinitionsAsync(request.TenantId, cancellationToken);
+        // The page is clamped, so a caller that asks for a page of a thousand rows gets the
+        // page the platform serves and not a failure.
+        var page = new PageRequest(request.PageNumber, request.PageSize);
 
-        var ordered = definitions
-            .OrderBy(definition => definition.Key)
-            .ThenBy(definition => definition.Version)
-            .ToArray();
+        var definitions = await repository.ListDefinitionsAsync(
+            request.TenantId,
+            page,
+            cancellationToken);
 
-        var items = ordered
-            .Skip((request.PageNumber - 1) * request.PageSize)
-            .Take(request.PageSize)
+        var total = await repository.CountDefinitionsAsync(request.TenantId, cancellationToken);
+
+        var items = definitions
             .Select(definition => new WorkflowDefinitionView(
                 definition.Id,
                 definition.Key,
@@ -94,9 +90,9 @@ public sealed class ListWorkflowDefinitionsHandler(IWorkflowRepository repositor
 
         return new ListWorkflowDefinitionsResponse(
             items,
-            request.PageNumber,
-            request.PageSize,
-            ordered.Length);
+            page.PageNumber,
+            page.PageSize,
+            total);
     }
 }
 
@@ -109,6 +105,14 @@ public sealed record ListWorkflowInstancesRequest
     public string CorrelationId { get; init; } = string.Empty;
 
     public string TenantId { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The page the caller asks for. The page number starts at 1 and the size of a page is
+    /// bounded; a value outside the bounds is brought inside them.
+    /// </summary>
+    public int PageNumber { get; init; } = PageRequest.FirstPageNumber;
+
+    public int PageSize { get; init; } = PageRequest.DefaultPageSize;
 
     public string Action => "Workflow.Instance.Read";
 
@@ -144,7 +148,11 @@ public sealed record WorkflowInstanceView(
     DateTimeOffset? CompletedAtUtc,
     string? FailureReason);
 
-public sealed record ListWorkflowInstancesResponse(IReadOnlyList<WorkflowInstanceView> Items);
+public sealed record ListWorkflowInstancesResponse(
+    IReadOnlyList<WorkflowInstanceView> Items,
+    int PageNumber,
+    int PageSize,
+    int TotalCount);
 
 public sealed class ListWorkflowInstancesHandler(IWorkflowRepository repository)
     : IRequestHandler<ListWorkflowInstancesRequest, ListWorkflowInstancesResponse>
@@ -153,7 +161,15 @@ public sealed class ListWorkflowInstancesHandler(IWorkflowRepository repository)
         ListWorkflowInstancesRequest request,
         CancellationToken cancellationToken)
     {
+        var page = new PageRequest(request.PageNumber, request.PageSize);
+
         var instances = await repository.ListInstancesByCorrelationAsync(
+            request.TenantId,
+            request.CorrelationId,
+            page,
+            cancellationToken);
+
+        var total = await repository.CountInstancesByCorrelationAsync(
             request.TenantId,
             request.CorrelationId,
             cancellationToken);
@@ -175,6 +191,10 @@ public sealed class ListWorkflowInstancesHandler(IWorkflowRepository repository)
                 instance.FailureReason))
             .ToArray();
 
-        return new ListWorkflowInstancesResponse(items);
+        return new ListWorkflowInstancesResponse(
+            items,
+            page.PageNumber,
+            page.PageSize,
+            total);
     }
 }

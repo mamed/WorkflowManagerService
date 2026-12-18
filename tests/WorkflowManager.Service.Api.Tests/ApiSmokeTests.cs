@@ -153,6 +153,18 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_handshake_of_the_hub_is_a_post()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        // The negotiate endpoint of SignalR does not answer a GET: the handshake is a
+        // POST, and a client that sends a GET reaches no route.
+        var response = await client.GetAsync("/hubs/workflow/negotiate?negotiateVersion=1");
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+    }
+
+    [Fact]
     public async Task The_scheduler_dashboard_is_closed_to_the_public()
     {
         using var client = _factory.CreateClient();

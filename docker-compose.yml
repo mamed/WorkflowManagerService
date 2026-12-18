@@ -33,10 +33,11 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__WorkflowManager: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
       ConnectionStrings__WorkflowManagerLogs: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
-      # The secrets come from the environment, never from the image.
+      # The secrets come from the environment, never from the image. A deployment
+      # authenticates through the authority of its identity provider; the symmetric key of
+      # a local stack belongs to the development overlay.
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:-}
-      Authentication__SigningKey: ${AUTHENTICATION_SIGNING_KEY:-}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:8081}
       # The collector the traces and the metrics go to. Without it they are collected and
       # dropped.
@@ -49,7 +50,6 @@ services:
       AiManager__BearerToken: ${AIMANAGER_BEARERTOKEN:-}
       # The stack starts with an empty database, so the schema is brought up to date first.
       Database__ApplyMigrations: "true"
-      WorkflowManager__BaseAddress: http://api:8080
     ports:
       - "${API_PORT:-8080}:8080"
     depends_on:
@@ -69,13 +69,15 @@ services:
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__ClientId: ${AUTHENTICATION_CLIENT_ID:-}
       Authentication__ClientSecret: ${AUTHENTICATION_CLIENT_SECRET:-}
-      # A local stack has no identity provider, so the portal takes the token of the
-      # developer from the environment. A deployment leaves it empty and uses its own.
-      Authentication__DevelopmentToken: ${AUTHENTICATION_DEVELOPMENT_TOKEN:-}
+      # The proxies of the portal, when the portal runs behind one that ends TLS. The
+      # portal believes the scheme and the host the proxy reports.
+      Forwarded__KnownProxies__0: ${FORWARDED_KNOWN_PROXY:-}
     ports:
       - "${UI_PORT:-8081}:8080"
     depends_on:
-      - api
+      # The portal reads the platform, so it waits until the platform says it is ready.
+      api:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
