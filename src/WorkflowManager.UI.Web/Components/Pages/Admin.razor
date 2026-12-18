@@ -249,18 +249,9 @@
 
     private static readonly AclEffect[] Effects = [AclEffect.Allow, AclEffect.Deny];
 
-    private static readonly string[] PermissionKeyList =
-    [
-        PermissionKeys.WorkflowDefinitionRead,
-        PermissionKeys.WorkflowDefinitionWrite,
-        PermissionKeys.WorkflowInstanceStart,
-        PermissionKeys.WorkflowInstanceRead,
-        PermissionKeys.WorkflowInstanceAdvance,
-        PermissionKeys.WorkflowApprovalRequest,
-        PermissionKeys.WorkflowApprovalDecide,
-        PermissionKeys.WorkflowAclManage,
-        PermissionKeys.WorkflowJobManage,
-    ];
+    // The catalogue of the platform's own permissions: the editor offers every one of them,
+    // so a permission that the platform knows can always be granted here.
+    private static readonly IReadOnlyList<string> PermissionKeyList = PermissionKeys.All;
 
     private IReadOnlyList<GroupDto> _groups = [];
     private IReadOnlyList<AuditEventDto> _trail = [];
