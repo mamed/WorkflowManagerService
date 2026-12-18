@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using OpenTelemetry.Exporter;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
 
@@ -18,6 +19,12 @@ public static class ObservabilitySetup
 
     /// <summary>The table the diagnostic logs live in.</summary>
     public const string LogTable = "logs";
+
+    /// <summary>The path the traces of the OTLP protocol are posted to.</summary>
+    public const string TracesPath = "/v1/traces";
+
+    /// <summary>The path the metrics of the OTLP protocol are posted to.</summary>
+    public const string MetricsPath = "/v1/metrics";
 
     public static IServiceCollection AddWorkflowManagerObservability(
         this IServiceCollection services,
@@ -49,17 +56,21 @@ public static class ObservabilitySetup
         Log.Logger = loggerConfiguration.CreateLogger();
         services.AddSerilog();
 
+        // The name of the service is a resource attribute of every trace and every
+        // metric: a collector that watches several services tells them apart by it.
         var tracing = services.AddOpenTelemetry()
             .WithTracing(tracing => tracing
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
-                .AddSource(serviceName));
+                .AddSource(serviceName)
+                .ConfigureResource(resource => resource.AddService(serviceName)));
 
         var metrics = services.AddOpenTelemetry()
             .WithMetrics(metrics => metrics
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
-                .AddRuntimeInstrumentation());
+                .AddRuntimeInstrumentation()
+                .ConfigureResource(resource => resource.AddService(serviceName)));
 
         // The traces and the metrics leave the process only when a collector is named.
         // Without an exporter they are collected and dropped, which is the same as not
@@ -73,11 +84,11 @@ public static class ObservabilitySetup
             // set by hand does not add it, and an exporter that posts to the root of the
             // collector is heard by nobody.
             var traceEndpoint = protocol == OtlpExportProtocol.HttpProtobuf
-                ? new Uri(collector.AbsoluteUri.TrimEnd('/') + "/v1/traces")
+                ? WithSignalPath(collector, TracesPath)
                 : collector;
 
             var metricEndpoint = protocol == OtlpExportProtocol.HttpProtobuf
-                ? new Uri(collector.AbsoluteUri.TrimEnd('/') + "/v1/metrics")
+                ? WithSignalPath(collector, MetricsPath)
                 : collector;
 
             tracing.WithTracing(tracing => tracing.AddOtlpExporter(exporter =>
@@ -94,5 +105,30 @@ public static class ObservabilitySetup
         }
 
         return services;
+    }
+
+    /// <summary>
+    /// The endpoint of a signal: the path of the signal is part of the endpoint.
+    /// </summary>
+    /// <remarks>
+    /// An endpoint that already carries the path is left alone: a collector that is named
+    /// with the path of the signal is a collector that is named with the path of the
+    /// signal, and it must not receive it twice.
+    /// </remarks>
+    public static Uri WithSignalPath(Uri collector, string path)
+    {
+        ArgumentNullException.ThrowIfNull(collector);
+
+        if (collector.AbsolutePath.TrimEnd('/').EndsWith(path, StringComparison.OrdinalIgnoreCase))
+        {
+            return collector;
+        }
+
+        var builder = new UriBuilder(collector)
+        {
+            Path = collector.AbsolutePath.TrimEnd('/') + path,
+        };
+
+        return builder.Uri;
     }
 }

@@ -31,11 +31,15 @@ portal uses a development token (`Authentication:DevelopmentToken`).
 
 | Purpose | Method and path | Payload |
 |---|---|---|
-| Executive queue | `GET /api/v1/mobile/approvals` | `MobileApprovalDto[]` — id, instance id, step, created, expiry, expired flag, status |
+| Executive queue | `GET /api/v1/mobile/approvals?pageNumber=1&pageSize=50` | `PagedResult<MobileApprovalDto>` — the page of the queue, its number, its size and how many gates there are |
 | One-tap decision | `POST /api/v1/mobile/approvals/{id}/decision` | `MobileDecisionRequest` → `MobileDecisionResponse` |
 | Status snapshot | `GET /api/v1/mobile/instances/{id}/snapshot` | `MobileWorkflowSnapshotDto` — status, step, entity, due date, SLA state |
 
 The paths are also in the contracts (`MobileRoutes`), so a client never guesses them.
+
+Every list of the platform is read a page at a time: the page number starts at 1, and the
+page holds at most two hundred rows. A request for more is served with a page of two
+hundred, and the answer says which page it was.
 
 The service level of a workflow comes from its definition: a definition may carry a
 service level, and an instance of it is then due at a known moment. The snapshot
@@ -55,9 +59,15 @@ The app subscribes to the hub of the platform and receives the same event payloa
 Blazor portal receives.
 
 ```
-GET  /hubs/workflow/negotiate     the handshake, with the bearer token
-POST /hubs/workflow               the subscribe call, joins the groups of the caller
+POST /hubs/workflow/negotiate?negotiateVersion=1   the handshake, with the bearer token
+POST /hubs/workflow?id={connectionId}               the call of the hub method, over long polling
+WS   /hubs/workflow?id={connectionId}               the same call, over a websocket
 ```
+
+The handshake is a **POST**: the negotiate endpoint of SignalR does not answer a GET.
+The call itself is the hub method `SubscribeAsync`, which takes no argument and joins
+the groups of the caller; the client sends it as an invocation of the hub (`{"type":1,
+"target":"SubscribeAsync","arguments":[]}`) over the transport it negotiated.
 
 The groups are derived from the token: the tenant of the caller and the user of the
 caller. A client cannot subscribe to another tenant.
