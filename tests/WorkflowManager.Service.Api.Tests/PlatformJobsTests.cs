@@ -36,10 +36,13 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         // The scheduler keeps every recurring job in a hash of its own storage, under the
         // name of the job. The platform names its job "outbox.dispatch", and the
         // scheduler gives it an id that is safe in a path.
+        // The host schedules the job under the cron of the test host, which never
+        // fires - the test waits for that job and not for the one of the default cron,
+        // which the host of a test does not schedule.
         var entries = await WaitForTheRecurringJobAsync(
             storage,
             WorkflowJobNames.OutboxDispatch,
-            PlatformJobs.DefaultOutboxDispatchCron);
+            ApiFactory.IdleCron);
 
         Assert.NotNull(entries);
         Assert.NotEmpty(entries);
