@@ -34,6 +34,8 @@ public sealed class IntegrationTestHost : IDisposable
         services.AddScoped<IAclRepository, AclRepository>();
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
+        services.AddScoped<IAuditWriter, AuditWriter>();
+        services.AddScoped<IAuditReader, AuditReader>();
 
         _provider = services.BuildServiceProvider();
         Scope = _provider.CreateScope();

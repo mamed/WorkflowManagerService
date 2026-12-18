@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using WorkflowManager.Core.Abstractions;
 
 namespace WorkflowManager.Infrastructure.Integrations;
@@ -66,6 +67,25 @@ public sealed class AiManagerClient(HttpClient httpClient) : IAiManagerClient
             {
                 Succeeded = false,
                 FailureReason = $"The AI Manager could not be reached: {failure.Message}",
+            };
+        }
+        catch (JsonException)
+        {
+            // The answer of the AI Manager was not the shape the contract defines. The
+            // reason of the failure stays with the platform: the caller learns that the
+            // evaluation did not happen, and not how the other service is built.
+            return new AiEvaluationResult
+            {
+                Succeeded = false,
+                FailureReason = "The AI Manager answered with something that is not an evaluation.",
+            };
+        }
+        catch (NotSupportedException)
+        {
+            return new AiEvaluationResult
+            {
+                Succeeded = false,
+                FailureReason = "The AI Manager answered with something that is not an evaluation.",
             };
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)

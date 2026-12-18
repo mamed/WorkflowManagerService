@@ -532,7 +532,7 @@ public class WorkflowUseCaseTests
 
         // The engine would not run a workflow that has ended, so the request says so
         // instead of pretending the workflow was continued.
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<DomainConflictException>(() =>
             host.Dispatcher.SendAsync<ResumeWorkflowRequest, ResumeWorkflowResponse>(
                 new ResumeWorkflowRequest { InstanceId = started.InstanceId, TenantId = "tenant-1" },
                 CancellationToken.None));
@@ -555,7 +555,7 @@ public class WorkflowUseCaseTests
         instance.RequestApproval(task, TestHost.Now);
         await host.Workflows.SaveInstanceAsync(instance, CancellationToken.None);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<DomainConflictException>(() =>
             host.Dispatcher.SendAsync<ResumeWorkflowRequest, ResumeWorkflowResponse>(
                 new ResumeWorkflowRequest { InstanceId = started.InstanceId, TenantId = "tenant-1" },
                 CancellationToken.None));

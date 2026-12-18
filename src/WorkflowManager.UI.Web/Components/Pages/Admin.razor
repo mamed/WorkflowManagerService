@@ -49,6 +49,9 @@
                 }
             </MudSelect>
 
+            <MudSwitch T="bool" @bind-Value="_inheritFromParent" Color="Color.Primary"
+                       Label="The list inherits the entries of its parent scope" Class="mt-3" />
+
             <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary"
                        Disabled="@(string.IsNullOrWhiteSpace(_resourceType) || string.IsNullOrWhiteSpace(_resourceId))"
                        OnClick="LoadAsync">
@@ -260,6 +263,7 @@
     private AccessControlListDto? _list;
     private List<AccessControlEntryDto> _entries = [];
     private bool _dirty;
+    private bool _inheritFromParent;
     private string? _resourceType = "WorkflowInstance";
     private string? _resourceId = string.Empty;
     private ResourceScope _scope = ResourceScope.WorkflowInstance;
@@ -331,14 +335,27 @@
             // The list of the scope that was asked for is the one that is edited.
             _list = chain.FirstOrDefault(list => list.Scope == _scope);
             _entries = _list?.Entries.ToList() ?? [];
+
+            // The list says whether it inherits the entries of its parent scope: the
+            // editor starts with what the list says and not with a guess.
+            _inheritFromParent = _list?.InheritFromParent ?? false;
+
             _dirty = false;
+
+            _message = null;
+            _severity = Severity.Info;
         }
-        catch (ApiException)
+        catch (ApiException failure)
         {
+            // The refusal of the platform is told to the operator: a list that was not
+            // read is not an empty list.
             _chain = [];
             _list = null;
             _entries = [];
             _dirty = false;
+
+            _message = failure.Error.Message;
+            _severity = Severity.Error;
         }
     }
 
@@ -361,9 +378,13 @@
     /// <summary>
     /// Takes an entry out of the list that is edited. The list is saved by the button below.
     /// </summary>
+    /// <remarks>
+    /// The entry is taken out by the entry itself and not by its id: an entry that was
+    /// added and not saved has no id yet, and two of them would go away together.
+    /// </remarks>
     private void Remove(AccessControlEntryDto entry)
     {
-        _entries.RemoveAll(candidate => candidate.Id == entry.Id);
+        _entries.Remove(entry);
 
         _dirty = true;
     }
@@ -381,7 +402,7 @@
                 ResourceType = _resourceType ?? string.Empty,
                 ResourceId = _resourceId ?? string.Empty,
                 Scope = _scope,
-                Inheritance = InheritanceMode.Hierarchical,
+                Inheritance = _inheritFromParent ? InheritanceMode.Hierarchical : InheritanceMode.Explicit,
                 Entries = _entries.Select(ToRequest).ToArray(),
             });
 

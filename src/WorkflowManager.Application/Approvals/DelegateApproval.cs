@@ -70,12 +70,12 @@ public sealed class DelegateApprovalHandler(
         CancellationToken cancellationToken)
     {
         var task = await approvalRepository.GetAsync(request.ApprovalTaskId, cancellationToken)
-            ?? throw new InvalidOperationException($"Approval task {request.ApprovalTaskId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Approval task {request.ApprovalTaskId} does not exist.");
 
         // A gate carries no tenant of its own: the instance it waits on carries it, and the
         // gate belongs to the tenant of that instance.
         var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {task.InstanceId} does not exist.");
 
         TenantOwnershipGuard.EnsureSameTenant(
             OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),

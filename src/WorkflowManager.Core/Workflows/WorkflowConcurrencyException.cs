@@ -9,7 +9,7 @@ namespace WorkflowManager.Core.Workflows;
 /// one: a workflow that two requests moved at the same time would end up in a state that
 /// neither of them asked for.
 /// </remarks>
-public sealed class WorkflowConcurrencyException : InvalidOperationException
+public sealed class WorkflowConcurrencyException : DomainConflictException
 {
     public WorkflowConcurrencyException(string message)
         : base(message)

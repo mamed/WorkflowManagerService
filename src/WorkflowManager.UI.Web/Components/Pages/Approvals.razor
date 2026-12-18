@@ -104,6 +104,13 @@
             _message = failure.Error.Message;
             _severity = Severity.Error;
         }
+        catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+        {
+            // The platform could not be reached: the queue stays empty and the page
+            // says why.
+            _message = "The platform could not be reached.";
+            _severity = Severity.Error;
+        }
     }
 
     private string? NoteFor(Guid approvalTaskId) =>
@@ -139,6 +146,11 @@
         catch (ApiException failure)
         {
             _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+        catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+        {
+            _message = "The platform could not be reached.";
             _severity = Severity.Error;
         }
     }
