@@ -165,6 +165,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// </summary>
     public void ResetPlatformTables()
     {
+        // The fake of the AI Manager is one for the whole assembly: a test that changes
+        // its answer must not change it for the tests that run after it.
+        if (Services.GetRequiredService<IAiManagerClient>() is FakeAiManagerClient aiManager)
+        {
+            aiManager.Reset();
+        }
+
         using var connection = new NpgsqlConnection(_connectionString);
         connection.Open();
 

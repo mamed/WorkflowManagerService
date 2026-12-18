@@ -99,16 +99,35 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
         using var client = _factory.CreateAuthenticatedClient();
         await GrantPermissionAsync("Workflow.Definition.Read");
 
+        // The other tenant publishes a definition of its own.
+        using var other = _factory.CreateAuthenticatedClient(tenantId: "tenant-other");
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write", "tenant-other");
+
+        var published = await other.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            key = "invoice-approval",
+            name = "Invoice approval",
+            description = "An approval of an invoice.",
+            definitionPayload = ApiTestData.Payload,
+            tenantId = "tenant-other",
+        });
+
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+
         // The request asks for another tenant; the answer is the tenant of the token.
         var response = await client.GetAsync("/api/v1/workflow-definitions?tenantId=tenant-other");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
+        // The definition of the other tenant is not in the answer.
+        var listed = await response.Content.ReadAsStringAsync();
+
+        Assert.DoesNotContain("tenant-other", listed, StringComparison.Ordinal);
+
         var definitions = _factory.Query("""select distinct "TenantId" from workflow_mgr.workflow_definitions;""");
-        foreach (var definition in definitions)
-        {
-            Assert.Equal("tenant-1", definition["TenantId"]);
-        }
+
+        Assert.NotEmpty(definitions);
+        Assert.Contains(definitions, definition => (string?)definition["TenantId"] == "tenant-other");
     }
 
     [Fact]

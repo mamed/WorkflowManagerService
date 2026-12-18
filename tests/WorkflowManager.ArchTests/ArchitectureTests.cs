@@ -33,20 +33,24 @@ public class ArchitectureTests
     {
         var core = LoadAssembly(CoreAssembly);
 
-        Types.InAssembly(core).Should().NotHaveDependencyOnAny(
-            ApplicationAssembly,
-            InfrastructureAssembly,
-            ApiAssembly,
-            UiAssembly,
-            ContractsAssembly);
+        AssertRule(
+            Types.InAssembly(core).Should().NotHaveDependencyOnAny(
+                ApplicationAssembly,
+                InfrastructureAssembly,
+                ApiAssembly,
+                UiAssembly,
+                ContractsAssembly),
+            $"The types of {CoreAssembly} must not depend on the outer layers");
 
         foreach (var forbidden in FrameworkAndEngineAssemblies)
         {
-            Types.InAssembly(core).Should().NotHaveDependencyOn(forbidden);
+            AssertRule(
+                Types.InAssembly(core).Should().NotHaveDependencyOn(forbidden),
+                $"The types of {CoreAssembly} must not depend on {forbidden}");
         }
 
         AssertNoAssemblyReference(core, ApplicationAssembly, InfrastructureAssembly, ApiAssembly, UiAssembly, ContractsAssembly);
-        AssertNoAssemblyReference(core, "Elsa.", "Hangfire.", "Microsoft.EntityFrameworkCore", "Npgsql.", "Serilog.");
+        AssertNoAssemblyReference(core, "Elsa.", "Hangfire.", "Microsoft.EntityFrameworkCore", "Npgsql.", "Serilog.", "Microsoft.AspNetCore.");
     }
 
     [Fact]
@@ -54,18 +58,22 @@ public class ArchitectureTests
     {
         var application = LoadAssembly(ApplicationAssembly);
 
-        Types.InAssembly(application).Should().NotHaveDependencyOnAny(
-            InfrastructureAssembly,
-            ApiAssembly,
-            UiAssembly);
+        AssertRule(
+            Types.InAssembly(application).Should().NotHaveDependencyOnAny(
+                InfrastructureAssembly,
+                ApiAssembly,
+                UiAssembly),
+            $"The types of {ApplicationAssembly} must not depend on the outer layers");
 
         foreach (var forbidden in FrameworkAndEngineAssemblies)
         {
-            Types.InAssembly(application).Should().NotHaveDependencyOn(forbidden);
+            AssertRule(
+                Types.InAssembly(application).Should().NotHaveDependencyOn(forbidden),
+                $"The types of {ApplicationAssembly} must not depend on {forbidden}");
         }
 
         AssertNoAssemblyReference(application, InfrastructureAssembly, ApiAssembly, UiAssembly);
-        AssertNoAssemblyReference(application, "Elsa.", "Hangfire.", "Microsoft.EntityFrameworkCore", "Npgsql.", "Serilog.");
+        AssertNoAssemblyReference(application, "Elsa.", "Hangfire.", "Microsoft.EntityFrameworkCore", "Npgsql.", "Serilog.", "Microsoft.AspNetCore.");
     }
 
     [Fact]
@@ -73,7 +81,9 @@ public class ArchitectureTests
     {
         var contracts = LoadAssembly(ContractsAssembly);
 
-        Types.InAssembly(contracts).Should().NotHaveDependencyOnAny("Elsa", "Hangfire", "Microsoft.EntityFrameworkCore", "Npgsql.");
+        AssertRule(
+            Types.InAssembly(contracts).Should().NotHaveDependencyOnAny("Elsa", "Hangfire", "Microsoft.EntityFrameworkCore", "Npgsql."),
+            $"The types of {ContractsAssembly} must not leak the engine or the orm");
 
         AssertNoAssemblyReference(contracts, "Elsa.", "Hangfire.", "Microsoft.EntityFrameworkCore", "Npgsql.");
     }
@@ -110,6 +120,26 @@ public class ArchitectureTests
         var assembly = Assembly.Load(new AssemblyName(name));
         Assert.NotNull(assembly);
         return assembly;
+    }
+
+    /// <summary>
+    /// Asserts that a NetArchTest rule holds.
+    /// </summary>
+    /// <remarks>
+    /// The fluent rules of NetArchTest do nothing on their own: they build a condition and
+    /// leave it unchecked until the result is asked for. A rule without this would pass
+    /// whatever the code does.
+    /// </remarks>
+    private static void AssertRule(ConditionList rule, string because)
+    {
+        var result = rule.GetResult();
+
+        // The names of the offenders are only there when the rule does not hold.
+        var failing = result.FailingTypeNames is { } names
+            ? string.Join(", ", names)
+            : "none";
+
+        Assert.True(result.IsSuccessful, $"{because}. The types that break it: {failing}");
     }
 
     /// <summary>
