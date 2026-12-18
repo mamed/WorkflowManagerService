@@ -1,6 +1,14 @@
 using Hangfire;
 using Serilog;
+using WorkflowManager.Service.Api.Health;
 using WorkflowManager.Service.Api.Hosting;
+
+// The container asks the service whether it is ready to serve. The probe answers the
+// question and the service does not start: the image runs the same program for both.
+if (HealthProbe.IsRequested(args))
+{
+    return await HealthProbe.RunAsync(args, CancellationToken.None);
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -41,6 +49,8 @@ finally
     // written when the process ends.
     Log.CloseAndFlush();
 }
+
+return 0;
 
 /// <summary>
 /// The entry point of the API. It is a public type so the tests can host it.

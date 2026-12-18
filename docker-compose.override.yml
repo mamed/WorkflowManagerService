@@ -1,0 +1,19 @@
+# The local stack of a developer. Compose reads this file next to docker-compose.yml, so
+# "docker compose up -d" starts it without naming it.
+#
+# A local stack has no identity provider: the platform signs its own tokens with a
+# symmetric key, and the portal takes the token of the developer from the environment.
+# Neither of them belongs to a deployment, so neither of them is in docker-compose.yml.
+services:
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Authentication__SigningKey: ${AUTHENTICATION_SIGNING_KEY:-local-dev-signing-key-long-enough-for-hmac-sha256}
+
+  ui:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # A local stack has no identity provider, so the portal takes the token of the
+      # developer from the environment. It is a token of a single user, and every portal
+      # user is that user.
+      Authentication__DevelopmentToken: ${AUTHENTICATION_DEVELOPMENT_TOKEN:-}
