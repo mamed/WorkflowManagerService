@@ -54,11 +54,16 @@
     private Func<WorkflowEvent, Task>? _onEvent;
     private int _definitionCount;
     private int _approvalCount;
-    private bool _live;
+
+    /// <summary>
+    /// Whether the live channel of the platform is up. The channel is started by the
+    /// layout, so a page that is opened directly hears the events as well.
+    /// </summary>
+    private bool _live => Hub.IsConnected;
 
     protected override async Task OnInitializedAsync()
     {
-        _events = Hub.Events;
+        _events = Hub.Events.ToList();
 
         // The handler is kept, so the page can leave the channel again when it goes: the
         // connection lives in the scope of the circuit, and every visit would add a
@@ -70,18 +75,6 @@
         };
 
         Hub.OnEvent += _onEvent;
-
-        try
-        {
-            await Hub.StartAsync(CancellationToken.None);
-            await Hub.SubscribeAsync(CancellationToken.None);
-            _live = true;
-        }
-        catch (Exception)
-        {
-            // The portal stays usable without the live channel.
-            _live = false;
-        }
 
         await LoadAsync();
     }
