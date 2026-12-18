@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using WorkflowManager.Client.Contracts;
+using WorkflowManager.Client.Contracts.AI;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Security;
@@ -204,6 +205,54 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var trail = await client.ListAuditEventsAsync();
 
         Assert.Contains(trail.Items, record => record.Action == "Workflow.Acl.Save");
+    }
+
+    [Fact]
+    public async Task The_client_reads_the_invocations_of_the_ai_manager()
+    {
+        var client = await CreateClientAsync(
+            "Workflow.Definition.Write",
+            "Workflow.Instance.Start",
+            "Workflow.Instance.Advance",
+            "Workflow.Audit.Read");
+
+        var definition = await client.CreateDefinitionAsync(new CreateWorkflowDefinitionRequest
+        {
+            Key = $"invoice-approval-{Guid.NewGuid()}",
+            Name = "Invoice approval",
+            Description = "An approval of an invoice.",
+            DefinitionPayload = ApiTestData.Payload,
+            TenantId = ApiFactory.TenantId,
+        });
+
+        var started = await client.StartWorkflowAsync(new StartWorkflowRequest
+        {
+            DefinitionId = definition.Id,
+            CorrelationId = "corr-invocations",
+            TenantId = ApiFactory.TenantId,
+        });
+
+        await client.AdvanceStepAsync(new AdvanceWorkflowStepRequest
+        {
+            InstanceId = started.InstanceId,
+            StepKey = "manager-review",
+            AiEvaluation = new AiEvaluationInstruction
+            {
+                Prompt = "Is this invoice within the limit?",
+                TaskType = "classification",
+            },
+            TenantId = ApiFactory.TenantId,
+        });
+
+        // The invocations of the AI Manager are readable through the client.
+        var invocations = await client.ListAiInvocationsAsync();
+
+        var record = Assert.Single(invocations.Items);
+
+        Assert.Equal(started.InstanceId, record.InstanceId);
+        Assert.Equal("manager-review", record.StepKey);
+        Assert.Equal("a-small-model", record.ModelId);
+        Assert.True(record.Succeeded);
     }
 
     [Fact]

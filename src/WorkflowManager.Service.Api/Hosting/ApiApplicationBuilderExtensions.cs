@@ -49,13 +49,13 @@ public static class ApiApplicationBuilderExtensions
         app.MapApprovalEndpoints();
         app.MapAclEndpoints();
         app.MapAuditEndpoints();
+        app.MapAiInvocationEndpoints();
         app.MapJobEndpoints();
         app.MapUserGroupEndpoints();
         app.MapMobileEndpoints();
 
         app.MapHub<WorkflowHub>(WorkflowHubContract.Path);
 
-        // The scheduler's dashboard is only for the administrators.
         // The scheduler's dashboard is only for the administrators.
         app.MapHangfireDashboardWithAuthorizationPolicy(
             ApiServiceCollectionExtensions.AdministratorPolicy,

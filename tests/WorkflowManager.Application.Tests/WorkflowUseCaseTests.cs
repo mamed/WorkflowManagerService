@@ -210,6 +210,87 @@ public class WorkflowUseCaseTests
     }
 
     [Fact]
+    public async Task A_step_that_asks_the_ai_manager_leaves_a_record_of_the_invocation()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                AiEvaluation = new AiEvaluationInstruction
+                {
+                    Prompt = "Is this invoice within the limit?",
+                    TaskType = "classification",
+                },
+            },
+            CancellationToken.None);
+
+        // The invocation is recorded in the outbox: the platform asked, and the record says
+        // which model answered.
+        var record = Assert.Single(
+            host.Outbox.Messages,
+            message => message.MessageType == "AiManagerInvocationRecorded");
+
+        Assert.Equal("Recorded", record.Status);
+        Assert.Equal("tenant-1", record.TenantId);
+        Assert.Contains("a-small-model", record.Payload, StringComparison.Ordinal);
+        Assert.Contains("classification", record.Payload, StringComparison.Ordinal);
+
+        // The prompt is the caller's data: the record says how big it was, not what it said.
+        Assert.DoesNotContain("within the limit", record.Payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_step_whose_evaluation_failed_leaves_a_record_of_the_invocation()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        host.AiManager.Answer = new AiEvaluationResult
+        {
+            Succeeded = false,
+            FailureReason = "the model is not available",
+        };
+
+        var started = await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                AiEvaluation = new AiEvaluationInstruction
+                {
+                    Prompt = "Is this invoice within the limit?",
+                    TaskType = "classification",
+                },
+            },
+            CancellationToken.None);
+
+        // The call was made and it failed: the record says so.
+        var record = Assert.Single(
+            host.Outbox.Messages,
+            message => message.MessageType == "AiManagerInvocationRecorded");
+
+        Assert.Contains("the model is not available", record.Payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_step_whose_evaluation_failed_fails_the_workflow()
     {
         using var host = new TestHost();

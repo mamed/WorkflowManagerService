@@ -21,7 +21,13 @@ public sealed record OutboxMessage
 
     public string TenantId { get; init; } = string.Empty;
 
-    /// <summary>Pending, Published or Failed.</summary>
+    /// <summary>
+    /// Pending, Published, Failed, or Recorded.
+    /// </summary>
+    /// <remarks>
+    /// A recorded message is not a delivery: it is the trail of something that happened -
+    /// an invocation of the AI Manager - and it waits in the outbox to be read.
+    /// </remarks>
     public string Status { get; init; } = "Pending";
 
     public int Attempts { get; init; }
@@ -41,4 +47,27 @@ public sealed record OutboxMessage
             TenantId = tenantId,
             Status = "Pending",
         };
+
+    /// <summary>
+    /// A message that is a record and not a delivery: it is written in the transaction of
+    /// the request and read afterwards, and it is never carried to the clients.
+    /// </summary>
+    public static OutboxMessage Record(
+        string messageType,
+        string payload,
+        DateTimeOffset occurredAtUtc,
+        string correlationId,
+        string tenantId) =>
+        new()
+        {
+            MessageType = messageType,
+            Payload = payload,
+            OccurredAtUtc = occurredAtUtc,
+            CorrelationId = correlationId,
+            TenantId = tenantId,
+            Status = RecordedStatus,
+        };
+
+    /// <summary>The status of a message that is a record and not a delivery.</summary>
+    public const string RecordedStatus = "Recorded";
 }
