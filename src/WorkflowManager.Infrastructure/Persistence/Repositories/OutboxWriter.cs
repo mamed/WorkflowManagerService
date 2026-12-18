@@ -1,4 +1,3 @@
-using System.Text.Json;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Auditing;
 using WorkflowManager.Infrastructure.Persistence.Entities;

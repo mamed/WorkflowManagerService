@@ -22,7 +22,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_recurring_job_is_scheduled_and_its_status_is_read()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -61,7 +61,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
             statusBody.GetProperty("status").GetInt32());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_caller_without_the_permission_cannot_schedule_a_job()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -79,7 +79,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_job_without_a_delay_and_without_a_cron_runs_at_once()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -100,7 +100,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
             $"The service answered with {(int)response.StatusCode}: {body}");
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_job_with_a_negative_delay_is_refused()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -129,7 +129,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     /// its handler takes the database from that scope. A host whose server did not use that
     /// activator would run the job with the wrong scope - or not at all.
     /// </remarks>
-    [Fact]
+    [PostgresFact]
     public async Task The_scheduler_of_the_host_runs_the_job_of_the_platform()
     {
         using var client = _factory.CreateAuthenticatedClient();

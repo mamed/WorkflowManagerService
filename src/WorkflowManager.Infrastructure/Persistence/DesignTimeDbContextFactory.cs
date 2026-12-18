@@ -8,14 +8,18 @@ namespace WorkflowManager.Infrastructure.Persistence;
 /// </summary>
 public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<WorkflowManagerDbContext>
 {
-    private const string FallbackConnectionString =
-        "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=change-me-local-only";
-
     public WorkflowManagerDbContext CreateDbContext(string[] args)
     {
-        var connectionString =
-            Environment.GetEnvironmentVariable("ConnectionStrings__WorkflowManager") ??
-            FallbackConnectionString;
+        // The tools of the database work on the database of the deployment: the address
+        // is named, and nothing is guessed.
+        var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__WorkflowManager");
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "The connection string of the platform is not set. Name it in the environment " +
+                "under 'ConnectionStrings__WorkflowManager' before the tools of the database are used.");
+        }
 
         var options = new DbContextOptionsBuilder<WorkflowManagerDbContext>()
             .UseNpgsql(connectionString)

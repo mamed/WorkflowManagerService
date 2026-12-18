@@ -85,15 +85,16 @@ public sealed class ElsaWorkflowEngineAdapter(
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentException.ThrowIfNullOrWhiteSpace(stepKey);
 
-        var input = new Dictionary<string, object>
-        {
-            ["stepKey"] = stepKey,
-        };
+        var input = new Dictionary<string, object>();
 
         foreach (var entry in context)
         {
             input[entry.Key] = entry.Value ?? string.Empty;
         }
+
+        // The step is the platform's own: a context that carries a name of its own does
+        // not take the place of the step that is being advanced.
+        input["stepKey"] = stepKey;
 
         var client = await runtime.CreateClientAsync(instance.RequireEngineInstance(), cancellationToken);
 

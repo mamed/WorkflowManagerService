@@ -268,9 +268,12 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
 
     public async Task SaveAsync(AccessControlList acl, CancellationToken cancellationToken)
     {
-        var entity = await context.Acls
-            .Include(stored => stored.Entries)
-            .FirstOrDefaultAsync(stored => stored.Id == acl.Id, cancellationToken);
+        // The tracked row comes first: a list that was added in this unit of work is not
+        // in the database yet, so the query alone would add it a second time.
+        var entity = context.Acls.Local.FirstOrDefault(stored => stored.Id == acl.Id)
+            ?? await context.Acls
+                .Include(stored => stored.Entries)
+                .FirstOrDefaultAsync(stored => stored.Id == acl.Id, cancellationToken);
 
         if (entity is null)
         {

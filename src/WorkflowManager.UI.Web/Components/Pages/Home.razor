@@ -116,6 +116,7 @@
         CheckpointRecordedEvent checkpoint => checkpoint.InstanceId.ToString(),
         ApprovalRequestedEvent requested => requested.InstanceId.ToString(),
         ApprovalResolvedEvent resolved => resolved.InstanceId.ToString(),
+        ExecutiveAlertRaisedEvent alert => alert.InstanceId.ToString(),
         _ => string.Empty,
     };
 }

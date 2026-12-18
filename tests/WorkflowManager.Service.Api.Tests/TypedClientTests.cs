@@ -32,7 +32,7 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task The_client_publishes_a_definition_and_reads_it_back()
     {
         var client = await CreateClientAsync("Workflow.Definition.Write", "Workflow.Definition.Read");
@@ -81,7 +81,7 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("Invoice approval, revised", updated.Name);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_client_runs_the_whole_life_of_a_workflow()
     {
         var client = await CreateClientAsync(
@@ -170,7 +170,7 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Contains(instances.Items, instance => instance.Id == started.InstanceId);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_client_publishes_a_list_of_access_control_and_reads_the_trail()
     {
         var client = await CreateClientAsync("Workflow.Acl.Manage", "Workflow.Audit.Read");
@@ -207,7 +207,7 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Contains(trail.Items, record => record.Action == "Workflow.Acl.Save");
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_client_reads_the_invocations_of_the_ai_manager()
     {
         var client = await CreateClientAsync(
@@ -255,7 +255,7 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.True(record.Succeeded);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_client_schedules_a_job_and_reads_its_state()
     {
         var client = await CreateClientAsync("Workflow.Job.Manage");

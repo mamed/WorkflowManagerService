@@ -41,7 +41,7 @@ public class HangfireIntegrationTests
         // executed first and the server would report the wrong job.
         PostgresDatabase.ResetSchedulerTables();
 
-        JobActivator.Current = new ServiceProviderJobActivator(provider);
+        using var activator = new ScopedJobActivator(provider);
 
         using var server = new BackgroundJobServer(
             new BackgroundJobServerOptions { WorkerCount = 1, Queues = ["default"] },
@@ -96,7 +96,7 @@ public class HangfireIntegrationTests
 
         PostgresDatabase.ResetSchedulerTables();
 
-        JobActivator.Current = new ServiceProviderJobActivator(provider);
+        using var activator = new ScopedJobActivator(provider);
 
         using var server = new BackgroundJobServer(
             new BackgroundJobServerOptions { WorkerCount = 1, Queues = ["default"] },
@@ -153,7 +153,7 @@ public class HangfireIntegrationTests
                 new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(1) }),
             new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(1) });
 
-        JobActivator.Current = new ServiceProviderJobActivator(provider);
+        using var activator = new ScopedJobActivator(provider);
 
         var client = new BackgroundJobClient(storage);
         var jobId = client.Create(

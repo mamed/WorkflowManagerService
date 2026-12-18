@@ -29,7 +29,7 @@ public class OutboxDispatchJobHandlerTests
         // The path the scheduler's worker takes: the dispatcher finds the handler by the
         // name of the job.
         var dispatcher = new WorkflowJobDispatcher(
-            [new OutboxDispatchJobHandler(new OutboxDispatcher(context, [publisher]))]);
+            [new OutboxDispatchJobHandler(new OutboxDispatcher(context, [publisher], new TestClock(TestDatabaseConnection.Now())))]);
 
         await dispatcher.ExecuteAsync(
             WorkflowJobNames.OutboxDispatch,
@@ -53,7 +53,7 @@ public class OutboxDispatchJobHandlerTests
         var publisher = new RecordingPublisher();
 
         var dispatcher = new WorkflowJobDispatcher(
-            [new OutboxDispatchJobHandler(new OutboxDispatcher(context, [publisher]))]);
+            [new OutboxDispatchJobHandler(new OutboxDispatcher(context, [publisher], new TestClock(TestDatabaseConnection.Now())))]);
 
         await dispatcher.ExecuteAsync(
             WorkflowJobNames.OutboxDispatch,
@@ -74,7 +74,7 @@ public class OutboxDispatchJobHandlerTests
         var publisher = new RecordingPublisher();
 
         var dispatcher = new WorkflowJobDispatcher(
-            [new OutboxDispatchJobHandler(new OutboxDispatcher(context, [publisher]))]);
+            [new OutboxDispatchJobHandler(new OutboxDispatcher(context, [publisher], new TestClock(TestDatabaseConnection.Now())))]);
 
         // A payload that says something that is not a number does not stop the job.
         await dispatcher.ExecuteAsync(

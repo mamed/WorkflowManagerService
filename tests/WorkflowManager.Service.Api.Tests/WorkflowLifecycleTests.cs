@@ -30,7 +30,7 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task Publishing_a_definition_needs_the_permission()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -58,7 +58,7 @@ public class WorkflowLifecycleTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Empty(definitions);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_definition_is_published_and_its_workflow_runs_in_the_engine()
     {
         using var client = _factory.CreateAuthenticatedClient();

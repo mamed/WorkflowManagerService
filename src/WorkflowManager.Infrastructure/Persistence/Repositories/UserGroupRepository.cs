@@ -103,8 +103,11 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
 
     public async Task SaveUserAsync(User user, CancellationToken cancellationToken)
     {
-        var entity = await context.Users
-            .FirstOrDefaultAsync(stored => stored.UserId == user.UserId, cancellationToken);
+        // The tracked row comes first: a user that was added in this unit of work is not
+        // in the database yet, so the query alone would add it a second time.
+        var entity = context.Users.Local.FirstOrDefault(stored => stored.UserId == user.UserId)
+            ?? await context.Users
+                .FirstOrDefaultAsync(stored => stored.UserId == user.UserId, cancellationToken);
 
         if (entity is null)
         {
@@ -120,8 +123,9 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
 
     public async Task SaveGroupAsync(Group group, CancellationToken cancellationToken)
     {
-        var entity = await context.Groups
-            .FirstOrDefaultAsync(stored => stored.GroupId == group.GroupId, cancellationToken);
+        var entity = context.Groups.Local.FirstOrDefault(stored => stored.GroupId == group.GroupId)
+            ?? await context.Groups
+                .FirstOrDefaultAsync(stored => stored.GroupId == group.GroupId, cancellationToken);
 
         if (entity is null)
         {
@@ -137,10 +141,14 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
 
     public async Task SaveGroupMemberAsync(GroupMember membership, CancellationToken cancellationToken)
     {
-        var exists = await context.GroupMembers
-            .AnyAsync(
-                stored => stored.GroupId == membership.GroupId && stored.UserId == membership.UserId,
-                cancellationToken);
+        // The tracked row comes first: a membership that was added in this unit of work is
+        // not in the database yet.
+        var exists = context.GroupMembers.Local.Any(
+                stored => stored.GroupId == membership.GroupId && stored.UserId == membership.UserId)
+            || await context.GroupMembers
+                .AnyAsync(
+                    stored => stored.GroupId == membership.GroupId && stored.UserId == membership.UserId,
+                    cancellationToken);
 
         if (!exists)
         {
@@ -162,6 +170,11 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         var stored = await context.GroupMembers
             .Where(membership => membership.UserId == userId)
             .ToListAsync(cancellationToken);
+
+        // The rows that were added in this unit of work are not in the database yet: they
+        // are part of the list, so they are pruned with it.
+        stored.AddRange(context.GroupMembers.Local
+            .Where(membership => string.Equals(membership.UserId, userId, StringComparison.Ordinal)));
 
         var tenantGroupIds = await context.Groups
             .Where(group => group.TenantId == tenantId)
@@ -208,6 +221,11 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         var stored = await context.UserRoles
             .Where(role => role.UserId == userId)
             .ToListAsync(cancellationToken);
+
+        // The rows that were added in this unit of work are not in the database yet: they
+        // are part of the list, so they are pruned with it.
+        stored.AddRange(context.UserRoles.Local
+            .Where(role => string.Equals(role.UserId, userId, StringComparison.Ordinal)));
 
         foreach (var role in stored)
         {

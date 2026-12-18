@@ -172,6 +172,8 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status", "AssignedUserId");
 
+                    b.HasIndex("Status", "ExpiresAtUtc");
+
                     b.ToTable("approval_tasks", "workflow_mgr");
                 });
 
@@ -364,6 +366,8 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.HasIndex("CorrelationId");
 
                     b.HasIndex("Status", "OccurredAtUtc");
+
+                    b.HasIndex("TenantId", "MessageType", "OccurredAtUtc");
 
                     b.ToTable("outbox_messages", "workflow_mgr");
                 });

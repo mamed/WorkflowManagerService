@@ -86,7 +86,6 @@ public sealed class HangfireBackgroundJobScheduler(
         ArgumentNullException.ThrowIfNull(payload);
 
         var recurringJobId = RecurringJobId(jobName, cronExpression);
-        var serialized = WorkflowJobPayload.Serialize(payload);
 
         var job = CreateJob(jobName, payload);
 
@@ -189,8 +188,11 @@ public sealed class HangfireBackgroundJobScheduler(
     /// </summary>
     private static BackgroundJobStatus MapState(string? state)
     {
-        if (string.Equals(state, EnqueuedState.StateName, StringComparison.Ordinal))
+        if (string.Equals(state, EnqueuedState.StateName, StringComparison.Ordinal)
+            || string.Equals(state, ProcessingState.StateName, StringComparison.Ordinal))
         {
+            // A job that is being worked on is a job that is on its way: the domain
+            // knows it as enqueued.
             return BackgroundJobStatus.Enqueued;
         }
 

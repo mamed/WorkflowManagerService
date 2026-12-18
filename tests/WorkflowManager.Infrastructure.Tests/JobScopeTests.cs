@@ -103,7 +103,7 @@ public class JobScopeTests
 
         PostgresDatabase.ResetSchedulerTables();
 
-        JobActivator.Current = new ServiceProviderJobActivator(provider);
+        using var activator = new ScopedJobActivator(provider);
 
         using var server = new BackgroundJobServer(
             new BackgroundJobServerOptions { WorkerCount = 2, Queues = ["default"] },
@@ -168,7 +168,7 @@ public class JobScopeTests
 
         PostgresDatabase.ResetSchedulerTables();
 
-        JobActivator.Current = new ServiceProviderJobActivator(provider);
+        using var activator = new ScopedJobActivator(provider);
 
         using var server = new BackgroundJobServer(
             new BackgroundJobServerOptions { WorkerCount = 2, Queues = ["default"] },

@@ -25,7 +25,7 @@ public class AiEvaluationStepTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_step_asks_the_ai_manager_for_an_evaluation()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -72,7 +72,7 @@ public class AiEvaluationStepTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("1042", asked.Context["invoice"]);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_step_whose_evaluation_failed_fails_the_workflow()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -124,7 +124,7 @@ public class AiEvaluationStepTests : IClassFixture<ApiFactory>, IAsyncLifetime
     /// The invocations of the AI Manager are recorded in the outbox, and they are read
     /// through the API.
     /// </summary>
-    [Fact]
+    [PostgresFact]
     public async Task The_invocations_of_the_ai_manager_are_read_through_the_api()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -180,7 +180,7 @@ public class AiEvaluationStepTests : IClassFixture<ApiFactory>, IAsyncLifetime
     /// property of the contract that the service does not read is a property the client
     /// sets and the service ignores.
     /// </remarks>
-    [Fact]
+    [PostgresFact]
     public void Every_property_of_the_contract_has_a_counterpart_in_the_request_of_the_service()
     {
         AssertContractFits(

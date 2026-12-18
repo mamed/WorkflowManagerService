@@ -37,6 +37,9 @@ public sealed class EngineHost : IAsyncDisposable
 
     public static async Task<EngineHost> StartAsync()
     {
+        // The database of the tests has to be there before the engine writes to it.
+        TestDatabase.EnsureReady();
+
         var services = new ServiceCollection();
 
         services.AddLogging();
@@ -118,10 +121,12 @@ public sealed class EngineHost : IAsyncDisposable
                 return;
             }
 
-            await using var runtimeContext = Get<RuntimeElsaDbContext>();
+            // The contexts belong to the scope of the host: they are not disposed here,
+            // or the scope would find a context that is already closed.
+            var runtimeContext = Get<RuntimeElsaDbContext>();
             await runtimeContext.Database.MigrateAsync();
 
-            await using var managementContext = Get<ManagementElsaDbContext>();
+            var managementContext = Get<ManagementElsaDbContext>();
             await managementContext.Database.MigrateAsync();
 
             _migrated = true;

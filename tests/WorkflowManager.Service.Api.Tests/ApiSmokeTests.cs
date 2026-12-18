@@ -25,7 +25,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_request_without_a_token_is_refused()
     {
         using var client = _factory.CreateClient();
@@ -35,7 +35,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_request_without_the_permission_is_forbidden()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -52,7 +52,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
             $"The service answered with {body}");
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_request_with_the_permission_is_answered()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -63,7 +63,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_successful_request_leaves_an_audit_record()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -80,7 +80,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("user-1", audits[0]["ActorUserId"]);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_refused_request_leaves_an_audit_record()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -93,7 +93,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("Denied", audits[0]["Outcome"]);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_tenant_of_the_token_wins_over_the_one_in_the_request()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -130,7 +130,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Contains(definitions, definition => (string?)definition["TenantId"] == "tenant-other");
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_health_endpoint_answers()
     {
         using var client = _factory.CreateClient();
@@ -140,7 +140,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_hub_refuses_an_unauthenticated_connection()
     {
         using var client = _factory.CreateClient();
@@ -152,7 +152,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
             $"The hub answered with {(int)response.StatusCode}.");
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_handshake_of_the_hub_is_a_post()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -164,7 +164,7 @@ public class ApiSmokeTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_scheduler_dashboard_is_closed_to_the_public()
     {
         using var client = _factory.CreateClient();

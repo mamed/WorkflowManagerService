@@ -87,5 +87,9 @@ public sealed class ApprovalTaskEntityConfiguration : IEntityTypeConfiguration<A
             .OnDelete(DeleteBehavior.Cascade);
         builder.HasIndex(task => new { task.Status, task.AssignedUserId });
         builder.HasIndex(task => new { task.Status, task.AssignedGroupId });
+
+        // The gates that waited for their deadline are read by their state and by the
+        // deadline they carry.
+        builder.HasIndex(task => new { task.Status, task.ExpiresAtUtc });
     }
 }

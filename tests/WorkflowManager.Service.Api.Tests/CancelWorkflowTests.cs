@@ -27,7 +27,7 @@ public class CancelWorkflowTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_workflow_is_cancelled_and_the_clients_hear_it()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -103,7 +103,7 @@ public class CancelWorkflowTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(WorkflowStatus.Cancelled, raised.Status);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_caller_without_the_permission_cannot_cancel_a_workflow()
     {
         using var client = _factory.CreateAuthenticatedClient();

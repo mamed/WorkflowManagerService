@@ -28,7 +28,7 @@ public class TenantlessCallerTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_token_without_a_tenant_is_refused()
     {
         using var client = _factory.CreateClient();
@@ -44,7 +44,7 @@ public class TenantlessCallerTests : IClassFixture<ApiFactory>, IAsyncLifetime
             $"The service answered with {(int)response.StatusCode}.");
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_token_without_a_tenant_writes_nothing()
     {
         using var client = _factory.CreateClient();

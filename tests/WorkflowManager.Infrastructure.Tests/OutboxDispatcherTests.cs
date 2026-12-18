@@ -38,7 +38,7 @@ public class OutboxDispatcherTests
         await context.SaveChangesAsync(CancellationToken.None);
 
         var publisher = new RecordingPublisher();
-        var dispatcher = new OutboxDispatcher(context, [publisher]);
+        var dispatcher = new OutboxDispatcher(context, [publisher], new TestClock(TestDatabaseConnection.Now()));
 
         var published = await dispatcher.DispatchPendingAsync(10, CancellationToken.None);
 
@@ -69,7 +69,7 @@ public class OutboxDispatcherTests
 
         await context.SaveChangesAsync(CancellationToken.None);
 
-        var failing = new OutboxDispatcher(context, [new FailingPublisher()]);
+        var failing = new OutboxDispatcher(context, [new FailingPublisher()], new TestClock(TestDatabaseConnection.Now()));
         var published = await failing.DispatchPendingAsync(10, CancellationToken.None);
 
         // The message is not lost: it stays pending and the attempt is counted.
@@ -81,7 +81,7 @@ public class OutboxDispatcherTests
         Assert.NotNull(afterFailure.LastError);
 
         // The next round publishes it.
-        var working = new OutboxDispatcher(context, [new RecordingPublisher()]);
+        var working = new OutboxDispatcher(context, [new RecordingPublisher()], new TestClock(TestDatabaseConnection.Now()));
         var retried = await working.DispatchPendingAsync(10, CancellationToken.None);
 
         Assert.Equal(1, retried);
@@ -110,7 +110,7 @@ public class OutboxDispatcherTests
 
         await context.SaveChangesAsync(CancellationToken.None);
 
-        var failing = new OutboxDispatcher(context, [new FailingPublisher()]);
+        var failing = new OutboxDispatcher(context, [new FailingPublisher()], new TestClock(TestDatabaseConnection.Now()));
         var published = await failing.DispatchPendingAsync(10, CancellationToken.None);
 
         Assert.Equal(0, published);
@@ -141,7 +141,7 @@ public class OutboxDispatcherTests
 
         await context.SaveChangesAsync(CancellationToken.None);
 
-        var failing = new OutboxDispatcher(context, [new LongFailurePublisher()]);
+        var failing = new OutboxDispatcher(context, [new LongFailurePublisher()], new TestClock(TestDatabaseConnection.Now()));
         await failing.DispatchPendingAsync(10, CancellationToken.None);
 
         var stored = await context.OutboxMessages.SingleAsync();
@@ -169,7 +169,7 @@ public class OutboxDispatcherTests
 
         await context.SaveChangesAsync(CancellationToken.None);
 
-        var dispatcher = new OutboxDispatcher(context, [new CancellingPublisher()]);
+        var dispatcher = new OutboxDispatcher(context, [new CancellingPublisher()], new TestClock(TestDatabaseConnection.Now()));
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
             dispatcher.DispatchPendingAsync(10, CancellationToken.None));
@@ -207,8 +207,8 @@ public class OutboxDispatcherTests
 
         var publisher = new RecordingPublisher();
 
-        var firstDispatcher = new OutboxDispatcher(firstContext, [publisher]);
-        var secondDispatcher = new OutboxDispatcher(secondContext, [publisher]);
+        var firstDispatcher = new OutboxDispatcher(firstContext, [publisher], new TestClock(TestDatabaseConnection.Now()));
+        var secondDispatcher = new OutboxDispatcher(secondContext, [publisher], new TestClock(TestDatabaseConnection.Now()));
 
         var claimed = await firstDispatcher.DispatchPendingAsync(10, CancellationToken.None);
         var rest = await secondDispatcher.DispatchPendingAsync(10, CancellationToken.None);
