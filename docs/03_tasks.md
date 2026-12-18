@@ -81,10 +81,13 @@ forked from `develop` and merged back into it behind the gate of the suite and o
 | `T-034` | done | The traces and the metrics carry `service.name`; an OTLP endpoint that already ends with `/v1/traces` (or `/v1/metrics`) is not given the path twice; the logs are flushed when the host shuts down (`Log.CloseAndFlush()`); the documents of the mobile surface and of the specification match the transport and the routes that are implemented. Tests: `Infrastructure.Tests/ObservabilityTests.cs` (6), `Service.Api.Tests/ApiSmokeTests.cs` (the handshake of the hub is a POST). |
 | `T-035` | done — defect confirmed and fixed | The finding `[F-044]` is **confirmed**: with `X-Forwarded-Proto: https` and `X-Forwarded-Host: portal.example.com`, the challenge of the identity provider carried `redirect_uri=http://localhost/signin-oidc` (the scheme of the container and its address), and the portal answered the client with a redirect to https although the client was already on https. The portal now believes the proxy (`UseForwardedHeaders()`, the proxies of the deployment named in `Forwarded:KnownProxies`), and the challenge carries `redirect_uri=https://portal.example.com/signin-oidc`. Tests: `UI.Web.Tests/ProxyForwardingTests.cs` (2) — both fail without the fix. |
 
-> **Note — the change of the workflow of the CI is on a local branch only.** The token of this host
-> has no `workflow` scope, so `.github/workflows/ci.yml` cannot be pushed to GitHub. The change is
-> committed on the local branch `feature/WM-62-ci-workflow` (`06b3471`) and has to be pushed with a
-> token that carries the scope.
+> **Note — the workflow of the CI is on GitHub and green.** The token of this host was given the
+> `workflow` scope, the branch `feature/WM-62-ci-workflow` was pushed and merged (PR #123), and the
+> runs on `develop` and `master` pass. Three defects that only a fresh database shows were fixed on
+> the way: the test of the scheduling of the host waited for the cron of the default and not for the
+> cron the test host schedules (`WM-65`), the clicks of the console could hit the handler of a
+> render tree that is gone (`WM-66`), and the engine lock tests connected to a database that they
+> did not create (`WM-67`).
 
 
 ### Decisions taken (2026-12-18)
