@@ -38,8 +38,11 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
     public Task<IReadOnlyList<WorkflowInstance>> ListOverdueAsync(
         DateTimeOffset now,
         int batchSize,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
+        CancellationToken cancellationToken)
+    {
+        LastBatchSize = batchSize;
+
+        return Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
             .Where(instance =>
                 instance.DueAtUtc is { } due
                 && due <= now
@@ -47,6 +50,7 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
             .OrderBy(instance => instance.DueAtUtc)
             .Take(batchSize)
             .ToArray());
+    }
 
     public Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
         string tenantId,
@@ -80,11 +84,25 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
                 string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal))
             .ToArray());
 
+    /// <summary>
+    /// The failure the write of one instance reports. The instances behind it are written
+    /// all the same.
+    /// </summary>
+    public Dictionary<Guid, Exception> SaveFailures { get; } = [];
+
+    /// <summary>The batch size the last list of the overdue workflows was read with.</summary>
+    public int LastBatchSize { get; private set; }
+
     public Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
     {
         if (SaveFailure is not null)
         {
             throw SaveFailure;
+        }
+
+        if (SaveFailures.TryGetValue(instance.Id, out var failure))
+        {
+            throw failure;
         }
 
         Instances[instance.Id] = instance;
@@ -157,16 +175,34 @@ public sealed class FakeApprovalRepository : IApprovalRepository
     public Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
         DateTimeOffset now,
         int batchSize,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+        CancellationToken cancellationToken)
+    {
+        LastBatchSize = batchSize;
+
+        return Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
             .Where(task =>
                 task.Status == ApprovalStatus.Pending &&
                 task.ExpiresAtUtc is { } expiry &&
                 expiry <= now)
             .ToArray());
+    }
+
+    /// <summary>
+    /// The failure the write of one gate reports. The gates behind it are written all the
+    /// same.
+    /// </summary>
+    public Dictionary<Guid, Exception> SaveFailures { get; } = [];
+
+    /// <summary>The batch size the last list of the expired gates was read with.</summary>
+    public int LastBatchSize { get; private set; }
 
     public Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationToken)
     {
+        if (SaveFailures.TryGetValue(approvalTask.Id, out var failure))
+        {
+            throw failure;
+        }
+
         Tasks[approvalTask.Id] = approvalTask;
         return Task.CompletedTask;
     }
