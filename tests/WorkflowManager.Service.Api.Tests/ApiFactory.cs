@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Application.Jobs;
 
 namespace WorkflowManager.Service.Api.Tests;
 
@@ -84,6 +85,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         // for the round of the scheduler.
         builder.UseSetting("Jobs:QueuePollInterval", "00:00:01");
         builder.UseSetting("Jobs:SchedulePollingInterval", "00:00:01");
+
+        // The recurring jobs of the platform do not run while the tests work on the same
+        // tables: a job of the host would read and write them in the middle of a test,
+        // and the test would see rows that belong to another one. The tests carry the
+        // messages out themselves.
+        builder.UseSetting("Jobs:OutboxDispatchCron", "0 0 1 1 *");
+        builder.UseSetting("Jobs:SlaCheckCron", "0 0 1 1 *");
+        builder.UseSetting("Jobs:ApprovalExpiryCron", "0 0 1 1 *");
 
         builder.ConfigureLogging(logging => logging
             .AddProvider(new ConsoleTestLoggerProvider())
@@ -190,8 +199,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// The rows of a table, for the assertions.
     /// </summary>
     public IReadOnlyList<Dictionary<string, object?>> Query(string sql)
-    {
-        using var connection = new NpgsqlConnection(_connectionString);
+    {        using var connection = new NpgsqlConnection(_connectionString);
         connection.Open();
 
         using var command = connection.CreateCommand();
@@ -212,5 +220,27 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// Carries the messages of the outbox out to the clients.
+    /// </summary>
+    /// <remarks>
+    /// The recurring job of the platform does this every ten seconds. A test does not wait
+    /// for a round of the scheduler - and the job of the host must not run while the tests
+    /// work on the same tables - so the test carries the messages out itself, through the
+    /// job of the platform.
+    /// </remarks>
+    public async Task DispatchOutboxAsync()
+    {
+        using var scope = Services.CreateScope();
+
+        var handler = scope.ServiceProvider
+            .GetServices<IWorkflowJobHandler>()
+            .Single(handler => handler.JobName == WorkflowJobNames.OutboxDispatch);
+
+        await handler.ExecuteAsync(
+            new Dictionary<string, string?>(),
+            CancellationToken.None);
     }
 }

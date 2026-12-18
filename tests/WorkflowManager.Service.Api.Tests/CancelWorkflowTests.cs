@@ -85,6 +85,10 @@ public class CancelWorkflowTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("Cancelled", instances[0]["Status"]);
         Assert.Equal("the invoice was paid elsewhere", instances[0]["FailureReason"]);
 
+        // The events are written with the state change; the job of the platform carries
+        // them out to the clients.
+        await _factory.DispatchOutboxAsync();
+
         // The client of the tenant hears that the workflow will not run on.
         var finished = await Task.WhenAny(received.Task, Task.Delay(TimeSpan.FromSeconds(30)));
 
