@@ -38,8 +38,11 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
     public Task<IReadOnlyList<WorkflowInstance>> ListOverdueAsync(
         DateTimeOffset now,
         int batchSize,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
+        CancellationToken cancellationToken)
+    {
+        LastBatchSize = batchSize;
+
+        return Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
             .Where(instance =>
                 instance.DueAtUtc is { } due
                 && due <= now
@@ -47,13 +50,33 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
             .OrderBy(instance => instance.DueAtUtc)
             .Take(batchSize)
             .ToArray());
+    }
 
     public Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
         string tenantId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<WorkflowDefinition>>(Definitions.Values
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        DefinitionPages.Add(page);
+
+        return Task.FromResult<IReadOnlyList<WorkflowDefinition>>(Definitions.Values
             .Where(definition => string.Equals(definition.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderBy(definition => definition.Key, StringComparer.Ordinal)
+            .ThenBy(definition => definition.Version)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
             .ToArray());
+    }
+
+    /// <summary>
+    /// The pages the caller asked for, so a test can see that the page was carried to the
+    /// store and not cut afterwards.
+    /// </summary>
+    public List<PageRequest> DefinitionPages { get; } = [];
+
+    public Task<int> CountDefinitionsAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult(Definitions.Values
+            .Count(definition => string.Equals(definition.TenantId, tenantId, StringComparison.Ordinal)));
 
     public Task SaveDefinitionAsync(WorkflowDefinition definition, CancellationToken cancellationToken)
     {
@@ -71,17 +94,47 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
         Task.FromResult(Instances.GetValueOrDefault(instanceId));
 
     public Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
+        string tenantId,
         string correlationId,
+        PageRequest page,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
-            .Where(instance => string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal))
+            .Where(instance =>
+                string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal) &&
+                string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderBy(instance => instance.CreatedAtUtc)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
             .ToArray());
+
+    public Task<int> CountInstancesByCorrelationAsync(
+        string tenantId,
+        string correlationId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Instances.Values
+            .Count(instance =>
+                string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal) &&
+                string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal)));
+
+    /// <summary>
+    /// The failure the write of one instance reports. The instances behind it are written
+    /// all the same.
+    /// </summary>
+    public Dictionary<Guid, Exception> SaveFailures { get; } = [];
+
+    /// <summary>The batch size the last list of the overdue workflows was read with.</summary>
+    public int LastBatchSize { get; private set; }
 
     public Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
     {
         if (SaveFailure is not null)
         {
             throw SaveFailure;
+        }
+
+        if (SaveFailures.TryGetValue(instance.Id, out var failure))
+        {
+            throw failure;
         }
 
         Instances[instance.Id] = instance;
@@ -99,11 +152,19 @@ public sealed class FakeCheckpointRepository : ICheckpointRepository
             .OrderByDescending(checkpoint => checkpoint.Sequence)
             .FirstOrDefault());
 
-    public Task<IReadOnlyList<Checkpoint>> ListAsync(Guid instanceId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<Checkpoint>> ListAsync(
+        Guid instanceId,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Checkpoint>>(Checkpoints
             .Where(checkpoint => checkpoint.InstanceId == instanceId)
             .OrderBy(checkpoint => checkpoint.Sequence)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
             .ToArray());
+
+    public Task<int> CountAsync(Guid instanceId, CancellationToken cancellationToken) =>
+        Task.FromResult(Checkpoints.Count(checkpoint => checkpoint.InstanceId == instanceId));
 
     public Task AddAsync(Checkpoint checkpoint, CancellationToken cancellationToken)
     {
@@ -116,40 +177,89 @@ public sealed class FakeApprovalRepository : IApprovalRepository
 {
     public Dictionary<Guid, ApprovalTask> Tasks { get; } = [];
 
+    /// <summary>
+    /// The tenant of the instance a gate waits on. A gate carries no tenant of its own,
+    /// so the instance carries it - the same way the real repository joins the two.
+    /// </summary>
+    public Dictionary<Guid, string> InstanceTenants { get; } = [];
+
     public Task<ApprovalTask?> GetAsync(Guid approvalTaskId, CancellationToken cancellationToken) =>
         Task.FromResult(Tasks.GetValueOrDefault(approvalTaskId));
 
-    public Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAsync(
+    public Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAndGroupsAsync(
+        string tenantId,
         string userId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
-            .Where(task =>
-                task.Status == ApprovalStatus.Pending &&
-                string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal))
-            .ToArray());
+        IReadOnlyCollection<string> groupIds,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        PendingGroupQueries.Add(groupIds.ToArray());
 
-    public Task<IReadOnlyList<ApprovalTask>> ListPendingForGroupAsync(
-        string groupId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+        return Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
             .Where(task =>
                 task.Status == ApprovalStatus.Pending &&
-                string.Equals(task.AssignedGroupId, groupId, StringComparison.Ordinal))
+                (string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal) ||
+                 (task.AssignedGroupId is not null && groupIds.Contains(task.AssignedGroupId))) &&
+                BelongsToTenant(task, tenantId))
+            .OrderBy(task => task.CreatedAtUtc)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
             .ToArray());
+    }
+
+    /// <summary>
+    /// The groups of every query the caller made: one query for all of them, and not one
+    /// query per group.
+    /// </summary>
+    public List<string[]> PendingGroupQueries { get; } = [];
+
+    public Task<int> CountPendingForUserAndGroupsAsync(
+        string tenantId,
+        string userId,
+        IReadOnlyCollection<string> groupIds,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Tasks.Values
+            .Count(task =>
+                task.Status == ApprovalStatus.Pending &&
+                (string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal) ||
+                 (task.AssignedGroupId is not null && groupIds.Contains(task.AssignedGroupId))) &&
+                BelongsToTenant(task, tenantId)));
+
+    private bool BelongsToTenant(ApprovalTask task, string tenantId) =>
+        InstanceTenants.TryGetValue(task.InstanceId, out var owner) &&
+        string.Equals(owner, tenantId, StringComparison.Ordinal);
 
     public Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
         DateTimeOffset now,
         int batchSize,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+        CancellationToken cancellationToken)
+    {
+        LastBatchSize = batchSize;
+
+        return Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
             .Where(task =>
                 task.Status == ApprovalStatus.Pending &&
                 task.ExpiresAtUtc is { } expiry &&
                 expiry <= now)
             .ToArray());
+    }
+
+    /// <summary>
+    /// The failure the write of one gate reports. The gates behind it are written all the
+    /// same.
+    /// </summary>
+    public Dictionary<Guid, Exception> SaveFailures { get; } = [];
+
+    /// <summary>The batch size the last list of the expired gates was read with.</summary>
+    public int LastBatchSize { get; private set; }
 
     public Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationToken)
     {
+        if (SaveFailures.TryGetValue(approvalTask.Id, out var failure))
+        {
+            throw failure;
+        }
+
         Tasks[approvalTask.Id] = approvalTask;
         return Task.CompletedTask;
     }
@@ -235,11 +345,44 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     public Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken) =>
         Task.FromResult(Users.GetValueOrDefault(userId));
 
-    public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<Group>>(Groups.ToArray());
+    public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken)
+    {
+        ListGroupsCalls++;
 
+        return Task.FromResult<IReadOnlyList<Group>>(Groups
+            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
+            .ToArray());
+    }
+
+    /// <summary>
+    /// How many times the groups of a tenant were read: a sync reads them once.
+    /// </summary>
+    public int ListGroupsCalls { get; private set; }
+
+    public Task<IReadOnlyList<Group>> ListGroupsPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Group>>(Groups
+            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderBy(group => group.Name, StringComparer.Ordinal)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
+            .ToArray());
+
+    public Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult(Groups
+            .Count(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)));
+
+    /// <summary>
+    /// A membership carries no tenant of its own: the group it belongs to carries it.
+    /// </summary>
     public Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(string tenantId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<GroupMember>>(Memberships.ToArray());
+        Task.FromResult<IReadOnlyList<GroupMember>>(Memberships
+            .Where(membership => Groups.Any(group =>
+                string.Equals(group.GroupId, membership.GroupId, StringComparison.Ordinal) &&
+                string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)))
+            .ToArray());
 
     public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(string userId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
@@ -247,9 +390,11 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
             .ToArray());
 
     public Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
+        string tenantId,
         string userId,
         CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlySet<string>>(GroupMembershipResolver.Expand(Groups, Memberships, userId));
+        Task.FromResult<IReadOnlySet<string>>(
+            GroupMembershipResolver.Expand(Groups, Memberships, userId, tenantId));
 
     public Task SaveUserAsync(User user, CancellationToken cancellationToken)
     {
@@ -266,6 +411,63 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     public Task SaveGroupMemberAsync(GroupMember membership, CancellationToken cancellationToken)
     {
         Memberships.Add(membership);
+        return Task.CompletedTask;
+    }
+
+    public Task ReplaceUserMembershipsAsync(
+        string tenantId,
+        string userId,
+        IReadOnlyCollection<string> groupIds,
+        DateTimeOffset joinedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var wanted = new HashSet<string>(groupIds, StringComparer.Ordinal);
+
+        var ofTenant = Groups
+            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
+            .Select(group => group.GroupId)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Memberships.RemoveAll(membership =>
+            string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
+            ofTenant.Contains(membership.GroupId) &&
+            !wanted.Contains(membership.GroupId));
+
+        foreach (var groupId in wanted)
+        {
+            if (!Memberships.Any(membership =>
+                    string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
+                    string.Equals(membership.GroupId, groupId, StringComparison.Ordinal)))
+            {
+                Memberships.Add(GroupMember.Create(groupId, userId, joinedAtUtc));
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task ReplaceUserRolesAsync(
+        string userId,
+        IReadOnlyCollection<string> roleIds,
+        DateTimeOffset grantedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var wanted = new HashSet<string>(roleIds, StringComparer.Ordinal);
+
+        UserRoles.RemoveAll(role =>
+            string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
+            !wanted.Contains(role.RoleId));
+
+        foreach (var roleId in wanted)
+        {
+            if (!UserRoles.Any(role =>
+                    string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
+                    string.Equals(role.RoleId, roleId, StringComparison.Ordinal)))
+            {
+                UserRoles.Add(UserRole.Create(userId, roleId, grantedAtUtc));
+            }
+        }
+
         return Task.CompletedTask;
     }
 }
@@ -380,8 +582,18 @@ public sealed class FakeAuditWriter : IAuditWriter
 {
     public List<AuditEvent> Events { get; } = [];
 
+    /// <summary>
+    /// The failure the writer runs into, when the trail cannot be written.
+    /// </summary>
+    public Exception? Failure { get; set; }
+
     public Task WriteAsync(AuditEvent auditEvent, CancellationToken cancellationToken)
     {
+        if (Failure is not null)
+        {
+            throw Failure;
+        }
+
         Events.Add(auditEvent);
         return Task.CompletedTask;
     }

@@ -44,9 +44,10 @@ public static class TestDatabase
             {
                 command.ExecuteNonQuery();
             }
-            catch (PostgresException)
+            catch (PostgresException failure) when (failure.SqlState == PostgresErrorCodes.DuplicateDatabase)
             {
-                // The database is already there.
+                // The database is already there. Any other failure is a failure of the
+                // server and is not swallowed.
             }
         }
 

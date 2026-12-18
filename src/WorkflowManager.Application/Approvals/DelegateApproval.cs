@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -58,6 +59,8 @@ public sealed record DelegateApprovalResponse(Guid ApprovalTaskId, string? Assig
 
 public sealed class DelegateApprovalHandler(
     IApprovalRepository approvalRepository,
+    IWorkflowRepository repository,
+    ApprovalAssigneePolicy assigneePolicy,
     IActorContext actorContext,
     IClock clock)
     : IRequestHandler<DelegateApprovalRequest, DelegateApprovalResponse>
@@ -67,7 +70,20 @@ public sealed class DelegateApprovalHandler(
         CancellationToken cancellationToken)
     {
         var task = await approvalRepository.GetAsync(request.ApprovalTaskId, cancellationToken)
-            ?? throw new InvalidOperationException($"Approval task {request.ApprovalTaskId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Approval task {request.ApprovalTaskId} does not exist.");
+
+        // A gate carries no tenant of its own: the instance it waits on carries it, and the
+        // gate belongs to the tenant of that instance.
+        var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
+            ?? throw new ResourceNotFoundException($"Workflow instance {task.InstanceId} does not exist.");
+
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
+
+        // Handing a gate on is the same decision as deciding it: only the assignee or a
+        // member of the assigned group may pass it to somebody else.
+        await assigneePolicy.EnsureMayDecideAsync(task, instance.TenantId, cancellationToken);
 
         task.Delegate(
             request.NewAssigneeUserId,

@@ -1,20 +1,29 @@
 using Hangfire;
+using Serilog;
+using WorkflowManager.Service.Api.Health;
 using WorkflowManager.Service.Api.Hosting;
+
+// The container asks the service whether it is ready to serve. The probe answers the
+// question and the service does not start: the image runs the same program for both.
+if (HealthProbe.IsRequested(args))
+{
+    return await HealthProbe.RunAsync(args, CancellationToken.None);
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddWorkflowManagerApi(builder.Configuration);
+builder.Services.AddWorkflowManagerApi(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
 // A containerised stack starts with an empty database; the schema is brought up to date
-// before the first request arrives.
+// before the first request arrives. Several replicas may start at the same time, and the
+// migrations of the platform hold a lock, so they do not run their DDL at the same time.
 if (app.Configuration.GetValue("Database:ApplyMigrations", false))
 {
     using var scope = app.Services.CreateScope();
     var migrator = scope.ServiceProvider.GetRequiredService<WorkflowManager.Infrastructure.Persistence.DatabaseMigrator>();
-    await migrator.MigrateAsync(CancellationToken.None);
-    await migrator.MigrateEngineAsync(CancellationToken.None);
+    await migrator.MigrateAllAsync(CancellationToken.None);
 }
 
 // The scheduler reads its storage from the current one.
@@ -23,53 +32,25 @@ JobStorage.Current = app.Services.GetRequiredService<JobStorage>();
 // The activator of the platform is named in the options of the scheduler's server, not
 // here: Hangfire overwrites the static one when it builds its global configuration,
 // which happens when the server starts - after this line.
-
-// The recurring jobs of the platform: the events it has to carry out to the clients.
-// The scheduler's storage may not be ready when the host starts: the platform says so
-// and starts anyway, because a job that cannot be scheduled must not keep the service
-// from serving the requests it can serve.
-try
-{
-    using var scope = app.Services.CreateScope();
-    var jobs = scope.ServiceProvider.GetRequiredService<WorkflowManager.Application.Jobs.PlatformJobs>();
-
-    await jobs.ScheduleOutboxDispatchAsync(
-        app.Configuration["Jobs:OutboxDispatchCron"]
-            ?? WorkflowManager.Application.Jobs.PlatformJobs.DefaultOutboxDispatchCron,
-        app.Configuration.GetValue(
-            "Jobs:OutboxDispatchBatchSize",
-            WorkflowManager.Application.Jobs.PlatformJobs.DefaultOutboxDispatchBatchSize),
-        CancellationToken.None);
-
-    // The check of the service level: the workflows that are late are reported to the
-    // clients of their tenant.
-    await jobs.ScheduleSlaCheckAsync(
-        app.Configuration["Jobs:SlaCheckCron"]
-            ?? WorkflowManager.Application.Jobs.PlatformJobs.DefaultSlaCheckCron,
-        app.Configuration.GetValue(
-            "Jobs:SlaCheckBatchSize",
-            WorkflowManager.Application.Jobs.PlatformJobs.DefaultSlaCheckBatchSize),
-        CancellationToken.None);
-
-    // The gates that waited for their deadline: the workflow they hold ends.
-    await jobs.ScheduleApprovalExpiryAsync(
-        app.Configuration["Jobs:ApprovalExpiryCron"]
-            ?? WorkflowManager.Application.Jobs.PlatformJobs.DefaultApprovalExpiryCron,
-        app.Configuration.GetValue(
-            "Jobs:ApprovalExpiryBatchSize",
-            WorkflowManager.Application.Jobs.PlatformJobs.DefaultApprovalExpiryBatchSize),
-        CancellationToken.None);
-}
-catch (Exception failure) when (failure is not OperationCanceledException)
-{
-    app.Logger.LogWarning(
-        failure,
-        "The recurring jobs of the platform could not be scheduled. The events of the platform wait for them.");
-}
+//
+// The recurring jobs of the platform are scheduled by a hosted service, not here: the
+// storage of the scheduler may not be ready when the host starts, and the service tries
+// again until every job of the platform is scheduled.
 
 app.UseWorkflowManagerApi();
 
-app.Run();
+try
+{
+    app.Run();
+}
+finally
+{
+    // The logs are written to the store as well as to the console, and the store is
+    // written when the process ends.
+    Log.CloseAndFlush();
+}
+
+return 0;
 
 /// <summary>
 /// The entry point of the API. It is a public type so the tests can host it.

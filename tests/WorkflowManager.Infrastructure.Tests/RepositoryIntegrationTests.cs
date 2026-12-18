@@ -92,7 +92,7 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
         var loadedInstance = await definitions.GetInstanceAsync(instance.Id, CancellationToken.None);
-        var loadedCheckpoints = await checkpoints.ListAsync(instance.Id, CancellationToken.None);
+        var loadedCheckpoints = await checkpoints.ListAsync(instance.Id, new PageRequest(1, 50), CancellationToken.None);
 
         Assert.NotNull(loadedInstance);
         Assert.Equal(WorkflowStatus.Running, loadedInstance!.Status);
@@ -236,7 +236,7 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await definitions.SaveInstanceAsync(instance, CancellationToken.None);
 
         var task = ApprovalTask.Request(instance.Id, "signoff", "user-2", null, Now, null);
-        task.Approve("user-2", "looks good", Now);
+        task.Approve("user-2", "looks good", Now, instance.TenantId, instance.CorrelationId);
 
         await approvals.SaveAsync(task, CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
@@ -296,6 +296,102 @@ public class RepositoryIntegrationTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_scope_chain_resolves_the_scopes_between_the_gate_and_the_tenant()
+    {
+        using var host = new IntegrationTestHost();
+        var acls = host.Get<IAclRepository>();
+        var workflows = host.Get<IWorkflowRepository>();
+        var approvals = host.Get<IApprovalRepository>();
+
+        var definition = WorkflowDefinition.Create(
+            "chain-definition",
+            1,
+            "Chain",
+            "The scopes between the gate and the tenant",
+            "{}",
+            "tenant-chain",
+            Now);
+
+        await workflows.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(
+            definition,
+            "user-1",
+            "corr-chain",
+            null,
+            null,
+            Now);
+
+        await workflows.SaveInstanceAsync(instance, CancellationToken.None);
+
+        var task = ApprovalTask.Request(
+            instance.Id,
+            "gate",
+            "user-1",
+            null,
+            Now,
+            null);
+
+        await approvals.SaveAsync(task, CancellationToken.None);
+
+        await acls.SaveAsync(
+            List(ResourceScope.Tenant, AclRepository.TenantResourceType, "tenant-chain", "tenant-chain"),
+            CancellationToken.None);
+        await acls.SaveAsync(
+            List(ResourceScope.WorkflowDefinition, "WorkflowDefinition", definition.Id.ToString(), "tenant-chain"),
+            CancellationToken.None);
+        await acls.SaveAsync(
+            List(ResourceScope.WorkflowInstance, "WorkflowInstance", instance.Id.ToString(), "tenant-chain"),
+            CancellationToken.None);
+        await acls.SaveAsync(
+            List(ResourceScope.ApprovalTask, "ApprovalTask", task.Id.ToString(), "tenant-chain"),
+            CancellationToken.None);
+
+        // The list of another tenant is not part of the chain.
+        await acls.SaveAsync(
+            List(ResourceScope.WorkflowInstance, "WorkflowInstance", instance.Id.ToString(), "tenant-other"),
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var chain = await acls.GetScopeChainAsync(
+            ResourceScope.ApprovalTask,
+            "ApprovalTask",
+            task.Id.ToString(),
+            "tenant-chain",
+            CancellationToken.None);
+
+        Assert.Equal(4, chain.Count);
+        Assert.Equal(ResourceScope.ApprovalTask, chain[0].Scope);
+        Assert.Equal(ResourceScope.WorkflowInstance, chain[1].Scope);
+        Assert.Equal(ResourceScope.WorkflowDefinition, chain[2].Scope);
+        Assert.Equal(ResourceScope.Tenant, chain[3].Scope);
+    }
+
+    private static AccessControlList List(
+        ResourceScope scope,
+        string resourceType,
+        string resourceId,
+        string tenantId)
+    {
+        var list = AccessControlList.Create(
+            resourceType,
+            resourceId,
+            tenantId,
+            scope,
+            InheritanceMode.Explicit);
+
+        list.AddEntry(AccessControlEntry.Create(
+            SubjectType.User,
+            "user-1",
+            PermissionKey.WorkflowInstanceRead,
+            AclEffect.Allow,
+            0));
+
+        return list;
+    }
+
+    [PostgresFact]
     public async Task The_membership_of_a_user_expands_to_the_ancestor_groups()
     {
         using var host = new IntegrationTestHost();
@@ -314,11 +410,65 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await users.SaveGroupMemberAsync(GroupMember.Create("junior-devs", "user-1", Now), CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        var memberships = await users.GetEffectiveGroupMembershipsAsync("user-1", CancellationToken.None);
+        var memberships = await users.GetEffectiveGroupMembershipsAsync(
+            "tenant-groups",
+            "user-1",
+            CancellationToken.None);
 
         Assert.Contains("junior-devs", memberships);
         Assert.Contains("devs", memberships);
         Assert.Contains("engineering", memberships);
+    }
+
+    [PostgresFact]
+    public async Task The_memberships_of_another_tenant_are_not_returned()
+    {
+        using var host = new IntegrationTestHost();
+        var users = host.Get<IUserGroupRepository>();
+
+        // The group of the other tenant, and a parent that belongs to this tenant: the
+        // parent chain must not cross the boundary.
+        await users.SaveGroupAsync(
+            Group.Create("shared-group", "tenant-groups-b", "Shared", parentGroupId: "tenant-a-parent"),
+            CancellationToken.None);
+        await users.SaveGroupAsync(
+            Group.Create("tenant-a-parent", "tenant-groups-a", "Parent"),
+            CancellationToken.None);
+        await users.SaveUserAsync(
+            User.Create("shared-user", "sub-1", "shared-user", "shared@example.test", "Shared User", "tenant-groups-a"),
+            CancellationToken.None);
+        await users.SaveGroupMemberAsync(
+            GroupMember.Create("shared-group", "shared-user", Now),
+            CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The membership belongs to the group of the other tenant.
+        var memberships = await users.ListMembershipsAsync("tenant-groups-b", CancellationToken.None);
+
+        Assert.Single(memberships);
+
+        var notMine = await users.ListMembershipsAsync("tenant-groups-a", CancellationToken.None);
+
+        Assert.Empty(notMine);
+
+        // The effective membership of the tenant of the user does not include the group of
+        // the other tenant.
+        var effective = await users.GetEffectiveGroupMembershipsAsync(
+            "tenant-groups-a",
+            "shared-user",
+            CancellationToken.None);
+
+        Assert.Empty(effective);
+
+        var own = await users.GetEffectiveGroupMembershipsAsync(
+            "tenant-groups-b",
+            "shared-user",
+            CancellationToken.None);
+
+        Assert.Contains("shared-group", own);
+
+        // The parent chain does not leave the tenant.
+        Assert.DoesNotContain("tenant-a-parent", own);
     }
 
     [PostgresFact]
@@ -369,5 +519,296 @@ public class RepositoryIntegrationTests : IAsyncLifetime
 
         Assert.Equal("Workflow.Approval.Decide", stored.Action);
         Assert.Equal("Succeeded", stored.Outcome);
+    }
+
+    [PostgresFact]
+    public async Task The_definitions_of_the_tenant_are_read_a_page_at_a_time()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        foreach (var key in new[] { "alpha", "beta", "gamma", "delta", "epsilon" })
+        {
+            await repository.SaveDefinitionAsync(
+                WorkflowDefinition.Create(key, 1, key, "d", "{}", "tenant-page", Now),
+                CancellationToken.None);
+        }
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var page = await repository.ListDefinitionsAsync(
+            "tenant-page",
+            new PageRequest(2, 2),
+            CancellationToken.None);
+
+        // The second page of two rows: the third and the fourth definition.
+        Assert.Equal(2, page.Count);
+        Assert.Equal("delta", page[0].Key);
+        Assert.Equal("epsilon", page[1].Key);
+
+        // The store knows how many there are, so the caller knows how many pages there are.
+        Assert.Equal(5, await repository.CountDefinitionsAsync("tenant-page", CancellationToken.None));
+    }
+
+    [PostgresFact]
+    public async Task A_page_beyond_the_last_one_is_empty()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        await repository.SaveDefinitionAsync(
+            WorkflowDefinition.Create("only-one", 1, "Only one", "d", "{}", "tenant-page", Now),
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var page = await repository.ListDefinitionsAsync(
+            "tenant-page",
+            new PageRequest(100, 50),
+            CancellationToken.None);
+
+        Assert.Empty(page);
+        Assert.Equal(1, await repository.CountDefinitionsAsync("tenant-page", CancellationToken.None));
+    }
+
+    [PostgresFact]
+    public async Task The_gates_of_the_user_and_of_the_groups_are_read_with_one_query()
+    {
+        var interceptor = new CountingCommandInterceptor();
+
+        using var host = new IntegrationTestHost(interceptor);
+
+        var definitions = host.Get<IWorkflowRepository>();
+        var approvals = host.Get<IApprovalRepository>();
+
+        var definition = WorkflowDefinition.Create("gate-definition", 1, "G", "d", "{}", "tenant-gate", Now);
+        await definitions.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-gate", null, null, Now);
+        instance.Start(Now);
+        await definitions.SaveInstanceAsync(instance, CancellationToken.None);
+
+        // One gate for the user and one for a group the user belongs to.
+        await approvals.SaveAsync(
+            ApprovalTask.Request(instance.Id, "own", "user-1", null, Now, null),
+            CancellationToken.None);
+        await approvals.SaveAsync(
+            ApprovalTask.Request(instance.Id, "group", null, "devs", Now, null),
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        interceptor.Reset();
+
+        var pending = await approvals.ListPendingForUserAndGroupsAsync(
+            "tenant-gate",
+            "user-1",
+            ["devs", "seniors"],
+            new PageRequest(1, 50),
+            CancellationToken.None);
+
+        Assert.Equal(2, pending.Count);
+
+        // The groups are part of the question: one query, and not one query per group.
+        Assert.Equal(1, interceptor.Commands);
+    }
+
+    [PostgresFact]
+    public async Task The_gates_of_another_tenant_are_not_read()
+    {
+        using var host = new IntegrationTestHost();
+        var approvals = host.Get<IApprovalRepository>();
+        var definitions = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create("other-tenant", 1, "O", "d", "{}", "tenant-other", Now);
+        await definitions.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-other", null, null, Now);
+        instance.Start(Now);
+        await definitions.SaveInstanceAsync(instance, CancellationToken.None);
+
+        await approvals.SaveAsync(
+            ApprovalTask.Request(instance.Id, "own", "user-1", null, Now, null),
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var pending = await approvals.ListPendingForUserAndGroupsAsync(
+            "tenant-gate",
+            "user-1",
+            ["devs"],
+            new PageRequest(1, 50),
+            CancellationToken.None);
+
+        Assert.Empty(pending);
+    }
+
+    public async Task A_write_that_is_flushed_but_not_committed_leaves_no_row()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create(
+            "v-rollback-definition",
+            1,
+            "V",
+            "d",
+            "{}",
+            "tenant-rollback",
+            Now);
+
+        await repository.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-rollback", null, null, Now);
+        instance.Start(Now);
+
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+
+        // The row is written, but the request does not go through.
+        await host.Get<IUnitOfWork>().FlushAsync(CancellationToken.None);
+
+        // The scope ends without a commit: the unit of work undoes the write.
+        await ((IAsyncDisposable)host.Get<IUnitOfWork>()).DisposeAsync();
+
+        await using var verification = await host.Get<IDbContextFactory<Infrastructure.Persistence.WorkflowManagerDbContext>>()
+            .CreateDbContextAsync(CancellationToken.None);
+
+        Assert.Empty(await verification.WorkflowInstances.ToListAsync());
+    }
+
+    [PostgresFact]
+    public async Task A_gate_that_was_decided_by_another_request_is_not_decided_again()
+    {
+        using var host = new IntegrationTestHost();
+        var definitions = host.Get<IWorkflowRepository>();
+        var approvals = host.Get<IApprovalRepository>();
+
+        var definition = WorkflowDefinition.Create("v-gate-definition", 1, "V", "d", "{}", "tenant-gate", Now);
+        await definitions.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-gate", null, null, Now);
+        instance.Start(Now);
+        await definitions.SaveInstanceAsync(instance, CancellationToken.None);
+
+        var task = ApprovalTask.Request(instance.Id, "review", "user-1", null, Now, null);
+        await approvals.SaveAsync(task, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // Two requests read the same gate.
+        using var first = host.CreateScope();
+        using var second = host.CreateScope();
+
+        var firstApprovals = first.ServiceProvider.GetRequiredService<IApprovalRepository>();
+        var secondApprovals = second.ServiceProvider.GetRequiredService<IApprovalRepository>();
+
+        var inFirst = await firstApprovals.GetAsync(task.Id, CancellationToken.None);
+        var inSecond = await secondApprovals.GetAsync(task.Id, CancellationToken.None);
+
+        // The first request decides the gate and commits.
+        inFirst!.Approve("user-1", "looks right", Now, instance.TenantId, instance.CorrelationId);
+        await firstApprovals.SaveAsync(inFirst, CancellationToken.None);
+        await first.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The second request decides what it read before the first one committed: the
+        // decision is refused instead of overwriting the decision of the first one.
+        inSecond!.Approve("user-2", "looks wrong", Now, instance.TenantId, instance.CorrelationId);
+        await secondApprovals.SaveAsync(inSecond, CancellationToken.None);
+
+        await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
+            second.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None));
+
+        await using var verification = await host.Get<IDbContextFactory<Infrastructure.Persistence.WorkflowManagerDbContext>>()
+            .CreateDbContextAsync(CancellationToken.None);
+
+        var stored = await verification.ApprovalTasks.SingleAsync();
+
+        Assert.Equal("Approved", stored.Status);
+        Assert.Equal("user-1", stored.DecidedByUserId);
+    }
+
+    [PostgresFact]
+    public async Task The_id_of_an_audit_record_survives_a_round_trip()
+    {
+        using var host = new IntegrationTestHost();
+
+        var record = AuditEvent.Create(
+            "tenant-1",
+            "corr-1",
+            "Workflow.Instance.Start",
+            "WorkflowInstance",
+            "instance-1",
+            AuditOutcome.Succeeded,
+            Now,
+            "user-1");
+
+        await host.Get<IAuditWriter>().WriteAsync(record, CancellationToken.None);
+
+        var read = await host.Get<IAuditReader>().ListAsync(
+            "tenant-1",
+            new PageRequest(1, 10),
+            CancellationToken.None);
+
+        var stored = Assert.Single(read);
+        Assert.Equal(record.EventId, stored.EventId);
+        Assert.Equal("corr-1", stored.CorrelationId);
+        Assert.Equal("user-1", stored.ActorUserId);
+    }
+
+    [PostgresFact]
+    public async Task A_group_the_user_was_taken_out_of_is_pruned()
+    {
+        using var host = new IntegrationTestHost();
+        var users = host.Get<IUserGroupRepository>();
+
+        await users.SaveUserAsync(
+            User.Create("user-1", "subject-1", "fekry", "fekry@example.test", "Fekry", "tenant-1"),
+            CancellationToken.None);
+        await users.SaveGroupAsync(Group.Create("group-1", "tenant-1", "One"), CancellationToken.None);
+        await users.SaveGroupAsync(Group.Create("group-2", "tenant-1", "Two"), CancellationToken.None);
+
+        await users.ReplaceUserMembershipsAsync(
+            "tenant-1",
+            "user-1",
+            ["group-1", "group-2"],
+            Now,
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        await users.ReplaceUserMembershipsAsync(
+            "tenant-1",
+            "user-1",
+            ["group-1"],
+            Now,
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var memberships = await users.ListMembershipsAsync("tenant-1", CancellationToken.None);
+
+        var membership = Assert.Single(memberships);
+        Assert.Equal("group-1", membership.GroupId);
+    }
+
+    [PostgresFact]
+    public async Task A_role_that_was_taken_away_is_pruned()
+    {
+        using var host = new IntegrationTestHost();
+        var users = host.Get<IUserGroupRepository>();
+
+        await users.SaveUserAsync(
+            User.Create("user-1", "subject-1", "fekry", "fekry@example.test", "Fekry", "tenant-1"),
+            CancellationToken.None);
+
+        await users.ReplaceUserRolesAsync("user-1", ["Workflow.Admin", "Workflow.Auditor"], Now, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        await users.ReplaceUserRolesAsync("user-1", ["Workflow.Admin"], Now, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var roles = await users.ListUserRolesAsync("user-1", CancellationToken.None);
+
+        var role = Assert.Single(roles);
+        Assert.Equal("Workflow.Admin", role.RoleId);
     }
 }

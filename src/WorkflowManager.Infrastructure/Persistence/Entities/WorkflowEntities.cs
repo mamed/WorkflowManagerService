@@ -114,4 +114,11 @@ public sealed class ApprovalTaskEntity
     public string? DelegatedByUserId { get; set; }
 
     public DateTimeOffset? DelegatedAtUtc { get; set; }
+
+    /// <summary>
+    /// The token of the row. It advances with every write, so a write that lost the race
+    /// against another request is refused instead of overwriting the decision of the other
+    /// one.
+    /// </summary>
+    public int RowVersion { get; set; }
 }

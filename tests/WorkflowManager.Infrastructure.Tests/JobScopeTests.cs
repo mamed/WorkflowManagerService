@@ -103,7 +103,7 @@ public class JobScopeTests
 
         PostgresDatabase.ResetSchedulerTables();
 
-        JobActivator.Current = new ServiceProviderJobActivator(provider);
+        using var activator = new ScopedJobActivator(provider);
 
         using var server = new BackgroundJobServer(
             new BackgroundJobServerOptions { WorkerCount = 2, Queues = ["default"] },
@@ -116,7 +116,9 @@ public class JobScopeTests
             client.Create(
                 new Job(
                     typeof(WorkflowJob),
-                    typeof(WorkflowJob).GetMethod(nameof(WorkflowJob.Execute))!,
+                    typeof(WorkflowJob).GetMethod(
+                        nameof(WorkflowJob.Execute),
+                        [typeof(string), typeof(string)])!,
                     new object[] { jobName, "{}" }),
                 new EnqueuedState());
         }
@@ -166,7 +168,7 @@ public class JobScopeTests
 
         PostgresDatabase.ResetSchedulerTables();
 
-        JobActivator.Current = new ServiceProviderJobActivator(provider);
+        using var activator = new ScopedJobActivator(provider);
 
         using var server = new BackgroundJobServer(
             new BackgroundJobServerOptions { WorkerCount = 2, Queues = ["default"] },
@@ -178,7 +180,9 @@ public class JobScopeTests
             .Select(jobName => client.Create(
                 new Job(
                     typeof(WorkflowJob),
-                    typeof(WorkflowJob).GetMethod(nameof(WorkflowJob.Execute))!,
+                    typeof(WorkflowJob).GetMethod(
+                        nameof(WorkflowJob.Execute),
+                        [typeof(string), typeof(string)])!,
                     new object[] { jobName, "{}" }),
                 new EnqueuedState()))
             .ToArray();

@@ -1,0 +1,48 @@
+@using Microsoft.AspNetCore.Authentication
+@inject PersistentComponentState State
+@inject CircuitTokenProvider TokenProvider
+@inject IHttpContextAccessor HttpContextAccessor
+
+@*
+    Carries the access token of the signed-in user from the request that started the
+    circuit into the circuit itself: the request is gone by the time the circuit runs.
+*@
+
+@code {
+    private const string TokenKey = "workflow-manager.access-token";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The circuit reads the token that the request left behind.
+        if (State.TryTakeFromJson<string>(TokenKey, out var persisted) &&
+            !string.IsNullOrWhiteSpace(persisted))
+        {
+            TokenProvider.Set(persisted);
+            return;
+        }
+
+        // The request is still there while the page is rendered the first time: the token
+        // is read from it and carried into the circuit.
+        var httpContext = HttpContextAccessor.HttpContext;
+
+        if (httpContext is null)
+        {
+            return;
+        }
+
+        var token = await httpContext.GetTokenAsync("access_token");
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return;
+        }
+
+        TokenProvider.Set(token);
+
+        State.RegisterOnPersisting(() =>
+        {
+            State.PersistAsJson(TokenKey, token);
+            return Task.CompletedTask;
+        });
+    }
+}

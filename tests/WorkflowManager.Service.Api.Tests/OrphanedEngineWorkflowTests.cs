@@ -21,7 +21,7 @@ public class OrphanedEngineWorkflowTests : IClassFixture<ApiFactory>, IAsyncLife
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_workflow_whose_instance_could_not_be_written_is_not_left_waiting_in_the_engine()
     {
         using var client = _factory.CreateAuthenticatedClient();

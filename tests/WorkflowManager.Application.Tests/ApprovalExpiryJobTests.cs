@@ -139,4 +139,100 @@ public class ApprovalExpiryJobTests
     {
         public DateTimeOffset UtcNow => Now.AddHours(1);
     }
+
+    [Fact]
+    public async Task A_gate_that_cannot_be_expired_does_not_stop_the_gates_behind_it()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        var definition = WorkflowDefinition.Create(
+            "invoice-approval",
+            1,
+            "Invoice Approval",
+            "Two-step approval",
+            "{}",
+            "tenant-1",
+            Now);
+
+        host.Workflows.Definitions[definition.Id] = definition;
+
+        var first = Gate(definition, "first");
+        var second = Gate(definition, "second");
+
+        host.Workflows.Instances[first.Instance.Id] = first.Instance;
+        host.Approvals.Tasks[first.Task.Id] = first.Task;
+
+        host.Workflows.Instances[second.Instance.Id] = second.Instance;
+        host.Approvals.Tasks[second.Task.Id] = second.Task;
+
+        // The first gate cannot be written.
+        host.Approvals.SaveFailures[first.Task.Id] = new InvalidOperationException("the row is locked");
+
+        var handler = new ApprovalExpiryJobHandler(
+            host.Approvals,
+            host.Workflows,
+            host.Engine,
+            host.Get<IUnitOfWork>(),
+            host.Get<DomainEventOutbox>(),
+            new LateClock());
+
+        // The round reports the failure...
+        var failure = await Assert.ThrowsAsync<AggregateException>(() =>
+            handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None));
+
+        Assert.Single(failure.InnerExceptions);
+
+        // ...and the gate behind it is expired all the same.
+        Assert.Equal(ApprovalStatus.Expired, host.Approvals.Tasks[second.Task.Id].Status);
+        Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[second.Instance.Id].Status);
+    }
+
+    [Fact]
+    public async Task The_batch_of_the_gates_is_capped()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        var handler = new ApprovalExpiryJobHandler(
+            host.Approvals,
+            host.Workflows,
+            host.Engine,
+            host.Get<IUnitOfWork>(),
+            host.Get<DomainEventOutbox>(),
+            new LateClock());
+
+        await handler.ExecuteAsync(
+            new Dictionary<string, string?> { ["batchSize"] = "100000" },
+            CancellationToken.None);
+
+        Assert.Equal(ApprovalExpiryJobHandler.MaxBatchSize, host.Approvals.LastBatchSize);
+    }
+
+    private static (WorkflowInstance Instance, ApprovalTask Task) Gate(
+        WorkflowDefinition definition,
+        string name)
+    {
+        var instance = WorkflowInstance.Create(
+            definition,
+            initiatedByUserId: "user-1",
+            correlationId: $"corr-{name}",
+            externalEntityType: null,
+            externalEntityId: null,
+            createdAtUtc: Now);
+
+        instance.Start(Now);
+
+        var task = ApprovalTask.Request(
+            instance.Id,
+            "manager-signoff",
+            "user-2",
+            null,
+            Now,
+            expiresAtUtc: Now.AddMinutes(30));
+
+        instance.RequestApproval(task, Now);
+
+        return (instance, task);
+    }
 }

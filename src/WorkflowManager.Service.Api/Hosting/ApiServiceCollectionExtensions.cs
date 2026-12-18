@@ -1,18 +1,23 @@
+using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authorization;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using OpenTelemetry.Exporter;
 using WorkflowManager.Infrastructure.Observability;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using WorkflowManager.Application;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Security;
+using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure;
+using WorkflowManager.Infrastructure.Integrations;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 
@@ -28,7 +33,7 @@ namespace WorkflowManager.Service.Api.Hosting;
 public static class ApiServiceCollectionExtensions
 {
     /// <summary>
-    /// The policy that guards the scheduler dashboard and the administration endpoints.
+    /// The policy that guards the administration endpoints of a tenant.
     /// </summary>
     public const string AdministratorPolicy = "WorkflowAdministrator";
 
@@ -39,14 +44,35 @@ public static class ApiServiceCollectionExtensions
 
     public static IServiceCollection AddWorkflowManagerApi(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
 
         var connectionString = configuration.GetConnectionString("WorkflowManager")
             ?? throw new InvalidOperationException(
                 "The connection string 'WorkflowManager' is not configured.");
+
+        var authority = configuration["Authentication:Authority"];
+        var audience = configuration["Authentication:Audience"];
+        var signingKey = configuration["Authentication:SigningKey"];
+
+        // The authentication of a deployment is the identity provider. A symmetric key is
+        // a development convenience, and a deployment that carries one would accept every
+        // token signed with it: the host refuses to start instead.
+        if (!string.IsNullOrWhiteSpace(signingKey) && !environment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                "The symmetric signing key is only for development. A deployment authenticates through the authority of its identity provider.");
+        }
+
+        if (string.IsNullOrWhiteSpace(authority) && string.IsNullOrWhiteSpace(signingKey))
+        {
+            throw new InvalidOperationException(
+                "The authentication of the platform is not configured: set 'Authentication:Authority'.");
+        }
 
         // The host owns the scheduler's storage, so the dashboard, the worker and the
         // adapter all use the same one. The workers ask the storage for work every few
@@ -62,7 +88,7 @@ public static class ApiServiceCollectionExtensions
             storageOptions);
 
         services.AddWorkflowManagerApplication();
-        services.AddWorkflowManagerInfrastructure(connectionString);
+        services.AddWorkflowManagerInfrastructure(connectionString, ReadAiManagerOptions(configuration));
 
         // The engine host: Elsa's own services, with its own schema and tables.
         services.AddWorkflowManagerEngine(connectionString);
@@ -75,14 +101,47 @@ public static class ApiServiceCollectionExtensions
         services.AddScoped<CorrelationContext>();
         services.AddScoped<IActorContext, ActorContext>();
 
+        // The headers of the proxy are only read for the proxies the deployment names: a
+        // header that anybody may send would tell the platform that the caller speaks
+        // TLS, and the redirect to HTTPS would follow it.
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+            foreach (var proxy in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+            {
+                if (IPAddress.TryParse(proxy, out var address))
+                {
+                    options.KnownProxies.Add(address);
+                }
+            }
+        });
+
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
-                options.Authority = configuration["Authentication:Authority"];
-                options.Audience = configuration["Authentication:Audience"];
+                options.Authority = authority;
+                options.Audience = audience;
                 options.RequireHttpsMetadata = configuration.GetValue("Authentication:RequireHttpsMetadata", true);
 
-                var signingKey = configuration["Authentication:SigningKey"];
+                // A browser cannot carry a header on a WebSocket, so the token of the
+                // client arrives in the query of the handshake. It is only read for the
+                // hub: every other request carries the token in its header.
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = context.Request.Query["access_token"];
+
+                        if (!string.IsNullOrWhiteSpace(accessToken) &&
+                            context.HttpContext.Request.Path.StartsWithSegments(WorkflowHubContract.Path))
+                        {
+                            context.Token = accessToken;
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                };
 
                 if (!string.IsNullOrWhiteSpace(signingKey))
                 {
@@ -104,6 +163,12 @@ public static class ApiServiceCollectionExtensions
             options.AddPolicy(AdministratorPolicy, policy => policy
                 .RequireAuthenticatedUser()
                 .RequireAssertion(context => HasAdministratorRole(context.User)));
+
+            // The dashboard of the scheduler shows the jobs of every tenant, so it is
+            // guarded by a privilege of the platform and not by the role of a tenant.
+            options.AddPolicy(PlatformOperatorPolicy.Name, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => PlatformOperatorPolicy.IsSatisfiedBy(context.User)));
         });
 
         var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -163,21 +228,39 @@ public static class ApiServiceCollectionExtensions
 
         services.AddScoped<IOutboxPublisher, HubOutboxPublisher>();
 
+        // The recurring jobs of the platform are scheduled in the background: the storage
+        // of the scheduler may not be ready when the host starts, and a job that cannot
+        // be scheduled must not keep the service from serving the requests it can serve.
+        services.AddSingleton<IRetryPause, TaskRetryPause>();
+        services.AddHostedService<PlatformJobsRegistrationHostedService>();
+
         return services;
     }
 
     /// <summary>
-    /// Whether the caller holds the administrator role.
+    /// Whether the caller holds the administrator role of a tenant.
     /// </summary>
     private static bool HasAdministratorRole(System.Security.Claims.ClaimsPrincipal user) =>
-        user.IsInRole(Roles.Administrator)
-        || user.HasClaim(RoleClaimType, Roles.Administrator)
-        || user.HasClaim(RoleClaimType, "Administrator")
-        || user.HasClaim("scope", "workflow.admin");
+        TokenClaims.HasRole(user, Roles.Administrator)
+        || TokenClaims.HasRole(user, "Administrator")
+        || TokenClaims.HasScope(user, "workflow.admin");
 
     /// <summary>
     /// The collector the traces and the metrics go to.
     /// </summary>
+    /// <summary>
+    /// How the platform talks to the AI Manager: the address, the time it may take and
+    /// the key it is called with come from the configuration of the deployment.
+    /// </summary>
+    private static AiManagerOptions ReadAiManagerOptions(IConfiguration configuration) =>
+        new()
+        {
+            BaseAddress = configuration["AiManager:BaseAddress"] ?? "http://localhost:5100",
+            TimeoutSeconds = configuration.GetValue("AiManager:TimeoutSeconds", 30),
+            ApiKey = configuration["AiManager:ApiKey"],
+            BearerToken = configuration["AiManager:BearerToken"],
+        };
+
     private static ObservabilityOptions ReadObservabilityOptions(IConfiguration configuration)
     {
         var protocol = OtlpExportProtocol.Grpc;

@@ -50,7 +50,7 @@ public class AiInvocationReaderTests
 
         var reader = new AiInvocationReader(context);
 
-        var records = await reader.ListAsync("tenant-1", 1, 50, CancellationToken.None);
+        var records = await reader.ListAsync("tenant-1", new PageRequest(1, 50), CancellationToken.None);
 
         var record = Assert.Single(records);
 
@@ -86,7 +86,7 @@ public class AiInvocationReaderTests
 
         var reader = new AiInvocationReader(context);
 
-        Assert.Empty(await reader.ListAsync("tenant-1", 1, 50, CancellationToken.None));
+        Assert.Empty(await reader.ListAsync("tenant-1", new PageRequest(1, 50), CancellationToken.None));
         Assert.Equal(0, await reader.CountAsync("tenant-1", CancellationToken.None));
     }
 
@@ -110,7 +110,7 @@ public class AiInvocationReaderTests
         await context.SaveChangesAsync(CancellationToken.None);
 
         var publisher = new RecordingPublisher();
-        var dispatcher = new OutboxDispatcher(context, [publisher]);
+        var dispatcher = new OutboxDispatcher(context, [publisher], new TestClock(TestDatabaseConnection.Now()));
 
         var published = await dispatcher.DispatchPendingAsync(10, CancellationToken.None);
 

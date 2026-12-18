@@ -14,20 +14,51 @@ namespace WorkflowManager.UI.Web.Tests;
 /// </summary>
 public class AdminPageTests : TestContext
 {
-    private readonly StubServiceHandler _service = new(request => Answer(request.RequestUri?.AbsolutePath ?? string.Empty));
+    private readonly StubServiceHandler _service;
+
+    /// <summary>
+    /// The chain of the access control, as the platform answers it. A test may replace it.
+    /// </summary>
+    private string _chain = "[]";
 
     /// <summary>
     /// The answer of the service, per path.
     /// </summary>
-    private static string Answer(string path) => path switch
+    private string Answer(string path) => path switch
     {
-        "/api/v1/users-groups/groups" => "[]",
+        "/api/v1/users-groups/groups" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
         "/api/v1/audit" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
         "/api/v1/ai-invocations" => Invocations,
         "/api/v1/acl" => "{\"aclId\":\"1a5d0a14-2131-4e6f-b4d6-00a1b8a396ca\",\"entryCount\":1}",
-        _ when path.StartsWith("/api/v1/acl", StringComparison.Ordinal) => "[]",
+        _ when path.StartsWith("/api/v1/acl", StringComparison.Ordinal) => _chain,
         _ => "{}",
     };
+
+    /// <summary>
+    /// A chain with one list that inherits nothing from its parent scope.
+    /// </summary>
+    private const string ExplicitChain = """
+    [
+      {
+        "id": "1a5d0a14-2131-4e6f-b4d6-00a1b8a396ca",
+        "resourceType": "WorkflowInstance",
+        "resourceId": "instance-1",
+        "tenantId": "tenant-1",
+        "scope": 2,
+        "inheritFromParent": false,
+        "entries": [
+          {
+            "id": "2b6e1b25-3242-5f70-85e7-11b2c9a4ad7b",
+            "subjectType": 0,
+            "subjectId": "user-1",
+            "permissionKey": "Workflow.Instance.Read",
+            "effect": 0,
+            "precedence": 0
+          }
+        ]
+      }
+    ]
+    """;
 
     /// <summary>
     /// The records of the calls the platform made to the AI Manager.
@@ -57,6 +88,8 @@ public class AdminPageTests : TestContext
 
     public AdminPageTests()
     {
+        _service = new StubServiceHandler(request => Answer(request.RequestUri?.AbsolutePath ?? string.Empty));
+
         // The components of MudBlazor call the browser; the test answers every call.
         JSInterop.Mode = JSRuntimeMode.Loose;
 
@@ -158,5 +191,88 @@ public class AdminPageTests : TestContext
             Assert.Contains("user-2", save.Body, StringComparison.Ordinal);
             Assert.Contains("Workflow.Instance.Read", save.Body, StringComparison.Ordinal);
         });
+    }
+
+    /// <summary>
+    /// A list that inherits nothing from its parent scope is saved as it was read: the
+    /// editor does not make it inherit because it does not know better.
+    /// </summary>
+    [Fact]
+    public void The_list_keeps_the_inheritance_it_was_read_with()
+    {
+        _chain = ExplicitChain;
+
+        var cut = RenderComponent<Admin>();
+
+        ReadTheChainOf(cut, "instance-1");
+
+        cut.WaitForAssertion(() => Assert.Contains("user-1 (User)", cut.Markup, StringComparison.Ordinal));
+
+        // The list is changed, so that it can be saved.
+        var subject = cut.FindComponents<MudTextField<string>>()
+            .First(field => field.Instance.Label == "Subject id");
+
+        subject.Find("input").Change("user-2");
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("user-2 (User)", cut.Markup, StringComparison.Ordinal));
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Save the list", StringComparison.Ordinal)).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var save = _service.Requests.Single(request => request.Method == "PUT" && request.Path == "/api/v1/acl");
+
+            // Explicit is the first value of the enumeration.
+            Assert.Contains("\"inheritance\":0", save.Body, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// An entry that was added and not saved has no id yet: taking one of them out takes
+    /// only that one away.
+    /// </summary>
+    [Fact]
+    public void Only_the_entry_that_was_clicked_is_taken_away()
+    {
+        _chain = ExplicitChain;
+
+        var cut = RenderComponent<Admin>();
+
+        ReadTheChainOf(cut, "instance-1");
+
+        var subject = cut.FindComponents<MudTextField<string>>()
+            .First(field => field.Instance.Label == "Subject id");
+
+        foreach (var added in new[] { "user-2", "user-3" })
+        {
+            subject.Find("input").Change(added);
+
+            cut.FindAll("button").Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)).Click();
+
+            cut.WaitForAssertion(() => Assert.Contains($"{added} (User)", cut.Markup, StringComparison.Ordinal));
+        }
+
+        // The button of the entry that was added last.
+        cut.FindComponents<MudIconButton>().Last().Find("button").Click();
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("user-3 (User)", cut.Markup, StringComparison.Ordinal));
+
+        // The other entry is still there.
+        Assert.Contains("user-2 (User)", cut.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Reads the chain of a resource: the editor starts with what the platform answers.
+    /// </summary>
+    private void ReadTheChainOf(IRenderedComponent<Admin> cut, string resourceId)
+    {
+        var resource = cut.FindComponents<MudTextField<string>>()
+            .First(field => field.Instance.Label == "Resource id");
+
+        resource.Find("input").Change(resourceId);
+
+        cut.FindAll("button").Single(button => button.TextContent.Contains("Read the chain", StringComparison.Ordinal)).Click();
     }
 }

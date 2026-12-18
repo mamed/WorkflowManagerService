@@ -22,7 +22,7 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task An_access_control_list_is_saved_and_read_back()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -75,7 +75,7 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal((int)AclEffect.Allow, entry.GetProperty("effect").GetInt32());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_list_that_is_saved_twice_holds_exactly_what_was_sent()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -119,7 +119,7 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("user-2", entries[0].GetProperty("subjectId").GetString());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task An_entry_that_is_removed_from_a_list_is_gone()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -189,7 +189,7 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("user-2", entries[0].GetProperty("subjectId").GetString());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_caller_without_the_permission_cannot_write_a_list()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -226,7 +226,7 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Empty(lists);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_deny_overrides_an_allow_of_the_same_chain()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -263,7 +263,7 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_list_that_does_not_inherit_stands_alone()
     {
         using var client = _factory.CreateAuthenticatedClient();

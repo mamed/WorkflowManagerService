@@ -37,5 +37,9 @@ public sealed class OutboxMessageEntityConfiguration : IEntityTypeConfiguration<
         builder.Property(message => message.LastError).HasMaxLength(2048);
         builder.HasIndex(message => new { message.Status, message.OccurredAtUtc });
         builder.HasIndex(message => message.CorrelationId);
+
+        // The records of the AI Manager are read by the tenant, by the kind of the
+        // message and by the moment they happened.
+        builder.HasIndex(message => new { message.TenantId, message.MessageType, message.OccurredAtUtc });
     }
 }

@@ -14,6 +14,14 @@ public sealed record ListPendingApprovalsRequest
 {
     public string TenantId { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The page the caller asks for. The page number starts at 1 and the size of a page is
+    /// bounded; a value outside the bounds is brought inside them.
+    /// </summary>
+    public int PageNumber { get; init; } = PageRequest.FirstPageNumber;
+
+    public int PageSize { get; init; } = PageRequest.DefaultPageSize;
+
     public string Action => "Workflow.Approval.Read";
 
     public string ResourceType => "ApprovalTask";
@@ -47,7 +55,11 @@ public sealed record ApprovalTaskView(
     DateTimeOffset? ExpiresAtUtc,
     string? DelegatedByUserId);
 
-public sealed record ListPendingApprovalsResponse(IReadOnlyList<ApprovalTaskView> Items);
+public sealed record ListPendingApprovalsResponse(
+    IReadOnlyList<ApprovalTaskView> Items,
+    int PageNumber,
+    int PageSize,
+    int TotalCount);
 
 public sealed class ListPendingApprovalsHandler(
     IApprovalRepository approvalRepository,
@@ -59,22 +71,32 @@ public sealed class ListPendingApprovalsHandler(
         ListPendingApprovalsRequest request,
         CancellationToken cancellationToken)
     {
+        var page = new PageRequest(request.PageNumber, request.PageSize);
+
         var userId = actorContext.UserId ?? string.Empty;
 
-        var forUser = await approvalRepository.ListPendingForUserAsync(userId, cancellationToken);
+        var memberships = await userGroupRepository.GetEffectiveGroupMembershipsAsync(
+            request.TenantId,
+            userId,
+            cancellationToken);
 
-        var memberships = await userGroupRepository.GetEffectiveGroupMembershipsAsync(userId, cancellationToken);
+        // The groups are part of the question: the repository asks for the gates of the
+        // user and of the groups in one query, so a user who belongs to many groups does
+        // not cost one query per group.
+        var tasks = await approvalRepository.ListPendingForUserAndGroupsAsync(
+            request.TenantId,
+            userId,
+            memberships,
+            page,
+            cancellationToken);
 
-        var forGroups = new List<ApprovalTask>();
-        foreach (var groupId in memberships)
-        {
-            forGroups.AddRange(await approvalRepository.ListPendingForGroupAsync(groupId, cancellationToken));
-        }
+        var total = await approvalRepository.CountPendingForUserAndGroupsAsync(
+            request.TenantId,
+            userId,
+            memberships,
+            cancellationToken);
 
-        var items = forUser
-            .Concat(forGroups)
-            .DistinctBy(task => task.Id)
-            .OrderBy(task => task.CreatedAtUtc)
+        var items = tasks
             .Select(task => new ApprovalTaskView(
                 task.Id,
                 task.InstanceId,
@@ -90,6 +112,10 @@ public sealed class ListPendingApprovalsHandler(
                 task.DelegatedByUserId))
             .ToArray();
 
-        return new ListPendingApprovalsResponse(items);
+        return new ListPendingApprovalsResponse(
+            items,
+            page.PageNumber,
+            page.PageSize,
+            total);
     }
 }

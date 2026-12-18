@@ -6,10 +6,12 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Application.Jobs;
 
 namespace WorkflowManager.Service.Api.Tests;
 
@@ -59,6 +61,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// </summary>
     public int PermitLimit { get; init; } = 1000;
 
+    /// <summary>
+    /// Whether the readiness of the service fails. The host answers the probe of the
+    /// container with it, so a test can see what the container sees.
+    /// </summary>
+    public bool ReadyCheckFails { get; init; }
+
     private readonly string _connectionString;
 
     public ApiFactory()
@@ -69,7 +77,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        // The host refuses a symmetric signing key outside development, and the tests
+        // sign their tokens with one.
+        builder.UseEnvironment("Development");
 
         builder.UseSetting("ConnectionStrings:WorkflowManager", _connectionString);
         builder.UseSetting("Authentication:SigningKey", SigningKey);
@@ -83,6 +93,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jobs:QueuePollInterval", "00:00:01");
         builder.UseSetting("Jobs:SchedulePollingInterval", "00:00:01");
 
+        // The recurring jobs of the platform do not run while the tests work on the same
+        // tables: a job of the host would read and write them in the middle of a test,
+        // and the test would see rows that belong to another one. The tests carry the
+        // messages out themselves.
+        builder.UseSetting("Jobs:OutboxDispatchCron", "0 0 1 1 *");
+        builder.UseSetting("Jobs:SlaCheckCron", "0 0 1 1 *");
+        builder.UseSetting("Jobs:ApprovalExpiryCron", "0 0 1 1 *");
+
         builder.ConfigureLogging(logging => logging
             .AddProvider(new ConsoleTestLoggerProvider())
             .SetMinimumLevel(Microsoft.Extensions.Logging.LogLevel.Warning));
@@ -91,6 +109,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
+
+            if (ReadyCheckFails)
+            {
+                // The readiness of the service is the readiness of its database: a check
+                // that fails carries the tag of the readiness, so the probe of the
+                // container sees it.
+                services.AddHealthChecks().AddCheck(
+                    "unreachable",
+                    () => HealthCheckResult.Unhealthy("The database is not reachable."),
+                    tags: ["ready"]);
+            }
         });
     }
 
@@ -100,17 +129,30 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     public HttpClient CreateAuthenticatedClient(
         string? userId = "user-1",
         string? tenantId = TenantId,
-        string[]? roles = null)
+        string[]? roles = null,
+        string[]? scopes = null,
+        string? rolesClaimType = null)
     {
         var client = CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", CreateToken(userId, tenantId, roles));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            CreateToken(userId, tenantId, roles, scopes, rolesClaimType));
         return client;
     }
 
     /// <summary>
     /// A token with the identity of a user.
     /// </summary>
-    public static string CreateToken(string? userId = "user-1", string? tenantId = TenantId, string[]? roles = null)
+    /// <param name="rolesClaimType">
+    /// The claim the roles are written in. An identity provider writes them as "role" or
+    /// as "roles", and the host has to read both.
+    /// </param>
+    public static string CreateToken(
+        string? userId = "user-1",
+        string? tenantId = TenantId,
+        string[]? roles = null,
+        string[]? scopes = null,
+        string? rolesClaimType = null)
     {
         var claims = new List<Claim>();
 
@@ -127,7 +169,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
         foreach (var role in roles ?? [])
         {
-            claims.Add(new Claim("role", role));
+            claims.Add(new Claim(rolesClaimType ?? "role", role));
+        }
+
+        if (scopes is { Length: > 0 })
+        {
+            // The scope claim carries several scopes separated by spaces.
+            claims.Add(new Claim("scope", string.Join(' ', scopes)));
         }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey));
@@ -144,6 +192,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// </summary>
     public void ResetPlatformTables()
     {
+        // The fake of the AI Manager is one for the whole assembly: a test that changes
+        // its answer must not change it for the tests that run after it.
+        if (Services.GetRequiredService<IAiManagerClient>() is FakeAiManagerClient aiManager)
+        {
+            aiManager.Reset();
+        }
+
         using var connection = new NpgsqlConnection(_connectionString);
         connection.Open();
 
@@ -162,8 +217,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// The rows of a table, for the assertions.
     /// </summary>
     public IReadOnlyList<Dictionary<string, object?>> Query(string sql)
-    {
-        using var connection = new NpgsqlConnection(_connectionString);
+    {        using var connection = new NpgsqlConnection(_connectionString);
         connection.Open();
 
         using var command = connection.CreateCommand();
@@ -184,5 +238,27 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// Carries the messages of the outbox out to the clients.
+    /// </summary>
+    /// <remarks>
+    /// The recurring job of the platform does this every ten seconds. A test does not wait
+    /// for a round of the scheduler - and the job of the host must not run while the tests
+    /// work on the same tables - so the test carries the messages out itself, through the
+    /// job of the platform.
+    /// </remarks>
+    public async Task DispatchOutboxAsync()
+    {
+        using var scope = Services.CreateScope();
+
+        var handler = scope.ServiceProvider
+            .GetServices<IWorkflowJobHandler>()
+            .Single(handler => handler.JobName == WorkflowJobNames.OutboxDispatch);
+
+        await handler.ExecuteAsync(
+            new Dictionary<string, string?>(),
+            CancellationToken.None);
     }
 }

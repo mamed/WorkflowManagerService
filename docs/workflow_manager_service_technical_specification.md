@@ -81,8 +81,10 @@ WorkflowManager/
 │   │   └── Observability/                  # Serilog (PostgreSQL sink) + OpenTelemetry tracing/metrics
 │   │
 │   ├── WorkflowManager.Service.Api/        # SOA Service Host (ASP.NET Core + SignalR + OIDC)
-│   │   ├── ControllersOrEndpoints/         # /api/v1/workflows, /api/v1/approvals, /api/v1/acl,
-│   │   │                                   # /api/v1/jobs, /api/v1/users-groups
+│   │   ├── ControllersOrEndpoints/         # /api/v1/workflow-definitions, /api/v1/workflow-instances,
+│   │   │                                   # /api/v1/approvals, /api/v1/acl, /api/v1/jobs,
+│   │   │                                   # /api/v1/users-groups, /api/v1/audit,
+│   │   │                                   # /api/v1/ai-invocations, /api/v1/mobile
 │   │   ├── Hubs/                           # WorkflowHub (SignalR) for real-time state, checkpoints,
 │   │   │                                   # approvals, and SLA/alert events
 │   │   └── Hosting/                        # DI registration, auth/CORS/rate-limiting, health probes,
@@ -149,11 +151,16 @@ Workflow operations require actor identity and permission checks:
 
 ### 5.3 Real-Time Streaming (`SignalR`)
 
+* The hub lives at `/hubs/workflow`. Its handshake is a **POST** to
+  `/hubs/workflow/negotiate?negotiateVersion=1`; the client subscribes with the hub
+  method `SubscribeAsync`, and it receives the events with the client method
+  `ReceiveWorkflowEvent`. The path and the names of the methods are in
+  `WorkflowHubContract`, so the service and the clients cannot drift apart.
 * `WorkflowHub` broadcasts scoped real-time events to authorized subscribers:  
-  * `WorkflowStatusChanged`  
-  * `CheckpointRecorded`  
-  * `ApprovalRequested` / `ApprovalResolved`  
-  * `ExecutiveAlertRaised` (used by Flutter mobile for high-priority escalations/approvals)
+  * `WorkflowStatusChangedEvent`  
+  * `CheckpointRecordedEvent`  
+  * `ApprovalRequestedEvent` / `ApprovalResolvedEvent`  
+  * `ExecutiveAlertRaisedEvent` (used by Flutter mobile for high-priority escalations/approvals)
 
 ---
 
@@ -195,5 +202,5 @@ All service tables reside in the **`workflow_mgr`** PostgreSQL schema (isolated 
 ## 9\. Non-Functional Requirements & Deployment
 
 * **Containerization:** Multi-stage Dockerfiles for `WorkflowManager.Service.Api` and `WorkflowManager.UI.Web` (or hosted deployment), orchestrated via Docker Compose for local/single-host setups and container orchestrators/Kubernetes for scaled environments.  
-* **Observability:** OpenTelemetry traces, metrics, and correlation ID propagation across API requests, SignalR, Hangfire jobs, Elsa execution, and AI Manager calls.  
+* **Observability:** OpenTelemetry traces, metrics, and correlation ID propagation across API requests, SignalR, Hangfire jobs, Elsa execution, and AI Manager calls. Every trace and every metric carries the name of the service as a resource attribute (`service.name`), so a collector that watches several services tells them apart. The OTLP endpoint is named by the deployment; the path of the signal (`/v1/traces`, `/v1/metrics`) is part of the endpoint, and an endpoint that already carries it is not given it twice.  
 * **Testing & Governance:** Unit tests for Core and Application, integration tests against PostgreSQL, and `NetArchTest` rules enforcing Clean Architecture boundaries in CI.

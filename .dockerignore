@@ -8,3 +8,10 @@
 .gitignore
 docs/
 tests/
+
+# The secrets of a local stack never belong in an image: the file with the credentials and
+# the files it names are left out of the build context. The example is kept, so a stack
+# that is built from it has a template of its own.
+.env
+.env.*
+!.env.example

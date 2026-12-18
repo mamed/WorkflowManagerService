@@ -57,11 +57,22 @@ public static class AclEndpoints
         group.MapGet("/{resourceType}/{resourceId}", async (
             string resourceType,
             string resourceId,
-            ResourceScope scope,
+            ResourceScope? scope,
             IRequestDispatcher dispatcher,
             IActorContext actor,
             CancellationToken cancellationToken) =>
         {
+            if (scope is null)
+            {
+                // A parameter that the query does not carry is a binding failure, and a
+                // binding failure answers with an empty body. The caller learns the
+                // reason from the shape of the error instead.
+                throw new ValidationException(
+                [
+                    new ValidationFailure(nameof(scope), "A scope is required."),
+                ]);
+            }
+
             var response = await dispatcher
                 .SendAsync<AppSecurity.GetAccessControlScopeChainRequest, AppSecurity.GetAccessControlScopeChainResponse>(
                     new AppSecurity.GetAccessControlScopeChainRequest
@@ -69,7 +80,7 @@ public static class AclEndpoints
                         ResourceType = resourceType,
                         ResourceId = resourceId,
                         TenantId = actor.TenantOf(),
-                        Scope = scope.ToCore(),
+                        Scope = scope.Value.ToCore(),
                     },
                     cancellationToken);
 

@@ -22,7 +22,7 @@ public class UserGroupApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task The_identity_of_the_caller_is_written_and_read_back()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -49,7 +49,7 @@ public class UserGroupApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.True(userBody.GetProperty("isActive").GetBoolean());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_groups_of_the_tenant_are_listed()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -61,12 +61,13 @@ public class UserGroupApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, groups.StatusCode);
 
         // The list is empty: the platform has no group of its own until one is written.
-        var body = await groups.Content.ReadAsStringAsync();
+        var body = JsonSerializer.Deserialize<JsonElement>(await groups.Content.ReadAsStringAsync());
 
-        Assert.Equal("[]", body.Trim());
+        Assert.Empty(body.GetProperty("items").EnumerateArray());
+        Assert.Equal(0, body.GetProperty("totalCount").GetInt32());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_caller_without_the_permission_cannot_read_a_user()
     {
         using var client = _factory.CreateAuthenticatedClient();

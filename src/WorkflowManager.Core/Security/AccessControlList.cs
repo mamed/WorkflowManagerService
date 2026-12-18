@@ -74,8 +74,33 @@ public sealed class AccessControlList
     {
         ArgumentNullException.ThrowIfNull(entries);
 
+        var replacement = entries.ToArray();
+
+        if (replacement.Any(entry => entry is null))
+        {
+            throw new ArgumentException("An access control list cannot hold an empty entry.", nameof(entries));
+        }
+
         _entries.Clear();
-        _entries.AddRange(entries);
+        _entries.AddRange(replacement);
+    }
+
+    /// <summary>
+    /// Changes the inheritance of the list and the list it inherits from.
+    /// </summary>
+    /// <remarks>
+    /// The list is published as a whole, so the inheritance is part of what is published
+    /// and not a property that is set once at creation.
+    /// </remarks>
+    public void UpdateInheritance(InheritanceMode inheritance, Guid? parentAclId)
+    {
+        if (parentAclId == Id)
+        {
+            throw new ArgumentException("A list cannot inherit from itself.", nameof(parentAclId));
+        }
+
+        Inheritance = inheritance;
+        ParentAclId = parentAclId;
     }
     /// <summary>
     /// Rebuilds an access control list from persisted state.

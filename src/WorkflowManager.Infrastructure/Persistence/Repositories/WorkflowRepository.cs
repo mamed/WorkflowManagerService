@@ -42,17 +42,28 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
 
     public async Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
         string tenantId,
+        PageRequest page,
         CancellationToken cancellationToken)
     {
+        // The page is read from the store: the definitions carry the payload of the
+        // workflow, and a list that was loaded and cut afterwards would carry every
+        // payload of the tenant through the memory of the service.
         var entities = await context.WorkflowDefinitions
             .AsNoTracking()
             .Where(definition => definition.TenantId == tenantId)
             .OrderBy(definition => definition.Key)
             .ThenBy(definition => definition.Version)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
+
+    public Task<int> CountDefinitionsAsync(string tenantId, CancellationToken cancellationToken) =>
+        context.WorkflowDefinitions
+            .AsNoTracking()
+            .CountAsync(definition => definition.TenantId == tenantId, cancellationToken);
 
     public async Task SaveDefinitionAsync(WorkflowDefinition definition, CancellationToken cancellationToken)
     {
@@ -87,17 +98,31 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
     }
 
     public async Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
+        string tenantId,
         string correlationId,
+        PageRequest page,
         CancellationToken cancellationToken)
     {
         var entities = await context.WorkflowInstances
             .AsNoTracking()
-            .Where(instance => instance.CorrelationId == correlationId)
+            .Where(instance => instance.CorrelationId == correlationId && instance.TenantId == tenantId)
             .OrderBy(instance => instance.CreatedAtUtc)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
+
+    public Task<int> CountInstancesByCorrelationAsync(
+        string tenantId,
+        string correlationId,
+        CancellationToken cancellationToken) =>
+        context.WorkflowInstances
+            .AsNoTracking()
+            .CountAsync(
+                instance => instance.CorrelationId == correlationId && instance.TenantId == tenantId,
+                cancellationToken);
 
     public async Task<IReadOnlyList<WorkflowInstance>> ListOverdueAsync(
         DateTimeOffset now,

@@ -11,9 +11,11 @@
     <PackageVersion Include="Elsa.EntityFrameworkCore.PostgreSql" Version="3.5.3" />
     <!--
       The lock of the engine's single-node tasks. It comes with Elsa, but the platform
-      configures the lock itself, so it declares the package it uses.
+      configures the lock itself, so it declares the package it uses. The lock is held
+      in PostgreSQL and not in a file of the node: a deployment that runs more than one
+      replica would run the task of the registry more than once.
     -->
-    <PackageVersion Include="DistributedLock.Filesystem" Version="1.0.3" />
+    <PackageVersion Include="DistributedLock.Postgres" Version="1.3.2" />
     <PackageVersion Include="Hangfire.MemoryStorage" Version="1.8.1.2" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />

@@ -23,7 +23,7 @@ public class RateLimitTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_tenant_that_asks_too_often_is_refused()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -44,7 +44,7 @@ public class RateLimitTests : IAsyncLifetime
         Assert.Contains(HttpStatusCode.TooManyRequests, statuses);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_health_probes_are_not_limited()
     {
         using var client = _factory.CreateClient();

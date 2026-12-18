@@ -21,8 +21,13 @@ public sealed class HangfireBackgroundJobScheduler(
     /// The method Hangfire invokes on the job. Hangfire stores the type, the method and the
     /// arguments, so the job has to be described that way and not as an expression.
     /// </summary>
-    private static readonly MethodInfo ExecuteMethod =
-        typeof(WorkflowJob).GetMethod(nameof(WorkflowJob.Execute))!;
+    /// <remarks>
+    /// The method is named by its parameters: the job has an overload for the jobs that were
+    /// queued before the token was added to the signature.
+    /// </remarks>
+    private static readonly MethodInfo ExecuteMethod = typeof(WorkflowJob).GetMethod(
+        nameof(WorkflowJob.Execute),
+        [typeof(string), typeof(string), typeof(CancellationToken)])!;
 
     public Task<string> EnqueueAsync(
         string jobName,
@@ -81,7 +86,6 @@ public sealed class HangfireBackgroundJobScheduler(
         ArgumentNullException.ThrowIfNull(payload);
 
         var recurringJobId = RecurringJobId(jobName, cronExpression);
-        var serialized = WorkflowJobPayload.Serialize(payload);
 
         var job = CreateJob(jobName, payload);
 
@@ -94,9 +98,24 @@ public sealed class HangfireBackgroundJobScheduler(
         return Task.FromResult(recurringJobId);
     }
 
+    /// <summary>
+    /// Cancels a job. A recurring job is removed from the recurring ones: its id is not the
+    /// id of a job, and the storage reads the id of a job as a number.
+    /// </summary>
     public Task<bool> CancelAsync(string jobId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
+
+        if (!long.TryParse(jobId, out _))
+        {
+            using var connection = storage.GetConnection();
+
+            var existed = StatusOfRecurringJob(connection, jobId) is not BackgroundJobStatus.Unknown;
+
+            recurringJobManager.RemoveIfExists(jobId);
+
+            return Task.FromResult(existed);
+        }
 
         return Task.FromResult(jobClient.Delete(jobId));
     }
@@ -154,16 +173,26 @@ public sealed class HangfireBackgroundJobScheduler(
         return Convert.ToHexString(bytes, 0, 4).ToLowerInvariant();
     }
 
+    /// <summary>
+    /// The job of the platform. The token is a placeholder: Hangfire hands the worker its
+    /// own token at runtime, so a job that is shut down with the host stops.
+    /// </summary>
     private static Job CreateJob(string jobName, IReadOnlyDictionary<string, string?> payload) =>
-        new(typeof(WorkflowJob), ExecuteMethod, new object[] { jobName, WorkflowJobPayload.Serialize(payload) });
+        new(
+            typeof(WorkflowJob),
+            ExecuteMethod,
+            new object[] { jobName, WorkflowJobPayload.Serialize(payload), CancellationToken.None });
 
     /// <summary>
     /// Maps Hangfire's job states onto the scheduler-neutral status the domain knows.
     /// </summary>
     private static BackgroundJobStatus MapState(string? state)
     {
-        if (string.Equals(state, EnqueuedState.StateName, StringComparison.Ordinal))
+        if (string.Equals(state, EnqueuedState.StateName, StringComparison.Ordinal)
+            || string.Equals(state, ProcessingState.StateName, StringComparison.Ordinal))
         {
+            // A job that is being worked on is a job that is on its way: the domain
+            // knows it as enqueued.
             return BackgroundJobStatus.Enqueued;
         }
 

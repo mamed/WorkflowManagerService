@@ -160,4 +160,120 @@ public class EngineWorkflowTests
 
         Assert.Equal(EngineExecutionStatus.Unknown, outcome.Status);
     }
+
+    /// <summary>
+    /// Two tenants publish the same key and the same version: the engine holds the
+    /// definitions of the one apart, and each of them runs its own.
+    /// </summary>
+    [PostgresFact]
+    public async Task Two_tenants_publish_the_same_key_and_run_their_own_definition()
+    {
+        await using var engine = await EngineHost.StartAsync();
+
+        var adapter = engine.CreateAdapter();
+
+        var first = await StartAsync(engine, adapter, "tenant-1", "invoice-approval");
+        var second = await StartAsync(engine, adapter, "tenant-2", "invoice-approval");
+
+        // The definitions of the two tenants are two definitions of the engine.
+        Assert.NotEqual(first, second);
+
+        var definitions = engine.Get<IWorkflowDefinitionService>();
+
+        var firstDefinition = await definitions.FindWorkflowDefinitionAsync(
+            "tenant-1:invoice-approval",
+            Elsa.Common.Models.VersionOptions.SpecificVersion(1),
+            default);
+
+        var secondDefinition = await definitions.FindWorkflowDefinitionAsync(
+            "tenant-2:invoice-approval",
+            Elsa.Common.Models.VersionOptions.SpecificVersion(1),
+            default);
+
+        Assert.NotNull(firstDefinition);
+        Assert.NotNull(secondDefinition);
+
+        // The definitions of the two tenants are two definitions of the engine, and each
+        // of them is found under the id of its own tenant.
+        Assert.NotEqual(firstDefinition.Id, secondDefinition.Id);
+        Assert.Equal("tenant-1:invoice-approval", firstDefinition.DefinitionId);
+        Assert.Equal("tenant-2:invoice-approval", secondDefinition.DefinitionId);
+    }
+
+    /// <summary>
+    /// A payload that names no identity is published all the same: the identity belongs
+    /// to the platform and not to the payload.
+    /// </summary>
+    [PostgresFact]
+    public async Task A_version_without_an_identity_is_published()
+    {
+        await using var engine = await EngineHost.StartAsync();
+
+        var adapter = engine.CreateAdapter();
+
+        var payload = engine.WriteWorkflow("invoice-approval");
+
+        var definition = WorkflowDefinition.Create(
+            "invoice-approval",
+            version: 2,
+            name: "Invoice approval",
+            description: "An approval of an invoice.",
+            definitionPayload: payload,
+            tenantId: "tenant-1",
+            createdAtUtc: DateTimeOffset.UtcNow);
+
+        var instance = WorkflowInstance.Create(
+            definition,
+            initiatedByUserId: "user-1",
+            correlationId: "correlation-2",
+            externalEntityType: null,
+            externalEntityId: null,
+            createdAtUtc: DateTimeOffset.UtcNow);
+
+        instance.Start(DateTimeOffset.UtcNow);
+
+        var engineInstanceId = await adapter.StartAsync(definition, instance, default);
+
+        Assert.False(string.IsNullOrWhiteSpace(engineInstanceId));
+
+        var definitions = engine.Get<IWorkflowDefinitionService>();
+
+        var stored = await definitions.FindWorkflowDefinitionAsync(
+            "tenant-1:invoice-approval",
+            Elsa.Common.Models.VersionOptions.SpecificVersion(2),
+            default);
+
+        Assert.NotNull(stored);
+        Assert.Equal("tenant-1:invoice-approval:v2", stored.Id);
+    }
+
+    private static async Task<string> StartAsync(
+        EngineHost engine,
+        ElsaWorkflowEngineAdapter adapter,
+        string tenantId,
+        string key)
+    {
+        var payload = engine.WriteWorkflow(key);
+
+        var definition = WorkflowDefinition.Create(
+            key,
+            version: 1,
+            name: "Invoice approval",
+            description: "An approval of an invoice.",
+            definitionPayload: payload,
+            tenantId: tenantId,
+            createdAtUtc: DateTimeOffset.UtcNow);
+
+        var instance = WorkflowInstance.Create(
+            definition,
+            initiatedByUserId: "user-1",
+            correlationId: $"correlation-{tenantId}",
+            externalEntityType: null,
+            externalEntityId: null,
+            createdAtUtc: DateTimeOffset.UtcNow);
+
+        instance.Start(DateTimeOffset.UtcNow);
+
+        return await adapter.StartAsync(definition, instance, default);
+    }
 }

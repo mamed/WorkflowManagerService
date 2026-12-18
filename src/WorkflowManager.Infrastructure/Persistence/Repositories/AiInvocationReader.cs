@@ -20,8 +20,7 @@ public sealed class AiInvocationReader(WorkflowManagerDbContext context) : IAiIn
 
     public async Task<IReadOnlyList<AiManagerInvocation>> ListAsync(
         string tenantId,
-        int pageNumber,
-        int pageSize,
+        PageRequest page,
         CancellationToken cancellationToken)
     {
         var entities = await context.OutboxMessages
@@ -30,8 +29,8 @@ public sealed class AiInvocationReader(WorkflowManagerDbContext context) : IAiIn
                 message.MessageType == AiManagerInvocation.MessageType &&
                 message.TenantId == tenantId)
             .OrderByDescending(message => message.OccurredAtUtc)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         return entities.Select(ToDomain).ToArray();

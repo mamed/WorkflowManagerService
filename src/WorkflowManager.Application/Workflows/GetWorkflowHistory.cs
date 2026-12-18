@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -14,6 +15,14 @@ public sealed record GetWorkflowHistoryRequest
     public Guid InstanceId { get; init; }
 
     public string TenantId { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The page the caller asks for. The page number starts at 1 and the size of a page is
+    /// bounded; a value outside the bounds is brought inside them.
+    /// </summary>
+    public int PageNumber { get; init; } = PageRequest.FirstPageNumber;
+
+    public int PageSize { get; init; } = PageRequest.DefaultPageSize;
 
     public string Action => "Workflow.Instance.Read";
 
@@ -44,7 +53,10 @@ public sealed record WorkflowCheckpointView(
 public sealed record GetWorkflowHistoryResponse(
     Guid InstanceId,
     WorkflowStatus Status,
-    IReadOnlyList<WorkflowCheckpointView> Checkpoints);
+    IReadOnlyList<WorkflowCheckpointView> Checkpoints,
+    int PageNumber,
+    int PageSize,
+    int TotalCount);
 
 public sealed class GetWorkflowHistoryHandler(
     IWorkflowRepository repository,
@@ -56,12 +68,21 @@ public sealed class GetWorkflowHistoryHandler(
         CancellationToken cancellationToken)
     {
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
 
-        var checkpoints = await checkpointRepository.ListAsync(instance.Id, cancellationToken);
+        var page = new PageRequest(request.PageNumber, request.PageSize);
+
+        var checkpoints = await checkpointRepository.ListAsync(instance.Id, page, cancellationToken);
+
+        var total = await checkpointRepository.CountAsync(instance.Id, cancellationToken);
+
+        // The instance belongs to a tenant: it is not the caller's to touch, and the
+        // permission of the caller says nothing about it.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
 
         var views = checkpoints
-            .OrderBy(checkpoint => checkpoint.Sequence)
             .Select(checkpoint => new WorkflowCheckpointView(
                 checkpoint.Id,
                 checkpoint.StepKey,
@@ -70,6 +91,12 @@ public sealed class GetWorkflowHistoryHandler(
                 checkpoint.CreatedAtUtc))
             .ToArray();
 
-        return new GetWorkflowHistoryResponse(instance.Id, instance.Status, views);
+        return new GetWorkflowHistoryResponse(
+            instance.Id,
+            instance.Status,
+            views,
+            page.PageNumber,
+            page.PageSize,
+            total);
     }
 }

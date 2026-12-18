@@ -24,7 +24,8 @@ internal static class AuditMappings
         };
 
     public static AuditEvent ToDomain(this AuditEventEntity entity) =>
-        AuditEvent.Create(
+        AuditEvent.Restore(
+            entity.EventId,
             entity.TenantId,
             entity.CorrelationId,
             entity.Action,

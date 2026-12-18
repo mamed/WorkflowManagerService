@@ -136,15 +136,80 @@ public class PermissionEvaluatorTests
         var parent = List(
             ResourceScope.Tenant,
             InheritanceMode.Explicit,
-            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Deny)]);
         var leaf = List(
             ResourceScope.WorkflowInstance,
             InheritanceMode.Explicit,
-            entries: [Entry(SubjectType.User, "user-1", AclEffect.Deny)]);
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
 
         var decision = Evaluate([leaf, parent]);
 
-        // The parent is not consulted, so only the leaf's deny applies.
+        // The parent is not consulted: the child opted out of it, so the deny of the
+        // parent does not apply here.
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void A_list_of_another_tenant_does_not_end_the_walk()
+    {
+        // The list of the other tenant stands in front of the list of this tenant: it is
+        // ignored, and it does not keep the parent of this tenant from being consulted.
+        var foreign = AccessControlList.Create(
+            "WorkflowInstance",
+            "instance-1",
+            "tenant-other",
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit);
+
+        foreign.AddEntry(Entry(SubjectType.User, "user-1", AclEffect.Allow));
+
+        var parent = List(
+            ResourceScope.Tenant,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+
+        var decision = Evaluate([foreign, parent]);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void A_list_of_the_domain_hierarchy_that_does_not_inherit_ends_the_chain()
+    {
+        // The task opted out of the project: the deny of the project does not reach it.
+        var task = AccessControlList.Create(
+            "Task",
+            "task-1",
+            "tenant-1",
+            ResourceScope.Domain,
+            InheritanceMode.Explicit);
+
+        task.AddEntry(Entry(SubjectType.User, "user-1", AclEffect.Allow));
+
+        var project = AccessControlList.Create(
+            "Project",
+            "project-1",
+            "tenant-1",
+            ResourceScope.Domain,
+            InheritanceMode.Hierarchical);
+
+        project.AddEntry(Entry(SubjectType.User, "user-1", AclEffect.Deny));
+
+        var decision = Evaluate([], domainChain: [task, project]);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void A_request_without_a_tenant_is_refused()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.User, "user-1", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl], tenantId: "  ");
+
         Assert.False(decision.IsAllowed);
     }
 

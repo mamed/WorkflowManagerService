@@ -19,9 +19,13 @@ public sealed record ListAiInvocationsRequest
 {
     public string TenantId { get; init; } = string.Empty;
 
-    public int PageNumber { get; init; } = 1;
+    /// <summary>
+    /// The page the caller asks for. The page number starts at 1 and the size of a page is
+    /// bounded; a value outside the bounds is brought inside them.
+    /// </summary>
+    public int PageNumber { get; init; } = PageRequest.FirstPageNumber;
 
-    public int PageSize { get; init; } = 50;
+    public int PageSize { get; init; } = PageRequest.DefaultPageSize;
 
     public string Action => "Workflow.Audit.Read";
 
@@ -38,16 +42,6 @@ public sealed record ListAiInvocationsRequest
         if (string.IsNullOrWhiteSpace(TenantId))
         {
             yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
-        }
-
-        if (PageNumber < 1)
-        {
-            yield return new ValidationFailure(nameof(PageNumber), "A page number starts at 1.");
-        }
-
-        if (PageSize is < 1 or > 500)
-        {
-            yield return new ValidationFailure(nameof(PageSize), "A page holds between 1 and 500 items.");
         }
     }
 }
@@ -80,11 +74,9 @@ public sealed class ListAiInvocationsHandler(IAiInvocationReader reader)
         ListAiInvocationsRequest request,
         CancellationToken cancellationToken)
     {
-        var records = await reader.ListAsync(
-            request.TenantId,
-            request.PageNumber,
-            request.PageSize,
-            cancellationToken);
+        var page = new PageRequest(request.PageNumber, request.PageSize);
+
+        var records = await reader.ListAsync(request.TenantId, page, cancellationToken);
 
         var total = await reader.CountAsync(request.TenantId, cancellationToken);
 
@@ -104,8 +96,8 @@ public sealed class ListAiInvocationsHandler(IAiInvocationReader reader)
 
         return new ListAiInvocationsResponse(
             items,
-            request.PageNumber,
-            request.PageSize,
+            page.PageNumber,
+            page.PageSize,
             total);
     }
 }

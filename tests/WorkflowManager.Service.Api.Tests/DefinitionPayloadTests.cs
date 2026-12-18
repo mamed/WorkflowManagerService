@@ -26,7 +26,7 @@ public class DefinitionPayloadTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_definition_the_engine_cannot_read_is_refused_when_it_is_published()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -65,7 +65,7 @@ public class DefinitionPayloadTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(0L, (long)definitions[0]["count"]!);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_payload_that_is_not_json_is_refused_when_it_is_published()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -92,7 +92,7 @@ public class DefinitionPayloadTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("ValidationFailed", error.GetProperty("code").GetString());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task An_instance_of_a_definition_the_engine_cannot_read_is_refused()
     {
         using var client = _factory.CreateAuthenticatedClient();

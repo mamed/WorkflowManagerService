@@ -34,8 +34,18 @@ public sealed class AuditBehavior<TRequest, TResponse>(
         }
         catch (AuthorizationDeniedException denied)
         {
-            // The refusal says what was refused: the record of it says why.
-            await WriteAsync(auditable, AuditOutcome.Denied, denied.Message, cancellationToken);
+            // The refusal says what was refused: the record of it says why. A record that
+            // cannot be written must not hide the refusal - the caller needs to know that
+            // it was refused, and the failure of the record travels with it.
+            try
+            {
+                await WriteAsync(auditable, AuditOutcome.Denied, denied.Message, cancellationToken);
+            }
+            catch (Exception auditFailure)
+            {
+                denied.Data["auditFailure"] = auditFailure;
+            }
+
             throw;
         }
         catch (Exception failure)

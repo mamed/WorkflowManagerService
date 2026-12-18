@@ -2,6 +2,7 @@ using AppApprovals = WorkflowManager.Application.Approvals;
 using WorkflowManager.Application.Requests;
 using AppWorkflows = WorkflowManager.Application.Workflows;
 using ContractMobile = WorkflowManager.Client.Contracts.Mobile;
+using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Mobile;
 using WorkflowManager.Client.Contracts.Workflows;
 using WorkflowManager.Service.Api.Endpoints;
@@ -25,13 +26,17 @@ public static class MobileEndpoints
         group.MapGet("/approvals", async (
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int pageNumber = 1,
+            int pageSize = 50) =>
         {
             var response = await dispatcher
                 .SendAsync<AppApprovals.ListPendingApprovalsRequest, AppApprovals.ListPendingApprovalsResponse>(
                     new AppApprovals.ListPendingApprovalsRequest
                     {
                         TenantId = actor.TenantOf(),
+                        PageNumber = pageNumber,
+                        PageSize = pageSize,
                     },
                     cancellationToken);
 
@@ -50,7 +55,13 @@ public static class MobileEndpoints
                 })
                 .ToArray();
 
-            return Results.Ok(approvals);
+            return Results.Ok(new PagedResult<MobileApprovalDto>
+            {
+                Items = approvals,
+                PageNumber = response.PageNumber,
+                PageSize = response.PageSize,
+                TotalCount = response.TotalCount,
+            });
         });
 
         group.MapPost("/approvals/{approvalTaskId:guid}/decision", async (

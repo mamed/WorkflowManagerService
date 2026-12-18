@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -26,7 +27,7 @@ public sealed record StartWorkflowRequest
 
     public string Action => "Workflow.Instance.Start";
 
-    public string ResourceType => "WorkflowInstance";
+    public string ResourceType => "WorkflowDefinition";
 
     public string ResourceId => DefinitionId.ToString();
 
@@ -78,12 +79,18 @@ public sealed class StartWorkflowHandler(
         CancellationToken cancellationToken)
     {
         var definition = await repository.GetDefinitionAsync(request.DefinitionId, cancellationToken)
-            ?? throw new InvalidOperationException(
+            ?? throw new ResourceNotFoundException(
                 $"Workflow definition {request.DefinitionId} does not exist.");
+
+        // The definition belongs to a tenant: a definition of another tenant is not the
+        // caller's to start, and the permission of the caller says nothing about it.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(definition.Id, "WorkflowDefinition", definition.TenantId),
+            request);
 
         if (!definition.IsActive)
         {
-            throw new InvalidOperationException(
+            throw new DomainConflictException(
                 $"Workflow definition {definition.Id} is not active and cannot be started.");
         }
 

@@ -17,8 +17,7 @@ public sealed class AuditReader(IDbContextFactory<WorkflowManagerDbContext> cont
 {
     public async Task<IReadOnlyList<AuditEvent>> ListAsync(
         string tenantId,
-        int pageNumber,
-        int pageSize,
+        PageRequest page,
         CancellationToken cancellationToken)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -27,8 +26,8 @@ public sealed class AuditReader(IDbContextFactory<WorkflowManagerDbContext> cont
             .AsNoTracking()
             .Where(record => record.TenantId == tenantId)
             .OrderByDescending(record => record.TimestampUtc)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();

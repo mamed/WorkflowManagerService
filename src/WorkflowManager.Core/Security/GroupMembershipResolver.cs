@@ -6,22 +6,35 @@ namespace WorkflowManager.Core.Security;
 public static class GroupMembershipResolver
 {
     /// <summary>
-    /// Returns the groups a user belongs to, including every ancestor group. A member of
-    /// "Junior Devs" whose parent is "Devs" is therefore also a member of "Devs", which is
-    /// what makes a group-level access control entry apply to the whole subtree.
+    /// Returns the groups a user belongs to within one tenant, including every ancestor
+    /// group. A member of "Junior Devs" whose parent is "Devs" is therefore also a member
+    /// of "Devs", which is what makes a group-level access control entry apply to the
+    /// whole subtree.
     /// </summary>
+    /// <remarks>
+    /// Only the groups of the tenant are walked: a group of another tenant is never a
+    /// member, and a parent chain never leaves the tenant. Without this a group id that
+    /// collides with one of another tenant would grant access across the boundary.
+    /// </remarks>
     public static IReadOnlySet<string> Expand(
         IEnumerable<Group> groups,
         IEnumerable<GroupMember> memberships,
-        string userId)
+        string userId,
+        string tenantId)
     {
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(memberships);
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
 
         var parents = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var group in groups)
         {
+            if (!string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             parents.TryAdd(group.GroupId, group.ParentGroupId ?? string.Empty);
         }
 
@@ -33,8 +46,14 @@ public static class GroupMembershipResolver
                 continue;
             }
 
+            // The membership of a group of another tenant says nothing about this tenant.
+            if (!parents.ContainsKey(membership.GroupId))
+            {
+                continue;
+            }
+
             var current = membership.GroupId;
-            while (!string.IsNullOrEmpty(current))
+            while (!string.IsNullOrEmpty(current) && parents.ContainsKey(current))
             {
                 if (!effective.Add(current))
                 {
@@ -42,7 +61,7 @@ public static class GroupMembershipResolver
                     break;
                 }
 
-                current = parents.TryGetValue(current, out var parent) ? parent : string.Empty;
+                current = parents[current];
             }
         }
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -29,7 +30,7 @@ public sealed record RecordCheckpointRequest
 
     public string Action => "Workflow.Checkpoint.Record";
 
-    public string ResourceType => "Checkpoint";
+    public string ResourceType => "WorkflowInstance";
 
     public string ResourceId => InstanceId.ToString();
 
@@ -82,7 +83,13 @@ public sealed class RecordCheckpointHandler(
         CancellationToken cancellationToken)
     {
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
+
+        // The instance belongs to a tenant: a checkpoint of another tenant is not the
+        // caller's to write, and the permission of the caller says nothing about it.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
 
         var checkpoint = Checkpoint.Create(
             instance.Id,
