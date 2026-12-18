@@ -81,8 +81,10 @@ public sealed class ApprovalExpiryJobHandler(
 
         if (instance is null)
         {
-            // The workflow of the gate is gone: the gate is expired all the same.
-            task.Expire(now);
+            // The workflow of the gate is gone: the gate is expired all the same. There
+            // is no workflow left to route the event of the decision to, so it carries
+            // no tenant.
+            task.Expire(now, tenantId: string.Empty, correlationId: string.Empty);
 
             await approvalRepository.SaveAsync(task, cancellationToken);
             await unitOfWork.CommitAsync(cancellationToken);
@@ -90,7 +92,10 @@ public sealed class ApprovalExpiryJobHandler(
             return;
         }
 
-        task.Expire(now);
+        task.Expire(
+            now,
+            tenantId: instance.TenantId,
+            correlationId: instance.CorrelationId);
 
         var reason = $"The approval of the step {task.StepKey} was not given before its deadline.";
 

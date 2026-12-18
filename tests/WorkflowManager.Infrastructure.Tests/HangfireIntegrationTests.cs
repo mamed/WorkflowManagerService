@@ -7,6 +7,7 @@ using Hangfire.Logging;
 using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using Microsoft.Extensions.DependencyInjection;
+using WorkflowManager.Application.Jobs;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 
@@ -50,8 +51,10 @@ public class HangfireIntegrationTests
         var jobId = client.Create(
             new Job(
                 typeof(WorkflowJob),
-                typeof(WorkflowJob).GetMethod(nameof(WorkflowJob.Execute))!,
-                new object[] { "test-job", "{}" }),
+                typeof(WorkflowJob).GetMethod(
+                    nameof(WorkflowJob.Execute),
+                    [typeof(string), typeof(string), typeof(CancellationToken)])!,
+                new object[] { "test-job", "{}", CancellationToken.None }),
             new EnqueuedState());
 
         var finished = await Task.WhenAny(executed.Task, Task.Delay(TimeSpan.FromSeconds(60)));
@@ -66,6 +69,71 @@ public class HangfireIntegrationTests
         Assert.Same(executed.Task, finished);
         Assert.Equal("test-job", await executed.Task);
         Assert.NotEmpty(jobId);
+    }
+
+    /// <summary>
+    /// A job that was queued before the token was added to the signature still runs: the
+    /// job has an overload for it.
+    /// </summary>
+    [PostgresHangfireFact]
+    public async Task A_job_that_was_queued_with_two_arguments_still_runs()
+    {
+        TestDatabase.EnsureReady();
+
+        var executed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IWorkflowJobDispatcher>(new RecordingDispatcher(executed));
+        services.AddSingleton<WorkflowJob>();
+
+        await using var provider = services.BuildServiceProvider();
+
+        var storage = new PostgreSqlStorage(
+            new NpgsqlConnectionFactory(
+                PostgresDatabase.ConnectionString,
+                new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(1) }),
+            new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(1) });
+
+        PostgresDatabase.ResetSchedulerTables();
+
+        JobActivator.Current = new ServiceProviderJobActivator(provider);
+
+        using var server = new BackgroundJobServer(
+            new BackgroundJobServerOptions { WorkerCount = 1, Queues = ["default"] },
+            storage);
+
+        var client = new BackgroundJobClient(storage);
+        client.Create(
+            new Job(
+                typeof(WorkflowJob),
+                typeof(WorkflowJob).GetMethod(
+                    nameof(WorkflowJob.Execute),
+                    [typeof(string), typeof(string)])!,
+                new object[] { "old-job", "{}" }),
+            new EnqueuedState());
+
+        var finished = await Task.WhenAny(executed.Task, Task.Delay(TimeSpan.FromSeconds(60)));
+
+        Assert.Same(executed.Task, finished);
+        Assert.Equal("old-job", await executed.Task);
+    }
+
+    /// <summary>
+    /// The token of the worker reaches the work of the job, so a job that is shut down
+    /// with the host stops instead of running on.
+    /// </summary>
+    [Fact]
+    public async Task The_token_of_the_worker_reaches_the_dispatcher()
+    {
+        var dispatcher = new RecordingDispatcher(new TaskCompletionSource<string>());
+        var job = new WorkflowJob(dispatcher);
+
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await job.Execute("token-job", "{}", cancellation.Token);
+
+        Assert.True(dispatcher.CancellationToken.IsCancellationRequested);
     }
 
     [PostgresHangfireFact]
@@ -91,7 +159,9 @@ public class HangfireIntegrationTests
         var jobId = client.Create(
             new Job(
                 typeof(WorkflowJob),
-                typeof(WorkflowJob).GetMethod(nameof(WorkflowJob.Execute))!,
+                typeof(WorkflowJob).GetMethod(
+                    nameof(WorkflowJob.Execute),
+                    [typeof(string), typeof(string)])!,
                 new object[] { "status-job", "{}" }),
             new EnqueuedState());
 
@@ -104,6 +174,152 @@ public class HangfireIntegrationTests
 
         Assert.True(status is BackgroundJobStatus.Enqueued or BackgroundJobStatus.Succeeded);
     }
+
+    /// <summary>
+    /// A job without a delay and without a cron expression runs at once: it is enqueued.
+    /// </summary>
+    [Fact]
+    public void A_job_without_a_delay_and_without_a_cron_expression_is_allowed()
+    {
+        var request = new ScheduleJobRequest
+        {
+            JobName = "outbox.dispatch",
+            TenantId = "tenant-1",
+        };
+
+        Assert.Empty(request.Validate());
+    }
+
+    [Fact]
+    public void A_negative_delay_is_refused()
+    {
+        var request = new ScheduleJobRequest
+        {
+            JobName = "outbox.dispatch",
+            Delay = TimeSpan.FromSeconds(-1),
+            TenantId = "tenant-1",
+        };
+
+        var failure = Assert.Single(request.Validate());
+
+        Assert.Equal(nameof(ScheduleJobRequest.Delay), failure.Field);
+    }
+
+    [Fact]
+    public void A_job_without_a_tenant_is_refused()
+    {
+        var request = new ScheduleJobRequest
+        {
+            JobName = "outbox.dispatch",
+        };
+
+        var failure = Assert.Single(request.Validate());
+
+        Assert.Equal(nameof(ScheduleJobRequest.TenantId), failure.Field);
+    }
+
+    /// <summary>
+    /// The job of the platform is enqueued at once when it has neither a delay nor a cron
+    /// expression.
+    /// </summary>
+    [PostgresHangfireFact]
+    public async Task A_job_without_a_delay_and_without_a_cron_expression_is_enqueued()
+    {
+        TestDatabase.EnsureReady();
+
+        var storage = CreateStorage();
+        PostgresDatabase.ResetSchedulerTables();
+
+        var scheduler = new HangfireBackgroundJobScheduler(
+            new BackgroundJobClient(storage),
+            new RecurringJobManager(storage, new NoJobFilters()),
+            storage);
+
+        var handler = new ScheduleJobHandler(scheduler);
+
+        var response = await handler.HandleAsync(
+            new ScheduleJobRequest
+            {
+                JobName = "outbox.dispatch",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.False(string.IsNullOrWhiteSpace(response.JobId));
+        Assert.Equal(BackgroundJobStatus.Enqueued, response.Status);
+    }
+
+    /// <summary>
+    /// A cron expression of whitespace is no cron expression: the job runs at once instead
+    /// of being scheduled on an expression the scheduler cannot read.
+    /// </summary>
+    [PostgresHangfireFact]
+    public async Task A_cron_expression_of_whitespace_is_treated_as_no_cron_expression()
+    {
+        TestDatabase.EnsureReady();
+
+        var storage = CreateStorage();
+        PostgresDatabase.ResetSchedulerTables();
+
+        var scheduler = new HangfireBackgroundJobScheduler(
+            new BackgroundJobClient(storage),
+            new RecurringJobManager(storage, new NoJobFilters()),
+            storage);
+
+        var handler = new ScheduleJobHandler(scheduler);
+
+        var response = await handler.HandleAsync(
+            new ScheduleJobRequest
+            {
+                JobName = "outbox.dispatch",
+                CronExpression = "   ",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.False(string.IsNullOrWhiteSpace(response.JobId));
+        Assert.Equal(BackgroundJobStatus.Enqueued, response.Status);
+    }
+
+    /// <summary>
+    /// A recurring job is removed by its id: the id of a recurring job is not the id of a
+    /// job, and the storage reads the id of a job as a number.
+    /// </summary>
+    [PostgresHangfireFact]
+    public async Task A_recurring_job_is_removed_by_its_id()
+    {
+        TestDatabase.EnsureReady();
+
+        var storage = CreateStorage();
+        PostgresDatabase.ResetSchedulerTables();
+
+        var scheduler = new HangfireBackgroundJobScheduler(
+            new BackgroundJobClient(storage),
+            new RecurringJobManager(storage, new NoJobFilters()),
+            storage);
+
+        var jobId = await scheduler.ScheduleRecurringAsync(
+            "sla.check",
+            "*/15 * * * * *",
+            new Dictionary<string, string?>(),
+            CancellationToken.None);
+
+        Assert.Equal(BackgroundJobStatus.Scheduled, await scheduler.GetStatusAsync(jobId, CancellationToken.None));
+
+        Assert.True(await scheduler.CancelAsync(jobId, CancellationToken.None));
+
+        Assert.Equal(BackgroundJobStatus.Unknown, await scheduler.GetStatusAsync(jobId, CancellationToken.None));
+    }
+
+    /// <summary>
+    /// The storage of the scheduler, with its tables prepared.
+    /// </summary>
+    private static PostgreSqlStorage CreateStorage() =>
+        new(
+            new NpgsqlConnectionFactory(
+                PostgresDatabase.ConnectionString,
+                new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(1) }),
+            new PostgreSqlStorageOptions { PrepareSchemaIfNecessary = true, QueuePollInterval = TimeSpan.FromSeconds(1) });
 
     /// <summary>
     /// Writes the scheduler's own log to the test output, so a failing job says why.
@@ -136,8 +352,12 @@ public class HangfireIntegrationTests
     /// </summary>
     private sealed class RecordingDispatcher(TaskCompletionSource<string> executed) : IWorkflowJobDispatcher
     {
+        /// <summary>The token the work of the job was given.</summary>
+        public CancellationToken CancellationToken { get; private set; } = CancellationToken.None;
+
         public Task ExecuteAsync(string jobName, string payloadJson, CancellationToken cancellationToken)
         {
+            CancellationToken = cancellationToken;
             executed.TrySetResult(jobName);
             return Task.CompletedTask;
         }

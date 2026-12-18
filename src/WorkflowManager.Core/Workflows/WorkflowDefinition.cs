@@ -52,6 +52,13 @@ public sealed class WorkflowDefinition
         ArgumentException.ThrowIfNullOrWhiteSpace(definitionPayload);
         ArgumentOutOfRangeException.ThrowIfLessThan(version, 1);
 
+        // A service level of zero or less is not a service level: the instances of the
+        // definition would be due before they started.
+        if (serviceLevel is { } level)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(level, TimeSpan.Zero, nameof(serviceLevel));
+        }
+
         return new WorkflowDefinition
         {
             Id = Guid.NewGuid(),

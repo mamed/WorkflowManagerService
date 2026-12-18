@@ -94,6 +94,14 @@ public sealed class WorkflowInstance : AggregateRoot
         ArgumentException.ThrowIfNullOrWhiteSpace(initiatedByUserId);
         ArgumentException.ThrowIfNullOrWhiteSpace(correlationId);
 
+        // A definition that was deactivated is not run any more: nobody starts a workflow
+        // of it, so the instance would wait for a step that is never coming.
+        if (!definition.IsActive)
+        {
+            throw new WorkflowTransitionException(
+                $"Workflow definition {definition.Id} is not active, so no instance of it can be created.");
+        }
+
         return new WorkflowInstance
         {
             Id = Guid.NewGuid(),
@@ -113,8 +121,13 @@ public sealed class WorkflowInstance : AggregateRoot
         };
     }
 
+    /// <summary>
+    /// Starts the workflow. Only a draft can be started: a workflow that already runs is
+    /// not started a second time.
+    /// </summary>
     public void Start(DateTimeOffset startedAtUtc)
     {
+        EnsureStatus(WorkflowStatus.Draft, "be started");
         TransitionTo(WorkflowStatus.Running);
         Raise(new WorkflowStartedEvent
         {
@@ -127,14 +140,16 @@ public sealed class WorkflowInstance : AggregateRoot
     }
 
     /// <summary>
-    /// Moves the instance to the next step. Checkpoints are recorded separately through
+    /// Moves the instance to the next step. Only a running workflow moves on: a workflow
+    /// that waits for a gate or that was suspended is moved on by the step that released
+    /// it, not by a step that walks over it. Checkpoints are recorded separately through
     /// <see cref="RecordCheckpoint"/>, which is the only operation that publishes a
     /// checkpoint event.
     /// </summary>
     public void AdvanceTo(string stepKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stepKey);
-        EnsureNotTerminal();
+        EnsureStatus(WorkflowStatus.Running, "advance");
         CurrentStepKey = stepKey.Trim();
     }
 
@@ -144,7 +159,7 @@ public sealed class WorkflowInstance : AggregateRoot
     public void RecordCheckpoint(Checkpoint checkpoint, DateTimeOffset occurredAtUtc)
     {
         ArgumentNullException.ThrowIfNull(checkpoint);
-        EnsureNotTerminal();
+        EnsureStatus(WorkflowStatus.Running, "record a checkpoint");
 
         if (checkpoint.InstanceId != Id)
         {
@@ -164,6 +179,10 @@ public sealed class WorkflowInstance : AggregateRoot
         });
     }
 
+    /// <summary>
+    /// Parks the instance on a gate. The gate has to be pending: a gate that was decided
+    /// already is not raised a second time.
+    /// </summary>
     public void RequestApproval(ApprovalTask approvalTask, DateTimeOffset occurredAtUtc)
     {
         ArgumentNullException.ThrowIfNull(approvalTask);
@@ -172,6 +191,12 @@ public sealed class WorkflowInstance : AggregateRoot
         {
             throw new WorkflowTransitionException(
                 $"Approval task {approvalTask.Id} belongs to instance {approvalTask.InstanceId}, not {Id}.");
+        }
+
+        if (approvalTask.Status != ApprovalStatus.Pending)
+        {
+            throw new WorkflowTransitionException(
+                $"Approval task {approvalTask.Id} is {approvalTask.Status} and cannot be raised on instance {Id}.");
         }
 
         TransitionTo(WorkflowStatus.WaitingForApproval);
@@ -266,9 +291,17 @@ public sealed class WorkflowInstance : AggregateRoot
 
     /// <summary>
     /// The workflow runs again: it was suspended, or it waited for a gate that was answered.
+    /// A workflow that runs on is not resumed: the engine is driven by the step that
+    /// released it.
     /// </summary>
     public void Resume(DateTimeOffset occurredAtUtc)
     {
+        if (Status is not (WorkflowStatus.Suspended or WorkflowStatus.WaitingForApproval))
+        {
+            throw new WorkflowTransitionException(
+                $"Workflow instance {Id} is {Status} and cannot be resumed: only a suspended or waiting workflow runs on.");
+        }
+
         TransitionTo(WorkflowStatus.Running);
 
         Raise(new WorkflowResumedEvent
@@ -302,8 +335,14 @@ public sealed class WorkflowInstance : AggregateRoot
 
             case EngineExecutionStatus.Faulted
                 when WorkflowStateMachine.CanTransition(Status, WorkflowStatus.Failed):
-                // The engine's own reason is kept: it says what actually went wrong.
-                Fail(outcome.Reason ?? "The workflow failed in the engine.", occurredAtUtc);
+                // The engine's own reason is kept: it says what actually went wrong. A
+                // reason of whitespace says nothing, so the platform falls back to a
+                // sentence of its own.
+                Fail(
+                    string.IsNullOrWhiteSpace(outcome.Reason)
+                        ? "The workflow failed in the engine."
+                        : outcome.Reason,
+                    occurredAtUtc);
                 break;
 
             case EngineExecutionStatus.Suspended
@@ -353,6 +392,7 @@ public sealed class WorkflowInstance : AggregateRoot
         TransitionTo(WorkflowStatus.Cancelled);
 
         FailureReason = reason?.Trim();
+        CompletedAtUtc = occurredAtUtc;
 
         Raise(new WorkflowCancelledEvent
         {
@@ -375,12 +415,17 @@ public sealed class WorkflowInstance : AggregateRoot
         Status = target;
     }
 
-    private void EnsureNotTerminal()
+    /// <summary>
+    /// Refuses an operation that the state of the instance does not allow.
+    /// </summary>
+    /// <param name="required">The state the operation needs.</param>
+    /// <param name="action">What the operation does, in the words of the message.</param>
+    private void EnsureStatus(WorkflowStatus required, string action)
     {
-        if (WorkflowStateMachine.IsTerminal(Status))
+        if (Status != required)
         {
             throw new WorkflowTransitionException(
-                $"Workflow instance {Id} is in terminal state {Status} and cannot be modified.");
+                $"Workflow instance {Id} is {Status} and cannot {action}: {required} is required.");
         }
     }
     /// <summary>

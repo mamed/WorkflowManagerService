@@ -86,7 +86,12 @@ public sealed class ApproveTaskHandler(
 
         await assigneePolicy.EnsureMayDecideAsync(task, instance.TenantId, cancellationToken);
 
-        task.Approve(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
+        task.Approve(
+            actorContext.UserId ?? "system",
+            request.Notes,
+            clock.UtcNow,
+            tenantId: instance.TenantId,
+            correlationId: instance.CorrelationId);
 
         await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 

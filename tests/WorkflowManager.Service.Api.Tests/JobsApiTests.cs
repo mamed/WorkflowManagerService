@@ -80,7 +80,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_job_without_a_delay_or_a_cron_is_refused()
+    public async Task A_job_without_a_delay_and_without_a_cron_runs_at_once()
     {
         using var client = _factory.CreateAuthenticatedClient();
 
@@ -91,8 +91,34 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
             jobName = "sla.check",
         });
 
-        // A job without a delay and without a cron has nothing to run on.
+        var body = await response.Content.ReadAsStringAsync();
+
+        // A job without a delay and without a cron expression has nothing to wait for: it
+        // is enqueued and the workers pick it up.
+        Assert.True(
+            response.StatusCode == HttpStatusCode.Created,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+    }
+
+    [Fact]
+    public async Task A_job_with_a_negative_delay_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage");
+
+        var response = await client.PostAsJsonAsync("/api/v1/jobs", new
+        {
+            jobName = "sla.check",
+            delay = "-00:00:01",
+        });
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        // A delay in the past is not a delay: the job would have to run before it was
+        // asked for.
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("ValidationFailed", body, StringComparison.Ordinal);
     }
 
     /// <summary>

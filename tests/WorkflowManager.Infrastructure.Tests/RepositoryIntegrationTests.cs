@@ -236,7 +236,7 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await definitions.SaveInstanceAsync(instance, CancellationToken.None);
 
         var task = ApprovalTask.Request(instance.Id, "signoff", "user-2", null, Now, null);
-        task.Approve("user-2", "looks good", Now);
+        task.Approve("user-2", "looks good", Now, instance.TenantId, instance.CorrelationId);
 
         await approvals.SaveAsync(task, CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
@@ -584,13 +584,13 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         var inSecond = await secondApprovals.GetAsync(task.Id, CancellationToken.None);
 
         // The first request decides the gate and commits.
-        inFirst!.Approve("user-1", "looks right", Now);
+        inFirst!.Approve("user-1", "looks right", Now, instance.TenantId, instance.CorrelationId);
         await firstApprovals.SaveAsync(inFirst, CancellationToken.None);
         await first.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
         // The second request decides what it read before the first one committed: the
         // decision is refused instead of overwriting the decision of the first one.
-        inSecond!.Approve("user-2", "looks wrong", Now);
+        inSecond!.Approve("user-2", "looks wrong", Now, instance.TenantId, instance.CorrelationId);
         await secondApprovals.SaveAsync(inSecond, CancellationToken.None);
 
         await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
