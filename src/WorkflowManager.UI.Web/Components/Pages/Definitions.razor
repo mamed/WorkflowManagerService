@@ -25,7 +25,7 @@
     </MudGrid>
 
     <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary"
-               Disabled="@(_key is null || _name is null)" OnClick="PublishAsync">
+               Disabled="@(string.IsNullOrWhiteSpace(_key) || string.IsNullOrWhiteSpace(_name))" OnClick="PublishAsync">
         Publish
     </MudButton>
 
@@ -89,8 +89,8 @@
         {
             await Client.UpdateDefinitionAsync(new UpdateWorkflowDefinitionRequest
             {
-                Key = _key!,
-                Name = _name!,
+                Key = _key!.Trim(),
+                Name = _name!.Trim(),
                 DefinitionPayload = _payload ?? "{}",
             });
 
@@ -101,6 +101,13 @@
         catch (ApiException failure)
         {
             _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+        catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+        {
+            // The platform could not be reached: the page says so instead of failing
+            // with an error the operator never sees.
+            _message = "The platform could not be reached.";
             _severity = Severity.Error;
         }
     }

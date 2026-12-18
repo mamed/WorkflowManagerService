@@ -100,7 +100,7 @@ public sealed class UpdateWorkflowDefinitionHandler(
 
         if (current is null)
         {
-            throw new InvalidOperationException(
+            throw new ResourceNotFoundException(
                 $"No workflow definition with key '{request.Key}' exists for tenant '{request.TenantId}'.");
         }
 

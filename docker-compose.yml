@@ -41,6 +41,12 @@ services:
       # The collector the traces and the metrics go to. Without it they are collected and
       # dropped.
       Observability__OtlpEndpoint: ${OBSERVABILITY_OTLP_ENDPOINT:-}
+      # The AI Manager the platform asks for an evaluation. The secrets come from the
+      # environment, never from the image.
+      AiManager__BaseAddress: ${AIMANAGER_BASEADDRESS:-http://ai-manager:5100}
+      AiManager__TimeoutSeconds: ${AIMANAGER_TIMEOUTSECONDS:-30}
+      AiManager__ApiKey: ${AIMANAGER_APIKEY:-}
+      AiManager__BearerToken: ${AIMANAGER_BEARERTOKEN:-}
       # The stack starts with an empty database, so the schema is brought up to date first.
       Database__ApplyMigrations: "true"
       WorkflowManager__BaseAddress: http://api:8080

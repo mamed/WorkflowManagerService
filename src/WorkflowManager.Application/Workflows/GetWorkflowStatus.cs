@@ -58,7 +58,7 @@ public sealed class GetWorkflowStatusHandler(IWorkflowRepository repository)
         CancellationToken cancellationToken)
     {
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
 
         // The instance belongs to a tenant: it is not the caller's to touch, and the
         // permission of the caller says nothing about it.

@@ -58,6 +58,12 @@ public static class ApiTestData
     /// <summary>
     /// Grants a permission to the user of the token, at the tenant scope.
     /// </summary>
+    /// <remarks>
+    /// The list and its entry are written by one statement. Two statements in one command
+    /// are two transactions in PostgreSQL, and the entry could still be uncommitted when
+    /// the request that needs it arrives - the request would then be refused, and the
+    /// table would be locked for as long as the entry waits.
+    /// </remarks>
     public static async Task GrantPermissionAsync(string permissionKey, string tenantId = "tenant-1")
     {
         await using var connection = new NpgsqlConnection(TestDatabase.ConnectionString);
@@ -65,15 +71,14 @@ public static class ApiTestData
 
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO workflow_mgr.acls ("Id", "ResourceType", "ResourceId", "TenantId", "Scope", "Inheritance")
-            VALUES (gen_random_uuid(), 'Tenant', @tenant, @tenant, 'Tenant', 'Explicit');
-
+            WITH granted AS (
+                INSERT INTO workflow_mgr.acls ("Id", "ResourceType", "ResourceId", "TenantId", "Scope", "Inheritance")
+                VALUES (gen_random_uuid(), 'Tenant', @tenant, @tenant, 'Tenant', 'Explicit')
+                RETURNING "Id"
+            )
             INSERT INTO workflow_mgr.aces ("Id", "AclId", "SubjectType", "SubjectId", "PermissionKey", "Effect", "Precedence")
-            SELECT gen_random_uuid(), a."Id", 'User', 'user-1', @permission, 'Allow', 0
-            FROM workflow_mgr.acls a
-            WHERE a."TenantId" = @tenant AND a."Scope" = 'Tenant'
-            ORDER BY a."ResourceId" DESC
-            LIMIT 1;
+            SELECT gen_random_uuid(), granted."Id", 'User', 'user-1', @permission, 'Allow', 0
+            FROM granted;
             """;
         command.Parameters.AddWithValue("@tenant", tenantId);
         command.Parameters.AddWithValue("@permission", permissionKey);

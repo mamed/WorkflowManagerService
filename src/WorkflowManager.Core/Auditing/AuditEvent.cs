@@ -61,4 +61,36 @@ public sealed record AuditEvent
                 : new Dictionary<string, string>(metadata, StringComparer.Ordinal),
         };
     }
+
+    /// <summary>
+    /// Rebuilds a record from the row it was written to.
+    /// </summary>
+    /// <remarks>
+    /// The id of a record is part of it: a record that is read back carries the id it
+    /// was written with, so a caller can point at the very record it read.
+    /// </remarks>
+    public static AuditEvent Restore(
+        Guid eventId,
+        string tenantId,
+        string correlationId,
+        string action,
+        string resourceType,
+        string resourceId,
+        AuditOutcome outcome,
+        DateTimeOffset timestampUtc,
+        string? actorUserId = null,
+        IReadOnlyDictionary<string, string>? metadata = null) =>
+        Create(
+            tenantId,
+            correlationId,
+            action,
+            resourceType,
+            resourceId,
+            outcome,
+            timestampUtc,
+            actorUserId,
+            metadata) with
+        {
+            EventId = eventId,
+        };
 }

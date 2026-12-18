@@ -74,18 +74,43 @@ public sealed class ApprovalRepository(WorkflowManagerDbContext context) : IAppr
 
     public async Task SaveAsync(ApprovalTask approvalTask, CancellationToken cancellationToken)
     {
-        var entity = await context.ApprovalTasks
-            .FirstOrDefaultAsync(stored => stored.Id == approvalTask.Id, cancellationToken);
+        // The tracked row comes first: a gate that was added in this unit of work is not in
+        // the database yet, so the query alone would add it a second time.
+        var entity = context.ApprovalTasks.Local.FirstOrDefault(stored => stored.Id == approvalTask.Id)
+            ?? await context.ApprovalTasks
+                .FirstOrDefaultAsync(stored => stored.Id == approvalTask.Id, cancellationToken);
 
         if (entity is null)
         {
             context.ApprovalTasks.Add(approvalTask.ToEntity());
-        }
-        else
-        {
-            context.Entry(entity).CurrentValues.SetValues(approvalTask.ToEntity());
+            return;
         }
 
-        return;
+        var entry = context.Entry(entity);
+        var token = entity.RowVersion;
+
+        entry.CurrentValues.SetValues(approvalTask.ToEntity());
+
+        if (entry.State == EntityState.Added)
+        {
+            // A row that was added in this unit of work is not in the database yet: it has
+            // no token to be compared against.
+            entity.RowVersion = approvalTask.RowVersion;
+            return;
+        }
+
+        // The aggregate carries the token of the row it was loaded with. When the row was
+        // changed by another request in the meantime, the write is compared against the
+        // token of the aggregate: the database changes no row and refuses the write.
+        if (approvalTask.RowVersion != token)
+        {
+            entry.Property(stored => stored.RowVersion).OriginalValue = approvalTask.RowVersion;
+        }
+
+        // The token advances with every write, so the next request finds a row it cannot
+        // write. The aggregate learns the new token: the write that follows in this
+        // request is not a write that lost the race.
+        entity.RowVersion = token + 1;
+        approvalTask.AcceptRowVersion(token + 1);
     }
 }

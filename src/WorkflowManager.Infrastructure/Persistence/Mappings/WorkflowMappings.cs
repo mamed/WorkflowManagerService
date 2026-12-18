@@ -54,6 +54,7 @@ internal static class WorkflowMappings
             DueAtUtc = instance.DueAtUtc,
             EngineInstanceId = instance.EngineInstanceId,
             OverdueReportedAtUtc = instance.OverdueReportedAtUtc,
+            RowVersion = instance.RowVersion,
         };
 
     public static WorkflowInstance ToDomain(this WorkflowInstanceEntity entity) =>
@@ -73,7 +74,8 @@ internal static class WorkflowMappings
             entity.FailureReason,
             entity.DueAtUtc,
             entity.EngineInstanceId,
-            entity.OverdueReportedAtUtc);
+            entity.OverdueReportedAtUtc,
+            entity.RowVersion);
 
     public static CheckpointEntity ToEntity(this Checkpoint checkpoint) =>
         new()
@@ -115,6 +117,7 @@ internal static class WorkflowMappings
             ExpiresAtUtc = task.ExpiresAtUtc,
             DelegatedByUserId = task.DelegatedByUserId,
             DelegatedAtUtc = task.DelegatedAtUtc,
+            RowVersion = task.RowVersion,
         };
 
     public static ApprovalTask ToDomain(this ApprovalTaskEntity entity) =>
@@ -131,5 +134,6 @@ internal static class WorkflowMappings
             entity.CreatedAtUtc,
             entity.ExpiresAtUtc,
             entity.DelegatedByUserId,
-            entity.DelegatedAtUtc);
+            entity.DelegatedAtUtc,
+            entity.RowVersion);
 }

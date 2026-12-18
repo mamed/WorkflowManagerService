@@ -60,6 +60,28 @@ public sealed class WorkflowInstance : AggregateRoot
     /// </summary>
     public DateTimeOffset? OverdueReportedAtUtc { get; private set; }
 
+    /// <summary>
+    /// The token of the row this instance was loaded from. It advances with every write, so
+    /// a write that lost the race against another request is refused instead of
+    /// overwriting the change of the other one.
+    /// </summary>
+    /// <remarks>
+    /// The token belongs to the row, but the aggregate carries the one it was loaded with:
+    /// a row that was read without tracking would otherwise be written with the token of
+    /// the moment of the write, and the change of another request would be overwritten.
+    /// </remarks>
+    public int RowVersion { get; private set; }
+
+    /// <summary>
+    /// Carries the token the row was written with.
+    /// </summary>
+    /// <remarks>
+    /// The token of the row advances with every write, and the aggregate learns the new
+    /// one: the write that follows in the same request must not be mistaken for a write
+    /// that lost the race against another request.
+    /// </remarks>
+    public void AcceptRowVersion(int rowVersion) => RowVersion = rowVersion;
+
     public static WorkflowInstance Create(
         WorkflowDefinition definition,
         string initiatedByUserId,
@@ -425,7 +447,8 @@ public sealed class WorkflowInstance : AggregateRoot
         string? failureReason,
         DateTimeOffset? dueAtUtc = null,
         string? engineInstanceId = null,
-        DateTimeOffset? overdueReportedAtUtc = null) =>
+        DateTimeOffset? overdueReportedAtUtc = null,
+        int rowVersion = 0) =>
         new()
         {
             Id = id,
@@ -444,5 +467,6 @@ public sealed class WorkflowInstance : AggregateRoot
             DueAtUtc = dueAtUtc,
             EngineInstanceId = engineInstanceId,
             OverdueReportedAtUtc = overdueReportedAtUtc,
+            RowVersion = rowVersion,
         };
 }
