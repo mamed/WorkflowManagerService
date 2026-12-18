@@ -23,6 +23,8 @@ public sealed class IntegrationTestHost : IDisposable
 
         var services = new ServiceCollection();
 
+        services.AddLogging();
+
         services.AddDbContextFactory<WorkflowManagerDbContext>(
             options =>
             {
@@ -43,6 +45,7 @@ public sealed class IntegrationTestHost : IDisposable
         services.AddScoped<IAclRepository, AclRepository>();
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
+        services.AddScoped<DatabaseMigrator>();
 
         _provider = services.BuildServiceProvider();
         Scope = _provider.CreateScope();

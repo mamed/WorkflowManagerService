@@ -208,6 +208,12 @@ public static class ApiServiceCollectionExtensions
 
         services.AddScoped<IOutboxPublisher, HubOutboxPublisher>();
 
+        // The recurring jobs of the platform are scheduled in the background: the storage
+        // of the scheduler may not be ready when the host starts, and a job that cannot
+        // be scheduled must not keep the service from serving the requests it can serve.
+        services.AddSingleton<IRetryPause, TaskRetryPause>();
+        services.AddHostedService<PlatformJobsRegistrationHostedService>();
+
         return services;
     }
 
