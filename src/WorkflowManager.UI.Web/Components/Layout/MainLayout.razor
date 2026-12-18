@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject WorkflowManager.UI.Web.Services.WorkflowHubConnection Hub
 
 <MudThemeProvider />
 <MudPopoverProvider />
@@ -36,6 +37,22 @@
 
 @code {
     private bool _drawerOpen = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // The live channel is started here and not on a page: the channel belongs to the
+        // circuit, and a page that was opened directly - the approvals, the instances -
+        // would wait for events that nobody asked the platform for.
+        try
+        {
+            await Hub.StartAsync(CancellationToken.None);
+            await Hub.SubscribeAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // The portal stays usable without the live channel.
+        }
+    }
 
     private void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 }

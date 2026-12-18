@@ -28,11 +28,23 @@ public sealed class RequestCompensation
     }
 
     /// <summary>
+    /// Forgets the compensations without running them.
+    /// </summary>
+    /// <remarks>
+    /// A request that committed has nothing to undo. The compensation lives in the scope of
+    /// the request, and a scope may serve more than one request: a compensations of a
+    /// committed request must not run for a later request that fails in the same scope.
+    /// </remarks>
+    public void Clear() => _compensations.Clear();
+
+    /// <summary>
     /// Runs the compensations and forgets them: a compensation never runs twice.
     /// </summary>
     /// <remarks>
     /// The compensations are cleanup work, so they do not carry the token of the request:
-    /// a caller that went away does not leave the workflow of the engine waiting.
+    /// a caller that went away does not leave the workflow of the engine waiting. They run
+    /// in the opposite order of the work they undo: the last thing that was done is the
+    /// first thing that is undone.
     /// </remarks>
     /// <exception cref="AggregateException">
     /// One or more compensations failed. The failure of the request that made them run is
@@ -50,11 +62,11 @@ public sealed class RequestCompensation
 
         var failures = new List<Exception>();
 
-        foreach (var compensation in registered)
+        for (var index = registered.Length - 1; index >= 0; index--)
         {
             try
             {
-                await compensation(CancellationToken.None);
+                await registered[index](CancellationToken.None);
             }
             catch (Exception failure)
             {

@@ -11,7 +11,7 @@ namespace WorkflowManager.Service.Api.Tests;
 /// </summary>
 public class ReadinessTests
 {
-    [Fact]
+    [PostgresFact]
     public async Task The_service_is_ready_when_its_database_answers()
     {
         using var factory = new ApiFactory();
@@ -23,7 +23,7 @@ public class ReadinessTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_service_is_not_ready_when_its_database_does_not_answer()
     {
         using var factory = new ApiFactory { ReadyCheckFails = true };
@@ -35,7 +35,7 @@ public class ReadinessTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_check_of_the_readiness_fails_when_the_database_is_not_reachable()
     {
         // Nothing listens on the port of the check: the database cannot be reached.

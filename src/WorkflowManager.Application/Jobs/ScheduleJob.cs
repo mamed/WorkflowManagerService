@@ -19,6 +19,10 @@ public sealed record ScheduleJobRequest
     /// <summary>Delay for a one-off job. Ignored when <see cref="CronExpression"/> is set.</summary>
     public TimeSpan? Delay { get; init; }
 
+    /// <summary>
+    /// The cron expression of a recurring job. Without one the job runs once: now, or
+    /// after the delay.
+    /// </summary>
     public string? CronExpression { get; init; }
 
     public string TenantId { get; init; } = string.Empty;
@@ -51,9 +55,17 @@ public sealed record ScheduleJobRequest
             yield return new ValidationFailure(nameof(JobName), "A job name is required.");
         }
 
-        if (Delay is null && string.IsNullOrWhiteSpace(CronExpression))
+        if (string.IsNullOrWhiteSpace(TenantId))
         {
-            yield return new ValidationFailure(nameof(CronExpression), "A delay or a cron expression is required.");
+            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
+        }
+
+        // A job without a delay and without a cron expression runs at once: it is
+        // enqueued and the workers pick it up. A negative delay would be a job that
+        // should have run in the past, so it is refused.
+        if (Delay is { } delay && delay < TimeSpan.Zero)
+        {
+            yield return new ValidationFailure(nameof(Delay), "A delay cannot be negative.");
         }
     }
 }
@@ -67,7 +79,7 @@ public sealed class ScheduleJobHandler(IBackgroundJobScheduler scheduler)
         ScheduleJobRequest request,
         CancellationToken cancellationToken)
     {
-        var jobId = request.CronExpression is not null
+        var jobId = !string.IsNullOrWhiteSpace(request.CronExpression)
             ? await scheduler.ScheduleRecurringAsync(
                 request.JobName,
                 request.CronExpression,

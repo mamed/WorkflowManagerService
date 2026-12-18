@@ -64,7 +64,8 @@ public sealed class ApproveTaskHandler(
     ApprovalAssigneePolicy assigneePolicy,
     IActorContext actorContext,
     IClock clock,
-    DomainEventOutbox outbox)
+    DomainEventOutbox outbox,
+    IUnitOfWork unitOfWork)
     : IRequestHandler<ApproveTaskRequest, ApproveTaskResponse>
 {
     public async Task<ApproveTaskResponse> HandleAsync(
@@ -72,12 +73,12 @@ public sealed class ApproveTaskHandler(
         CancellationToken cancellationToken)
     {
         var task = await approvalRepository.GetAsync(request.ApprovalTaskId, cancellationToken)
-            ?? throw new InvalidOperationException($"Approval task {request.ApprovalTaskId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Approval task {request.ApprovalTaskId} does not exist.");
 
         // A gate carries no tenant of its own: the instance it waits on carries it, and the
         // gate belongs to the tenant of that instance.
         var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {task.InstanceId} does not exist.");
 
         TenantOwnershipGuard.EnsureSameTenant(
             OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
@@ -85,7 +86,12 @@ public sealed class ApproveTaskHandler(
 
         await assigneePolicy.EnsureMayDecideAsync(task, instance.TenantId, cancellationToken);
 
-        task.Approve(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
+        task.Approve(
+            actorContext.UserId ?? "system",
+            request.Notes,
+            clock.UtcNow,
+            tenantId: instance.TenantId,
+            correlationId: instance.CorrelationId);
 
         await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 
@@ -95,12 +101,17 @@ public sealed class ApproveTaskHandler(
             instance.Resume(clock.UtcNow);
         }
 
+        // The rows are written before the engine is driven: a request that lost the race
+        // against another one is refused here, and it never drives a workflow that another
+        // request has already moved on.
+        await approvalRepository.SaveAsync(task, cancellationToken);
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+        await unitOfWork.FlushAsync(cancellationToken);
+
         var outcome = await engine.ResumeAsync(instance, "approved", cancellationToken);
 
         // The engine decides whether the workflow runs on or ends; the platform follows it.
         await reconciler.ApplyAsync(instance, outcome, cancellationToken);
-
-        await approvalRepository.SaveAsync(task, cancellationToken);
 
         return new ApproveTaskResponse(task.Id, task.Status, instance.Id, instance.Status);
     }

@@ -31,6 +31,13 @@ public sealed class UnitOfWorkBehavior<TRequest, TResponse>(
         {
             var response = await next(cancellationToken);
             await unitOfWork.CommitAsync(cancellationToken);
+
+            // The request is committed: there is nothing to undo. The compensation lives in
+            // the scope of the request, and a scope may serve more than one request - a
+            // compensation of a committed request must not run for a later request that
+            // fails in the same scope.
+            compensation.Clear();
+
             return response;
         }
         catch (Exception failure)

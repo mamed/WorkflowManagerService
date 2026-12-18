@@ -326,6 +326,11 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         {
             // The body is not the expected shape; the status code still tells the story.
         }
+        catch (NotSupportedException)
+        {
+            // The body cannot be read into the shape of the error - a proxy that answers
+            // with something else entirely. The status code still tells the story.
+        }
 
         error ??= new ApiError { Message = response.ReasonPhrase ?? "The request failed." };
 

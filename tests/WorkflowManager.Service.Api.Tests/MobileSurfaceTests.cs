@@ -32,7 +32,7 @@ public class MobileSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task The_queue_holds_the_gate_and_the_decision_ends_the_workflow()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -140,7 +140,7 @@ public class MobileSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Empty(empty.GetProperty("items").EnumerateArray());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_mobile_surface_is_closed_to_a_caller_without_a_token()
     {
         using var client = _factory.CreateClient();

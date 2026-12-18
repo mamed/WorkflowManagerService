@@ -68,7 +68,7 @@ public sealed class GetWorkflowHistoryHandler(
         CancellationToken cancellationToken)
     {
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
 
         var page = new PageRequest(request.PageNumber, request.PageSize);
 

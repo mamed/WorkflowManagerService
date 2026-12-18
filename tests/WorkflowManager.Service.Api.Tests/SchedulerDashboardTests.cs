@@ -22,7 +22,7 @@ public class SchedulerDashboardTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_caller_without_the_privilege_is_refused()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -33,7 +33,7 @@ public class SchedulerDashboardTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_operator_of_the_platform_sees_the_dashboard()
     {
         using var client = _factory.CreateAuthenticatedClient(roles: [Roles.PlatformOperator]);
@@ -44,7 +44,7 @@ public class SchedulerDashboardTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Contains("Workflow Manager", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_administrator_of_a_tenant_does_not_see_the_dashboard()
     {
         using var client = _factory.CreateAuthenticatedClient(roles: [Roles.Administrator]);
@@ -56,7 +56,7 @@ public class SchedulerDashboardTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_roles_claim_grants_the_privilege()
     {
         using var client = _factory.CreateAuthenticatedClient(
@@ -68,7 +68,7 @@ public class SchedulerDashboardTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_scope_claim_grants_the_privilege()
     {
         using var client = _factory.CreateAuthenticatedClient(

@@ -28,7 +28,7 @@ public class HubSubscriptionTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_client_joins_the_groups_of_its_tenant_and_hears_the_events_of_them()
     {
         await ApiTestData.GrantPermissionAsync(PermissionKeys.WorkflowInstanceRead);
@@ -73,7 +73,7 @@ public class HubSubscriptionTests : IClassFixture<ApiFactory>, IAsyncLifetime
             payload.GetProperty("status").GetInt32());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_client_that_may_not_read_the_workflows_hears_nothing_of_the_tenant()
     {
         // The caller holds no permission to read the workflows of the tenant, so the
@@ -107,7 +107,7 @@ public class HubSubscriptionTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.False(received, "The client heard an event of the tenant without the permission to read it.");
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_client_may_authenticate_with_the_token_in_the_query()
     {
         await ApiTestData.GrantPermissionAsync(PermissionKeys.WorkflowInstanceRead);

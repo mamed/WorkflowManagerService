@@ -147,7 +147,7 @@ public class AuthorizationTests
         AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceStart);
 
         // The definition does not exist, so the handler fails.
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
             host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
                 new StartWorkflowRequest { DefinitionId = Guid.NewGuid(), TenantId = "tenant-1" },
                 CancellationToken.None));

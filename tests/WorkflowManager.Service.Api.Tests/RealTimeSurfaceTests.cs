@@ -35,7 +35,7 @@ public class RealTimeSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_client_of_the_tenant_hears_that_the_workflow_ended()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -131,7 +131,7 @@ public class RealTimeSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         // The events are written with the state change; the job of the platform carries
         // them out to the clients.
-        await DispatchOutboxAsync();
+        await _factory.DispatchOutboxAsync();
 
         var finished = await Task.WhenAny(received.Task, Task.Delay(TimeSpan.FromSeconds(30)));
 
@@ -154,19 +154,6 @@ public class RealTimeSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
     /// <summary>
     /// Runs the job of the platform that carries the pending events out.
     /// </summary>
-    private async Task DispatchOutboxAsync()
-    {
-        using var scope = _factory.Services.CreateScope();
-
-        var handler = scope.ServiceProvider
-            .GetServices<WorkflowManager.Application.Jobs.IWorkflowJobHandler>()
-            .Single(handler => handler.JobName == WorkflowJobNames.OutboxDispatch);
-
-        await handler.ExecuteAsync(
-            new Dictionary<string, string?>(),
-            CancellationToken.None);
-    }
-
     /// <summary>
     /// A client of the hub, with the token of a user of the tenant.
     /// </summary>

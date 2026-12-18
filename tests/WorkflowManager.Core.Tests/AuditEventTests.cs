@@ -46,4 +46,25 @@ public class AuditEventTests
         Assert.NotNull(auditEvent.Metadata);
         Assert.Empty(auditEvent.Metadata);
     }
+
+    [Fact]
+    public void A_restored_record_carries_the_id_it_was_written_with()
+    {
+        var eventId = Guid.NewGuid();
+
+        var auditEvent = AuditEvent.Restore(
+            eventId,
+            "tenant-1",
+            "corr-1",
+            "Workflow.Instance.Start",
+            "WorkflowInstance",
+            "instance-1",
+            AuditOutcome.Succeeded,
+            Now,
+            "user-1");
+
+        Assert.Equal(eventId, auditEvent.EventId);
+        Assert.Equal("user-1", auditEvent.ActorUserId);
+        Assert.Equal("instance-1", auditEvent.ResourceId);
+    }
 }

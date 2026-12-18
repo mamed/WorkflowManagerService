@@ -42,6 +42,12 @@ services:
       # The collector the traces and the metrics go to. Without it they are collected and
       # dropped.
       Observability__OtlpEndpoint: ${OBSERVABILITY_OTLP_ENDPOINT:-}
+      # The AI Manager the platform asks for an evaluation. The secrets come from the
+      # environment, never from the image.
+      AiManager__BaseAddress: ${AIMANAGER_BASEADDRESS:-http://ai-manager:5100}
+      AiManager__TimeoutSeconds: ${AIMANAGER_TIMEOUTSECONDS:-30}
+      AiManager__ApiKey: ${AIMANAGER_APIKEY:-}
+      AiManager__BearerToken: ${AIMANAGER_BEARERTOKEN:-}
       # The stack starts with an empty database, so the schema is brought up to date first.
       Database__ApplyMigrations: "true"
     ports:
@@ -63,6 +69,9 @@ services:
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__ClientId: ${AUTHENTICATION_CLIENT_ID:-}
       Authentication__ClientSecret: ${AUTHENTICATION_CLIENT_SECRET:-}
+      # The proxies of the portal, when the portal runs behind one that ends TLS. The
+      # portal believes the scheme and the host the proxy reports.
+      Forwarded__KnownProxies__0: ${FORWARDED_KNOWN_PROXY:-}
     ports:
       - "${UI_PORT:-8081}:8080"
     depends_on:

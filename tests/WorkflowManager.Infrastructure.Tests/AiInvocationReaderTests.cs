@@ -110,7 +110,7 @@ public class AiInvocationReaderTests
         await context.SaveChangesAsync(CancellationToken.None);
 
         var publisher = new RecordingPublisher();
-        var dispatcher = new OutboxDispatcher(context, [publisher]);
+        var dispatcher = new OutboxDispatcher(context, [publisher], new TestClock(TestDatabaseConnection.Now()));
 
         var published = await dispatcher.DispatchPendingAsync(10, CancellationToken.None);
 
