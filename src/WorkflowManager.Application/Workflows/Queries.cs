@@ -153,7 +153,10 @@ public sealed class ListWorkflowInstancesHandler(IWorkflowRepository repository)
         ListWorkflowInstancesRequest request,
         CancellationToken cancellationToken)
     {
-        var instances = await repository.ListInstancesByCorrelationAsync(request.CorrelationId, cancellationToken);
+        var instances = await repository.ListInstancesByCorrelationAsync(
+            request.TenantId,
+            request.CorrelationId,
+            cancellationToken);
 
         var items = instances
             .Select(instance => new WorkflowInstanceView(

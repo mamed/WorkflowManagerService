@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -59,6 +60,12 @@ public sealed class GetWorkflowHistoryHandler(
             ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
 
         var checkpoints = await checkpointRepository.ListAsync(instance.Id, cancellationToken);
+
+        // The instance belongs to a tenant: it is not the caller's to touch, and the
+        // permission of the caller says nothing about it.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
 
         var views = checkpoints
             .OrderBy(checkpoint => checkpoint.Sequence)

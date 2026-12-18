@@ -87,12 +87,13 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
     }
 
     public async Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
+        string tenantId,
         string correlationId,
         CancellationToken cancellationToken)
     {
         var entities = await context.WorkflowInstances
             .AsNoTracking()
-            .Where(instance => instance.CorrelationId == correlationId)
+            .Where(instance => instance.CorrelationId == correlationId && instance.TenantId == tenantId)
             .OrderBy(instance => instance.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 

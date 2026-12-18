@@ -314,11 +314,65 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await users.SaveGroupMemberAsync(GroupMember.Create("junior-devs", "user-1", Now), CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        var memberships = await users.GetEffectiveGroupMembershipsAsync("user-1", CancellationToken.None);
+        var memberships = await users.GetEffectiveGroupMembershipsAsync(
+            "tenant-groups",
+            "user-1",
+            CancellationToken.None);
 
         Assert.Contains("junior-devs", memberships);
         Assert.Contains("devs", memberships);
         Assert.Contains("engineering", memberships);
+    }
+
+    [PostgresFact]
+    public async Task The_memberships_of_another_tenant_are_not_returned()
+    {
+        using var host = new IntegrationTestHost();
+        var users = host.Get<IUserGroupRepository>();
+
+        // The group of the other tenant, and a parent that belongs to this tenant: the
+        // parent chain must not cross the boundary.
+        await users.SaveGroupAsync(
+            Group.Create("shared-group", "tenant-groups-b", "Shared", parentGroupId: "tenant-a-parent"),
+            CancellationToken.None);
+        await users.SaveGroupAsync(
+            Group.Create("tenant-a-parent", "tenant-groups-a", "Parent"),
+            CancellationToken.None);
+        await users.SaveUserAsync(
+            User.Create("shared-user", "sub-1", "shared-user", "shared@example.test", "Shared User", "tenant-groups-a"),
+            CancellationToken.None);
+        await users.SaveGroupMemberAsync(
+            GroupMember.Create("shared-group", "shared-user", Now),
+            CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The membership belongs to the group of the other tenant.
+        var memberships = await users.ListMembershipsAsync("tenant-groups-b", CancellationToken.None);
+
+        Assert.Single(memberships);
+
+        var notMine = await users.ListMembershipsAsync("tenant-groups-a", CancellationToken.None);
+
+        Assert.Empty(notMine);
+
+        // The effective membership of the tenant of the user does not include the group of
+        // the other tenant.
+        var effective = await users.GetEffectiveGroupMembershipsAsync(
+            "tenant-groups-a",
+            "shared-user",
+            CancellationToken.None);
+
+        Assert.Empty(effective);
+
+        var own = await users.GetEffectiveGroupMembershipsAsync(
+            "tenant-groups-b",
+            "shared-user",
+            CancellationToken.None);
+
+        Assert.Contains("shared-group", own);
+
+        // The parent chain does not leave the tenant.
+        Assert.DoesNotContain("tenant-a-parent", own);
     }
 
     [PostgresFact]

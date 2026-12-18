@@ -1,5 +1,6 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -71,6 +72,12 @@ public sealed class CancelWorkflowHandler(
             ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
 
         var now = clock.UtcNow;
+
+        // The instance belongs to a tenant: it is not the caller's to touch, and the
+        // permission of the caller says nothing about it.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
 
         var reason = string.IsNullOrWhiteSpace(request.Reason)
             ? "The workflow was cancelled."

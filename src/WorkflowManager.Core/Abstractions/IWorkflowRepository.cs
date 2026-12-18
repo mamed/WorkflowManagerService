@@ -26,7 +26,12 @@ public interface IWorkflowRepository
 
     Task<WorkflowInstance?> GetInstanceAsync(Guid instanceId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Returns the instances that carry a correlation id within one tenant. The
+    /// correlation id is chosen by the caller, so it is not a tenant boundary on its own.
+    /// </summary>
     Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
+        string tenantId,
         string correlationId,
         CancellationToken cancellationToken);
 

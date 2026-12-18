@@ -221,7 +221,7 @@ public class ApprovalUseCaseTests
             {
                 InstanceId = instanceId,
                 StepKey = "manager-signoff",
-                AssignedUserId = "user-2",
+                AssignedUserId = "user-1",
                 TenantId = "tenant-1",
             },
             CancellationToken.None);
@@ -238,6 +238,93 @@ public class ApprovalUseCaseTests
         Assert.Equal("user-3", response.AssignedUserId);
         Assert.Equal(ApprovalStatus.Pending, host.Approvals.Tasks[requested.ApprovalTaskId].Status);
         Assert.Equal("user-1", host.Approvals.Tasks[requested.ApprovalTaskId].DelegatedByUserId);
+    }
+
+    [Fact]
+    public async Task A_user_who_is_not_the_assignee_cannot_reject()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "somebody-else",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
+            host.Dispatcher.SendAsync<RejectTaskRequest, RejectTaskResponse>(
+                new RejectTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, TenantId = "tenant-1" },
+                CancellationToken.None));
+
+        // The gate is untouched: a refused decision leaves no trace.
+        Assert.Equal(ApprovalStatus.Pending, host.Approvals.Tasks[requested.ApprovalTaskId].Status);
+    }
+
+    [Fact]
+    public async Task A_user_who_is_not_the_assignee_cannot_delegate()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedUserId = "somebody-else",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
+            host.Dispatcher.SendAsync<DelegateApprovalRequest, DelegateApprovalResponse>(
+                new DelegateApprovalRequest
+                {
+                    ApprovalTaskId = requested.ApprovalTaskId,
+                    NewAssigneeUserId = "user-3",
+                    TenantId = "tenant-1",
+                },
+                CancellationToken.None));
+
+        // The gate stays with its assignee: it was not handed on.
+        Assert.Equal("somebody-else", host.Approvals.Tasks[requested.ApprovalTaskId].AssignedUserId);
+    }
+
+    [Fact]
+    public async Task A_member_of_the_assigned_group_may_reject()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+        host.Users.Groups.Add(Group.Create("group-managers", "tenant-1", "Managers"));
+        host.Users.Memberships.Add(GroupMember.Create("group-managers", "user-1", TestHost.Now));
+
+        var instanceId = await StartInstanceAsync(host);
+
+        var requested = await host.Dispatcher.SendAsync<RequestApprovalRequest, RequestApprovalResponse>(
+            new RequestApprovalRequest
+            {
+                InstanceId = instanceId,
+                StepKey = "manager-signoff",
+                AssignedGroupId = "group-managers",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        var rejected = await host.Dispatcher.SendAsync<RejectTaskRequest, RejectTaskResponse>(
+            new RejectTaskRequest { ApprovalTaskId = requested.ApprovalTaskId, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        Assert.Equal(ApprovalStatus.Rejected, rejected.Status);
     }
 
     [Fact]

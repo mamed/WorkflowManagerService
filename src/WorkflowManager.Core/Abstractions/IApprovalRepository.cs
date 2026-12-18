@@ -10,10 +10,12 @@ public interface IApprovalRepository
     Task<ApprovalTask?> GetAsync(Guid approvalTaskId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAsync(
+        string tenantId,
         string userId,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ApprovalTask>> ListPendingForGroupAsync(
+        string tenantId,
         string groupId,
         CancellationToken cancellationToken);
 

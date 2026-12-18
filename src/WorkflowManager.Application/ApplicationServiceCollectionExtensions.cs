@@ -27,6 +27,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<RequestCompensation>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
         services.AddScoped<PlatformJobs>();
+        services.AddScoped<ApprovalAssigneePolicy>();
 
         // The job that checks the service level of the workflows.
         services.AddScoped<IWorkflowJobHandler, SlaCheckJobHandler>();

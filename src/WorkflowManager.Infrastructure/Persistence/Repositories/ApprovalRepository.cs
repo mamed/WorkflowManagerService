@@ -17,12 +17,18 @@ public sealed class ApprovalRepository(WorkflowManagerDbContext context) : IAppr
     }
 
     public async Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAsync(
+        string tenantId,
         string userId,
         CancellationToken cancellationToken)
     {
+        // A gate carries no tenant of its own: the instance it waits on carries it.
         var entities = await context.ApprovalTasks
             .AsNoTracking()
-            .Where(task => task.Status == nameof(ApprovalStatus.Pending) && task.AssignedUserId == userId)
+            .Where(task =>
+                task.Status == nameof(ApprovalStatus.Pending)
+                && task.AssignedUserId == userId
+                && context.WorkflowInstances.Any(
+                    instance => instance.Id == task.InstanceId && instance.TenantId == tenantId))
             .OrderBy(task => task.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 
@@ -30,12 +36,17 @@ public sealed class ApprovalRepository(WorkflowManagerDbContext context) : IAppr
     }
 
     public async Task<IReadOnlyList<ApprovalTask>> ListPendingForGroupAsync(
+        string tenantId,
         string groupId,
         CancellationToken cancellationToken)
     {
         var entities = await context.ApprovalTasks
             .AsNoTracking()
-            .Where(task => task.Status == nameof(ApprovalStatus.Pending) && task.AssignedGroupId == groupId)
+            .Where(task =>
+                task.Status == nameof(ApprovalStatus.Pending)
+                && task.AssignedGroupId == groupId
+                && context.WorkflowInstances.Any(
+                    instance => instance.Id == task.InstanceId && instance.TenantId == tenantId))
             .OrderBy(task => task.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 
