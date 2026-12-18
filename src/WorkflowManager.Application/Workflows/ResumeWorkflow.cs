@@ -44,7 +44,8 @@ public sealed class ResumeWorkflowHandler(
     IWorkflowRepository repository,
     IWorkflowEngineAdapter engine,
     EngineOutcomeReconciler reconciler,
-    IClock clock)
+    IClock clock,
+    IUnitOfWork unitOfWork)
     : IRequestHandler<ResumeWorkflowRequest, ResumeWorkflowResponse>
 {
     public async Task<ResumeWorkflowResponse> HandleAsync(
@@ -77,6 +78,12 @@ public sealed class ResumeWorkflowHandler(
         {
             instance.Resume(clock.UtcNow);
         }
+
+        // The row is written before the engine is driven: a request that lost the race
+        // against another one is refused here, and it never drives a workflow that another
+        // request has already moved on.
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+        await unitOfWork.FlushAsync(cancellationToken);
 
         var outcome = await engine.ResumeAsync(instance, request.Signal ?? string.Empty, cancellationToken);
 

@@ -36,6 +36,28 @@ public sealed class ApprovalTask : AggregateRoot
 
     public DateTimeOffset? DelegatedAtUtc { get; private set; }
 
+    /// <summary>
+    /// The token of the row this task was loaded from. It advances with every write, so a
+    /// write that lost the race against another request is refused instead of overwriting
+    /// the decision of the other one.
+    /// </summary>
+    /// <remarks>
+    /// The token belongs to the row, but the aggregate carries the one it was loaded with:
+    /// a gate that was read without tracking would otherwise be decided twice - once by
+    /// the request that won the race and once by the one that lost it.
+    /// </remarks>
+    public int RowVersion { get; private set; }
+
+    /// <summary>
+    /// Carries the token the row was written with.
+    /// </summary>
+    /// <remarks>
+    /// The token of the row advances with every write, and the aggregate learns the new
+    /// one: the write that follows in the same request must not be mistaken for a write
+    /// that lost the race against another request.
+    /// </remarks>
+    public void AcceptRowVersion(int rowVersion) => RowVersion = rowVersion;
+
     public static ApprovalTask Request(
         Guid instanceId,
         string stepKey,
@@ -180,7 +202,8 @@ public sealed class ApprovalTask : AggregateRoot
         DateTimeOffset createdAtUtc,
         DateTimeOffset? expiresAtUtc,
         string? delegatedByUserId,
-        DateTimeOffset? delegatedAtUtc) =>
+        DateTimeOffset? delegatedAtUtc,
+        int rowVersion = 0) =>
         new()
         {
             Id = id,
@@ -196,5 +219,6 @@ public sealed class ApprovalTask : AggregateRoot
             ExpiresAtUtc = expiresAtUtc,
             DelegatedByUserId = delegatedByUserId,
             DelegatedAtUtc = delegatedAtUtc,
+            RowVersion = rowVersion,
         };
 }

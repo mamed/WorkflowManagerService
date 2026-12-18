@@ -64,7 +64,8 @@ public sealed class ApproveTaskHandler(
     ApprovalAssigneePolicy assigneePolicy,
     IActorContext actorContext,
     IClock clock,
-    DomainEventOutbox outbox)
+    DomainEventOutbox outbox,
+    IUnitOfWork unitOfWork)
     : IRequestHandler<ApproveTaskRequest, ApproveTaskResponse>
 {
     public async Task<ApproveTaskResponse> HandleAsync(
@@ -95,12 +96,17 @@ public sealed class ApproveTaskHandler(
             instance.Resume(clock.UtcNow);
         }
 
+        // The rows are written before the engine is driven: a request that lost the race
+        // against another one is refused here, and it never drives a workflow that another
+        // request has already moved on.
+        await approvalRepository.SaveAsync(task, cancellationToken);
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+        await unitOfWork.FlushAsync(cancellationToken);
+
         var outcome = await engine.ResumeAsync(instance, "approved", cancellationToken);
 
         // The engine decides whether the workflow runs on or ends; the platform follows it.
         await reconciler.ApplyAsync(instance, outcome, cancellationToken);
-
-        await approvalRepository.SaveAsync(task, cancellationToken);
 
         return new ApproveTaskResponse(task.Id, task.Status, instance.Id, instance.Status);
     }

@@ -119,12 +119,9 @@ public sealed class AdvanceWorkflowStepHandler(
             OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
             request);
 
-        // The row of the workflow is written before the engine is driven: a request that
-        // lost the race against another one is refused here, and it never drives a
-        // workflow that another request has already moved on.
-        await repository.SaveInstanceAsync(instance, cancellationToken);
-        await unitOfWork.FlushAsync(cancellationToken);
-
+        // The AI Manager is asked before the row of the workflow is written: the call is an
+        // external one, and the write holds the row of the workflow - a lock must not be
+        // held while the platform waits for another service.
         AiEvaluationResult? evaluation = null;
 
         if (request.AiEvaluation is { } instruction)
@@ -139,18 +136,36 @@ public sealed class AdvanceWorkflowStepHandler(
                 },
                 cancellationToken);
 
+            if (evaluation.Succeeded)
+            {
+                // The answer goes into the context of the step, so the workflow can use it.
+                request = request with
+                {
+                    Context = WithEvaluation(request.Context, evaluation),
+                };
+            }
+        }
+
+        // The row of the workflow is written before the engine is driven: a request that
+        // lost the race against another one is refused here, and it never drives a
+        // workflow that another request has already moved on.
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+        await unitOfWork.FlushAsync(cancellationToken);
+
+        if (request.AiEvaluation is { } asked && evaluation is not null)
+        {
             // The platform asked the AI Manager: the call is recorded in the outbox, so
             // the tenant can read which model answered and how the call went.
             await aiInvocations.RecordAsync(
                 instance,
                 request.StepKey,
-                instruction.Prompt,
-                instruction.TaskType,
+                asked.Prompt,
+                asked.TaskType,
                 evaluation,
                 clock.UtcNow,
                 cancellationToken);
 
-            if (!evaluation.Succeeded && instruction.FatalOnFailure)
+            if (!evaluation.Succeeded && asked.FatalOnFailure)
             {
                 // The step asked for an answer and did not get one: the workflow fails with
                 // the reason the AI Manager gave, and the workflow of the engine is stopped
@@ -162,15 +177,6 @@ public sealed class AdvanceWorkflowStepHandler(
                     instance.CurrentStepKey,
                     instance.Status,
                     evaluation);
-            }
-
-            if (evaluation.Succeeded)
-            {
-                // The answer goes into the context of the step, so the workflow can use it.
-                request = request with
-                {
-                    Context = WithEvaluation(request.Context, evaluation),
-                };
             }
         }
 

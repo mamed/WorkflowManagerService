@@ -520,4 +520,88 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         Assert.Equal("Workflow.Approval.Decide", stored.Action);
         Assert.Equal("Succeeded", stored.Outcome);
     }
+
+    [PostgresFact]
+    public async Task A_write_that_is_flushed_but_not_committed_leaves_no_row()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create(
+            "v-rollback-definition",
+            1,
+            "V",
+            "d",
+            "{}",
+            "tenant-rollback",
+            Now);
+
+        await repository.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-rollback", null, null, Now);
+        instance.Start(Now);
+
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+
+        // The row is written, but the request does not go through.
+        await host.Get<IUnitOfWork>().FlushAsync(CancellationToken.None);
+
+        // The scope ends without a commit: the unit of work undoes the write.
+        await ((IAsyncDisposable)host.Get<IUnitOfWork>()).DisposeAsync();
+
+        await using var verification = await host.Get<IDbContextFactory<Infrastructure.Persistence.WorkflowManagerDbContext>>()
+            .CreateDbContextAsync(CancellationToken.None);
+
+        Assert.Empty(await verification.WorkflowInstances.ToListAsync());
+    }
+
+    [PostgresFact]
+    public async Task A_gate_that_was_decided_by_another_request_is_not_decided_again()
+    {
+        using var host = new IntegrationTestHost();
+        var definitions = host.Get<IWorkflowRepository>();
+        var approvals = host.Get<IApprovalRepository>();
+
+        var definition = WorkflowDefinition.Create("v-gate-definition", 1, "V", "d", "{}", "tenant-gate", Now);
+        await definitions.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-gate", null, null, Now);
+        instance.Start(Now);
+        await definitions.SaveInstanceAsync(instance, CancellationToken.None);
+
+        var task = ApprovalTask.Request(instance.Id, "review", "user-1", null, Now, null);
+        await approvals.SaveAsync(task, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // Two requests read the same gate.
+        using var first = host.CreateScope();
+        using var second = host.CreateScope();
+
+        var firstApprovals = first.ServiceProvider.GetRequiredService<IApprovalRepository>();
+        var secondApprovals = second.ServiceProvider.GetRequiredService<IApprovalRepository>();
+
+        var inFirst = await firstApprovals.GetAsync(task.Id, CancellationToken.None);
+        var inSecond = await secondApprovals.GetAsync(task.Id, CancellationToken.None);
+
+        // The first request decides the gate and commits.
+        inFirst!.Approve("user-1", "looks right", Now);
+        await firstApprovals.SaveAsync(inFirst, CancellationToken.None);
+        await first.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The second request decides what it read before the first one committed: the
+        // decision is refused instead of overwriting the decision of the first one.
+        inSecond!.Approve("user-2", "looks wrong", Now);
+        await secondApprovals.SaveAsync(inSecond, CancellationToken.None);
+
+        await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
+            second.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None));
+
+        await using var verification = await host.Get<IDbContextFactory<Infrastructure.Persistence.WorkflowManagerDbContext>>()
+            .CreateDbContextAsync(CancellationToken.None);
+
+        var stored = await verification.ApprovalTasks.SingleAsync();
+
+        Assert.Equal("Approved", stored.Status);
+        Assert.Equal("user-1", stored.DecidedByUserId);
+    }
 }
