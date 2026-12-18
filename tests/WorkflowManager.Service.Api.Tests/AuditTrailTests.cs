@@ -22,7 +22,7 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_request_leaves_a_record_that_says_what_was_changed()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -79,7 +79,7 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("Task:1042", metadata.GetProperty("externalEntity").GetString());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_record_of_a_cancellation_says_what_was_changed()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -129,7 +129,7 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(reason.Length.ToString(), metadata.GetProperty("reasonLength").GetString());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_trail_is_read_through_the_api()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -164,7 +164,7 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("invoice-approval", record.GetProperty("metadata").GetProperty("key").GetString());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_caller_without_the_permission_cannot_read_the_trail()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -178,7 +178,7 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_refused_request_leaves_a_record_that_says_why()
     {
         using var client = _factory.CreateAuthenticatedClient();

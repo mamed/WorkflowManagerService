@@ -24,7 +24,7 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task The_chain_of_a_resource_without_a_scope_is_answered_with_a_structured_error()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -46,7 +46,7 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.NotEmpty(detail.GetProperty("message").GetString()!);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_instances_without_a_correlation_id_are_answered_with_a_structured_error()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -68,7 +68,7 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.NotEmpty(detail.GetProperty("message").GetString()!);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_page_that_is_too_large_is_served_with_the_page_the_platform_serves()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -88,7 +88,7 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(200, body.GetProperty("pageSize").GetInt32());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_approvals_of_the_caller_are_answered_with_the_page_that_was_asked_for()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -107,7 +107,7 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(5, body.GetProperty("pageSize").GetInt32());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_groups_of_the_tenant_are_answered_with_the_page_that_was_asked_for()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -126,7 +126,7 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(7, body.GetProperty("pageSize").GetInt32());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_queue_of_the_phone_is_answered_with_the_page_that_was_asked_for()
     {
         using var client = _factory.CreateAuthenticatedClient();

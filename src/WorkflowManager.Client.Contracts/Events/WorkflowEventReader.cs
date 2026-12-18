@@ -25,7 +25,14 @@ public static class WorkflowEventReader
     /// <exception cref="InvalidOperationException">The payload carries an unknown event.</exception>
     public static WorkflowEvent Read(JsonElement payload)
     {
+        if (payload.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidOperationException(
+                $"The payload of an event is a JSON object, and it is '{payload.ValueKind}'.");
+        }
+
         var eventType = payload.TryGetProperty(EventTypeProperty, out var value)
+            && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
 

@@ -22,7 +22,7 @@ public class ServiceLevelTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_definition_carries_its_service_level_and_its_instances_a_due_date()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -88,7 +88,7 @@ public class ServiceLevelTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(TimeSpan.FromMinutes(30), due - created);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_definition_without_a_service_level_has_no_due_date()
     {
         using var client = _factory.CreateAuthenticatedClient();

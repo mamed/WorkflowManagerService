@@ -35,7 +35,7 @@ public class RealTimeSurfaceTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task A_client_of_the_tenant_hears_that_the_workflow_ended()
     {
         using var client = _factory.CreateAuthenticatedClient();

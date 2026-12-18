@@ -17,7 +17,8 @@ namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 /// </remarks>
 public sealed class OutboxDispatcher(
     WorkflowManagerDbContext context,
-    IEnumerable<IOutboxPublisher> publishers)
+    IEnumerable<IOutboxPublisher> publishers,
+    IClock clock)
 {
     /// <summary>How many messages one round carries out at most.</summary>
     public const int MaxBatchSize = 500;
@@ -67,7 +68,7 @@ public sealed class OutboxDispatcher(
                 }
 
                 entity.Status = "Published";
-                entity.PublishedAtUtc = DateTimeOffset.UtcNow;
+                entity.PublishedAtUtc = clock.UtcNow;
                 published++;
             }
             catch (Exception failure) when (failure is not OperationCanceledException)

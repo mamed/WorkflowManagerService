@@ -28,7 +28,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    [Fact]
+    [PostgresFact]
     public async Task The_host_schedules_the_job_that_carries_the_events_out()
     {
         var storage = _factory.Services.GetRequiredService<JobStorage>();
@@ -45,7 +45,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.NotEmpty(entries);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_hosted_service_registers_every_job_of_the_platform()
     {
         var scheduler = new RecordingScheduler();
@@ -63,7 +63,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
             scheduler.ScheduledJobs.ToArray());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task A_scheduler_that_is_not_ready_yet_is_tried_again()
     {
         var scheduler = new RecordingScheduler { FailuresBeforeSuccess = 2 };
@@ -87,7 +87,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.True(scheduler.Pauses[1] > scheduler.Pauses[0]);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_platform_schedules_the_job_under_the_name_of_the_job()
     {
         using var scope = _factory.Services.CreateScope();
@@ -108,7 +108,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
             jobId);
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task The_job_of_the_platform_is_the_one_the_scheduler_runs()
     {
         using var scope = _factory.Services.CreateScope();

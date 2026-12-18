@@ -8,7 +8,10 @@
 
 ## Implementation Status
 
-**Branch:** `feature/WM-60` (YouTrack issue `WM-60`) — off `develop` at `8e1809c`.
+**Branches:** `feature/WM-60` (issue `WM-60`, milestone 1), `feature/WM-61` (issue `WM-61`,
+milestone 2), `feature/WM-63` (issue `WM-63`, milestone 3), `feature/WM-62` (issue `WM-62`,
+milestone 4) and `feature/WM-64` (issue `WM-64`, the last of the backlog) — every one of them
+forked from `develop` and merged back into it behind the gate of the suite and of `codecheck`.
 
 ### Milestone 1 — complete (T-001 … T-015)
 
@@ -30,37 +33,59 @@
 | `T-014` | done | The chain is resolved through the resource (gate → instance → definition → tenant); the table of the tenant is no longer scanned per request. |
 | `T-015` | done | The definition of the engine carries the tenant with its key; the lock of the engine is held in PostgreSQL (`DistributedLock.Postgres` 1.3.2). |
 
-### Milestone 3 — in progress (T-027, T-028)
+### Milestone 2 — complete (T-016 … T-026)
 
-**Branch:** `feature/WM-63` (YouTrack issue `WM-63`) — off `develop`.
+**Branch:** `feature/WM-61` (YouTrack issue `WM-61`).
+
+| Task | State | Evidence |
+|---|---|---|
+| `T-016` | done | The write of a request is one transaction: `UnitOfWork` opens it itself (`IDbContextTransaction`), commits it, and rolls it back when the request did not go through. The unit of work is disposed by the scope, so a request that failed leaves no row behind — `Infrastructure.Tests/RepositoryIntegrationTests.cs` proves it. |
+| `T-017` | done | `RequestCompensation` undoes the work that was done outside the transaction, and it undoes it in the reverse order (the last compensation first). `Clear()` forgets the compensations of a request that committed, so a scope that serves more than one request does not run them twice. |
+| `T-018` | done | The row of the gate and the row of the workflow carry a token (`RowVersion`, an `int` with `IsConcurrencyToken()`); a write that lost the race against another request changes no row and is refused with a conflict. The write of a request that drives the engine happens **before** the engine is driven (`FlushAsync`), so a request that lost the race never drives a workflow another request has already moved on. Migration `20261218143807_AddApprovalTaskRowVersion`. |
+| `T-019` | done | The outbox claims its messages with `FOR UPDATE SKIP LOCKED`, so two dispatchers never carry the same message out; a message whose publisher fails stays pending, its attempts are counted, its reason is kept in 2048 characters, and a message that failed five times is given up on as `Failed` instead of blocking the messages behind it. One round carries out at most 500 messages. |
+| `T-020` | done | The rounds of the scheduler end one item at a time: the expiry of a gate and the check of the service level commit every item on its own, so one gate that cannot be expired does not stop the gates behind it, and the round reports the failures at its end (`AggregateException`). The batches are bounded (500). |
+| `T-021` | done | The sync of the identity writes the roles of the request, prunes the groups the user was taken out of and the roles that were taken away, and reads the groups of the tenant **once** (`ListGroupsAsync` is called once per sync). The membership of a group of another tenant is not pruned. The sync is audited, and the record says how much was written and not what. A record of the trail carries the id it was written with when it is read back (`AuditEvent.Restore`). A refusal is still a refusal when the trail cannot be written: the failure of the record travels with it. |
+| `T-022` | done — the finding is **confirmed** | `.Destructure.ByTransforming<object>(...)` never sees a `Dictionary<string, object>`: Serilog builds the value of a dictionary on its own. The password of the payload reached the log in plain text. The proof is in `Infrastructure.Tests/LogRedactionTests.cs` — the test fails against the transformation of the platform alone. |
+| `T-023` | done | A policy of Serilog (`SensitiveDataRedactionPolicy`) and an enricher (`SensitivePropertyEnricher`) mask the sensitive values of a payload — a record, a dictionary, a nested value — and the values that are logged on their own. The middleware maps the exceptions the platform raises on purpose: a resource that is not there is a `404`, a state that forbids the request is a `409`, and an `InvalidOperationException` nobody expected is a `500` whose message says nothing about the internals. A failure after the answer has begun is not answered twice: the request is not written again and the failure is left to the host. Tests: `Infrastructure.Tests/LogRedactionTests.cs` (7), `Service.Api.Tests/ExceptionHandlingTests.cs` (9) — the last one fails without the guard. |
+| `T-024` | done | The address, the time the platform may wait and the key the AI Manager is called with come from the configuration of the deployment (`AiManager__*`, `.env.example`, `docker-compose.yml`). An answer that is not an evaluation is reported as a failure of the request, and the platform does not carry what the other service answered. |
+| `T-025` | done | The live channel joins the groups of the caller again when it comes back, is kept only once it is up, hands out the list of the events as a snapshot and skips an event it cannot read. It is started by the layout, so a page that was opened directly hears the events as well. The editor of the access control keeps the inheritance of the list it read and says when the platform refuses to read it; an entry that was added and not saved is taken away on its own. The client reads an answer that is not the shape of the error, and the pages say when the platform could not be reached. Tests: `Client.Contracts.Tests` (14), `UI.Web.Tests` (13) — the two new ones fail without the fix. |
+| `T-026` | done | The correlation id of a request is refused when it is empty, too long or holds a control character: it ends up in a log line and in a column of a row. The headers of the proxy are read before the redirect to HTTPS, and only for the proxies the deployment names (`Forwarded:KnownProxies`). |
+
+### Milestone 3 — complete (T-027 … T-029)
+
+**Branch:** `feature/WM-63` (YouTrack issue `WM-63`) and `feature/WM-64` (issue `WM-64`, for `T-029`).
 
 | Task | State | Evidence |
 |---|---|---|
 | `T-027` | done | The domain state machine holds its invariants: `Start` needs a draft, `Resume` needs a suspended or waiting workflow, `AdvanceTo`/`RecordCheckpoint` need a running one, `RequestApproval` refuses a gate that is not pending, `ApplyEngineOutcome` ignores a reason of whitespace, `Cancel` records when the workflow ended, an instance of a definition that is not active is refused and a definition with a service level that is not positive is refused. The decision and the expiry of a gate take the tenant and the correlation, so `ApprovalDecidedEvent` carries them; a gate that waited for its deadline cannot be handed on, and a gate cannot be expired before its deadline or without one. `Core.Tests` 76/76 (59 before the task, 17 new tests). |
 | `T-028` | done | `ScheduleJobRequest.Validate()` permits an immediate one-off enqueue and refuses a negative delay and an empty tenant; the handler asks for a recurring job only when the cron expression is not whitespace. `HangfireBackgroundJobScheduler.CancelAsync` removes a recurring job by its id when the id is not the id of a job. `WorkflowJob.Execute` takes the token of the worker and forwards it, and the overload with two arguments stays for the jobs that were queued before the change. `Infrastructure.Tests` 64/64 (56 before the task, 8 new tests); `JobsApiTests` proves the immediate enqueue and the refusal of a negative delay through the API. |
+| `T-029` | done | The stray files are gone (`Program.cs` at the root, the empty `WorkflowJobEntryPoint.cs`, `UnitTest1.cs`, the dead `NavMenu.razor` and its style); the packages the API does not use are gone (`OpenIdConnect`, `OpenApi`). The health check asks the database `SELECT 1` and not only whether the connection opens. The scheduler maps the state of a job that is being worked on, and the storage is registered once. The step of the workflow is the platform's own: the context of the caller cannot take its place. The repositories of the identity and of the access control look in the change tracker before they ask the database, so a row that was added in the same unit of work is not added twice. The dispatcher of the outbox asks the clock of the platform, and the tools of the database ask for the connection string of the deployment instead of guessing one. The engine host does not dispose the contexts of its scope, and the activator of the platform is given back when a test that set it is done. **The API suite skips cleanly when PostgreSQL is not reachable**: 77 of its 101 tests are skipped and none fails (measured with the container stopped). |
 
-> **Note — the API suite is flaky, before and after this change.** `Service.Api.Tests` shares one
-> PostgreSQL database with the hosts of its test classes and empties the platform tables before
-> every test, while the platform jobs of those hosts keep running against the same database. The
-> suite therefore fails intermittently with "Permission … was denied" and with the hub event that
-> never arrives. Three runs of the suite on `develop` (without the change of this task) failed 0, 0
-> and 11 tests in the same way, so the flakiness is not caused by `T-027`/`T-028`. The isolation of
-> the suite belongs to `T-029` (the static `JobActivator.Current` of a host that is disposed).
+> **Note — the flakiness of the API suite is gone.** The suite shared one PostgreSQL database
+> with the hosts of its test classes, and the recurring jobs of those hosts ran against the same
+> database in the middle of a test, emptying the rows another test had just granted. The jobs of
+> the host are disabled in `ApiFactory` and the outbox is dispatched by the test itself
+> (`ApiFactory.DispatchOutboxAsync()`), and the grant of a permission is written in one statement
+> (`ApiTestData`). Five runs of the suite in a row were green (68/68 at the time; 101/101 now).
 
-### Milestones 2–4 — open (T-016 … T-035)
+### Milestone 4 — complete (T-030 … T-035)
 
-### Milestone 4 — Milestone 4: Performance & Operational Maturity (T-030, T-032, T-033, T-034, T-035)
-
-**Branch:** `feature/WM-62` (YouTrack issue `WM-62`) — the tasks below were implemented on that branch.
+**Branch:** `feature/WM-62` (YouTrack issue `WM-62`) and `feature/WM-64` (issue `WM-64`, for `T-031`).
 
 | Task | State | Evidence |
 |---|---|---|
 | `T-030` | done | The page of a list lives in one place (`Core/Abstractions/PageRequest.cs`): a page number below one is the first page, a page size outside the bounds is brought inside them, and the offset is computed in 64 bits. The definitions, the gates (in one query, with the groups of the user), the groups, the instances, the checkpoints, the trail and the invocations of the AI Manager are read a page at a time from the store. The endpoints take the page as a query parameter, and a parameter that the query does not carry (`scope`, `correlationId`) is answered with a structured `ApiError`. Tests: `Core.Tests/PageRequestTests.cs`, `Application.Tests/PaginationTests.cs`, `Infrastructure.Tests/RepositoryIntegrationTests.cs` (the gates are read with **one** command), `Service.Api.Tests/PaginationApiTests.cs`. |
-| `T-031` | not mine | The indexes belong to another agent; the branch of this agent does not carry them. |
+| `T-031` | done | Two indexes were added to the model and applied by the migration `20261218155815_AddCompositeQueryIndexes`: `IX_outbox_messages_TenantId_MessageType_OccurredAtUtc` (the records of the AI Manager are read by the tenant, by the kind of the message and by the moment they happened) and `IX_approval_tasks_Status_ExpiresAtUtc` (the gates that waited for their deadline are read by their state and by the deadline they carry). Both are in the schema `workflow_mgr` of the migrated database. |
 | `T-032` | done | `DatabaseMigrator.MigrateAllAsync` takes a PostgreSQL advisory lock (`pg_advisory_lock`) on a connection of its own and gives it back in a `finally`; the replica that does not have it waits. The recurring jobs of the platform are scheduled by `PlatformJobsRegistrationHostedService` (a `BackgroundService` that tries again with a growing pause until every job is scheduled). Tests: `Infrastructure.Tests/DatabaseMigratorTests.cs`, `Service.Api.Tests/PlatformJobsTests.cs`. |
 | `T-033` | done | The health check of the image asks the service over HTTP whether it is ready (`dotnet WorkflowManager.Service.Api.dll --healthcheck` → `GET /health/ready`); the base images are pinned to `10.0.301`/`10.0.3`; `.env` and `.env.*` are left out of the build context (`.env.example` is kept); the development credentials of the local stack moved to `docker-compose.override.yml`; the actions of the workflow are pinned to their commits, the workflow builds the images and applies the schema of the platform. Tests: `Service.Api.Tests/HealthProbeTests.cs`, `Service.Api.Tests/ReadinessTests.cs`; the image was built and the container reported `healthy`. |
 | `T-034` | done | The traces and the metrics carry `service.name`; an OTLP endpoint that already ends with `/v1/traces` (or `/v1/metrics`) is not given the path twice; the logs are flushed when the host shuts down (`Log.CloseAndFlush()`); the documents of the mobile surface and of the specification match the transport and the routes that are implemented. Tests: `Infrastructure.Tests/ObservabilityTests.cs` (6), `Service.Api.Tests/ApiSmokeTests.cs` (the handshake of the hub is a POST). |
 | `T-035` | done — defect confirmed and fixed | The finding `[F-044]` is **confirmed**: with `X-Forwarded-Proto: https` and `X-Forwarded-Host: portal.example.com`, the challenge of the identity provider carried `redirect_uri=http://localhost/signin-oidc` (the scheme of the container and its address), and the portal answered the client with a redirect to https although the client was already on https. The portal now believes the proxy (`UseForwardedHeaders()`, the proxies of the deployment named in `Forwarded:KnownProxies`), and the challenge carries `redirect_uri=https://portal.example.com/signin-oidc`. Tests: `UI.Web.Tests/ProxyForwardingTests.cs` (2) — both fail without the fix. |
+
+> **Note — the change of the workflow of the CI is on a local branch only.** The token of this host
+> has no `workflow` scope, so `.github/workflows/ci.yml` cannot be pushed to GitHub. The change is
+> committed on the local branch `feature/WM-62-ci-workflow` (`06b3471`) and has to be pushed with a
+> token that carries the scope.
+
 
 ### Decisions taken (2026-12-18)
 

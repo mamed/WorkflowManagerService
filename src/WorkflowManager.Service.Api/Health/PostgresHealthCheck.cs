@@ -25,6 +25,14 @@ public sealed class PostgresHealthCheck(IConfiguration configuration) : IHealthC
             await using var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync(cancellationToken);
 
+            // A connection that opens is not a database that answers: the probe asks it
+            // something, so a server that is up but not serving is told apart from one
+            // that works.
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1";
+
+            await command.ExecuteScalarAsync(cancellationToken);
+
             return HealthCheckResult.Healthy();
         }
         catch (Exception failure)

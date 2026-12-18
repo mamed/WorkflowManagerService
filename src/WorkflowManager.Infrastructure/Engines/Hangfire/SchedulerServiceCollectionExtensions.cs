@@ -18,7 +18,8 @@ public static class SchedulerServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(storage);
 
-        services.AddSingleton(storage);
+        // The storage is registered once: the scheduler, the workers and the dashboard
+        // all reach the one of the host.
         services.AddSingleton<JobStorage>(storage);
 
         services.AddSingleton<IBackgroundJobClient>(provider =>
