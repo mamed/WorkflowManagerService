@@ -1,4 +1,6 @@
+using AngleSharp.Dom;
 using Bunit;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
@@ -166,7 +168,7 @@ public class AdminPageTests : TestContext
     /// The editor of the access control: an entry is added and the list is saved.
     /// </summary>
     [Fact]
-    public void The_console_saves_the_list_of_the_scope()
+    public async Task The_console_saves_the_list_of_the_scope()
     {
         var cut = RenderComponent<Admin>();
 
@@ -177,12 +179,14 @@ public class AdminPageTests : TestContext
         subject.Find("input").Change("user-2");
 
         // The entry is added to the list that is edited.
-        cut.FindAll("button").Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)).Click();
+        await ClickAsync(cut, c => c.FindAll("button")
+            .Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)));
 
         cut.WaitForAssertion(() => Assert.Contains("user-2", cut.Markup, StringComparison.Ordinal));
 
         // The list is saved with the entry in it.
-        cut.FindAll("button").Single(button => button.TextContent.Contains("Save the list", StringComparison.Ordinal)).Click();
+        await ClickAsync(cut, c => c.FindAll("button")
+            .Single(button => button.TextContent.Contains("Save the list", StringComparison.Ordinal)));
 
         cut.WaitForAssertion(() =>
         {
@@ -198,13 +202,13 @@ public class AdminPageTests : TestContext
     /// editor does not make it inherit because it does not know better.
     /// </summary>
     [Fact]
-    public void The_list_keeps_the_inheritance_it_was_read_with()
+    public async Task The_list_keeps_the_inheritance_it_was_read_with()
     {
         _chain = ExplicitChain;
 
         var cut = RenderComponent<Admin>();
 
-        ReadTheChainOf(cut, "instance-1");
+        await ReadTheChainOfAsync(cut, "instance-1");
 
         cut.WaitForAssertion(() => Assert.Contains("user-1 (User)", cut.Markup, StringComparison.Ordinal));
 
@@ -214,11 +218,13 @@ public class AdminPageTests : TestContext
 
         subject.Find("input").Change("user-2");
 
-        cut.FindAll("button").Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)).Click();
+        await ClickAsync(cut, c => c.FindAll("button")
+            .Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)));
 
         cut.WaitForAssertion(() => Assert.Contains("user-2 (User)", cut.Markup, StringComparison.Ordinal));
 
-        cut.FindAll("button").Single(button => button.TextContent.Contains("Save the list", StringComparison.Ordinal)).Click();
+        await ClickAsync(cut, c => c.FindAll("button")
+            .Single(button => button.TextContent.Contains("Save the list", StringComparison.Ordinal)));
 
         cut.WaitForAssertion(() =>
         {
@@ -234,13 +240,13 @@ public class AdminPageTests : TestContext
     /// only that one away.
     /// </summary>
     [Fact]
-    public void Only_the_entry_that_was_clicked_is_taken_away()
+    public async Task Only_the_entry_that_was_clicked_is_taken_away()
     {
         _chain = ExplicitChain;
 
         var cut = RenderComponent<Admin>();
 
-        ReadTheChainOf(cut, "instance-1");
+        await ReadTheChainOfAsync(cut, "instance-1");
 
         var subject = cut.FindComponents<MudTextField<string>>()
             .First(field => field.Instance.Label == "Subject id");
@@ -249,13 +255,14 @@ public class AdminPageTests : TestContext
         {
             subject.Find("input").Change(added);
 
-            cut.FindAll("button").Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)).Click();
+            await ClickAsync(cut, c => c.FindAll("button")
+                .Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)));
 
             cut.WaitForAssertion(() => Assert.Contains($"{added} (User)", cut.Markup, StringComparison.Ordinal));
         }
 
         // The button of the entry that was added last.
-        cut.FindComponents<MudIconButton>().Last().Find("button").Click();
+        await ClickAsync(cut, c => c.FindComponents<MudIconButton>().Last().Find("button"));
 
         cut.WaitForAssertion(() => Assert.DoesNotContain("user-3 (User)", cut.Markup, StringComparison.Ordinal));
 
@@ -266,13 +273,25 @@ public class AdminPageTests : TestContext
     /// <summary>
     /// Reads the chain of a resource: the editor starts with what the platform answers.
     /// </summary>
-    private void ReadTheChainOf(IRenderedComponent<Admin> cut, string resourceId)
+    private static async Task ReadTheChainOfAsync(IRenderedComponent<Admin> cut, string resourceId)
     {
         var resource = cut.FindComponents<MudTextField<string>>()
             .First(field => field.Instance.Label == "Resource id");
 
         resource.Find("input").Change(resourceId);
 
-        cut.FindAll("button").Single(button => button.TextContent.Contains("Read the chain", StringComparison.Ordinal)).Click();
+        await ClickAsync(cut, c => c.FindAll("button")
+            .Single(button => button.TextContent.Contains("Read the chain", StringComparison.Ordinal)));
     }
+
+    /// <summary>
+    /// Finds the element and clicks it in one work item of the renderer. A re-render
+    /// between the find and the click would leave the click with the handler id of a
+    /// render tree that is gone (bUnit's UnknownEventHandlerIdException), which is what a
+    /// slow runner shows. The click is awaited, so the markup is up to date afterwards.
+    /// </summary>
+    private static Task ClickAsync(
+        IRenderedComponent<Admin> cut,
+        Func<IRenderedComponent<Admin>, IElement> find) =>
+        cut.InvokeAsync(() => find(cut).ClickAsync(new MouseEventArgs()));
 }
