@@ -157,13 +157,17 @@ public static class WorkflowInstanceEndpoints
             Guid instanceId,
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int pageNumber = 1,
+            int pageSize = 50) =>
         {
             var response = await dispatcher.SendAsync<AppWorkflows.GetWorkflowHistoryRequest, AppWorkflows.GetWorkflowHistoryResponse>(
                 new AppWorkflows.GetWorkflowHistoryRequest
                 {
                     InstanceId = instanceId,
                     TenantId = actor.TenantOf(),
+                    PageNumber = pageNumber,
+                    PageSize = pageSize,
                 },
                 cancellationToken);
 
@@ -180,21 +184,39 @@ public static class WorkflowInstanceEndpoints
                         IsResumable = checkpoint.IsResumable,
                         CreatedAtUtc = checkpoint.CreatedAtUtc,
                     })
-                    .ToArray()));
+                    .ToArray(),
+                response.PageNumber,
+                response.PageSize,
+                response.TotalCount));
         });
 
         group.MapGet("/", async (
-            string correlationId,
+            string? correlationId,
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int pageNumber = 1,
+            int pageSize = 50) =>
         {
+            if (string.IsNullOrWhiteSpace(correlationId))
+            {
+                // A parameter that the query does not carry is a binding failure, and a
+                // binding failure answers with an empty body. The caller learns the
+                // reason from the shape of the error instead.
+                throw new ValidationException(
+                [
+                    new ValidationFailure(nameof(correlationId), "A correlation id is required."),
+                ]);
+            }
+
             var response = await dispatcher
                 .SendAsync<AppWorkflows.ListWorkflowInstancesRequest, AppWorkflows.ListWorkflowInstancesResponse>(
                     new AppWorkflows.ListWorkflowInstancesRequest
                     {
                         CorrelationId = correlationId,
                         TenantId = actor.TenantOf(),
+                        PageNumber = pageNumber,
+                        PageSize = pageSize,
                     },
                     cancellationToken);
 
@@ -218,7 +240,9 @@ public static class WorkflowInstanceEndpoints
                         FailureReason = instance.FailureReason,
                     })
                     .ToArray(),
-                TotalCount = response.Items.Count,
+                PageNumber = response.PageNumber,
+                PageSize = response.PageSize,
+                TotalCount = response.TotalCount,
             });
         });
     }

@@ -20,16 +20,24 @@ public sealed class CheckpointRepository(WorkflowManagerDbContext context) : ICh
 
     public async Task<IReadOnlyList<Checkpoint>> ListAsync(
         Guid instanceId,
+        PageRequest page,
         CancellationToken cancellationToken)
     {
         var entities = await context.Checkpoints
             .AsNoTracking()
             .Where(checkpoint => checkpoint.InstanceId == instanceId)
             .OrderBy(checkpoint => checkpoint.Sequence)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
+
+    public Task<int> CountAsync(Guid instanceId, CancellationToken cancellationToken) =>
+        context.Checkpoints
+            .AsNoTracking()
+            .CountAsync(checkpoint => checkpoint.InstanceId == instanceId, cancellationToken);
 
     public Task AddAsync(Checkpoint checkpoint, CancellationToken cancellationToken)
     {

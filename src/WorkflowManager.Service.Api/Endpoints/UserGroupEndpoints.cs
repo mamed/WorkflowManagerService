@@ -3,6 +3,8 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Client.Contracts.Security;
 using AppSecurity = WorkflowManager.Application.Security;
 using WorkflowManager.Infrastructure.Security;
 using WorkflowManager.Service.Api.Endpoints;
@@ -75,21 +77,33 @@ public static class UserGroupEndpoints
         group.MapGet("/groups", async (
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            int pageNumber = 1,
+            int pageSize = 50) =>
         {
             var response = await dispatcher.SendAsync<AppSecurity.ListGroupsRequest, AppSecurity.ListGroupsResponse>(
                 new AppSecurity.ListGroupsRequest
                 {
                     TenantId = actor.TenantOf(),
+                    PageNumber = pageNumber,
+                    PageSize = pageSize,
                 },
                 cancellationToken);
 
-            return Results.Ok(response.Items.Select(group => new
+            return Results.Ok(new PagedResult<GroupDto>
             {
-                group.GroupId,
-                group.Name,
-                group.ParentGroupId,
-            }));
+                Items = response.Items
+                    .Select(group => new GroupDto
+                    {
+                        GroupId = group.GroupId,
+                        Name = group.Name,
+                        ParentGroupId = group.ParentGroupId,
+                    })
+                    .ToArray(),
+                PageNumber = response.PageNumber,
+                PageSize = response.PageSize,
+                TotalCount = response.TotalCount,
+            });
         });
     }
 }

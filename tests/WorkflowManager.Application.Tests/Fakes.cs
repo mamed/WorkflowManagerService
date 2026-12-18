@@ -50,10 +50,29 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
 
     public Task<IReadOnlyList<WorkflowDefinition>> ListDefinitionsAsync(
         string tenantId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<WorkflowDefinition>>(Definitions.Values
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        DefinitionPages.Add(page);
+
+        return Task.FromResult<IReadOnlyList<WorkflowDefinition>>(Definitions.Values
             .Where(definition => string.Equals(definition.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderBy(definition => definition.Key, StringComparer.Ordinal)
+            .ThenBy(definition => definition.Version)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
             .ToArray());
+    }
+
+    /// <summary>
+    /// The pages the caller asked for, so a test can see that the page was carried to the
+    /// store and not cut afterwards.
+    /// </summary>
+    public List<PageRequest> DefinitionPages { get; } = [];
+
+    public Task<int> CountDefinitionsAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult(Definitions.Values
+            .Count(definition => string.Equals(definition.TenantId, tenantId, StringComparison.Ordinal)));
 
     public Task SaveDefinitionAsync(WorkflowDefinition definition, CancellationToken cancellationToken)
     {
@@ -73,12 +92,25 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
     public Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
         string tenantId,
         string correlationId,
+        PageRequest page,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
             .Where(instance =>
                 string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal) &&
                 string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderBy(instance => instance.CreatedAtUtc)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
             .ToArray());
+
+    public Task<int> CountInstancesByCorrelationAsync(
+        string tenantId,
+        string correlationId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Instances.Values
+            .Count(instance =>
+                string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal) &&
+                string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal)));
 
     public Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
     {
@@ -102,11 +134,19 @@ public sealed class FakeCheckpointRepository : ICheckpointRepository
             .OrderByDescending(checkpoint => checkpoint.Sequence)
             .FirstOrDefault());
 
-    public Task<IReadOnlyList<Checkpoint>> ListAsync(Guid instanceId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<Checkpoint>> ListAsync(
+        Guid instanceId,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Checkpoint>>(Checkpoints
             .Where(checkpoint => checkpoint.InstanceId == instanceId)
             .OrderBy(checkpoint => checkpoint.Sequence)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
             .ToArray());
+
+    public Task<int> CountAsync(Guid instanceId, CancellationToken cancellationToken) =>
+        Task.FromResult(Checkpoints.Count(checkpoint => checkpoint.InstanceId == instanceId));
 
     public Task AddAsync(Checkpoint checkpoint, CancellationToken cancellationToken)
     {
@@ -128,27 +168,44 @@ public sealed class FakeApprovalRepository : IApprovalRepository
     public Task<ApprovalTask?> GetAsync(Guid approvalTaskId, CancellationToken cancellationToken) =>
         Task.FromResult(Tasks.GetValueOrDefault(approvalTaskId));
 
-    public Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAsync(
+    public Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAndGroupsAsync(
         string tenantId,
         string userId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
-            .Where(task =>
-                task.Status == ApprovalStatus.Pending &&
-                string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal) &&
-                BelongsToTenant(task, tenantId))
-            .ToArray());
+        IReadOnlyCollection<string> groupIds,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        PendingGroupQueries.Add(groupIds.ToArray());
 
-    public Task<IReadOnlyList<ApprovalTask>> ListPendingForGroupAsync(
-        string tenantId,
-        string groupId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+        return Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
             .Where(task =>
                 task.Status == ApprovalStatus.Pending &&
-                string.Equals(task.AssignedGroupId, groupId, StringComparison.Ordinal) &&
+                (string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal) ||
+                 (task.AssignedGroupId is not null && groupIds.Contains(task.AssignedGroupId))) &&
                 BelongsToTenant(task, tenantId))
+            .OrderBy(task => task.CreatedAtUtc)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
             .ToArray());
+    }
+
+    /// <summary>
+    /// The groups of every query the caller made: one query for all of them, and not one
+    /// query per group.
+    /// </summary>
+    public List<string[]> PendingGroupQueries { get; } = [];
+
+    public Task<int> CountPendingForUserAndGroupsAsync(
+        string tenantId,
+        string userId,
+        IReadOnlyCollection<string> groupIds,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Tasks.Values
+            .Count(task =>
+                task.Status == ApprovalStatus.Pending &&
+                (string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal) ||
+                 (task.AssignedGroupId is not null && groupIds.Contains(task.AssignedGroupId))) &&
+                BelongsToTenant(task, tenantId)));
 
     private bool BelongsToTenant(ApprovalTask task, string tenantId) =>
         InstanceTenants.TryGetValue(task.InstanceId, out var owner) &&
@@ -256,6 +313,21 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
         Task.FromResult<IReadOnlyList<Group>>(Groups
             .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
             .ToArray());
+
+    public Task<IReadOnlyList<Group>> ListGroupsPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Group>>(Groups
+            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderBy(group => group.Name, StringComparer.Ordinal)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
+            .ToArray());
+
+    public Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult(Groups
+            .Count(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)));
 
     /// <summary>
     /// A membership carries no tenant of its own: the group it belongs to carries it.

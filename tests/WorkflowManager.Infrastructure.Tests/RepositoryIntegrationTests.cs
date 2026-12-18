@@ -92,7 +92,7 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
         var loadedInstance = await definitions.GetInstanceAsync(instance.Id, CancellationToken.None);
-        var loadedCheckpoints = await checkpoints.ListAsync(instance.Id, CancellationToken.None);
+        var loadedCheckpoints = await checkpoints.ListAsync(instance.Id, new PageRequest(1, 50), CancellationToken.None);
 
         Assert.NotNull(loadedInstance);
         Assert.Equal(WorkflowStatus.Running, loadedInstance!.Status);
@@ -519,5 +519,127 @@ public class RepositoryIntegrationTests : IAsyncLifetime
 
         Assert.Equal("Workflow.Approval.Decide", stored.Action);
         Assert.Equal("Succeeded", stored.Outcome);
+    }
+
+    [PostgresFact]
+    public async Task The_definitions_of_the_tenant_are_read_a_page_at_a_time()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        foreach (var key in new[] { "alpha", "beta", "gamma", "delta", "epsilon" })
+        {
+            await repository.SaveDefinitionAsync(
+                WorkflowDefinition.Create(key, 1, key, "d", "{}", "tenant-page", Now),
+                CancellationToken.None);
+        }
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var page = await repository.ListDefinitionsAsync(
+            "tenant-page",
+            new PageRequest(2, 2),
+            CancellationToken.None);
+
+        // The second page of two rows: the third and the fourth definition.
+        Assert.Equal(2, page.Count);
+        Assert.Equal("delta", page[0].Key);
+        Assert.Equal("epsilon", page[1].Key);
+
+        // The store knows how many there are, so the caller knows how many pages there are.
+        Assert.Equal(5, await repository.CountDefinitionsAsync("tenant-page", CancellationToken.None));
+    }
+
+    [PostgresFact]
+    public async Task A_page_beyond_the_last_one_is_empty()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        await repository.SaveDefinitionAsync(
+            WorkflowDefinition.Create("only-one", 1, "Only one", "d", "{}", "tenant-page", Now),
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var page = await repository.ListDefinitionsAsync(
+            "tenant-page",
+            new PageRequest(100, 50),
+            CancellationToken.None);
+
+        Assert.Empty(page);
+        Assert.Equal(1, await repository.CountDefinitionsAsync("tenant-page", CancellationToken.None));
+    }
+
+    [PostgresFact]
+    public async Task The_gates_of_the_user_and_of_the_groups_are_read_with_one_query()
+    {
+        var interceptor = new CountingCommandInterceptor();
+
+        using var host = new IntegrationTestHost(interceptor);
+
+        var definitions = host.Get<IWorkflowRepository>();
+        var approvals = host.Get<IApprovalRepository>();
+
+        var definition = WorkflowDefinition.Create("gate-definition", 1, "G", "d", "{}", "tenant-gate", Now);
+        await definitions.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-gate", null, null, Now);
+        instance.Start(Now);
+        await definitions.SaveInstanceAsync(instance, CancellationToken.None);
+
+        // One gate for the user and one for a group the user belongs to.
+        await approvals.SaveAsync(
+            ApprovalTask.Request(instance.Id, "own", "user-1", null, Now, null),
+            CancellationToken.None);
+        await approvals.SaveAsync(
+            ApprovalTask.Request(instance.Id, "group", null, "devs", Now, null),
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        interceptor.Reset();
+
+        var pending = await approvals.ListPendingForUserAndGroupsAsync(
+            "tenant-gate",
+            "user-1",
+            ["devs", "seniors"],
+            new PageRequest(1, 50),
+            CancellationToken.None);
+
+        Assert.Equal(2, pending.Count);
+
+        // The groups are part of the question: one query, and not one query per group.
+        Assert.Equal(1, interceptor.Commands);
+    }
+
+    [PostgresFact]
+    public async Task The_gates_of_another_tenant_are_not_read()
+    {
+        using var host = new IntegrationTestHost();
+        var approvals = host.Get<IApprovalRepository>();
+        var definitions = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create("other-tenant", 1, "O", "d", "{}", "tenant-other", Now);
+        await definitions.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-other", null, null, Now);
+        instance.Start(Now);
+        await definitions.SaveInstanceAsync(instance, CancellationToken.None);
+
+        await approvals.SaveAsync(
+            ApprovalTask.Request(instance.Id, "own", "user-1", null, Now, null),
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var pending = await approvals.ListPendingForUserAndGroupsAsync(
+            "tenant-gate",
+            "user-1",
+            ["devs"],
+            new PageRequest(1, 50),
+            CancellationToken.None);
+
+        Assert.Empty(pending);
     }
 }

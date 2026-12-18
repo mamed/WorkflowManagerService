@@ -75,6 +75,14 @@ public sealed record ListGroupsRequest
 {
     public string TenantId { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The page the caller asks for. The page number starts at 1 and the size of a page is
+    /// bounded; a value outside the bounds is brought inside them.
+    /// </summary>
+    public int PageNumber { get; init; } = PageRequest.FirstPageNumber;
+
+    public int PageSize { get; init; } = PageRequest.DefaultPageSize;
+
     public string Action => "Workflow.Group.Read";
 
     public string ResourceType => "Group";
@@ -96,7 +104,11 @@ public sealed record ListGroupsRequest
 
 public sealed record GroupView(string GroupId, string Name, string? ParentGroupId);
 
-public sealed record ListGroupsResponse(IReadOnlyList<GroupView> Items);
+public sealed record ListGroupsResponse(
+    IReadOnlyList<GroupView> Items,
+    int PageNumber,
+    int PageSize,
+    int TotalCount);
 
 public sealed class ListGroupsHandler(IUserGroupRepository userGroupRepository)
     : IRequestHandler<ListGroupsRequest, ListGroupsResponse>
@@ -105,13 +117,23 @@ public sealed class ListGroupsHandler(IUserGroupRepository userGroupRepository)
         ListGroupsRequest request,
         CancellationToken cancellationToken)
     {
-        var groups = await userGroupRepository.ListGroupsAsync(request.TenantId, cancellationToken);
+        var page = new PageRequest(request.PageNumber, request.PageSize);
+
+        var groups = await userGroupRepository.ListGroupsPageAsync(
+            request.TenantId,
+            page,
+            cancellationToken);
+
+        var total = await userGroupRepository.CountGroupsAsync(request.TenantId, cancellationToken);
 
         var items = groups
-            .OrderBy(group => group.Name)
             .Select(group => new GroupView(group.GroupId, group.Name, group.ParentGroupId))
             .ToArray();
 
-        return new ListGroupsResponse(items);
+        return new ListGroupsResponse(
+            items,
+            page.PageNumber,
+            page.PageSize,
+            total);
     }
 }

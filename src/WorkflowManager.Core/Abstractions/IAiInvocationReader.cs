@@ -13,12 +13,11 @@ namespace WorkflowManager.Core.Abstractions;
 public interface IAiInvocationReader
 {
     /// <summary>
-    /// The records of the tenant, newest first.
+    /// One page of the records of the tenant, newest first.
     /// </summary>
     Task<IReadOnlyList<AiManagerInvocation>> ListAsync(
         string tenantId,
-        int pageNumber,
-        int pageSize,
+        PageRequest page,
         CancellationToken cancellationToken);
 
     /// <summary>

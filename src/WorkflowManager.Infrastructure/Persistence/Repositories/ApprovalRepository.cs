@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Workflows;
+using WorkflowManager.Infrastructure.Persistence.Entities;
 using WorkflowManager.Infrastructure.Persistence.Mappings;
 
 namespace WorkflowManager.Infrastructure.Persistence.Repositories;
@@ -16,41 +17,57 @@ public sealed class ApprovalRepository(WorkflowManagerDbContext context) : IAppr
         return entity?.ToDomain();
     }
 
-    public async Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAsync(
+    public async Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAndGroupsAsync(
         string tenantId,
         string userId,
+        IReadOnlyCollection<string> groupIds,
+        PageRequest page,
         CancellationToken cancellationToken)
     {
-        // A gate carries no tenant of its own: the instance it waits on carries it.
-        var entities = await context.ApprovalTasks
-            .AsNoTracking()
-            .Where(task =>
-                task.Status == nameof(ApprovalStatus.Pending)
-                && task.AssignedUserId == userId
-                && context.WorkflowInstances.Any(
-                    instance => instance.Id == task.InstanceId && instance.TenantId == tenantId))
+        var entities = await PendingQuery(tenantId, userId, groupIds)
             .OrderBy(task => task.CreatedAtUtc)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
 
-    public async Task<IReadOnlyList<ApprovalTask>> ListPendingForGroupAsync(
+    public Task<int> CountPendingForUserAndGroupsAsync(
         string tenantId,
-        string groupId,
-        CancellationToken cancellationToken)
-    {
-        var entities = await context.ApprovalTasks
-            .AsNoTracking()
-            .Where(task =>
-                task.Status == nameof(ApprovalStatus.Pending)
-                && task.AssignedGroupId == groupId
-                && context.WorkflowInstances.Any(
-                    instance => instance.Id == task.InstanceId && instance.TenantId == tenantId))
-            .OrderBy(task => task.CreatedAtUtc)
-            .ToListAsync(cancellationToken);
+        string userId,
+        IReadOnlyCollection<string> groupIds,
+        CancellationToken cancellationToken) =>
+        PendingQuery(tenantId, userId, groupIds).CountAsync(cancellationToken);
 
-        return entities.Select(entity => entity.ToDomain()).ToArray();
+    /// <summary>
+    /// The gates the user may act on: the ones assigned to the user and the ones assigned
+    /// to one of the groups the user belongs to.
+    /// </summary>
+    /// <remarks>
+    /// The groups are part of the query and not a loop of the caller: a user who belongs
+    /// to many groups would otherwise cost one query per group. A gate carries no tenant
+    /// of its own, so the instance it waits on carries it.
+    /// </remarks>
+    private IQueryable<ApprovalTaskEntity> PendingQuery(
+        string tenantId,
+        string userId,
+        IReadOnlyCollection<string> groupIds)
+    {
+        var pending = context.ApprovalTasks
+            .AsNoTracking()
+            .Where(task => task.Status == nameof(ApprovalStatus.Pending));
+
+        var ids = groupIds.ToArray();
+
+        var assigned = ids.Length == 0
+            ? pending.Where(task => task.AssignedUserId == userId)
+            : pending.Where(task =>
+                task.AssignedUserId == userId
+                || (task.AssignedGroupId != null && ids.Contains(task.AssignedGroupId)));
+
+        return assigned.Where(task => context.WorkflowInstances.Any(
+            instance => instance.Id == task.InstanceId && instance.TenantId == tenantId));
     }
 
     public async Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(

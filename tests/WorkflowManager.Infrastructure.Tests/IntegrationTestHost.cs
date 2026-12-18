@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Persistence;
@@ -13,7 +14,7 @@ public sealed class IntegrationTestHost : IDisposable
 {
     private readonly ServiceProvider _provider;
 
-    public IntegrationTestHost()
+    public IntegrationTestHost(DbCommandInterceptor? interceptor = null)
     {
         TestDatabase.EnsureReady();
 
@@ -23,7 +24,15 @@ public sealed class IntegrationTestHost : IDisposable
         var services = new ServiceCollection();
 
         services.AddDbContextFactory<WorkflowManagerDbContext>(
-            options => options.UseNpgsql(PostgresDatabase.ConnectionString));
+            options =>
+            {
+                options.UseNpgsql(PostgresDatabase.ConnectionString);
+
+                if (interceptor is not null)
+                {
+                    options.AddInterceptors(interceptor);
+                }
+            });
         services.AddScoped<WorkflowManagerDbContext>(
             provider => provider.GetRequiredService<IDbContextFactory<WorkflowManagerDbContext>>().CreateDbContext());
 

@@ -10,7 +10,8 @@ public sealed record PageRequest
     public int PageSize { get; init; } = 50;
 
     /// <summary>
-    /// The maximum page size the service accepts.
+    /// The maximum page size the service accepts. A request for more is served with a
+    /// page of this size, and the answer says which page it was.
     /// </summary>
-    public const int MaxPageSize = 500;
+    public const int MaxPageSize = 200;
 }

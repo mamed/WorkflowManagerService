@@ -61,9 +61,10 @@ public class UserGroupApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, groups.StatusCode);
 
         // The list is empty: the platform has no group of its own until one is written.
-        var body = await groups.Content.ReadAsStringAsync();
+        var body = JsonSerializer.Deserialize<JsonElement>(await groups.Content.ReadAsStringAsync());
 
-        Assert.Equal("[]", body.Trim());
+        Assert.Empty(body.GetProperty("items").EnumerateArray());
+        Assert.Equal(0, body.GetProperty("totalCount").GetInt32());
     }
 
     [Fact]
