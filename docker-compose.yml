@@ -63,6 +63,9 @@ services:
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__ClientId: ${AUTHENTICATION_CLIENT_ID:-}
       Authentication__ClientSecret: ${AUTHENTICATION_CLIENT_SECRET:-}
+      # The proxies of the portal, when the portal runs behind one that ends TLS. The
+      # portal believes the scheme and the host the proxy reports.
+      Forwarded__KnownProxies__0: ${FORWARDED_KNOWN_PROXY:-}
     ports:
       - "${UI_PORT:-8081}:8080"
     depends_on:
