@@ -11,6 +11,7 @@ using Microsoft.IdentityModel.Tokens;
 using WorkflowManager.Application;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Security;
+using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure;
 using WorkflowManager.Infrastructure.Engines.Elsa;
@@ -102,6 +103,25 @@ public static class ApiServiceCollectionExtensions
                 options.Authority = authority;
                 options.Audience = audience;
                 options.RequireHttpsMetadata = configuration.GetValue("Authentication:RequireHttpsMetadata", true);
+
+                // A browser cannot carry a header on a WebSocket, so the token of the
+                // client arrives in the query of the handshake. It is only read for the
+                // hub: every other request carries the token in its header.
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = context.Request.Query["access_token"];
+
+                        if (!string.IsNullOrWhiteSpace(accessToken) &&
+                            context.HttpContext.Request.Path.StartsWithSegments(WorkflowHubContract.Path))
+                        {
+                            context.Token = accessToken;
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                };
 
                 if (!string.IsNullOrWhiteSpace(signingKey))
                 {

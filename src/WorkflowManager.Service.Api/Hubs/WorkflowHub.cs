@@ -2,6 +2,8 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using WorkflowManager.Client.Contracts.Events;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
 using WorkflowManager.Service.Api.Hosting;
 
 namespace WorkflowManager.Service.Api.Hubs;
@@ -18,7 +20,7 @@ namespace WorkflowManager.Service.Api.Hubs;
 /// would join no group at all, and the client would hear nothing.
 /// </remarks>
 [Authorize]
-public sealed class WorkflowHub(ILogger<WorkflowHub> logger) : Hub
+public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IAclEvaluator aclEvaluator) : Hub
 {
     /// <summary>The prefix of the group that carries the events of one tenant.</summary>
     public const string TenantGroupPrefix = "tenant:";
@@ -63,7 +65,7 @@ public sealed class WorkflowHub(ILogger<WorkflowHub> logger) : Hub
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(tenantId))
+        if (!string.IsNullOrWhiteSpace(tenantId) && await MayReadTheTenantAsync(userId, tenantId))
         {
             await change(TenantGroupPrefix + tenantId, Context.ConnectionId);
         }
@@ -72,5 +74,35 @@ public sealed class WorkflowHub(ILogger<WorkflowHub> logger) : Hub
         {
             await change(UserGroupPrefix + userId, Context.ConnectionId);
         }
+    }
+
+    /// <summary>
+    /// Whether the caller may read the workflows of the tenant. The events of the tenant
+    /// are the workflows of the tenant, so a caller without the permission to read them
+    /// does not hear them.
+    /// </summary>
+    private async Task<bool> MayReadTheTenantAsync(string? userId, string tenantId)
+    {
+        var decision = await aclEvaluator.EvaluateAsync(
+            new PermissionRequest
+            {
+                UserId = userId ?? string.Empty,
+                TenantId = tenantId,
+                PermissionKey = PermissionKey.WorkflowInstanceRead,
+                Scope = ResourceScope.Tenant,
+                ResourceType = "WorkflowInstance",
+                ResourceId = "instances",
+            },
+            Context.ConnectionAborted);
+
+        if (!decision.IsAllowed)
+        {
+            logger.LogWarning(
+                "The caller of {ConnectionId} may not read the workflows of {TenantId}, so it joined no tenant group.",
+                Context.ConnectionId,
+                tenantId);
+        }
+
+        return decision.IsAllowed;
     }
 }

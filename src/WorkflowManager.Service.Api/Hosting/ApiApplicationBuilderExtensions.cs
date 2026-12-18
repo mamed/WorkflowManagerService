@@ -54,7 +54,8 @@ public static class ApiApplicationBuilderExtensions
         app.MapUserGroupEndpoints();
         app.MapMobileEndpoints();
 
-        app.MapHub<WorkflowHub>(WorkflowHubContract.Path);
+        app.MapHub<WorkflowHub>(WorkflowHubContract.Path)
+            .RequireRateLimiting("api");
 
         // The scheduler's dashboard shows the jobs of every tenant, so it is guarded by a
         // privilege of the platform and not by the role of a tenant.

@@ -38,6 +38,12 @@ public sealed record ApprovalRequestedEvent : DomainEvent
     public Guid ApprovalTaskId { get; init; }
 
     public string StepKey { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The user the gate waits for, when it waits for one. The gate is addressed to that
+    /// person, so the notification belongs to them.
+    /// </summary>
+    public string? AssignedUserId { get; init; }
 }
 
 public sealed record ApprovalDecidedEvent : DomainEvent
