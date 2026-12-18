@@ -35,6 +35,15 @@ public static class PermissionEvaluator
         ArgumentNullException.ThrowIfNull(domainChain);
         ArgumentNullException.ThrowIfNull(groupMemberships);
         ArgumentNullException.ThrowIfNull(systemRoles);
+        ArgumentNullException.ThrowIfNull(request.PermissionKey);
+
+        // A request without a tenant cannot be decided: the tenant is the boundary of
+        // every list, so without it there is nothing to decide against.
+        if (string.IsNullOrWhiteSpace(request.TenantId))
+        {
+            return PermissionDecision.Deny(
+                $"A request without a tenant is refused for user {request.UserId}.");
+        }
 
         var platform = EvaluateChain(request, scopeChain, groupMemberships, systemRoles);
         if (platform.Denied)
@@ -121,8 +130,8 @@ public static class PermissionEvaluator
 
     /// <summary>
     /// Keeps the lists that apply to the request. The chain is ordered most specific first;
-    /// all lists of one scope belong together and are considered together. The walk stops at
-    /// the first scope that does not inherit from its parent.
+    /// the lists of one resource belong together and are considered together. The walk
+    /// stops at the first resource that does not inherit from its parent.
     /// </summary>
     private static IReadOnlyList<AccessControlList> ApplyInheritance(
         IReadOnlyList<AccessControlList> scopeChain,
@@ -133,10 +142,13 @@ public static class PermissionEvaluator
 
         while (index < scopeChain.Count)
         {
-            var scope = scopeChain[index].Scope;
+            // A level is one resource: the lists of that resource belong together, and the
+            // walk goes from the resource to the resource it inherits from.
+            var level = scopeChain[index];
             var inherits = false;
+            var anyMatchingTenantAtLevel = false;
 
-            while (index < scopeChain.Count && scopeChain[index].Scope == scope)
+            while (index < scopeChain.Count && IsSameLevel(scopeChain[index], level))
             {
                 var acl = scopeChain[index];
                 index++;
@@ -144,15 +156,20 @@ public static class PermissionEvaluator
                 if (!string.IsNullOrEmpty(tenantId) &&
                     !string.Equals(acl.TenantId, tenantId, StringComparison.Ordinal))
                 {
-                    // A list from another tenant never grants anything here.
+                    // A list from another tenant never grants anything here. It does not
+                    // end the walk either: the chain of this tenant continues below it.
                     continue;
                 }
 
                 effective.Add(acl);
+                anyMatchingTenantAtLevel = true;
                 inherits |= acl.InheritFromParent;
             }
 
-            if (!inherits)
+            // The walk ends at the first level that does not inherit from its parent. A
+            // level that holds no list of this tenant has no opinion, so it does not end
+            // the walk: the parent of this tenant is still to be consulted.
+            if (anyMatchingTenantAtLevel && !inherits)
             {
                 break;
             }
@@ -160,6 +177,15 @@ public static class PermissionEvaluator
 
         return effective;
     }
+
+    /// <summary>
+    /// Whether a list belongs to the same level as another: the same scope and the same
+    /// resource.
+    /// </summary>
+    private static bool IsSameLevel(AccessControlList candidate, AccessControlList level) =>
+        candidate.Scope == level.Scope &&
+        string.Equals(candidate.ResourceType, level.ResourceType, StringComparison.Ordinal) &&
+        string.Equals(candidate.ResourceId, level.ResourceId, StringComparison.Ordinal);
 
     private static bool SubjectMatches(
         AccessControlEntry entry,

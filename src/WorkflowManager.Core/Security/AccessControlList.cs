@@ -74,8 +74,15 @@ public sealed class AccessControlList
     {
         ArgumentNullException.ThrowIfNull(entries);
 
+        var replacement = entries.ToArray();
+
+        if (replacement.Any(entry => entry is null))
+        {
+            throw new ArgumentException("An access control list cannot hold an empty entry.", nameof(entries));
+        }
+
         _entries.Clear();
-        _entries.AddRange(entries);
+        _entries.AddRange(replacement);
     }
 
     /// <summary>
