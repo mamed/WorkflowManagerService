@@ -52,19 +52,13 @@ public sealed class AiInvocationReader(WorkflowManagerDbContext context) : IAiIn
     /// Reads the record out of the payload of the message.
     /// </summary>
     /// <remarks>
-    /// A message whose payload cannot be read is skipped: a broken record is not a reason
-    /// to fail the read of the other ones.
+    /// The payload is written by the platform itself, in the same transaction as the state
+    /// change the call led to, so a record that cannot be read is a defect of the platform's
+    /// own data - and it is reported instead of being hidden behind a record with empty
+    /// fields.
     /// </remarks>
-    private static AiManagerInvocation ToDomain(OutboxMessageEntity entity)
-    {
-        var invocation = JsonSerializer.Deserialize<AiManagerInvocation>(entity.Payload, SerializerOptions);
-
-        return invocation ?? new AiManagerInvocation
-        {
-            Id = entity.Id,
-            OccurredAtUtc = entity.OccurredAtUtc,
-            CorrelationId = entity.CorrelationId,
-            TenantId = entity.TenantId,
-        };
-    }
+    private static AiManagerInvocation ToDomain(OutboxMessageEntity entity) =>
+        JsonSerializer.Deserialize<AiManagerInvocation>(entity.Payload, SerializerOptions)
+        ?? throw new InvalidOperationException(
+            $"The record of the invocation {entity.Id} holds no invocation.");
 }
