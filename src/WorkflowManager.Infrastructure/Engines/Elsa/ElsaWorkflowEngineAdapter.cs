@@ -188,8 +188,12 @@ public sealed class ElsaWorkflowEngineAdapter(
         CoreWorkflowDefinition definition,
         CancellationToken cancellationToken)
     {
+        // The definition belongs to a tenant: two tenants may publish the same key, and
+        // the engine has to hold the definitions of the one apart.
+        var definitionId = DefinitionIdOf(definition);
+
         var existing = await definitionService.FindWorkflowDefinitionAsync(
-            definition.Key,
+            definitionId,
             ElsaVersionOptions.SpecificVersion(definition.Version),
             cancellationToken);
 
@@ -207,11 +211,13 @@ public sealed class ElsaWorkflowEngineAdapter(
             throw new WorkflowDefinitionPayloadException(reason!);
         }
 
+        // The identity belongs to the platform: the payload does not name the definition,
+        // and the engine looks the definition up by it.
         workflow.Identity = new WorkflowIdentity(
-            definition.Key,
+            definitionId,
             definition.Version,
-            workflow.Identity?.Id ?? definition.Key,
-            workflow.Identity?.TenantId);
+            $"{definitionId}:v{definition.Version}",
+            definition.TenantId);
 
         workflow.WorkflowMetadata = new WorkflowMetadata(
             definition.Name,
@@ -223,6 +229,17 @@ public sealed class ElsaWorkflowEngineAdapter(
             new MaterializedWorkflow(workflow, "WorkflowManager", "Json", new { }),
             cancellationToken);
     }
+
+    /// <summary>
+    /// The id the engine knows a definition by: the tenant and the key of the definition.
+    /// </summary>
+    /// <remarks>
+    /// The key of a definition belongs to its tenant, so the id of the engine carries the
+    /// tenant with it. Without it, the definition of one tenant would be found when
+    /// another tenant looks its own up.
+    /// </remarks>
+    private static string DefinitionIdOf(CoreWorkflowDefinition definition) =>
+        $"{definition.TenantId}:{definition.Key}";
 
     /// <summary>
     /// Reads the outcome of a run of the engine.
