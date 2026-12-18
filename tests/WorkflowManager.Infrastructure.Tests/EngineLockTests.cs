@@ -10,8 +10,21 @@ namespace WorkflowManager.Infrastructure.Tests;
 /// replica must not run the task more than once, so the lock cannot live in a file of
 /// the node.
 /// </summary>
-public class EngineLockTests
+public class EngineLockTests : IAsyncLifetime
 {
+    /// <summary>
+    /// The tests of this class connect to the database without a host in front of them,
+    /// so they create it themselves: on a fresh database this class may be the first one
+    /// to run, and the lock lives in the database.
+    /// </summary>
+    public Task InitializeAsync()
+    {
+        TestDatabase.EnsureReady();
+        return Task.CompletedTask;
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     /// <summary>
     /// The lock is held in the database and not in a file, so a deployment that cannot
     /// write into its working directory can still take it.
