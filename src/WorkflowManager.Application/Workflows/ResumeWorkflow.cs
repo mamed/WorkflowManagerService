@@ -53,7 +53,7 @@ public sealed class ResumeWorkflowHandler(
         CancellationToken cancellationToken)
     {
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
 
         // The instance belongs to a tenant: it is not the caller's to touch, and the
         // permission of the caller says nothing about it.
@@ -63,14 +63,14 @@ public sealed class ResumeWorkflowHandler(
 
         if (instance.Status == WorkflowStatus.WaitingForApproval)
         {
-            throw new InvalidOperationException(
+            throw new DomainConflictException(
                 $"Workflow instance {instance.Id} is waiting for approval and cannot be resumed directly.");
         }
 
         // A workflow that has ended cannot be resumed: the engine would not run it again.
         if (WorkflowStateMachine.IsTerminal(instance.Status))
         {
-            throw new InvalidOperationException(
+            throw new DomainConflictException(
                 $"Workflow instance {instance.Id} is in terminal state {instance.Status} and cannot be resumed.");
         }
 

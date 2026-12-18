@@ -78,7 +78,7 @@ public sealed class RequestApprovalHandler(
         CancellationToken cancellationToken)
     {
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
 
         // The instance belongs to a tenant: a gate of another tenant is not the caller's
         // to raise, and the permission of the caller says nothing about it.

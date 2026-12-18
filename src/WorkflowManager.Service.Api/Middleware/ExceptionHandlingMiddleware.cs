@@ -22,6 +22,14 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
+            if (context.Response.HasStarted)
+            {
+                // The answer has begun: the body cannot be replaced, and a second write
+                // would fail with an error of its own. The failure is left to the host,
+                // which closes the connection.
+                throw;
+            }
+
             var (statusCode, error) = Map(failure, correlation.CorrelationId);
 
             if (statusCode >= 500)
@@ -42,6 +50,15 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         }
     }
 
+    /// <summary>
+    /// The answer of the request that failed.
+    /// </summary>
+    /// <remarks>
+    /// Only the exceptions the platform raises on purpose say what went wrong. An
+    /// <see cref="InvalidOperationException"/> that nobody expected is a failure of the
+    /// platform and not a fact about the request, so its message - which may carry a
+    /// detail of the internals - is never given to the caller.
+    /// </remarks>
     private static (int StatusCode, ApiError Error) Map(Exception failure, string correlationId)
     {
         switch (failure)
@@ -75,11 +92,21 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     CorrelationId = correlationId,
                 });
 
-            case InvalidOperationException invalid:
+            case ResourceNotFoundException notFound:
+                // The resource the request names is not there.
+                return (StatusCodes.Status404NotFound, new ApiError
+                {
+                    Code = "NotFound",
+                    Message = notFound.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case DomainConflictException conflict:
+                // The resource is there, but the state of it forbids what the request asks.
                 return (StatusCodes.Status409Conflict, new ApiError
                 {
                     Code = "Conflict",
-                    Message = invalid.Message,
+                    Message = conflict.Message,
                     CorrelationId = correlationId,
                 });
 
@@ -102,6 +129,8 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 });
 
             default:
+                // A failure nobody expected: the caller is told that the request could not
+                // be completed, and nothing else.
                 return (StatusCodes.Status500InternalServerError, new ApiError
                 {
                     Code = "UnexpectedError",
