@@ -22,10 +22,37 @@ public class AdminPageTests : TestContext
     {
         "/api/v1/users-groups/groups" => "[]",
         "/api/v1/audit" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
+        "/api/v1/ai-invocations" => Invocations,
         "/api/v1/acl" => "{\"aclId\":\"1a5d0a14-2131-4e6f-b4d6-00a1b8a396ca\",\"entryCount\":1}",
         _ when path.StartsWith("/api/v1/acl", StringComparison.Ordinal) => "[]",
         _ => "{}",
     };
+
+    /// <summary>
+    /// The records of the calls the platform made to the AI Manager.
+    /// </summary>
+    private const string Invocations = """
+    {
+      "items": [
+        {
+          "invocationId": "7edeb7ad-8ffb-4b44-96c0-1990db911f4f",
+          "instanceId": "a0c2c422-c9aa-4c41-b3a2-ff2abf8c140b",
+          "stepKey": "manager-review",
+          "taskType": "classification",
+          "promptLength": 33,
+          "modelId": "manager-review",
+          "succeeded": true,
+          "failureReason": null,
+          "occurredAtUtc": "2026-12-18T03:34:41.4145585+00:00",
+          "correlationId": "corr-ai"
+        }
+      ],
+      "pageNumber": 1,
+      "pageSize": 50,
+      "totalCount": 1,
+      "hasMore": false
+    }
+    """;
 
     public AdminPageTests()
     {
@@ -62,6 +89,25 @@ public class AdminPageTests : TestContext
 
         Assert.Contains("/api/v1/users-groups/groups", paths);
         Assert.Contains("/api/v1/audit", paths);
+    }
+
+    /// <summary>
+    /// The records of the calls the platform made to the AI Manager: the console reads them
+    /// and shows them, so an operator sees what the platform asked and how it went.
+    /// </summary>
+    [Fact]
+    public void The_console_reads_and_shows_the_invocations_of_the_ai_manager()
+    {
+        var cut = RenderComponent<Admin>();
+
+        // The records are read.
+        Assert.Contains("/api/v1/ai-invocations", _service.Requests.Select(request => request.Path));
+
+        // The record is shown: the step that asked, the work, the model and the outcome.
+        Assert.Contains("The invocations of the AI Manager", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("manager-review", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("classification", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("Succeeded", cut.Markup, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -196,6 +196,39 @@
     }
 </MudPaper>
 
+<MudPaper Class="pa-4 mt-6" Elevation="1">
+    <MudText Typo="Typo.h6">The invocations of the AI Manager</MudText>
+    <MudText Typo="Typo.body2" Class="mt-2">
+        Every call the platform made to the AI Manager left a record: which step asked, what
+        kind of work it was, which model answered and how the call went. The prompt and the
+        answer are the caller's data and are not kept.
+    </MudText>
+
+    @if (_invocations.Count == 0)
+    {
+        <MudText Class="mt-3" Typo="Typo.body2">The platform has not asked the AI Manager yet.</MudText>
+    }
+    else
+    {
+        <MudTable Items="_invocations" Dense="true" Hover="true" Class="mt-3">
+            <HeaderContent>
+                <MudTh>When</MudTh>
+                <MudTh>Step</MudTh>
+                <MudTh>Work</MudTh>
+                <MudTh>Model</MudTh>
+                <MudTh>Outcome</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="invocation">
+                <MudTd DataLabel="When">@invocation.OccurredAtUtc.ToString("u")</MudTd>
+                <MudTd DataLabel="Step">@invocation.StepKey</MudTd>
+                <MudTd DataLabel="Work">@invocation.TaskType</MudTd>
+                <MudTd DataLabel="Model">@invocation.ModelId</MudTd>
+                <MudTd DataLabel="Outcome">@(invocation.Succeeded ? "Succeeded" : invocation.FailureReason)</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
 @code {
     private static readonly ResourceScope[] Scopes =
     [
@@ -231,6 +264,7 @@
 
     private IReadOnlyList<GroupDto> _groups = [];
     private IReadOnlyList<AuditEventDto> _trail = [];
+    private IReadOnlyList<AiManagerInvocationDto> _invocations = [];
     private IReadOnlyList<AccessControlEntryDto> _chain = [];
     private AccessControlListDto? _list;
     private List<AccessControlEntryDto> _entries = [];
@@ -257,6 +291,7 @@
         }
 
         await LoadTrailAsync();
+        await LoadInvocationsAsync();
     }
 
     /// <summary>
@@ -274,6 +309,24 @@
         {
             // The trail is not for everybody: it stays empty when the platform refuses it.
             _trail = [];
+        }
+    }
+
+    /// <summary>
+    /// Reads the newest records of the calls the platform made to the AI Manager.
+    /// </summary>
+    private async Task LoadInvocationsAsync()
+    {
+        try
+        {
+            var page = await Client.ListAiInvocationsAsync(new PageRequest { PageNumber = 1, PageSize = 20 });
+
+            _invocations = page.Items;
+        }
+        catch (ApiException)
+        {
+            // The records are not for everybody: they stay empty when the platform refuses them.
+            _invocations = [];
         }
     }
 
