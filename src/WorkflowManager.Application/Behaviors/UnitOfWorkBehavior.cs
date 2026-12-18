@@ -8,7 +8,15 @@ namespace WorkflowManager.Application.Behaviors;
 /// changes but never commit, so the state change, the audit record and the outbox message
 /// of one request share a single transaction.
 /// </summary>
-public sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOfWork)
+/// <remarks>
+/// The behavior is the innermost one of the pipeline: the handler runs inside it, and the
+/// commit happens right after the handler succeeded. A request that does not go through -
+/// the handler threw, or the commit was refused - undoes the work that was done outside
+/// the transaction, so nothing is left waiting for a step that is not coming.
+/// </remarks>
+public sealed class UnitOfWorkBehavior<TRequest, TResponse>(
+    IUnitOfWork unitOfWork,
+    RequestCompensation compensation)
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
 {
@@ -19,8 +27,27 @@ public sealed class UnitOfWorkBehavior<TRequest, TResponse>(IUnitOfWork unitOfWo
         RequestHandlerDelegate<TRequest, TResponse> next,
         CancellationToken cancellationToken)
     {
-        var response = await next(cancellationToken);
-        await unitOfWork.CommitAsync(cancellationToken);
-        return response;
+        try
+        {
+            var response = await next(cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
+            return response;
+        }
+        catch (Exception failure)
+        {
+            // The request did not go through: the work that was done outside the
+            // platform's transaction is undone. A compensation that fails does not hide
+            // the failure of the request: both are reported.
+            try
+            {
+                await compensation.RunAsync();
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException(failure, cleanupFailure);
+            }
+
+            throw;
+        }
     }
 }
