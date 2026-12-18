@@ -14,20 +14,7 @@ public sealed class PermissionRegistry
     {
         ArgumentNullException.ThrowIfNull(providers);
 
-        var keys = new List<PermissionKey>
-        {
-            PermissionKey.WorkflowDefinitionRead,
-            PermissionKey.WorkflowDefinitionWrite,
-            PermissionKey.WorkflowInstanceStart,
-            PermissionKey.WorkflowInstanceRead,
-            PermissionKey.WorkflowInstanceAdvance,
-            PermissionKey.WorkflowInstanceCancel,
-            PermissionKey.WorkflowApprovalRequest,
-            PermissionKey.WorkflowApprovalDecide,
-            PermissionKey.WorkflowAclManage,
-            PermissionKey.WorkflowJobManage,
-            PermissionKey.WorkflowAuditRead,
-        };
+        var keys = new List<PermissionKey>(PermissionKey.All);
 
         foreach (var provider in providers)
         {

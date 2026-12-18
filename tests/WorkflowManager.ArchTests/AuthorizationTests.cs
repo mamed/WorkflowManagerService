@@ -73,4 +73,27 @@ public class AuthorizationTests
             unknown.Length == 0,
             $"These requests ask for a permission that is not registered: {string.Join(", ", unknown)}.");
     }
+
+    /// <summary>
+    /// The permission keys are defined twice - once in the domain and once in the contract of
+    /// the clients - because the contract may not reference the domain. A client stores the
+    /// value of the contract in its access control entries and the platform compares those
+    /// entries with the value of the domain, so the two catalogues have to hold the same
+    /// permissions. A key that was added to one of them and not to the other would deny
+    /// every entry the client had written.
+    /// </summary>
+    [Fact]
+    public void The_catalogue_of_the_domain_and_the_catalogue_of_the_contract_agree()
+    {
+        var domain = Core.Security.PermissionKey.All
+            .Select(key => key.Value)
+            .OrderBy(value => value, StringComparer.Ordinal)
+            .ToArray();
+
+        var contract = Client.Contracts.Security.PermissionKeys.All
+            .OrderBy(value => value, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(domain, contract);
+    }
 }

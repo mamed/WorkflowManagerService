@@ -215,4 +215,29 @@ public class WorkflowManagerClientTests
         Assert.Equal("Workflow.Acl.Manage", PermissionKeys.WorkflowAclManage);
         Assert.Equal("Workflow.Audit.Read", PermissionKeys.WorkflowAuditRead);
     }
+
+    [Fact]
+    public void The_catalogue_of_the_permissions_holds_every_key_of_the_platform()
+    {
+        // The catalogue is what a surface offers when it lets a caller choose a permission,
+        // so it has to hold every key the platform knows - and each of them once.
+        var expected = new[]
+        {
+            PermissionKeys.WorkflowDefinitionRead,
+            PermissionKeys.WorkflowDefinitionWrite,
+            PermissionKeys.WorkflowInstanceStart,
+            PermissionKeys.WorkflowInstanceRead,
+            PermissionKeys.WorkflowInstanceAdvance,
+            PermissionKeys.WorkflowInstanceCancel,
+            PermissionKeys.WorkflowApprovalRequest,
+            PermissionKeys.WorkflowApprovalDecide,
+            PermissionKeys.WorkflowAclManage,
+            PermissionKeys.WorkflowJobManage,
+            PermissionKeys.WorkflowAuditRead,
+        };
+
+        Assert.Equal(
+            expected.OrderBy(key => key, StringComparer.Ordinal),
+            PermissionKeys.All.OrderBy(key => key, StringComparer.Ordinal));
+    }
 }
