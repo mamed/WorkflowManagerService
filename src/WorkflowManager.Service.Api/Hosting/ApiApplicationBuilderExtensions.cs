@@ -16,6 +16,10 @@ public static class ApiApplicationBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        // The headers of the proxy are read before anything else: the redirect to HTTPS
+        // and the limit of the tenant have to know whether the caller speaks TLS.
+        app.UseForwardedHeaders();
+
         // The exception handling is the middleware's own, so the errors are written in
         // the shape the contracts define.
         app.UseSerilogRequestLogging();
