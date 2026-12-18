@@ -121,6 +121,58 @@ public class AiEvaluationStepTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     /// <summary>
+    /// The invocations of the AI Manager are recorded in the outbox, and they are read
+    /// through the API.
+    /// </summary>
+    [Fact]
+    public async Task The_invocations_of_the_ai_manager_are_read_through_the_api()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Start");
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Advance");
+        await ApiTestData.GrantPermissionAsync("Workflow.Audit.Read");
+
+        var instanceId = await StartAnInstanceAsync(client);
+
+        var advanced = await client.PostAsJsonAsync(
+            $"/api/v1/workflow-instances/{instanceId}/advance",
+            new
+            {
+                stepKey = "manager-review",
+                aiEvaluation = new
+                {
+                    prompt = "Is this invoice within the limit?",
+                    taskType = "classification",
+                },
+            });
+
+        advanced.EnsureSuccessStatusCode();
+
+        var response = await client.GetAsync("/api/v1/ai-invocations");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(
+            response.StatusCode == HttpStatusCode.OK,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var page = JsonSerializer.Deserialize<JsonElement>(body);
+
+        var record = Assert.Single(page.GetProperty("items").EnumerateArray().ToArray());
+
+        Assert.Equal(instanceId.ToString(), record.GetProperty("instanceId").GetString());
+        Assert.Equal("manager-review", record.GetProperty("stepKey").GetString());
+        Assert.Equal("classification", record.GetProperty("taskType").GetString());
+        Assert.Equal("a-small-model", record.GetProperty("modelId").GetString());
+        Assert.True(record.GetProperty("succeeded").GetBoolean());
+
+        // The prompt is the caller's data: the record says how big it was, not what it said.
+        Assert.Equal(33, record.GetProperty("promptLength").GetInt32());
+        Assert.DoesNotContain("within the limit", body, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Every property of the contract has a counterpart in the request of the service.
     /// </summary>
     /// <remarks>

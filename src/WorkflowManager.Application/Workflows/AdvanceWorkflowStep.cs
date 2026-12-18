@@ -88,6 +88,7 @@ public sealed class AdvanceWorkflowStepHandler(
     EngineOutcomeReconciler reconciler,
     IAiManagerClient aiManager,
     DomainEventOutbox outbox,
+    AiManagerInvocationOutbox aiInvocations,
     IUnitOfWork unitOfWork,
     IClock clock)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
@@ -129,6 +130,17 @@ public sealed class AdvanceWorkflowStepHandler(
                     Context = instruction.Context,
                     CorrelationId = instance.CorrelationId,
                 },
+                cancellationToken);
+
+            // The platform asked the AI Manager: the call is recorded in the outbox, so
+            // the tenant can read which model answered and how the call went.
+            await aiInvocations.RecordAsync(
+                instance,
+                request.StepKey,
+                instruction.Prompt,
+                instruction.TaskType,
+                evaluation,
+                clock.UtcNow,
                 cancellationToken);
 
             if (!evaluation.Succeeded && instruction.FatalOnFailure)

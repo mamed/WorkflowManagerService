@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
+using WorkflowManager.Client.Contracts.AI;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Security;
@@ -231,6 +232,18 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         await SendAsync<PagedResult<AuditEventDto>>(
             HttpMethod.Get,
             $"{ApiRoot}/audit{BuildPageQuery(page)}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// The invocations of the AI Manager that the platform made, newest first.
+    /// </summary>
+    public async Task<PagedResult<AiManagerInvocationDto>> ListAiInvocationsAsync(
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<PagedResult<AiManagerInvocationDto>>(
+            HttpMethod.Get,
+            $"{ApiRoot}/ai-invocations{BuildPageQuery(page)}",
             null,
             cancellationToken);
 
