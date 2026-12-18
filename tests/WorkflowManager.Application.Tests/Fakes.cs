@@ -61,6 +61,12 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// The failure the write of an instance reports: a request whose row could not be
+    /// written, so the request does not go through.
+    /// </summary>
+    public Exception? SaveFailure { get; set; }
+
     public Task<WorkflowInstance?> GetInstanceAsync(Guid instanceId, CancellationToken cancellationToken) =>
         Task.FromResult(Instances.GetValueOrDefault(instanceId));
 
@@ -73,6 +79,11 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
 
     public Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
     {
+        if (SaveFailure is not null)
+        {
+            throw SaveFailure;
+        }
+
         Instances[instance.Id] = instance;
         return Task.CompletedTask;
     }

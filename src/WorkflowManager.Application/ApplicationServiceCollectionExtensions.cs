@@ -23,6 +23,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestDispatcher, RequestDispatcher>();
         services.AddScoped<IActorContext, ActorContext>();
         services.AddScoped<DomainEventOutbox>();
+        services.AddScoped<RequestCompensation>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
         services.AddScoped<PlatformJobs>();
 

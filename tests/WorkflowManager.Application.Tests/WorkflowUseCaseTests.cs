@@ -70,6 +70,50 @@ public class WorkflowUseCaseTests
     }
 
     [Fact]
+    public async Task A_request_that_does_not_go_through_stops_the_workflow_of_the_engine()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowStart(host);
+        var definition = AddDefinition(host);
+
+        // The row of the instance could not be written: the request does not go through.
+        host.Workflows.SaveFailure = new InvalidOperationException("The row could not be written.");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+                new StartWorkflowRequest
+                {
+                    DefinitionId = definition.Id,
+                    TenantId = "tenant-1",
+                },
+                CancellationToken.None));
+
+        // The engine's workflow was created before the failure, and it waits for a step
+        // that is not coming, so it is stopped.
+        Assert.Contains(host.Engine.Calls, call => call.StartsWith("cancel:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_request_that_goes_through_leaves_the_workflow_of_the_engine_alone()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowStart(host);
+        var definition = AddDefinition(host);
+
+        await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest
+            {
+                DefinitionId = definition.Id,
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        Assert.DoesNotContain(host.Engine.Calls, call => call.StartsWith("cancel:", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_domain_events_of_a_started_workflow_reach_the_outbox()
     {
         using var host = new TestHost();
