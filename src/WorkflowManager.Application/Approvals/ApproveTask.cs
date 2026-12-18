@@ -1,5 +1,6 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -58,9 +59,9 @@ public sealed record ApproveTaskResponse(
 public sealed class ApproveTaskHandler(
     IApprovalRepository approvalRepository,
     IWorkflowRepository repository,
-    IUserGroupRepository userGroupRepository,
     IWorkflowEngineAdapter engine,
     EngineOutcomeReconciler reconciler,
+    ApprovalAssigneePolicy assigneePolicy,
     IActorContext actorContext,
     IClock clock,
     DomainEventOutbox outbox)
@@ -73,12 +74,18 @@ public sealed class ApproveTaskHandler(
         var task = await approvalRepository.GetAsync(request.ApprovalTaskId, cancellationToken)
             ?? throw new InvalidOperationException($"Approval task {request.ApprovalTaskId} does not exist.");
 
-        await EnsureMayDecide(task, cancellationToken);
-
-        task.Approve(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
-
+        // A gate carries no tenant of its own: the instance it waits on carries it, and the
+        // gate belongs to the tenant of that instance.
         var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
             ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
+
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
+
+        await assigneePolicy.EnsureMayDecideAsync(task, instance.TenantId, cancellationToken);
+
+        task.Approve(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
 
         await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 
@@ -96,40 +103,5 @@ public sealed class ApproveTaskHandler(
         await approvalRepository.SaveAsync(task, cancellationToken);
 
         return new ApproveTaskResponse(task.Id, task.Status, instance.Id, instance.Status);
-    }
-
-    private async Task EnsureMayDecide(ApprovalTask task, CancellationToken cancellationToken)
-    {
-        var actorId = actorContext.UserId;
-        if (string.IsNullOrWhiteSpace(actorId))
-        {
-            throw new AuthorizationDeniedException(
-                PermissionKey.WorkflowApprovalDecide.Value,
-                "ApprovalTask",
-                task.Id.ToString());
-        }
-
-        if (!string.IsNullOrWhiteSpace(task.AssignedUserId) &&
-            string.Equals(task.AssignedUserId, actorId, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        if (!string.IsNullOrWhiteSpace(task.AssignedGroupId))
-        {
-            var memberships = await userGroupRepository.GetEffectiveGroupMembershipsAsync(
-                actorId,
-                cancellationToken);
-
-            if (memberships.Contains(task.AssignedGroupId))
-            {
-                return;
-            }
-        }
-
-        throw new AuthorizationDeniedException(
-            PermissionKey.WorkflowApprovalDecide.Value,
-            "ApprovalTask",
-            task.Id.ToString());
     }
 }

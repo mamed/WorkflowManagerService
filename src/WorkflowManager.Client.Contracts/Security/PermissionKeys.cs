@@ -45,11 +45,18 @@ public static class PermissionKeys
 }
 
 /// <summary>
-/// The roles a caller can hold. The administrator of a tenant sees the dashboard of the
-/// scheduler, which shows the jobs of every tenant.
+/// The roles a caller can hold. The operator of the platform sees the dashboard of the
+/// scheduler, which shows the jobs of every tenant; the administrator of a tenant does
+/// not.
 /// </summary>
 public static class Roles
 {
     /// <summary>The role of the administrator of a tenant.</summary>
     public const string Administrator = "Workflow.Admin";
+
+    /// <summary>
+    /// The role of the operator of the platform. It is a privilege of the deployment and
+    /// not of a tenant: the dashboard of the scheduler shows the jobs of every tenant.
+    /// </summary>
+    public const string PlatformOperator = "Workflow.Platform.Operator";
 }

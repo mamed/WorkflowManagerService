@@ -1,5 +1,6 @@
 @inject NavigationManager Navigation
 @inject IConfiguration Configuration
+@inject IHostEnvironment Environment
 
 @if (DevelopmentUser is { } user)
 {
@@ -10,9 +11,11 @@ else
     <AuthorizeView>
         <Authorized>
             <MudText Typo="Typo.body2" Class="mr-3">@context.User.Identity?.Name</MudText>
+            <MudLink Href="/auth/logout" Class="mr-3">Sign out</MudLink>
         </Authorized>
         <NotAuthorized>
-            <MudText Typo="Typo.body2">Not signed in</MudText>
+            <MudText Typo="Typo.body2" Class="mr-3">Not signed in</MudText>
+            <MudLink Href="/auth/login">Sign in</MudLink>
         </NotAuthorized>
     </AuthorizeView>
 }
@@ -24,9 +27,12 @@ else
     /// <remarks>
     /// A local stack has no identity provider, and the portal takes the token of a single
     /// user from the environment. The console acts as that user, so it says who it is
-    /// instead of saying that nobody is signed in.
+    /// instead of saying that nobody is signed in. The token is a convenience of
+    /// development, so it is only read there.
     /// </remarks>
-    private string? DevelopmentUser => SubjectOf(Configuration["Authentication:DevelopmentToken"]);
+    private string? DevelopmentUser => Environment.IsDevelopment()
+        ? SubjectOf(Configuration["Authentication:DevelopmentToken"])
+        : null;
 
     /// <summary>
     /// The subject of a token, read from its payload. The token is the platform's own and

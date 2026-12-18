@@ -35,14 +35,23 @@ public static class PermissionEvaluator
         ArgumentNullException.ThrowIfNull(domainChain);
         ArgumentNullException.ThrowIfNull(groupMemberships);
         ArgumentNullException.ThrowIfNull(systemRoles);
+        ArgumentNullException.ThrowIfNull(request.PermissionKey);
 
-        var platform = EvaluateChain(request, scopeChain, groupMemberships, systemRoles);
+        // A request without a tenant cannot be decided: the tenant is the boundary of
+        // every list, so without it there is nothing to decide against.
+        if (string.IsNullOrWhiteSpace(request.TenantId))
+        {
+            return PermissionDecision.Deny(
+                $"A request without a tenant is refused for user {request.UserId}.");
+        }
+
+        var platform = EvaluateChain(request, scopeChain, groupMemberships, systemRoles, ChainLevel.Scope);
         if (platform.Denied)
         {
             return PermissionDecision.Deny(platform.Reason, platform.AclId, platform.AceId);
         }
 
-        var domain = EvaluateChain(request, domainChain, groupMemberships, systemRoles);
+        var domain = EvaluateChain(request, domainChain, groupMemberships, systemRoles, ChainLevel.Resource);
         if (domain.Denied)
         {
             return PermissionDecision.Deny(domain.Reason, domain.AclId, domain.AceId);
@@ -70,11 +79,12 @@ public static class PermissionEvaluator
         PermissionRequest request,
         IReadOnlyList<AccessControlList> chain,
         IReadOnlySet<string> groupMemberships,
-        IReadOnlySet<string> systemRoles)
+        IReadOnlySet<string> systemRoles,
+        ChainLevel level)
     {
         var matching = new List<(AccessControlList Acl, AccessControlEntry Entry)>();
 
-        foreach (var acl in ApplyInheritance(chain, request.TenantId))
+        foreach (var acl in ApplyInheritance(chain, request.TenantId, level))
         {
             foreach (var entry in acl.Entries)
             {
@@ -121,22 +131,30 @@ public static class PermissionEvaluator
 
     /// <summary>
     /// Keeps the lists that apply to the request. The chain is ordered most specific first;
-    /// all lists of one scope belong together and are considered together. The walk stops at
-    /// the first scope that does not inherit from its parent.
+    /// the lists of one level belong together and are considered together. The walk stops
+    /// at the first level that does not inherit from its parent.
     /// </summary>
+    /// <remarks>
+    /// The platform chain is a chain of scopes (the tenant, the definition, the instance),
+    /// and the lists of one scope belong together. The domain chain is a chain of the
+    /// resources of the upper system (a project, a task), and a task that opts out of its
+    /// project is not reached by it.
+    /// </remarks>
     private static IReadOnlyList<AccessControlList> ApplyInheritance(
         IReadOnlyList<AccessControlList> scopeChain,
-        string tenantId)
+        string tenantId,
+        ChainLevel level)
     {
         var effective = new List<AccessControlList>();
         var index = 0;
 
         while (index < scopeChain.Count)
         {
-            var scope = scopeChain[index].Scope;
+            var head = scopeChain[index];
             var inherits = false;
+            var anyMatchingTenantAtLevel = false;
 
-            while (index < scopeChain.Count && scopeChain[index].Scope == scope)
+            while (index < scopeChain.Count && IsSameLevel(scopeChain[index], head, level))
             {
                 var acl = scopeChain[index];
                 index++;
@@ -144,15 +162,20 @@ public static class PermissionEvaluator
                 if (!string.IsNullOrEmpty(tenantId) &&
                     !string.Equals(acl.TenantId, tenantId, StringComparison.Ordinal))
                 {
-                    // A list from another tenant never grants anything here.
+                    // A list from another tenant never grants anything here. It does not
+                    // end the walk either: the chain of this tenant continues below it.
                     continue;
                 }
 
                 effective.Add(acl);
+                anyMatchingTenantAtLevel = true;
                 inherits |= acl.InheritFromParent;
             }
 
-            if (!inherits)
+            // The walk ends at the first level that does not inherit from its parent. A
+            // level that holds no list of this tenant has no opinion, so it does not end
+            // the walk: the parent of this tenant is still to be consulted.
+            if (anyMatchingTenantAtLevel && !inherits)
             {
                 break;
             }
@@ -160,6 +183,28 @@ public static class PermissionEvaluator
 
         return effective;
     }
+
+    /// <summary>
+    /// Whether a list belongs to the same level as another.
+    /// </summary>
+    private static bool IsSameLevel(AccessControlList candidate, AccessControlList head, ChainLevel level) =>
+        candidate.Scope == head.Scope
+        && (level == ChainLevel.Scope
+            || (string.Equals(candidate.ResourceType, head.ResourceType, StringComparison.Ordinal)
+                && string.Equals(candidate.ResourceId, head.ResourceId, StringComparison.Ordinal)));
+
+    /// <summary>
+    /// What makes two lists one level of a chain.
+    /// </summary>
+    private enum ChainLevel
+    {
+        /// <summary>The scope: the lists of one scope belong together.</summary>
+        Scope,
+
+        /// <summary>The resource: the lists of one resource belong together.</summary>
+        Resource,
+    }
+
 
     private static bool SubjectMatches(
         AccessControlEntry entry,

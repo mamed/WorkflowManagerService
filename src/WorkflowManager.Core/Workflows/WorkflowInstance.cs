@@ -162,6 +162,7 @@ public sealed class WorkflowInstance : AggregateRoot
             InstanceId = Id,
             ApprovalTaskId = approvalTask.Id,
             StepKey = approvalTask.StepKey,
+            AssignedUserId = approvalTask.AssignedUserId,
         });
     }
 

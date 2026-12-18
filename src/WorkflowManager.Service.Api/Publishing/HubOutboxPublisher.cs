@@ -24,7 +24,12 @@ public sealed class HubOutboxPublisher(
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        var contractEvent = Map(message);
+        // The payload is parsed once: a message carries several properties, and parsing
+        // it again for each of them is work for nothing.
+        using var document = JsonDocument.Parse(message.Payload);
+        var payload = document.RootElement;
+
+        var contractEvent = Map(message, payload);
 
         if (contractEvent is null)
         {
@@ -34,25 +39,40 @@ public sealed class HubOutboxPublisher(
             return;
         }
 
-        var group = WorkflowHub.TenantGroupPrefix + message.TenantId;
-
         // The event says what it is: the events of the contract share one method, and a
         // client that knows one shape would read every event as that one.
         var published = contractEvent with { EventType = contractEvent.GetType().Name };
 
         await hub.Clients
-            .Group(group)
+            .Group(TargetGroup(message, payload))
             .SendAsync(WorkflowHub.ReceiveMethod, published, cancellationToken);
     }
 
-    private static WorkflowEvent? Map(OutboxMessage message)
+    /// <summary>
+    /// The group the message goes to. A gate that waits for a user is addressed to that
+    /// user: the tenant hears the workflows of the tenant, and the gate waits for one
+    /// person.
+    /// </summary>
+    private static string TargetGroup(OutboxMessage message, JsonElement payload)
+    {
+        if (message.MessageType == nameof(CoreWorkflows.ApprovalRequestedEvent))
+        {
+            var assignedUserId = Read<string>(
+                payload,
+                nameof(CoreWorkflows.ApprovalRequestedEvent.AssignedUserId));
+
+            if (!string.IsNullOrWhiteSpace(assignedUserId))
+            {
+                return WorkflowHub.UserGroupPrefix + assignedUserId;
+            }
+        }
+
+        return WorkflowHub.TenantGroupPrefix + message.TenantId;
+    }
+
+    private static WorkflowEvent? Map(OutboxMessage message, JsonElement payload)
     {
         var occurredAt = message.OccurredAtUtc;
-
-        // The payload is parsed once: a message carries several properties, and parsing
-        // it again for each of them is work for nothing.
-        using var document = JsonDocument.Parse(message.Payload);
-        var payload = document.RootElement;
 
         switch (message.MessageType)
         {

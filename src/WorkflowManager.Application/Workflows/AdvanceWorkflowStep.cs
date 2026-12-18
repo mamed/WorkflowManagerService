@@ -1,5 +1,6 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -111,6 +112,12 @@ public sealed class AdvanceWorkflowStepHandler(
             ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
 
         instance.AdvanceTo(request.StepKey);
+
+        // The instance belongs to a tenant: it is not the caller's to touch, and the
+        // permission of the caller says nothing about it.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
 
         // The row of the workflow is written before the engine is driven: a request that
         // lost the race against another one is refused here, and it never drives a

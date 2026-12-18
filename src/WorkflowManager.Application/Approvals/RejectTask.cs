@@ -1,5 +1,6 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -54,6 +55,7 @@ public sealed class RejectTaskHandler(
     IApprovalRepository approvalRepository,
     IWorkflowRepository repository,
     IWorkflowEngineAdapter engine,
+    ApprovalAssigneePolicy assigneePolicy,
     IActorContext actorContext,
     IClock clock,
     DomainEventOutbox outbox)
@@ -66,10 +68,20 @@ public sealed class RejectTaskHandler(
         var task = await approvalRepository.GetAsync(request.ApprovalTaskId, cancellationToken)
             ?? throw new InvalidOperationException($"Approval task {request.ApprovalTaskId} does not exist.");
 
-        task.Reject(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
-
+        // A gate carries no tenant of its own: the instance it waits on carries it, and the
+        // gate belongs to the tenant of that instance.
         var instance = await repository.GetInstanceAsync(task.InstanceId, cancellationToken)
             ?? throw new InvalidOperationException($"Workflow instance {task.InstanceId} does not exist.");
+
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
+
+        // Rejecting a gate is the same decision as approving it: the gate belongs to the
+        // assignee or to the assigned group, and nobody else.
+        await assigneePolicy.EnsureMayDecideAsync(task, instance.TenantId, cancellationToken);
+
+        task.Reject(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
 
         await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 

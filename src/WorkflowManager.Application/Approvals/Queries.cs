@@ -61,14 +61,23 @@ public sealed class ListPendingApprovalsHandler(
     {
         var userId = actorContext.UserId ?? string.Empty;
 
-        var forUser = await approvalRepository.ListPendingForUserAsync(userId, cancellationToken);
+        var forUser = await approvalRepository.ListPendingForUserAsync(
+            request.TenantId,
+            userId,
+            cancellationToken);
 
-        var memberships = await userGroupRepository.GetEffectiveGroupMembershipsAsync(userId, cancellationToken);
+        var memberships = await userGroupRepository.GetEffectiveGroupMembershipsAsync(
+            request.TenantId,
+            userId,
+            cancellationToken);
 
         var forGroups = new List<ApprovalTask>();
         foreach (var groupId in memberships)
         {
-            forGroups.AddRange(await approvalRepository.ListPendingForGroupAsync(groupId, cancellationToken));
+            forGroups.AddRange(await approvalRepository.ListPendingForGroupAsync(
+                request.TenantId,
+                groupId,
+                cancellationToken));
         }
 
         var items = forUser

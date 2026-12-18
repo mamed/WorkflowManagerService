@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -58,6 +59,12 @@ public sealed class GetWorkflowStatusHandler(IWorkflowRepository repository)
     {
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
             ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+
+        // The instance belongs to a tenant: it is not the caller's to touch, and the
+        // permission of the caller says nothing about it.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
 
         return new GetWorkflowStatusResponse(
             instance.Id,

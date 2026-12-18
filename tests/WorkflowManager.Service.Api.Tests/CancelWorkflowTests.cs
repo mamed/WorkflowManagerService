@@ -36,6 +36,10 @@ public class CancelWorkflowTests : IClassFixture<ApiFactory>, IAsyncLifetime
         await ApiTestData.GrantPermissionAsync("Workflow.Instance.Start");
         await ApiTestData.GrantPermissionAsync("Workflow.Instance.Cancel");
 
+        // The client of the tenant hears the events of the tenant, and it hears them
+        // only when it may read the workflows of the tenant.
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Read");
+
         var instanceId = await StartAnInstanceAsync(client);
 
         // The client of the tenant hears the cancellation.

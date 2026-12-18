@@ -95,7 +95,9 @@ public sealed record AccessControlEntryRequest
 
 public sealed record SaveAccessControlListResponse(Guid AclId, int EntryCount);
 
-public sealed class SaveAccessControlListHandler(IAclRepository aclRepository)
+public sealed class SaveAccessControlListHandler(
+    IAclRepository aclRepository,
+    PermissionRegistry permissionRegistry)
     : IRequestHandler<SaveAccessControlListRequest, SaveAccessControlListResponse>
 {
     public async Task<SaveAccessControlListResponse> HandleAsync(
@@ -103,15 +105,32 @@ public sealed class SaveAccessControlListHandler(IAclRepository aclRepository)
         CancellationToken cancellationToken)
     {
         // A resource has one list per scope: a client that publishes the same scope twice
-        // publishes the same list, not a second one.
-        var acl = request.Id is { } id
-            ? await aclRepository.GetAsync(id, cancellationToken)
-            : await aclRepository.GetByScopeAsync(
-                request.ResourceType,
-                request.ResourceId,
-                request.Scope,
-                request.TenantId,
-                cancellationToken);
+        // publishes the same list, not a second one. The tenant is part of the scope, so
+        // the lookup can only find the list of this tenant.
+        var acl = await aclRepository.GetByScopeAsync(
+            request.ResourceType,
+            request.ResourceId,
+            request.Scope,
+            request.TenantId,
+            cancellationToken);
+
+        if (request.Id is { } id)
+        {
+            var named = await aclRepository.GetAsync(id, cancellationToken);
+
+            if (named is not null && !BelongsToRequest(named, request))
+            {
+                // The id names a list of another tenant, another scope or another
+                // resource. The permission of the caller says nothing about it, and
+                // overwriting it would hand the caller the access control of somebody else.
+                throw new AuthorizationDeniedException(
+                    request.RequiredPermission,
+                    named.ResourceType,
+                    named.ResourceId);
+            }
+
+            acl ??= named;
+        }
 
         acl ??= AccessControlList.Create(
             request.ResourceType,
@@ -122,15 +141,55 @@ public sealed class SaveAccessControlListHandler(IAclRepository aclRepository)
             request.ParentAclId);
 
         // The list is published as a whole: it holds exactly the entries that were sent.
-        acl.ReplaceEntries(request.Entries.Select(entry => AccessControlEntry.Create(
-            entry.SubjectType,
-            entry.SubjectId,
-            PermissionKey.Create(entry.PermissionKey),
-            entry.Effect,
-            entry.Precedence)));
+        acl.ReplaceEntries(BuildEntries(request));
+
+        acl.UpdateInheritance(request.Inheritance, request.ParentAclId);
 
         await aclRepository.SaveAsync(acl, cancellationToken);
 
         return new SaveAccessControlListResponse(acl.Id, acl.Entries.Count);
+    }
+
+    /// <summary>
+    /// Whether the list names the scope the request publishes: the same tenant, the same
+    /// scope and the same resource.
+    /// </summary>
+    private static bool BelongsToRequest(AccessControlList acl, SaveAccessControlListRequest request) =>
+        string.Equals(acl.TenantId, request.TenantId, StringComparison.Ordinal)
+        && acl.Scope == request.Scope
+        && string.Equals(acl.ResourceType, request.ResourceType, StringComparison.Ordinal)
+        && string.Equals(acl.ResourceId, request.ResourceId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Builds the entries of the list. Only a permission the platform knows can be granted:
+    /// a key that is not known would sit in the list and never match anything.
+    /// </summary>
+    private List<AccessControlEntry> BuildEntries(SaveAccessControlListRequest request)
+    {
+        var entries = new List<AccessControlEntry>(request.Entries.Count);
+
+        foreach (var entry in request.Entries)
+        {
+            var key = PermissionKey.Create(entry.PermissionKey);
+
+            if (!permissionRegistry.IsKnown(key))
+            {
+                throw new ValidationException(
+                [
+                    new ValidationFailure(
+                        nameof(request.Entries),
+                        $"The permission '{key.Value}' is not one the platform knows."),
+                ]);
+            }
+
+            entries.Add(AccessControlEntry.Create(
+                entry.SubjectType,
+                entry.SubjectId,
+                key,
+                entry.Effect,
+                entry.Precedence));
+        }
+
+        return entries;
     }
 }

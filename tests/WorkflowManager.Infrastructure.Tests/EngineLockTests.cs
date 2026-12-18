@@ -6,16 +6,17 @@ namespace WorkflowManager.Infrastructure.Tests;
 
 /// <summary>
 /// The engine locks its single-node tasks — the one that fills the activity registry
-/// among them — in a file. A deployment that may not write into its working directory
-/// must still be able to run them.
+/// among them — in the database of the platform. A deployment that runs more than one
+/// replica must not run the task more than once, so the lock cannot live in a file of
+/// the node.
 /// </summary>
 public class EngineLockTests
 {
     /// <summary>
-    /// The lock does not live in the working directory, so a deployment that cannot write
-    /// there can still take it.
+    /// The lock is held in the database and not in a file, so a deployment that cannot
+    /// write into its working directory can still take it.
     /// </summary>
-    [Fact]
+    [PostgresFact]
     public void The_lock_is_taken_outside_the_working_directory()
     {
         if (!OperatingSystem.IsLinux())
@@ -57,5 +58,35 @@ public class EngineLockTests
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             workingDirectory.Delete(true);
         }
+    }
+
+    /// <summary>
+    /// The lock is shared: the second holder waits for the first one, wherever it runs.
+    /// </summary>
+    [PostgresFact]
+    public void A_second_holder_waits_for_the_lock_of_the_first()
+    {
+        var first = BuildProvider();
+        var second = BuildProvider();
+
+        using var handle = first.GetRequiredService<IDistributedLockProvider>()
+            .AcquireLock("the-same-key", TimeSpan.FromSeconds(30));
+
+        Assert.NotNull(handle);
+
+        // The second holder cannot take the lock while the first one holds it.
+        Assert.ThrowsAny<TimeoutException>(() =>
+            second.GetRequiredService<IDistributedLockProvider>()
+                .AcquireLock("the-same-key", TimeSpan.FromSeconds(1)));
+    }
+
+    private static ServiceProvider BuildProvider()
+    {
+        var services = new ServiceCollection();
+
+        services.AddLogging();
+        services.AddWorkflowManagerEngine(TestDatabase.ConnectionString);
+
+        return services.BuildServiceProvider();
     }
 }

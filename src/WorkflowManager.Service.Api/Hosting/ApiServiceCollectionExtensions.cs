@@ -11,6 +11,7 @@ using Microsoft.IdentityModel.Tokens;
 using WorkflowManager.Application;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Security;
+using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure;
 using WorkflowManager.Infrastructure.Engines.Elsa;
@@ -28,7 +29,7 @@ namespace WorkflowManager.Service.Api.Hosting;
 public static class ApiServiceCollectionExtensions
 {
     /// <summary>
-    /// The policy that guards the scheduler dashboard and the administration endpoints.
+    /// The policy that guards the administration endpoints of a tenant.
     /// </summary>
     public const string AdministratorPolicy = "WorkflowAdministrator";
 
@@ -39,14 +40,35 @@ public static class ApiServiceCollectionExtensions
 
     public static IServiceCollection AddWorkflowManagerApi(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(environment);
 
         var connectionString = configuration.GetConnectionString("WorkflowManager")
             ?? throw new InvalidOperationException(
                 "The connection string 'WorkflowManager' is not configured.");
+
+        var authority = configuration["Authentication:Authority"];
+        var audience = configuration["Authentication:Audience"];
+        var signingKey = configuration["Authentication:SigningKey"];
+
+        // The authentication of a deployment is the identity provider. A symmetric key is
+        // a development convenience, and a deployment that carries one would accept every
+        // token signed with it: the host refuses to start instead.
+        if (!string.IsNullOrWhiteSpace(signingKey) && !environment.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                "The symmetric signing key is only for development. A deployment authenticates through the authority of its identity provider.");
+        }
+
+        if (string.IsNullOrWhiteSpace(authority) && string.IsNullOrWhiteSpace(signingKey))
+        {
+            throw new InvalidOperationException(
+                "The authentication of the platform is not configured: set 'Authentication:Authority'.");
+        }
 
         // The host owns the scheduler's storage, so the dashboard, the worker and the
         // adapter all use the same one. The workers ask the storage for work every few
@@ -78,11 +100,28 @@ public static class ApiServiceCollectionExtensions
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
-                options.Authority = configuration["Authentication:Authority"];
-                options.Audience = configuration["Authentication:Audience"];
+                options.Authority = authority;
+                options.Audience = audience;
                 options.RequireHttpsMetadata = configuration.GetValue("Authentication:RequireHttpsMetadata", true);
 
-                var signingKey = configuration["Authentication:SigningKey"];
+                // A browser cannot carry a header on a WebSocket, so the token of the
+                // client arrives in the query of the handshake. It is only read for the
+                // hub: every other request carries the token in its header.
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var accessToken = context.Request.Query["access_token"];
+
+                        if (!string.IsNullOrWhiteSpace(accessToken) &&
+                            context.HttpContext.Request.Path.StartsWithSegments(WorkflowHubContract.Path))
+                        {
+                            context.Token = accessToken;
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                };
 
                 if (!string.IsNullOrWhiteSpace(signingKey))
                 {
@@ -104,6 +143,12 @@ public static class ApiServiceCollectionExtensions
             options.AddPolicy(AdministratorPolicy, policy => policy
                 .RequireAuthenticatedUser()
                 .RequireAssertion(context => HasAdministratorRole(context.User)));
+
+            // The dashboard of the scheduler shows the jobs of every tenant, so it is
+            // guarded by a privilege of the platform and not by the role of a tenant.
+            options.AddPolicy(PlatformOperatorPolicy.Name, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => PlatformOperatorPolicy.IsSatisfiedBy(context.User)));
         });
 
         var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -167,13 +212,12 @@ public static class ApiServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Whether the caller holds the administrator role.
+    /// Whether the caller holds the administrator role of a tenant.
     /// </summary>
     private static bool HasAdministratorRole(System.Security.Claims.ClaimsPrincipal user) =>
-        user.IsInRole(Roles.Administrator)
-        || user.HasClaim(RoleClaimType, Roles.Administrator)
-        || user.HasClaim(RoleClaimType, "Administrator")
-        || user.HasClaim("scope", "workflow.admin");
+        TokenClaims.HasRole(user, Roles.Administrator)
+        || TokenClaims.HasRole(user, "Administrator")
+        || TokenClaims.HasScope(user, "workflow.admin");
 
     /// <summary>
     /// The collector the traces and the metrics go to.

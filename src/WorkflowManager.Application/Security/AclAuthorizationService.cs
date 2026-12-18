@@ -33,6 +33,7 @@ public sealed class AclAuthorizationService(
         var domainChain = returned.Where(list => list.Scope == ResourceScope.Domain).ToArray();
 
         var memberships = await userGroupRepository.GetEffectiveGroupMembershipsAsync(
+            request.TenantId,
             request.UserId,
             cancellationToken);
 

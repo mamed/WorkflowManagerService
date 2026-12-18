@@ -71,10 +71,13 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
         Task.FromResult(Instances.GetValueOrDefault(instanceId));
 
     public Task<IReadOnlyList<WorkflowInstance>> ListInstancesByCorrelationAsync(
+        string tenantId,
         string correlationId,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
-            .Where(instance => string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal))
+            .Where(instance =>
+                string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal) &&
+                string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal))
             .ToArray());
 
     public Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
@@ -116,26 +119,40 @@ public sealed class FakeApprovalRepository : IApprovalRepository
 {
     public Dictionary<Guid, ApprovalTask> Tasks { get; } = [];
 
+    /// <summary>
+    /// The tenant of the instance a gate waits on. A gate carries no tenant of its own,
+    /// so the instance carries it - the same way the real repository joins the two.
+    /// </summary>
+    public Dictionary<Guid, string> InstanceTenants { get; } = [];
+
     public Task<ApprovalTask?> GetAsync(Guid approvalTaskId, CancellationToken cancellationToken) =>
         Task.FromResult(Tasks.GetValueOrDefault(approvalTaskId));
 
     public Task<IReadOnlyList<ApprovalTask>> ListPendingForUserAsync(
+        string tenantId,
         string userId,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
             .Where(task =>
                 task.Status == ApprovalStatus.Pending &&
-                string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal))
+                string.Equals(task.AssignedUserId, userId, StringComparison.Ordinal) &&
+                BelongsToTenant(task, tenantId))
             .ToArray());
 
     public Task<IReadOnlyList<ApprovalTask>> ListPendingForGroupAsync(
+        string tenantId,
         string groupId,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
             .Where(task =>
                 task.Status == ApprovalStatus.Pending &&
-                string.Equals(task.AssignedGroupId, groupId, StringComparison.Ordinal))
+                string.Equals(task.AssignedGroupId, groupId, StringComparison.Ordinal) &&
+                BelongsToTenant(task, tenantId))
             .ToArray());
+
+    private bool BelongsToTenant(ApprovalTask task, string tenantId) =>
+        InstanceTenants.TryGetValue(task.InstanceId, out var owner) &&
+        string.Equals(owner, tenantId, StringComparison.Ordinal);
 
     public Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
         DateTimeOffset now,
@@ -236,10 +253,19 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
         Task.FromResult(Users.GetValueOrDefault(userId));
 
     public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<Group>>(Groups.ToArray());
+        Task.FromResult<IReadOnlyList<Group>>(Groups
+            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
+            .ToArray());
 
+    /// <summary>
+    /// A membership carries no tenant of its own: the group it belongs to carries it.
+    /// </summary>
     public Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(string tenantId, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<GroupMember>>(Memberships.ToArray());
+        Task.FromResult<IReadOnlyList<GroupMember>>(Memberships
+            .Where(membership => Groups.Any(group =>
+                string.Equals(group.GroupId, membership.GroupId, StringComparison.Ordinal) &&
+                string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)))
+            .ToArray());
 
     public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(string userId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
@@ -247,9 +273,11 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
             .ToArray());
 
     public Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
+        string tenantId,
         string userId,
         CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlySet<string>>(GroupMembershipResolver.Expand(Groups, Memberships, userId));
+        Task.FromResult<IReadOnlySet<string>>(
+            GroupMembershipResolver.Expand(Groups, Memberships, userId, tenantId));
 
     public Task SaveUserAsync(User user, CancellationToken cancellationToken)
     {

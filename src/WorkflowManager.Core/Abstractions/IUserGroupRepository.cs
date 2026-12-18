@@ -17,9 +17,12 @@ public interface IUserGroupRepository
     Task<IReadOnlyList<UserRole>> ListUserRolesAsync(string userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Returns the user's group memberships including every ancestor group.
+    /// Returns the user's group memberships within one tenant, including every ancestor
+    /// group. The tenant is part of the question: the same group id may exist in another
+    /// tenant, and that group is not a membership of this one.
     /// </summary>
     Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
+        string tenantId,
         string userId,
         CancellationToken cancellationToken);
 

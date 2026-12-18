@@ -32,8 +32,11 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         string tenantId,
         CancellationToken cancellationToken)
     {
+        // A membership carries no tenant of its own: the group it belongs to carries it.
         var entities = await context.GroupMembers
             .AsNoTracking()
+            .Where(membership => context.Groups.Any(
+                group => group.GroupId == membership.GroupId && group.TenantId == tenantId))
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();
@@ -52,11 +55,15 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
     }
 
     public async Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
+        string tenantId,
         string userId,
         CancellationToken cancellationToken)
     {
+        // Only the groups of the tenant are loaded: the parent chain of a group of another
+        // tenant must not be walked, and a group id may exist in more than one tenant.
         var groups = await context.Groups
             .AsNoTracking()
+            .Where(group => group.TenantId == tenantId)
             .ToListAsync(cancellationToken);
 
         var memberships = await context.GroupMembers
@@ -67,7 +74,8 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         return GroupMembershipResolver.Expand(
             groups.Select(entity => entity.ToDomain()),
             memberships.Select(entity => entity.ToDomain()),
-            userId);
+            userId,
+            tenantId);
     }
 
     public async Task SaveUserAsync(User user, CancellationToken cancellationToken)

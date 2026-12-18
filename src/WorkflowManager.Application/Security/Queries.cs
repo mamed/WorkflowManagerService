@@ -51,6 +51,12 @@ public sealed class GetUserHandler(IUserGroupRepository userGroupRepository)
         var user = await userGroupRepository.GetUserAsync(request.UserId, cancellationToken)
             ?? throw new KeyNotFoundException($"The user '{request.UserId}' does not exist.");
 
+        // The user belongs to a tenant: the identity of another tenant is not the
+        // caller's to read, and the permission of the caller says nothing about it.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(user.UserId, "User", user.TenantId),
+            request);
+
         return new GetUserResponse(
             user.UserId,
             user.Username,
