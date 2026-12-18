@@ -29,13 +29,17 @@ public sealed class OutboxDispatchJobHandler(OutboxDispatcher dispatcher) : IWor
     /// How many messages one round carries out. The payload may say so; the default is
     /// used when it does not, or when it says something that is not a number.
     /// </summary>
+    /// <remarks>
+    /// The batch is capped: a round that carries out thousands of messages holds the rows
+    /// of the outbox for as long as it runs, and the messages behind them wait.
+    /// </remarks>
     private static int ReadBatchSize(IReadOnlyDictionary<string, string?> payload)
     {
         if (payload.TryGetValue(BatchSizeKey, out var value)
             && int.TryParse(value, out var batchSize)
             && batchSize > 0)
         {
-            return batchSize;
+            return Math.Min(batchSize, OutboxDispatcher.MaxBatchSize);
         }
 
         return PlatformJobs.DefaultOutboxDispatchBatchSize;

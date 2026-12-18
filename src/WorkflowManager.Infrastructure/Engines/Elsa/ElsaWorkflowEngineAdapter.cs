@@ -5,7 +5,9 @@ using Elsa.Workflows.Runtime;
 using Elsa.Workflows.Runtime.Exceptions;
 using Elsa.Workflows.Runtime.Messages;
 using Elsa.Workflows;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Workflows;
 using ElsaVersionOptions = Elsa.Common.Models.VersionOptions;
@@ -225,10 +227,37 @@ public sealed class ElsaWorkflowEngineAdapter(
             definition.CreatedAtUtc,
             workflow.WorkflowMetadata?.ToolVersion ?? new Version(1, 0));
 
-        return await definitionStore.AddAsync(
-            new MaterializedWorkflow(workflow, "WorkflowManager", "Json", new { }),
-            cancellationToken);
+        try
+        {
+            return await definitionStore.AddAsync(
+                new MaterializedWorkflow(workflow, "WorkflowManager", "Json", new { }),
+                cancellationToken);
+        }
+        catch (DbUpdateException failure) when (IsUniqueConflict(failure))
+        {
+            // Another request published the same definition of the same tenant at the same
+            // time: the definition is there, and the engine has to use the stored one
+            // instead of failing the request that lost the race.
+            var stored = await definitionService.FindWorkflowDefinitionAsync(
+                definitionId,
+                ElsaVersionOptions.SpecificVersion(definition.Version),
+                cancellationToken);
+
+            if (stored is not null)
+            {
+                return stored;
+            }
+
+            throw;
+        }
     }
+
+    /// <summary>
+    /// Whether the failure is the database refusing a second row with the same key.
+    /// </summary>
+    private static bool IsUniqueConflict(DbUpdateException failure) =>
+        failure.InnerException is PostgresException postgres &&
+        postgres.SqlState == PostgresErrorCodes.UniqueViolation;
 
     /// <summary>
     /// The id the engine knows a definition by: the tenant and the key of the definition.

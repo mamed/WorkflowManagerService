@@ -75,6 +75,28 @@ public class WorkflowManagerClientTests
         Assert.NotNull(exception.Error.Message);
     }
 
+    /// <summary>
+    /// A proxy that answers with a page of its own: the body is not the shape of the
+    /// error at all, and the caller still gets an error it can read.
+    /// </summary>
+    [Fact]
+    public async Task A_failure_that_is_not_json_at_all_still_throws()
+    {
+        var handler = new StubHttpMessageHandler(
+            HttpStatusCode.BadGateway,
+            "<html><body>gateway</body></html>",
+            "text/html");
+
+        var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://workflow.example.test/") };
+        var client = new WorkflowManagerClient(httpClient);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => client.GetStatusAsync(
+            new GetWorkflowStatusRequest { InstanceId = Guid.NewGuid(), TenantId = "tenant-1" }));
+
+        Assert.Equal(HttpStatusCode.BadGateway, exception.StatusCode);
+        Assert.NotNull(exception.Error.Message);
+    }
+
     [Fact]
     public async Task An_empty_body_is_reported_as_a_failure()
     {

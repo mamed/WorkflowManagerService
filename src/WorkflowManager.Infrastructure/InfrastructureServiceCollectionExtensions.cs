@@ -22,11 +22,14 @@ public static class InfrastructureServiceCollectionExtensions
     public static IServiceCollection AddWorkflowManagerInfrastructure(
         this IServiceCollection services,
         string connectionString,
-        string aiManagerBaseUrl = "http://localhost:5100")
+        AiManagerOptions? aiManager = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
-        ArgumentException.ThrowIfNullOrWhiteSpace(aiManagerBaseUrl);
         ArgumentNullException.ThrowIfNull(services);
+
+        var aiManagerOptions = aiManager ?? new AiManagerOptions();
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(aiManagerOptions.BaseAddress);
 
         // The factory gives the audit writer its own context, so an audit record survives a
         // request that was rolled back. The scoped context is the transaction of the request.
@@ -60,7 +63,20 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<OidcIdentityMapper>();
         services.AddHttpClient<AiManagerClient>(client =>
         {
-            client.BaseAddress = new Uri(aiManagerBaseUrl);
+            client.BaseAddress = new Uri(aiManagerOptions.BaseAddress);
+            client.Timeout = TimeSpan.FromSeconds(Math.Max(1, aiManagerOptions.TimeoutSeconds));
+
+            // The credentials of the AI Manager belong to the deployment, not to the code.
+            if (!string.IsNullOrWhiteSpace(aiManagerOptions.ApiKey))
+            {
+                client.DefaultRequestHeaders.Add("X-Api-Key", aiManagerOptions.ApiKey);
+            }
+
+            if (!string.IsNullOrWhiteSpace(aiManagerOptions.BearerToken))
+            {
+                client.DefaultRequestHeaders.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", aiManagerOptions.BearerToken);
+            }
         });
         services.AddScoped<IAiManagerClient>(provider => provider.GetRequiredService<AiManagerClient>());
 

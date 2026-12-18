@@ -6,6 +6,10 @@ public class ApprovalTaskTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
 
+    private const string TenantId = "tenant-1";
+
+    private const string CorrelationId = "corr-1";
+
     [Fact]
     public void Requested_task_is_pending()
     {
@@ -33,7 +37,7 @@ public class ApprovalTaskTests
             createdAtUtc: Now,
             expiresAtUtc: null);
 
-        task.Approve("user-3", "looks good", Now.AddMinutes(5));
+        task.Approve("user-3", "looks good", Now.AddMinutes(5), TenantId, CorrelationId);
 
         Assert.Equal(ApprovalStatus.Approved, task.Status);
         Assert.Equal("user-3", task.DecidedByUserId);
@@ -55,9 +59,10 @@ public class ApprovalTaskTests
             createdAtUtc: Now,
             expiresAtUtc: null);
 
-        task.Reject("user-2", "not now", Now);
+        task.Reject("user-2", "not now", Now, TenantId, CorrelationId);
 
-        var exception = Assert.Throws<WorkflowTransitionException>(() => task.Approve("user-2", null, Now));
+        var exception = Assert.Throws<WorkflowTransitionException>(
+            () => task.Approve("user-2", null, Now, TenantId, CorrelationId));
         Assert.Contains("Rejected", exception.Message, StringComparison.Ordinal);
     }
 
@@ -72,10 +77,11 @@ public class ApprovalTaskTests
             createdAtUtc: Now,
             expiresAtUtc: Now.AddHours(1));
 
-        task.Expire(Now.AddHours(2));
+        task.Expire(Now.AddHours(2), TenantId, CorrelationId);
 
         Assert.Equal(ApprovalStatus.Expired, task.Status);
-        Assert.Throws<WorkflowTransitionException>(() => task.Approve("user-2", null, Now));
+        Assert.Throws<WorkflowTransitionException>(
+            () => task.Approve("user-2", null, Now, TenantId, CorrelationId));
     }
 
     [Fact]
@@ -91,7 +97,7 @@ public class ApprovalTaskTests
 
         // The deadline has passed and nobody decided the gate: it cannot be decided now.
         var exception = Assert.Throws<WorkflowTransitionException>(
-            () => task.Approve("user-2", null, Now.AddHours(2)));
+            () => task.Approve("user-2", null, Now.AddHours(2), TenantId, CorrelationId));
 
         Assert.Contains("expired", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -120,5 +126,121 @@ public class ApprovalTaskTests
             assignedGroupId: null,
             createdAtUtc: Now,
             expiresAtUtc: Now.AddHours(-1)));
+    }
+
+    [Fact]
+    public void A_decision_carries_the_tenant_and_the_correlation_of_the_workflow()
+    {
+        // A gate carries no tenant of its own: the event of the decision says which
+        // workflow it belongs to, so the clients of the tenant hear it.
+        var task = ApprovalTask.Request(
+            Guid.NewGuid(),
+            stepKey: "signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: null);
+
+        task.Approve("user-2", "looks good", Now, TenantId, CorrelationId);
+
+        var decided = Assert.IsType<ApprovalDecidedEvent>(Assert.Single(task.DomainEvents));
+
+        Assert.Equal(TenantId, decided.TenantId);
+        Assert.Equal(CorrelationId, decided.CorrelationId);
+    }
+
+    [Fact]
+    public void An_expired_gate_carries_the_tenant_and_the_correlation_of_the_workflow()
+    {
+        var task = ApprovalTask.Request(
+            Guid.NewGuid(),
+            stepKey: "signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: Now.AddHours(1));
+
+        task.Expire(Now.AddHours(2), TenantId, CorrelationId);
+
+        var decided = Assert.IsType<ApprovalDecidedEvent>(Assert.Single(task.DomainEvents));
+
+        Assert.Equal(TenantId, decided.TenantId);
+        Assert.Equal(CorrelationId, decided.CorrelationId);
+    }
+
+    [Fact]
+    public void A_gate_is_handed_on_and_keeps_waiting()
+    {
+        var task = ApprovalTask.Request(
+            Guid.NewGuid(),
+            stepKey: "signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: Now.AddHours(1));
+
+        task.Delegate("user-3", null, "user-2", Now.AddMinutes(5));
+
+        Assert.Equal(ApprovalStatus.Pending, task.Status);
+        Assert.Equal("user-3", task.AssignedUserId);
+        Assert.Equal("user-2", task.DelegatedByUserId);
+        Assert.Empty(task.DomainEvents);
+    }
+
+    [Fact]
+    public void A_gate_that_waited_for_its_deadline_cannot_be_handed_on()
+    {
+        // The deadline has passed: the workflow that waits for the gate has to be ended by
+        // the check of the expiry, not by a delegation.
+        var task = ApprovalTask.Request(
+            Guid.NewGuid(),
+            stepKey: "signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: Now.AddHours(1));
+
+        var exception = Assert.Throws<WorkflowTransitionException>(
+            () => task.Delegate("user-3", null, "user-2", Now.AddHours(2)));
+
+        Assert.Contains("expired", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("user-2", task.AssignedUserId);
+    }
+
+    [Fact]
+    public void A_gate_cannot_be_expired_before_its_deadline()
+    {
+        var task = ApprovalTask.Request(
+            Guid.NewGuid(),
+            stepKey: "signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: Now.AddHours(1));
+
+        var exception = Assert.Throws<WorkflowTransitionException>(
+            () => task.Expire(Now.AddMinutes(30), TenantId, CorrelationId));
+
+        Assert.Contains("deadline", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(ApprovalStatus.Pending, task.Status);
+    }
+
+    [Fact]
+    public void A_gate_without_a_deadline_cannot_be_expired()
+    {
+        // A gate without a deadline waits for ever: there is nothing to expire.
+        var task = ApprovalTask.Request(
+            Guid.NewGuid(),
+            stepKey: "signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: null);
+
+        var exception = Assert.Throws<WorkflowTransitionException>(
+            () => task.Expire(Now.AddHours(2), TenantId, CorrelationId));
+
+        Assert.Contains("deadline", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(ApprovalStatus.Pending, task.Status);
     }
 }

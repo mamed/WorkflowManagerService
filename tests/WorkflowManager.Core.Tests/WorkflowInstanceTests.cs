@@ -390,4 +390,187 @@ public class WorkflowInstanceTests
         Assert.Equal(WorkflowStatus.Completed, instance.Status);
         Assert.Empty(instance.DomainEvents);
     }
+
+    [Fact]
+    public void A_workflow_that_runs_cannot_be_started_again()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        var exception = Assert.Throws<WorkflowTransitionException>(() => instance.Start(Now));
+
+        Assert.Contains("Draft", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(WorkflowStatus.Running, instance.Status);
+    }
+
+    [Fact]
+    public void A_workflow_that_has_not_started_cannot_advance()
+    {
+        var instance = DraftInstance();
+
+        var exception = Assert.Throws<WorkflowTransitionException>(() => instance.AdvanceTo("review"));
+
+        Assert.Contains("Running", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, instance.CurrentStepKey);
+    }
+
+    [Fact]
+    public void A_workflow_that_waits_for_a_gate_cannot_advance()
+    {
+        // The gate is answered before the workflow moves on: a step that walks over the
+        // gate would leave the workflow running while it waits for a decision.
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        var approval = ApprovalTask.Request(
+            instance.Id,
+            stepKey: "manager-signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: null);
+
+        instance.RequestApproval(approval, Now);
+
+        Assert.Throws<WorkflowTransitionException>(() => instance.AdvanceTo("review"));
+    }
+
+    [Fact]
+    public void A_workflow_that_has_not_started_cannot_record_a_checkpoint()
+    {
+        var instance = DraftInstance();
+
+        var checkpoint = Checkpoint.Create(
+            instance.Id,
+            stepKey: "review",
+            sequence: 1,
+            statePayload: "{}",
+            engineBookmark: "bookmark-1",
+            isResumable: true,
+            createdAtUtc: Now);
+
+        var exception = Assert.Throws<WorkflowTransitionException>(
+            () => instance.RecordCheckpoint(checkpoint, Now));
+
+        Assert.Contains("Running", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, instance.CurrentStepKey);
+    }
+
+    [Fact]
+    public void A_workflow_that_runs_cannot_be_resumed()
+    {
+        // The workflow runs on: it is not waiting for anything, so nothing resumes it.
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        var exception = Assert.Throws<WorkflowTransitionException>(() => instance.Resume(Now));
+
+        Assert.Contains("resumed", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(WorkflowStatus.Running, instance.Status);
+    }
+
+    [Fact]
+    public void A_workflow_that_waited_for_a_gate_runs_on_when_the_gate_is_answered()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        var approval = ApprovalTask.Request(
+            instance.Id,
+            stepKey: "manager-signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: null);
+
+        instance.RequestApproval(approval, Now);
+        instance.Resume(Now);
+
+        Assert.Equal(WorkflowStatus.Running, instance.Status);
+    }
+
+    [Fact]
+    public void An_engine_that_faulted_without_a_reason_fails_the_workflow_with_a_reason_of_its_own()
+    {
+        // A reason of whitespace says nothing, so the platform says what it knows.
+        var instance = DraftInstance();
+        instance.Start(Now);
+        instance.ClearDomainEvents();
+
+        instance.ApplyEngineOutcome(EngineOutcome.Faulted("   "), Now);
+
+        Assert.Equal(WorkflowStatus.Failed, instance.Status);
+        Assert.Equal("The workflow failed in the engine.", instance.FailureReason);
+
+        var failed = Assert.IsType<WorkflowFailedEvent>(Assert.Single(instance.DomainEvents));
+        Assert.Equal("The workflow failed in the engine.", failed.Reason);
+    }
+
+    [Fact]
+    public void A_cancelled_workflow_records_when_it_ended()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        instance.Cancel("the invoice was paid elsewhere", Now.AddMinutes(5));
+
+        Assert.Equal(WorkflowStatus.Cancelled, instance.Status);
+        Assert.Equal(Now.AddMinutes(5), instance.CompletedAtUtc);
+    }
+
+    [Fact]
+    public void No_instance_of_a_definition_that_is_not_active_is_created()
+    {
+        var definition = Definition();
+        definition.Deactivate();
+
+        var exception = Assert.Throws<WorkflowTransitionException>(() => WorkflowInstance.Create(
+            definition,
+            initiatedByUserId: "user-1",
+            correlationId: "corr-1",
+            externalEntityType: null,
+            externalEntityId: null,
+            createdAtUtc: Now));
+
+        Assert.Contains("not active", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_definition_with_a_service_level_that_is_not_positive_is_refused()
+    {
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => WorkflowDefinition.Create(
+            key: "invoice-approval",
+            version: 1,
+            name: "Invoice Approval",
+            description: "Two-step invoice approval",
+            definitionPayload: "{}",
+            tenantId: "tenant-1",
+            createdAtUtc: Now,
+            serviceLevel: TimeSpan.Zero));
+
+        Assert.Equal("serviceLevel", exception.ParamName);
+    }
+
+    [Fact]
+    public void A_gate_that_was_decided_cannot_be_raised_on_a_workflow()
+    {
+        var instance = DraftInstance();
+        instance.Start(Now);
+
+        var approval = ApprovalTask.Request(
+            instance.Id,
+            stepKey: "manager-signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: null);
+
+        approval.Approve("user-2", "looks good", Now, "tenant-1", "corr-1");
+
+        var exception = Assert.Throws<WorkflowTransitionException>(
+            () => instance.RequestApproval(approval, Now));
+
+        Assert.Contains("Approved", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(WorkflowStatus.Running, instance.Status);
+    }
 }

@@ -39,8 +39,11 @@ public static class ObservabilitySetup
             .MinimumLevel.Information()
             .Enrich.FromLogContext()
             .Enrich.WithProperty("Service", serviceName)
-            // A password, a token or a connection string never reaches a log.
-            .Destructure.ByTransforming<object>(LogRedaction.Transform)
+            // A password, a token or a connection string never reaches a log: the policy
+            // masks the values of the payloads, and the enricher masks the values that are
+            // written in a property of the event on their own.
+            .Destructure.With(new SensitiveDataRedactionPolicy())
+            .Enrich.With(new SensitivePropertyEnricher())
             .WriteTo.Console();
 
         if (!string.IsNullOrWhiteSpace(logConnectionString))

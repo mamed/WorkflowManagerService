@@ -79,7 +79,7 @@ public sealed class StartWorkflowHandler(
         CancellationToken cancellationToken)
     {
         var definition = await repository.GetDefinitionAsync(request.DefinitionId, cancellationToken)
-            ?? throw new InvalidOperationException(
+            ?? throw new ResourceNotFoundException(
                 $"Workflow definition {request.DefinitionId} does not exist.");
 
         // The definition belongs to a tenant: a definition of another tenant is not the
@@ -90,7 +90,7 @@ public sealed class StartWorkflowHandler(
 
         if (!definition.IsActive)
         {
-            throw new InvalidOperationException(
+            throw new DomainConflictException(
                 $"Workflow definition {definition.Id} is not active and cannot be started.");
         }
 

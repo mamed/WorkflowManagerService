@@ -40,10 +40,6 @@
                Disabled="@(string.IsNullOrWhiteSpace(_definitionId))" OnClick="StartAsync">
         Start
     </MudButton>
-    @if (!string.IsNullOrWhiteSpace(_message))
-    {
-        <MudAlert Class="mt-4" Severity="@_severity" Variant="Variant.Filled">@_message</MudAlert>
-    }
 </MudPaper>
 
 <MudPaper Class="pa-4" Elevation="1">
@@ -187,6 +183,11 @@
             _message = failure.Error.Message;
             _severity = Severity.Error;
         }
+        catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+        {
+            _message = "The platform could not be reached.";
+            _severity = Severity.Error;
+        }
     }
 
     /// <summary>
@@ -218,11 +219,21 @@
 
     private async Task StartAsync()
     {
+        // The definition is chosen from a list of the platform, but the value of the
+        // field is a text: a text that is not a guid is refused with a message and not
+        // with an exception the operator never sees.
+        if (!Guid.TryParse(_definitionId, out var definitionId))
+        {
+            _message = "The chosen definition is not a valid identifier.";
+            _severity = Severity.Error;
+            return;
+        }
+
         try
         {
             var response = await Client.StartWorkflowAsync(new StartWorkflowRequest
             {
-                DefinitionId = Guid.Parse(_definitionId!),
+                DefinitionId = definitionId,
                 ExternalEntityType = _externalType,
                 ExternalEntityId = _externalId,
             });
@@ -235,6 +246,11 @@
         catch (ApiException failure)
         {
             _message = failure.Error.Message;
+            _severity = Severity.Error;
+        }
+        catch (Exception failure) when (failure is HttpRequestException or TaskCanceledException)
+        {
+            _message = "The platform could not be reached.";
             _severity = Severity.Error;
         }
     }

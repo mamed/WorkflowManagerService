@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Integrations;
 
@@ -88,12 +89,81 @@ public class AiManagerClientTests
         Assert.Contains("could not be reached", result.FailureReason!, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task A_service_that_answers_with_something_else_is_reported_in_the_result()
+    {
+        // The answer of the AI Manager is not the shape the contract defines.
+        var handler = new RecordingHandler("<html>the service is behind a proxy</html>");
+
+        var client = new AiManagerClient(new HttpClient(handler) { BaseAddress = new Uri("http://ai-manager:5100/") });
+
+        var result = await client.EvaluateAsync(
+            new AiEvaluationRequest { Prompt = "anything" },
+            CancellationToken.None);
+
+        // The failure is reported in the result, and it does not carry what the other
+        // service answered: that is not the platform's business.
+        Assert.False(result.Succeeded);
+        Assert.DoesNotContain("proxy", result.FailureReason!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task The_credentials_of_the_deployment_are_sent_with_the_request()
+    {
+        var handler = new RecordingHandler("""{"succeeded":true,"output":"ok"}""");
+
+        var services = new ServiceCollection();
+        services.AddWorkflowManagerInfrastructure(
+            "Host=localhost;Database=none;Username=none;Password=none",
+            new AiManagerOptions
+            {
+                BaseAddress = "http://ai-manager:5100",
+                ApiKey = "the-key-of-the-deployment",
+                BearerToken = "the-token-of-the-deployment",
+            });
+
+        // The transport of the test answers instead of the AI Manager.
+        services.AddHttpClient<AiManagerClient>()
+            .ConfigurePrimaryHttpMessageHandler(() => handler);
+
+        var provider = services.BuildServiceProvider();
+
+        var client = provider.GetRequiredService<AiManagerClient>();
+        await client.EvaluateAsync(new AiEvaluationRequest { Prompt = "anything" }, CancellationToken.None);
+
+        Assert.Equal("the-key-of-the-deployment", handler.ApiKey);
+        Assert.Equal("Bearer the-token-of-the-deployment", handler.Authorization);
+    }
+
+    [Fact]
+    public async Task A_service_that_does_not_answer_in_time_is_reported_in_the_result()
+    {
+        var handler = new SlowHandler();
+
+        var client = new AiManagerClient(new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://ai-manager:5100/"),
+            Timeout = TimeSpan.FromMilliseconds(200),
+        });
+
+        var result = await client.EvaluateAsync(
+            new AiEvaluationRequest { Prompt = "anything" },
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("in time", result.FailureReason!, StringComparison.OrdinalIgnoreCase);
+    }
+
     private sealed class RecordingHandler(string response, HttpStatusCode status = HttpStatusCode.OK)
         : HttpMessageHandler
     {
         public Uri? RequestUri { get; private set; }
 
         public string? Body { get; private set; }
+
+        public string? ApiKey { get; private set; }
+
+        public string? Authorization { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
@@ -102,10 +172,27 @@ public class AiManagerClientTests
             RequestUri = request.RequestUri;
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
 
+            request.Headers.TryGetValues("X-Api-Key", out var apiKey);
+            ApiKey = apiKey?.FirstOrDefault();
+
+            Authorization = request.Headers.Authorization?.ToString();
+
             return new HttpResponseMessage(status)
             {
                 Content = new StringContent(response, Encoding.UTF8, "application/json"),
             };
+        }
+    }
+
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
         }
     }
 

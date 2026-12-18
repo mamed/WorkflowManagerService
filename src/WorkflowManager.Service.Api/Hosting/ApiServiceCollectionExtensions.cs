@@ -1,11 +1,14 @@
+using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Authorization;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using OpenTelemetry.Exporter;
 using WorkflowManager.Infrastructure.Observability;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using WorkflowManager.Application;
@@ -14,6 +17,7 @@ using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure;
+using WorkflowManager.Infrastructure.Integrations;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 
@@ -84,7 +88,7 @@ public static class ApiServiceCollectionExtensions
             storageOptions);
 
         services.AddWorkflowManagerApplication();
-        services.AddWorkflowManagerInfrastructure(connectionString);
+        services.AddWorkflowManagerInfrastructure(connectionString, ReadAiManagerOptions(configuration));
 
         // The engine host: Elsa's own services, with its own schema and tables.
         services.AddWorkflowManagerEngine(connectionString);
@@ -96,6 +100,22 @@ public static class ApiServiceCollectionExtensions
 
         services.AddScoped<CorrelationContext>();
         services.AddScoped<IActorContext, ActorContext>();
+
+        // The headers of the proxy are only read for the proxies the deployment names: a
+        // header that anybody may send would tell the platform that the caller speaks
+        // TLS, and the redirect to HTTPS would follow it.
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+
+            foreach (var proxy in configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+            {
+                if (IPAddress.TryParse(proxy, out var address))
+                {
+                    options.KnownProxies.Add(address);
+                }
+            }
+        });
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
@@ -228,6 +248,19 @@ public static class ApiServiceCollectionExtensions
     /// <summary>
     /// The collector the traces and the metrics go to.
     /// </summary>
+    /// <summary>
+    /// How the platform talks to the AI Manager: the address, the time it may take and
+    /// the key it is called with come from the configuration of the deployment.
+    /// </summary>
+    private static AiManagerOptions ReadAiManagerOptions(IConfiguration configuration) =>
+        new()
+        {
+            BaseAddress = configuration["AiManager:BaseAddress"] ?? "http://localhost:5100",
+            TimeoutSeconds = configuration.GetValue("AiManager:TimeoutSeconds", 30),
+            ApiKey = configuration["AiManager:ApiKey"],
+            BearerToken = configuration["AiManager:BearerToken"],
+        };
+
     private static ObservabilityOptions ReadObservabilityOptions(IConfiguration configuration)
     {
         var protocol = OtlpExportProtocol.Grpc;

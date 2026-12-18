@@ -44,7 +44,8 @@ public sealed class ResumeWorkflowHandler(
     IWorkflowRepository repository,
     IWorkflowEngineAdapter engine,
     EngineOutcomeReconciler reconciler,
-    IClock clock)
+    IClock clock,
+    IUnitOfWork unitOfWork)
     : IRequestHandler<ResumeWorkflowRequest, ResumeWorkflowResponse>
 {
     public async Task<ResumeWorkflowResponse> HandleAsync(
@@ -52,7 +53,7 @@ public sealed class ResumeWorkflowHandler(
         CancellationToken cancellationToken)
     {
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
-            ?? throw new InvalidOperationException($"Workflow instance {request.InstanceId} does not exist.");
+            ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
 
         // The instance belongs to a tenant: it is not the caller's to touch, and the
         // permission of the caller says nothing about it.
@@ -62,14 +63,14 @@ public sealed class ResumeWorkflowHandler(
 
         if (instance.Status == WorkflowStatus.WaitingForApproval)
         {
-            throw new InvalidOperationException(
+            throw new DomainConflictException(
                 $"Workflow instance {instance.Id} is waiting for approval and cannot be resumed directly.");
         }
 
         // A workflow that has ended cannot be resumed: the engine would not run it again.
         if (WorkflowStateMachine.IsTerminal(instance.Status))
         {
-            throw new InvalidOperationException(
+            throw new DomainConflictException(
                 $"Workflow instance {instance.Id} is in terminal state {instance.Status} and cannot be resumed.");
         }
 
@@ -77,6 +78,12 @@ public sealed class ResumeWorkflowHandler(
         {
             instance.Resume(clock.UtcNow);
         }
+
+        // The row is written before the engine is driven: a request that lost the race
+        // against another one is refused here, and it never drives a workflow that another
+        // request has already moved on.
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+        await unitOfWork.FlushAsync(cancellationToken);
 
         var outcome = await engine.ResumeAsync(instance, request.Signal ?? string.Empty, cancellationToken);
 

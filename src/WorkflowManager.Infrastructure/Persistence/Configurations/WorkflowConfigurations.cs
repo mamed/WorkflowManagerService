@@ -78,6 +78,9 @@ public sealed class ApprovalTaskEntityConfiguration : IEntityTypeConfiguration<A
         builder.Property(task => task.DecisionNotes).HasMaxLength(2048);
         builder.Property(task => task.DecidedByUserId).HasMaxLength(128);
         builder.Property(task => task.DelegatedByUserId).HasMaxLength(128);
+        // The token of the row: a write that lost the race against another request is
+        // refused instead of overwriting the decision of the other one.
+        builder.Property(task => task.RowVersion).IsConcurrencyToken();
         builder.HasOne<WorkflowInstanceEntity>()
             .WithMany()
             .HasForeignKey(task => task.InstanceId)
