@@ -30,6 +30,23 @@
 | `T-014` | done | The chain is resolved through the resource (gate → instance → definition → tenant); the table of the tenant is no longer scanned per request. |
 | `T-015` | done | The definition of the engine carries the tenant with its key; the lock of the engine is held in PostgreSQL (`DistributedLock.Postgres` 1.3.2). |
 
+### Milestone 3 — in progress (T-027, T-028)
+
+**Branch:** `feature/WM-63` (YouTrack issue `WM-63`) — off `develop`.
+
+| Task | State | Evidence |
+|---|---|---|
+| `T-027` | done | The domain state machine holds its invariants: `Start` needs a draft, `Resume` needs a suspended or waiting workflow, `AdvanceTo`/`RecordCheckpoint` need a running one, `RequestApproval` refuses a gate that is not pending, `ApplyEngineOutcome` ignores a reason of whitespace, `Cancel` records when the workflow ended, an instance of a definition that is not active is refused and a definition with a service level that is not positive is refused. The decision and the expiry of a gate take the tenant and the correlation, so `ApprovalDecidedEvent` carries them; a gate that waited for its deadline cannot be handed on, and a gate cannot be expired before its deadline or without one. `Core.Tests` 76/76 (59 before the task, 17 new tests). |
+| `T-028` | done | `ScheduleJobRequest.Validate()` permits an immediate one-off enqueue and refuses a negative delay and an empty tenant; the handler asks for a recurring job only when the cron expression is not whitespace. `HangfireBackgroundJobScheduler.CancelAsync` removes a recurring job by its id when the id is not the id of a job. `WorkflowJob.Execute` takes the token of the worker and forwards it, and the overload with two arguments stays for the jobs that were queued before the change. `Infrastructure.Tests` 64/64 (56 before the task, 8 new tests); `JobsApiTests` proves the immediate enqueue and the refusal of a negative delay through the API. |
+
+> **Note — the API suite is flaky, before and after this change.** `Service.Api.Tests` shares one
+> PostgreSQL database with the hosts of its test classes and empties the platform tables before
+> every test, while the platform jobs of those hosts keep running against the same database. The
+> suite therefore fails intermittently with "Permission … was denied" and with the hub event that
+> never arrives. Three runs of the suite on `develop` (without the change of this task) failed 0, 0
+> and 11 tests in the same way, so the flakiness is not caused by `T-027`/`T-028`. The isolation of
+> the suite belongs to `T-029` (the static `JobActivator.Current` of a host that is disposed).
+
 ### Milestones 2–4 — open (T-016 … T-035)
 
 ### Decisions taken (2026-12-18)

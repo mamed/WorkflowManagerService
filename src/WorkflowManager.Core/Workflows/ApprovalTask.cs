@@ -71,11 +71,45 @@ public sealed class ApprovalTask : AggregateRoot
         };
     }
 
-    public void Approve(string decidedByUserId, string? notes, DateTimeOffset decidedAtUtc)
-        => Decide(ApprovalStatus.Approved, decidedByUserId, notes, decidedAtUtc);
+    /// <summary>
+    /// Approves the gate.
+    /// </summary>
+    /// <param name="decidedByUserId">The user who decided.</param>
+    /// <param name="notes">The notes of the decision maker.</param>
+    /// <param name="decidedAtUtc">When the gate was decided.</param>
+    /// <param name="tenantId">
+    /// The tenant of the workflow the gate belongs to. A gate carries no tenant of its own,
+    /// so the caller passes the one of the workflow - otherwise the event of the decision
+    /// says nothing about who it belongs to.
+    /// </param>
+    /// <param name="correlationId">The correlation of the run the gate belongs to.</param>
+    public void Approve(
+        string decidedByUserId,
+        string? notes,
+        DateTimeOffset decidedAtUtc,
+        string tenantId,
+        string correlationId) =>
+        Decide(ApprovalStatus.Approved, decidedByUserId, notes, decidedAtUtc, tenantId, correlationId);
 
-    public void Reject(string decidedByUserId, string? notes, DateTimeOffset decidedAtUtc)
-        => Decide(ApprovalStatus.Rejected, decidedByUserId, notes, decidedAtUtc);
+    /// <summary>
+    /// Rejects the gate.
+    /// </summary>
+    /// <param name="decidedByUserId">The user who decided.</param>
+    /// <param name="notes">The notes of the decision maker.</param>
+    /// <param name="decidedAtUtc">When the gate was decided.</param>
+    /// <param name="tenantId">
+    /// The tenant of the workflow the gate belongs to. A gate carries no tenant of its own,
+    /// so the caller passes the one of the workflow - otherwise the event of the decision
+    /// says nothing about who it belongs to.
+    /// </param>
+    /// <param name="correlationId">The correlation of the run the gate belongs to.</param>
+    public void Reject(
+        string decidedByUserId,
+        string? notes,
+        DateTimeOffset decidedAtUtc,
+        string tenantId,
+        string correlationId) =>
+        Decide(ApprovalStatus.Rejected, decidedByUserId, notes, decidedAtUtc, tenantId, correlationId);
 
     public void Cancel(string? reason)
     {
@@ -98,6 +132,14 @@ public sealed class ApprovalTask : AggregateRoot
         ArgumentException.ThrowIfNullOrWhiteSpace(delegatedByUserId);
         EnsurePending();
 
+        // A gate that waited for its deadline is not handed on any more: the workflow that
+        // waits for it has to be ended by the check of the expiry, not by a delegation.
+        if (ExpiresAtUtc is { } expiry && expiry <= delegatedAtUtc)
+        {
+            throw new WorkflowTransitionException(
+                $"Approval task {Id} expired at {expiry:u} and cannot be delegated.");
+        }
+
         if (string.IsNullOrWhiteSpace(newAssigneeUserId) && string.IsNullOrWhiteSpace(newAssigneeGroupId))
         {
             throw new ArgumentException("A delegated approval task must be assigned to a user or a group.");
@@ -112,15 +154,39 @@ public sealed class ApprovalTask : AggregateRoot
     /// <summary>
     /// The gate waited for its deadline and nobody decided it.
     /// </summary>
-    public void Expire(DateTimeOffset expiredAtUtc)
+    /// <param name="expiredAtUtc">When the deadline passed.</param>
+    /// <param name="tenantId">
+    /// The tenant of the workflow the gate belongs to. A gate carries no tenant of its own,
+    /// so the caller passes the one of the workflow - otherwise the event of the decision
+    /// says nothing about who it belongs to.
+    /// </param>
+    /// <param name="correlationId">The correlation of the run the gate belongs to.</param>
+    public void Expire(DateTimeOffset expiredAtUtc, string tenantId, string correlationId)
     {
         EnsurePending();
+
+        // A gate without a deadline waits for ever, so it is not expired: the check of the
+        // expiry only ends the gates that have one.
+        if (ExpiresAtUtc is not { } deadline)
+        {
+            throw new WorkflowTransitionException(
+                $"Approval task {Id} has no deadline, so it cannot be expired.");
+        }
+
+        if (expiredAtUtc < deadline)
+        {
+            throw new WorkflowTransitionException(
+                $"Approval task {Id} cannot be expired before its deadline {deadline:u}.");
+        }
+
         Status = ApprovalStatus.Expired;
         DecidedAtUtc = expiredAtUtc;
 
         Raise(new ApprovalDecidedEvent
         {
             OccurredAtUtc = expiredAtUtc,
+            TenantId = tenantId,
+            CorrelationId = correlationId,
             InstanceId = InstanceId,
             ApprovalTaskId = Id,
             Status = Status,
@@ -128,7 +194,13 @@ public sealed class ApprovalTask : AggregateRoot
         });
     }
 
-    private void Decide(ApprovalStatus outcome, string decidedByUserId, string? notes, DateTimeOffset decidedAtUtc)
+    private void Decide(
+        ApprovalStatus outcome,
+        string decidedByUserId,
+        string? notes,
+        DateTimeOffset decidedAtUtc,
+        string tenantId,
+        string correlationId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(decidedByUserId);
         EnsurePending();
@@ -149,6 +221,8 @@ public sealed class ApprovalTask : AggregateRoot
         Raise(new ApprovalDecidedEvent
         {
             OccurredAtUtc = decidedAtUtc,
+            TenantId = tenantId,
+            CorrelationId = correlationId,
             InstanceId = InstanceId,
             ApprovalTaskId = Id,
             Status = outcome,

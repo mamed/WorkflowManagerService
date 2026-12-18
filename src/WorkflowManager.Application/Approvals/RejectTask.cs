@@ -81,7 +81,12 @@ public sealed class RejectTaskHandler(
         // assignee or to the assigned group, and nobody else.
         await assigneePolicy.EnsureMayDecideAsync(task, instance.TenantId, cancellationToken);
 
-        task.Reject(actorContext.UserId ?? "system", request.Notes, clock.UtcNow);
+        task.Reject(
+            actorContext.UserId ?? "system",
+            request.Notes,
+            clock.UtcNow,
+            tenantId: instance.TenantId,
+            correlationId: instance.CorrelationId);
 
         await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, clock.UtcNow, cancellationToken);
 

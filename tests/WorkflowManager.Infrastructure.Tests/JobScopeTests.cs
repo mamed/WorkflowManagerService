@@ -116,7 +116,9 @@ public class JobScopeTests
             client.Create(
                 new Job(
                     typeof(WorkflowJob),
-                    typeof(WorkflowJob).GetMethod(nameof(WorkflowJob.Execute))!,
+                    typeof(WorkflowJob).GetMethod(
+                        nameof(WorkflowJob.Execute),
+                        [typeof(string), typeof(string)])!,
                     new object[] { jobName, "{}" }),
                 new EnqueuedState());
         }
@@ -178,7 +180,9 @@ public class JobScopeTests
             .Select(jobName => client.Create(
                 new Job(
                     typeof(WorkflowJob),
-                    typeof(WorkflowJob).GetMethod(nameof(WorkflowJob.Execute))!,
+                    typeof(WorkflowJob).GetMethod(
+                        nameof(WorkflowJob.Execute),
+                        [typeof(string), typeof(string)])!,
                     new object[] { jobName, "{}" }),
                 new EnqueuedState()))
             .ToArray();

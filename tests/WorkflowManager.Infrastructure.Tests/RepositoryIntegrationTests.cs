@@ -236,7 +236,7 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await definitions.SaveInstanceAsync(instance, CancellationToken.None);
 
         var task = ApprovalTask.Request(instance.Id, "signoff", "user-2", null, Now, null);
-        task.Approve("user-2", "looks good", Now);
+        task.Approve("user-2", "looks good", Now, instance.TenantId, instance.CorrelationId);
 
         await approvals.SaveAsync(task, CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
