@@ -1,5 +1,6 @@
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Auditing;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
 
@@ -547,35 +548,101 @@ public sealed class FakeWorkflowPayloadValidator : IWorkflowPayloadValidator
                 : WorkflowPayloadValidation.Invalid(RefusalReason));
 }
 
+/// <summary>
+/// The scheduler of the platform. It remembers the tenant of every job it schedules, so
+/// a test can see that the tenant of the request reaches the scheduler, and it answers
+/// the way the real one does: the job of another tenant is unknown.
+/// </summary>
 public sealed class FakeBackgroundJobScheduler : IBackgroundJobScheduler
 {
     private int _counter;
 
+    /// <summary>The calls the scheduler was asked for, in the order they came.</summary>
+    public List<string> Calls { get; } = [];
+
+    /// <summary>The tenant that owns every job the fake scheduled.</summary>
+    private Dictionary<string, string> Owners { get; } = new(StringComparer.Ordinal);
+
     public Task<string> EnqueueAsync(
+        string tenantId,
         string jobName,
         IReadOnlyDictionary<string, string?> payload,
         CancellationToken cancellationToken) =>
-        Task.FromResult($"job-{++_counter}");
+        Task.FromResult(Remember($"enqueue:{tenantId}:{jobName}", tenantId));
 
     public Task<string> ScheduleAsync(
+        string tenantId,
         string jobName,
         IReadOnlyDictionary<string, string?> payload,
         TimeSpan delay,
         CancellationToken cancellationToken) =>
-        Task.FromResult($"job-{++_counter}");
+        Task.FromResult(Remember($"schedule:{tenantId}:{jobName}", tenantId));
 
     public Task<string> ScheduleRecurringAsync(
+        string tenantId,
         string jobName,
         string cronExpression,
         IReadOnlyDictionary<string, string?> payload,
-        CancellationToken cancellationToken) =>
-        Task.FromResult($"job-{++_counter}");
+        CancellationToken cancellationToken)
+    {
+        // The real scheduler knows the cron expressions it can run, and it refuses the
+        // others. The fake refuses them as well, so a test can prove that the refusal
+        // is answered as a fact about the request.
+        if (!IsCronExpression(cronExpression))
+        {
+            throw new InvalidCronExpressionException(cronExpression);
+        }
 
-    public Task<bool> CancelAsync(string jobId, CancellationToken cancellationToken) =>
-        Task.FromResult(true);
+        return Task.FromResult(Remember($"recurring:{tenantId}:{jobName}", tenantId));
+    }
 
-    public Task<BackgroundJobStatus> GetStatusAsync(string jobId, CancellationToken cancellationToken) =>
-        Task.FromResult(BackgroundJobStatus.Enqueued);
+    /// <summary>
+    /// Whether the expression is a cron expression: every field of it is a number, a
+    /// step, a range or a list of them.
+    /// </summary>
+    private static bool IsCronExpression(string cronExpression) =>
+        cronExpression.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } fields
+        && fields.All(field => field.All(character =>
+            char.IsAsciiDigit(character) || character is '*' or '/' or ',' or '-'));
+
+    public Task<bool> CancelAsync(string tenantId, string jobId, CancellationToken cancellationToken)
+    {
+        Calls.Add($"cancel:{tenantId}:{jobId}");
+
+        return Task.FromResult(Owns(tenantId, jobId));
+    }
+
+    public Task<BackgroundJobStatus> GetStatusAsync(string tenantId, string jobId, CancellationToken cancellationToken)
+    {
+        Calls.Add($"status:{tenantId}:{jobId}");
+
+        return Task.FromResult(Owns(tenantId, jobId)
+            ? BackgroundJobStatus.Enqueued
+            : BackgroundJobStatus.Unknown);
+    }
+
+    public Task<int> RemoveUnownedRecurringJobsAsync(CancellationToken cancellationToken)
+    {
+        Calls.Add("remove-unowned");
+
+        return Task.FromResult(0);
+    }
+
+    /// <summary>Records the call and remembers the tenant that owns the job.</summary>
+    private string Remember(string call, string tenantId)
+    {
+        Calls.Add(call);
+
+        var jobId = $"job-{++_counter}";
+
+        Owners[jobId] = tenantId;
+
+        return jobId;
+    }
+
+    /// <summary>Whether the tenant owns the job.</summary>
+    private bool Owns(string tenantId, string jobId) =>
+        Owners.TryGetValue(jobId, out var owner) && string.Equals(owner, tenantId, StringComparison.Ordinal);
 }
 
 public sealed class FakeAuditWriter : IAuditWriter

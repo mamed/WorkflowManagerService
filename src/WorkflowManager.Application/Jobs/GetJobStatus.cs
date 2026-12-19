@@ -42,7 +42,9 @@ public sealed class GetJobStatusHandler(IBackgroundJobScheduler scheduler)
         GetJobStatusRequest request,
         CancellationToken cancellationToken)
     {
-        var status = await scheduler.GetStatusAsync(request.JobId, cancellationToken);
+        // The tenant of the request is asked about its own jobs only: the status of the
+        // job of another tenant is unknown.
+        var status = await scheduler.GetStatusAsync(request.TenantId, request.JobId, cancellationToken);
 
         return new GetJobStatusResponse(request.JobId, status);
     }

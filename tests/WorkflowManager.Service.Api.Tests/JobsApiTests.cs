@@ -121,6 +121,47 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Contains("ValidationFailed", body, StringComparison.Ordinal);
     }
 
+    [PostgresFact]
+    public async Task A_job_that_nobody_can_run_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage");
+
+        var response = await client.PostAsJsonAsync("/api/v1/jobs", new
+        {
+            jobName = "does.not.exist",
+        });
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        // The job would be accepted by the scheduler and would fail in the worker, again
+        // and again, long after the caller was told that it was scheduled.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("ValidationFailed", body, StringComparison.Ordinal);
+    }
+
+    [PostgresFact]
+    public async Task A_cron_expression_the_scheduler_cannot_read_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage");
+
+        var response = await client.PostAsJsonAsync("/api/v1/jobs", new
+        {
+            jobName = "sla.check",
+            cronExpression = "not-a-cron",
+        });
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        // The scheduler knows the cron expressions it can run: the request is refused
+        // with the field that was wrong, and not with a failure of the platform.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("ValidationFailed", body, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The scheduler of the host runs the jobs of the platform.
     /// </summary>

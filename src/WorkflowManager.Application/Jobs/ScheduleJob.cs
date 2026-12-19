@@ -1,6 +1,7 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Application.Jobs;
@@ -72,29 +73,76 @@ public sealed record ScheduleJobRequest
 
 public sealed record ScheduleJobResponse(string JobId, BackgroundJobStatus Status);
 
-public sealed class ScheduleJobHandler(IBackgroundJobScheduler scheduler)
+public sealed class ScheduleJobHandler(IBackgroundJobScheduler scheduler, IWorkflowJobCatalog catalog)
     : IRequestHandler<ScheduleJobRequest, ScheduleJobResponse>
 {
     public async Task<ScheduleJobResponse> HandleAsync(
         ScheduleJobRequest request,
         CancellationToken cancellationToken)
     {
+        // A job nobody can run is refused here: the scheduler would accept it and the
+        // worker would fail with it, again and again, long after the caller was told
+        // that the job was scheduled.
+        if (!catalog.Knows(request.JobName))
+        {
+            throw new ValidationException(
+                [
+                    new ValidationFailure(
+                        nameof(ScheduleJobRequest.JobName),
+                        $"There is no job named '{request.JobName}'."),
+                ]);
+        }
+
+        // The tenant of the request is the tenant that owns the job: the scheduler keeps
+        // it with the job, so another tenant can neither read it nor cancel it.
         var jobId = !string.IsNullOrWhiteSpace(request.CronExpression)
-            ? await scheduler.ScheduleRecurringAsync(
-                request.JobName,
-                request.CronExpression,
-                request.Payload,
-                cancellationToken)
+            ? await ScheduleRecurringAsync(request, cancellationToken)
             : request.Delay is not null
                 ? await scheduler.ScheduleAsync(
+                    request.TenantId,
                     request.JobName,
                     request.Payload,
                     request.Delay.Value,
                     cancellationToken)
-                : await scheduler.EnqueueAsync(request.JobName, request.Payload, cancellationToken);
+                : await scheduler.EnqueueAsync(
+                    request.TenantId,
+                    request.JobName,
+                    request.Payload,
+                    cancellationToken);
 
-        var status = await scheduler.GetStatusAsync(jobId, cancellationToken);
+        var status = await scheduler.GetStatusAsync(request.TenantId, jobId, cancellationToken);
 
         return new ScheduleJobResponse(jobId, status);
+    }
+
+    /// <summary>
+    /// Schedules a recurring job.
+    /// </summary>
+    /// <remarks>
+    /// The scheduler knows the cron expressions it can run, so it is the one that refuses
+    /// them. The refusal is a fact about the request, so it is answered as one.
+    /// </remarks>
+    private async Task<string> ScheduleRecurringAsync(
+        ScheduleJobRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await scheduler.ScheduleRecurringAsync(
+                request.TenantId,
+                request.JobName,
+                request.CronExpression!,
+                request.Payload,
+                cancellationToken);
+        }
+        catch (InvalidCronExpressionException)
+        {
+            throw new ValidationException(
+                [
+                    new ValidationFailure(
+                        nameof(ScheduleJobRequest.CronExpression),
+                        "The cron expression is not a valid cron expression."),
+                ]);
+        }
     }
 }

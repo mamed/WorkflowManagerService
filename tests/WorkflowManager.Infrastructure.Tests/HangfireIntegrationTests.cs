@@ -155,22 +155,20 @@ public class HangfireIntegrationTests
 
         using var activator = new ScopedJobActivator(provider);
 
-        var client = new BackgroundJobClient(storage);
-        var jobId = client.Create(
-            new Job(
-                typeof(WorkflowJob),
-                typeof(WorkflowJob).GetMethod(
-                    nameof(WorkflowJob.Execute),
-                    [typeof(string), typeof(string)])!,
-                new object[] { "status-job", "{}" }),
-            new EnqueuedState());
-
         var scheduler = new HangfireBackgroundJobScheduler(
             new BackgroundJobClient(storage),
             new RecurringJobManager(storage, new NoJobFilters()),
             storage);
 
-        var status = await scheduler.GetStatusAsync(jobId, CancellationToken.None);
+        // The job is scheduled through the scheduler, so it carries the tenant that
+        // owns it: a job that carries no owner belongs to nobody.
+        var jobId = await scheduler.EnqueueAsync(
+            "tenant-1",
+            "status-job",
+            new Dictionary<string, string?>(),
+            CancellationToken.None);
+
+        var status = await scheduler.GetStatusAsync("tenant-1", jobId, CancellationToken.None);
 
         Assert.True(status is BackgroundJobStatus.Enqueued or BackgroundJobStatus.Succeeded);
     }
@@ -235,7 +233,7 @@ public class HangfireIntegrationTests
             new RecurringJobManager(storage, new NoJobFilters()),
             storage);
 
-        var handler = new ScheduleJobHandler(scheduler);
+        var handler = new ScheduleJobHandler(scheduler, new KnownJobs("outbox.dispatch"));
 
         var response = await handler.HandleAsync(
             new ScheduleJobRequest
@@ -266,7 +264,7 @@ public class HangfireIntegrationTests
             new RecurringJobManager(storage, new NoJobFilters()),
             storage);
 
-        var handler = new ScheduleJobHandler(scheduler);
+        var handler = new ScheduleJobHandler(scheduler, new KnownJobs("outbox.dispatch"));
 
         var response = await handler.HandleAsync(
             new ScheduleJobRequest
@@ -299,16 +297,21 @@ public class HangfireIntegrationTests
             storage);
 
         var jobId = await scheduler.ScheduleRecurringAsync(
+            "tenant-1",
             "sla.check",
             "*/15 * * * * *",
             new Dictionary<string, string?>(),
             CancellationToken.None);
 
-        Assert.Equal(BackgroundJobStatus.Scheduled, await scheduler.GetStatusAsync(jobId, CancellationToken.None));
+        Assert.Equal(
+            BackgroundJobStatus.Scheduled,
+            await scheduler.GetStatusAsync("tenant-1", jobId, CancellationToken.None));
 
-        Assert.True(await scheduler.CancelAsync(jobId, CancellationToken.None));
+        Assert.True(await scheduler.CancelAsync("tenant-1", jobId, CancellationToken.None));
 
-        Assert.Equal(BackgroundJobStatus.Unknown, await scheduler.GetStatusAsync(jobId, CancellationToken.None));
+        Assert.Equal(
+            BackgroundJobStatus.Unknown,
+            await scheduler.GetStatusAsync("tenant-1", jobId, CancellationToken.None));
     }
 
     /// <summary>
@@ -337,6 +340,15 @@ public class HangfireIntegrationTests
                 return true;
             }
         }
+    }
+
+    /// <summary>
+    /// The jobs the platform can run: the test schedules the job of the platform, and
+    /// the catalogue says that it is a job the platform knows.
+    /// </summary>
+    private sealed class KnownJobs(params string[] names) : IWorkflowJobCatalog
+    {
+        public bool Knows(string jobName) => names.Contains(jobName, StringComparer.Ordinal);
     }
 
     /// <summary>
