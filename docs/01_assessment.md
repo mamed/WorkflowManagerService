@@ -138,7 +138,7 @@ Not assessed (docs not read).
 - Category: 5 Correctness / 6 Data integrity
 - Severity: Medium
 - Confidence: Medium
-- Status: Confirmed
+- Status: Confirmed → **Fixed** (T-003, T-004)
 - Evidence: `src/WorkflowManager.Infrastructure/Engines/Hangfire/HangfireBackgroundJobScheduler.cs:75-76` (id = job name + hash of cron), `:88-96` (`AddOrUpdate` with that id and the caller's payload); `src/WorkflowManager.Application/Jobs/ScheduleJob.cs:82-87` (tenant is not passed to the scheduler).
 - Observed fact: The recurring-job id is derived only from job name and cron expression. `TenantId` is not an input to the scheduler call, and `AddOrUpdate` replaces an existing job with the same id.
 - Impact: Two tenants (or two callers) scheduling the same job name with the same cron share one recurring job; the later call replaces the earlier payload. Requires the `Workflow.Job.Manage`-type permission and identical name+cron; the permission is evaluated per tenant.
@@ -150,7 +150,7 @@ Not assessed (docs not read).
 - Category: 6 Security
 - Severity: Medium
 - Confidence: Medium
-- Status: Confirmed
+- Status: Confirmed → **Fixed** (T-005)
 - Evidence: `Application/Jobs/GetJobStatus.cs:15` (only mention of `TenantId` in the file, 49 lines; resource id = job id at `:21`); `HangfireBackgroundJobScheduler.cs:123-145` (status read by raw job id with no tenant check); `:105-121` (`CancelAsync` by raw id).
 - Observed fact: A job id (numeric Hangfire id or recurring name+hash) is looked up globally; the request's `TenantId` is not compared with any owner of the job and jobs carry no tenant (`CreateJob`, `:180-184`).
 - Impact: A caller authorized for job management in their own tenant can read the status of another tenant's job if the id is known or guessed (numeric ids are sequential). Disclosure is limited to the status enum. Cancellation exposure depends on callers of `CancelAsync` (not inspected).
@@ -162,7 +162,7 @@ Not assessed (docs not read).
 - Category: 9 Operations
 - Severity: Low
 - Confidence: High
-- Status: Confirmed
+- Status: Confirmed → **Fixed** (T-008)
 - Evidence: `src/WorkflowManager.Service.Api/Dockerfile:2` and `:16` (`mcr.microsoft.com/dotnet/sdk:10.0.301`, `.../aspnet:10.0.3`); `docker-compose.yml` (`postgres:16-alpine`); contrast with SHA-pinned actions in `.github/workflows/ci.yml`.
 - Observed fact: Images are referenced by mutable tags. The UI Dockerfile was not inspected.
 - Impact: Rebuilds can pull different image content; reproducibility depends on registry tag immutability. Low impact.
@@ -174,29 +174,31 @@ Not assessed (docs not read).
 
 > Revision 3: both hypotheses below were verified against a running host and are **Confirmed**. Their entries are kept here so the revision that produced them stays readable; the evidence and the fixes are at the top of this document.
 
-### [F-004] Unknown job names are accepted at scheduling time (and may fail only inside the worker)
+### [F-004] Unknown job names are accepted at scheduling time (and fail only inside the worker)
 - Category: 5 Correctness
 - Severity: Low
-- Confidence: Low
-- Status: Hypothesis → **Confirmed** (Revision 3)
+- Confidence: High
+- Status: Hypothesis → **Confirmed** (Revision 3) → **Fixed** (T-009)
 - Evidence: `ScheduleJob.cs:51-70` (validation checks name is non-empty only); `Application/Jobs/WorkflowJobDispatcher.cs:26-27` (throws `InvalidOperationException` when no handler is registered).
-- Observed fact: Validation does not check the name against registered handlers.
-- Impact: Unverified: Hangfire retry behaviour for this exception was not observed, and tenants could trigger platform-internal handlers (such as the outbox dispatch handler named in `OutboxDispatchJobHandler.cs:19`) — whether that is intended is unknown.
-- Root cause: Unknown.
-- How verified: Static read only.
-- Runtime validation: Not verified
+- Observed fact: Validation does not check the name against registered handlers. The scheduler accepted the job with a **201**, and the worker failed it with `System.InvalidOperationException: No handler is registered for the job 'does.not.exist'.` — retried ten times before it was given up on.
+- Impact: A caller is told that an impossible job was scheduled, and the scheduler spends ten rounds on a job that can never run. A tenant can also trigger the platform-internal handlers (such as the outbox dispatch handler named in `OutboxDispatchJobHandler.cs:19`); whether that is intended is a policy question that is still open.
+- Root cause: The request was validated against the shape of the input and not against the platform itself: nothing asked whether a handler exists for the name.
+- How verified: By experiment against a running host on a disposable PostgreSQL (T-006): the response, the states of the job in the scheduler's storage and the reason of the retry were read.
+- Runtime validation: Observed — the API answered 201, and the job went `Enqueued → Processing → Failed → Scheduled`.
 
-### [F-005] An invalid cron expression may produce an unhandled 500
+### [F-005] An invalid cron expression produces an unhandled 500
 - Category: 5 Correctness
 - Severity: Low
-- Confidence: Low
-- Status: Hypothesis → **Confirmed** (Revision 3)
+- Confidence: High
+- Status: Hypothesis → **Confirmed** (Revision 3) → **Fixed** (T-010)
 - Evidence: `ScheduleJob.cs:51-70` (no cron validation); `HangfireBackgroundJobScheduler.cs:92-96`.
-- Observed fact: The cron string is not validated before `AddOrUpdate`.
-- Impact: Unverified; Hangfire's exception type and how `ExceptionHandlingMiddleware` maps it were not observed.
-- Root cause: Unknown.
-- How verified: Static read only.
-- Runtime validation: Not verified
+- Observed fact: The cron string is not validated before `AddOrUpdate`. The request was answered with a **500** `{"code":"UnexpectedError","message":"The request could not be completed."}`; nothing was persisted, because the scheduler refuses the expression before it stores anything.
+- Impact: The caller learns that something went wrong and not what: the field that was wrong is not named, and the failure is reported as a failure of the platform.
+- Root cause: The dialect of the cron expressions belongs to the scheduler, and nothing asked it before the request reached it.
+- How verified: By experiment against a running host on a disposable PostgreSQL (T-007): the status code, the body and the storage were read.
+- Runtime validation: Observed — the API answered 500 with the generic error of the platform.
 
 ## Integrity notes
 Findings F-001…F-005 are sequential. Findings from areas not in the ledger as read were deliberately not manufactured.
+
+Every finding of this assessment is now closed: F-001 and F-002 by the tenant-owned jobs (T-003, T-004, T-005), F-003 by the pinned images (T-008), F-004 and F-005 by the two refusals (T-009, T-010). The work was merged into `develop` (PR #135) and into `master` (PR #136); the gate that let it through was the build with 0 warnings, 408 tests over the seven projects (0 skipped), `codecheck` with 0 findings and the semantic gate PASS on the three changed areas.

@@ -9,7 +9,7 @@ Constraints: no audit context was supplied (all placeholders = none). Public API
 ## 1. Prioritized recommendations
 
 ### [R-001] Make background jobs tenant-owned
-- Status: Implemented
+- Status: **Closed** (T-003, T-004, T-005)
 - Resolves Findings: [F-001, F-002]
 - Priority and rationale: 1. Both findings share one root cause (jobs carry no tenant) and they affect tenant isolation.
 - Architectural objective: Every job knows its tenant, so recurring ids cannot collide across tenants and status/cancel are answered only for the owning tenant.
@@ -27,7 +27,7 @@ Constraints: no audit context was supplied (all placeholders = none). Public API
 ## 2. Quick wins
 
 ### [R-002] Pin container images by digest
-- Status: Implemented
+- Status: **Closed** (T-008)
 - Resolves Findings: [F-003]
 - Priority and rationale: 2. Low severity, small effort, aligns images with the SHA-pinned actions.
 - Architectural objective: Reproducible image builds.
@@ -43,7 +43,7 @@ Constraints: no audit context was supplied (all placeholders = none). Public API
 - As implemented: the digest of the multi-architecture manifest is pinned in both Dockerfiles and in `docker-compose.yml`, and the PostgreSQL image of the CI workflow is pinned as well. Both images build with the pinned digests and the compose file parses.
 
 ### [R-003] Refuse a job the platform cannot run, and a cron expression the scheduler cannot read
-- Status: Implemented
+- Status: **Closed** (T-009, T-010)
 - Resolves Findings: [F-004, F-005]
 - Priority and rationale: 3. Both findings were confirmed by experiment: a job nobody can run is accepted and retried ten times by the scheduler, and an invalid cron expression is answered with a 500 that hides the reason.
 - Architectural objective: The request is refused where it is wrong, with the field that is wrong, and not with a failure of the platform.
@@ -67,13 +67,15 @@ R-001 is the only one; it changes a port in Core.
 - No recommendations for modules the audit did not read (Core, UI.Web, persistence, tests, docs).
 
 ## 5. Deferred / accepted findings
-None. All Confirmed findings (F-001, F-002, F-003, F-004, F-005) are addressed by an implemented recommendation. Because the audit coverage is partial, the absence of further recommendations does not mean other areas are sound.
+None. All Confirmed findings (F-001, F-002, F-003, F-004, F-005) are addressed by a recommendation, and every recommendation is closed. Because the audit coverage is partial, the absence of further recommendations does not mean other areas are sound.
+
+One question of the audit is still open and is not a recommendation: may a tenant schedule the jobs of the platform? The experiment of T-006 showed that it may, and the change did not close it. It is a policy question, and the answer belongs to the owner of the platform.
 
 ## Coverage check
-| Finding | Recommendation |
-|---|---|
-| F-001 | R-001 |
-| F-002 | R-001 |
-| F-003 | R-002 |
-| F-004 | R-003 |
-| F-005 | R-003 |
+| Finding | Recommendation | Status |
+|---|---|---|
+| F-001 | R-001 | Closed (T-003, T-004) |
+| F-002 | R-001 | Closed (T-005) |
+| F-003 | R-002 | Closed (T-008) |
+| F-004 | R-003 | Closed (T-009) |
+| F-005 | R-003 | Closed (T-010) |

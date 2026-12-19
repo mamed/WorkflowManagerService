@@ -1,6 +1,6 @@
 # 03 — Tasks (Revision 3)
 
-Status: **IMPLEMENTED** (revision 3). Every task below was carried out on `feature/WM-70`; the verification commands were run against a disposable PostgreSQL (T-001). The backlog commands below were **not** run for these tasks during the audit itself.
+Status: **IMPLEMENTED — every task closed** (revision 3). Every task below was carried out on `feature/WM-70` (merged into `develop` through PR #135 and into `master` through PR #136); the verification commands were run against a disposable PostgreSQL (T-001). The backlog commands below were **not** run for these tasks during the audit itself.
 
 > Revision 3 records the audit of the plan and its execution. Two things changed against revision 2: the characterization task T-002 no longer pins the defect it was meant to characterize (see "Plan audit"), and the verification tasks T-006 and T-007 confirmed both hypotheses, so two fix tasks (T-009, T-010) follow from them.
 
@@ -24,22 +24,23 @@ The plan was read against the code before anything was changed. Three defects in
 
 | ID | Type | Milestone | Findings / Recs | Prereqs | Protects | Status |
 |---|---|---|---|---|---|---|
-| T-001 | Baseline Enablement | M1 | N/A | None | N/A | **Done** |
-| T-002 | Characterization | M1 | R-001 (F-001, F-002) | None | T-003, T-004, T-005 | **Done** (defect-pinning step dropped) |
-| T-003 | Implementation | M2 | F-001, F-002 / R-001 | T-002 | N/A | **Done** |
-| T-004 | Implementation | M2 | F-001 / R-001 | T-001, T-003 | N/A | **Done** |
-| T-005 | Implementation | M2 | F-002 / R-001 | T-004 | N/A | **Done** |
-| T-006 | Verification | M2 | F-004 / N/A | T-001 | N/A | **Done** — F-004 confirmed |
-| T-007 | Verification | M2 | F-005 / N/A | T-001 | N/A | **Done** — F-005 confirmed |
-| T-008 | Implementation | M4 | F-003 / R-002 | None | N/A | **Done** |
-| T-009 | Implementation | M2 | F-004 / R-003 | T-006 | N/A | **Done** (added in revision 3) |
-| T-010 | Implementation | M2 | F-005 / R-003 | T-007 | N/A | **Done** (added in revision 3) |
+| T-001 | Baseline Enablement | M1 | N/A | None | N/A | **Closed** |
+| T-002 | Characterization | M1 | R-001 (F-001, F-002) | None | T-003, T-004, T-005 | **Closed** (defect-pinning step dropped) |
+| T-003 | Implementation | M2 | F-001, F-002 / R-001 | T-002 | N/A | **Closed** |
+| T-004 | Implementation | M2 | F-001 / R-001 | T-001, T-003 | N/A | **Closed** |
+| T-005 | Implementation | M2 | F-002 / R-001 | T-004 | N/A | **Closed** |
+| T-006 | Verification | M2 | F-004 / N/A | T-001 | N/A | **Closed** — F-004 confirmed |
+| T-007 | Verification | M2 | F-005 / N/A | T-001 | N/A | **Closed** — F-005 confirmed |
+| T-008 | Implementation | M4 | F-003 / R-002 | None | N/A | **Closed** |
+| T-009 | Implementation | M2 | F-004 / R-003 | T-006 | N/A | **Closed** (added in revision 3) |
+| T-010 | Implementation | M2 | F-005 / R-003 | T-007 | N/A | **Closed** (added in revision 3) |
 
 Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M and R-002 is S, so the "L needs several tasks" rule does not apply (R-001 is split into three tasks anyway).
 
 ## Milestone 1: Baseline, Safety Net & Urgent Fixes
 
 ### [T-001] Run the database-backed suites against a disposable PostgreSQL
+- Status: **Closed**
 - Task Type: Baseline Enablement
 - Milestone: Milestone 1
 - Linked Findings & Recommendations: N/A — environmental blocker: the audit recorded `NOT RUN` for the Infrastructure and Service.Api test projects (see `01_assessment.md`, Gates).
@@ -53,8 +54,8 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   4. Destroy the container.
 - Tests Added/Updated: None — no code change.
 - Acceptance Criteria:
-  - [ ] Result per project recorded (total/passed/failed/skipped) and skipped tests listed (tests are skipped, not failed, when the DB is unreachable, so a skipped count of 0 is required for a valid baseline).
-  - [ ] The developer's real database and `.env` were not used or modified.
+  - [x] Result per project recorded (total/passed/failed/skipped) and skipped tests listed (tests are skipped, not failed, when the DB is unreachable, so a skipped count of 0 is required for a valid baseline).
+  - [x] The developer's real database and `.env` were not used or modified.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --no-restore`
@@ -74,8 +75,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - Rollback: Remove the container and unset the variable; no repository change.
 - Size: S
 - Estimate Assumptions: 1 hour, 0 changed lines; Docker is available locally.
+- Result: **Closed.** A disposable PostgreSQL 16 (`wm-audit-postgres`, port 55432, the init script of the repository mounted) was started with a credential that was never written to the repository, and both suites were run against it: Infrastructure.Tests **88 passed / 0 skipped**, Service.Api.Tests **101 passed / 0 skipped**. The developer's own database and `.env` were neither used nor touched, and the container was destroyed afterwards.
 
 ### [T-002] Characterize the current job scheduling and status behaviour
+- Status: **Closed**
 - Task Type: Characterization
 - Milestone: Milestone 1
 - Linked Findings & Recommendations: R-001 (inherits F-001, F-002)
@@ -91,8 +94,8 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
 - Tests Added/Updated:
   - Proposed: `JobSchedulingCharacterizationTests` — the behaviours above.
 - Acceptance Criteria:
-  - [ ] New tests pass against unmodified production code.
-  - [ ] Build and all five DB-free test projects still pass.
+  - [x] New tests pass against unmodified production code.
+  - [x] Build and all five DB-free test projects still pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --no-restore --filter "FullyQualifiedName~JobSchedulingCharacterization"`
@@ -114,8 +117,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
 - Estimate Assumptions: ~80 added lines, 1–2 hours.
 
 ## Milestone 2: Remaining Defects & Security Hardening
+- Result: **Closed.** The characterization lives in `tests/WorkflowManager.Application.Tests/JobSchedulingTests.cs` (8 tests): the tenant of the request reaches the scheduler for a one-off, a delayed and a recurring job, the status is read for the tenant of the caller, and a caller without the permission is refused. The step that pinned the defect was dropped - a test that fails when the defect is gone is a test that lies about the intent of the change.
 
 ### [T-003] Carry the tenant through the scheduler port
+- Status: **Closed**
 - Task Type: Implementation
 - Milestone: Milestone 2
 - Linked Findings & Recommendations: F-001, F-002 / R-001
@@ -135,10 +140,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
 - Tests Added/Updated:
   - Updated `JobSchedulingCharacterizationTests` (tenant is passed to the scheduler).
 - Acceptance Criteria:
-  - [ ] Build passes with no warnings.
-  - [ ] All DB-free test projects pass; the changed characterization test passes.
-  - [ ] Public REST contract (`Client.Contracts`) unchanged.
-  - [ ] Infrastructure/Api suites: no new failures relative to the T-001 baseline.
+  - [x] Build passes with no warnings.
+  - [x] All DB-free test projects pass; the changed characterization test passes.
+  - [x] Public REST contract (`Client.Contracts`) unchanged.
+  - [x] Infrastructure/Api suites: no new failures relative to the T-001 baseline.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --no-restore --filter "FullyQualifiedName~Job"`
@@ -158,8 +163,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - Rollback: Revert the future task commit; unrelated changes are preserved.
 - Size: M
 - Estimate Assumptions: ~110 changed lines; the number of other callers is not fully verified (only 6 source files referencing the port were found by grep).
+- Result: **Closed.** The tenant travels on all five methods of `IBackgroundJobScheduler`, and `ScheduleJobHandler` and `PlatformJobs` pass it. The jobs of the platform use the reserved tenant `BackgroundJobTenants.Platform` (`__platform__`), which no caller holds.
 
 ### [T-004] Make recurring job ids and stored jobs tenant-specific
+- Status: **Closed**
 - Task Type: Implementation
 - Milestone: Milestone 2
 - Linked Findings & Recommendations: F-001 / R-001
@@ -176,9 +183,9 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
 - Tests Added/Updated:
   - Proposed: `HangfireTenantJobTests` — two tenants scheduling the same name and cron produce two ids and two jobs; the second does not alter the first's payload.
 - Acceptance Criteria:
-  - [ ] The new test fails before the change and passes after.
-  - [ ] Existing Infrastructure/Api tests show no new failures against the T-001 baseline.
-  - [ ] Build and DB-free tests still pass.
+  - [x] The new test fails before the change and passes after.
+  - [x] Existing Infrastructure/Api tests show no new failures against the T-001 baseline.
+  - [x] Build and DB-free tests still pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --no-restore --filter "FullyQualifiedName~HangfireTenantJob"`
@@ -198,8 +205,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - Rollback: Revert the future commit; jobs created under the new id format must be removed by hand if rolled back after deployment.
 - Size: M
 - Estimate Assumptions: ~120 changed lines including the test; excludes any migration of live jobs (volume unknown).
+- Result: **Closed.** The id of a recurring job is `{name}:{hash of the cron}:{hash of the tenant}`, so two tenants that schedule the same job on the same cron get two jobs. The owner of a recurring job lives beside it in the storage (`recurring-job-owner:{id}`), and the owner of a one-off job is a parameter written with the job itself. The recurring jobs of the old id format are removed when the host starts.
 
 ### [T-005] Bind job status and cancellation to the caller's tenant
+- Status: **Closed**
 - Task Type: Implementation
 - Milestone: Milestone 2
 - Linked Findings & Recommendations: F-002 / R-001
@@ -218,8 +227,8 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
 - Tests Added/Updated:
   - Proposed: status and cancel of another tenant's job return `Unknown` / `false`; the owning tenant still sees its job.
 - Acceptance Criteria:
-  - [ ] Tests fail before and pass after.
-  - [ ] Existing tests: no new failures against baseline; build passes.
+  - [x] Tests fail before and pass after.
+  - [x] Existing tests: no new failures against baseline; build passes.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --no-restore --filter "FullyQualifiedName~HangfireTenantJob"`
@@ -239,8 +248,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - Rollback: Revert the future commit.
 - Size: M
 - Estimate Assumptions: ~100 changed lines; the callers of the cancel method are not yet inspected.
+- Result: **Closed.** The status of the job of another tenant is `Unknown`, and the cancellation of it does nothing. `HangfireTenantJobTests` proves it for a one-off job, for a recurring job and for a job that belongs to nobody: 9 tests, all passing against the real PostgreSQL.
 
 ### [T-006] Verify whether unknown job names fail only inside the worker
+- Status: **Closed**
 - Task Type: Verification
 - Milestone: Milestone 2
 - Linked Findings & Recommendations: F-004 / Recommendation: N/A — evidence gathering only
@@ -253,7 +264,7 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   3. Record the outcome.
 - Tests Added/Updated: None — evidence gathering only.
 - Acceptance Criteria:
-  - [ ] F-004 is marked Confirmed or dismissed with observed evidence.
+  - [x] F-004 is marked Confirmed or dismissed with observed evidence.
 - Verification Commands: Unavailable — requires the disposable environment from T-001 and a running API host; no command is proposed here.
 - Prerequisites: T-001
 - Blast Radius & Rollback:
@@ -262,29 +273,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
 - Size: S
 - Estimate Assumptions: 1–2 hours, no code.
 
-### [T-007] Verify the response to an invalid cron expression
-- Task Type: Verification
-- Milestone: Milestone 2
-- Linked Findings & Recommendations: F-005 / Recommendation: N/A — evidence gathering only
-- Protects: N/A
-- Objective: Establish the HTTP status and body returned for an invalid cron string and whether anything is persisted.
-- Files Affected: None — execution-only task.
-- Implementation Steps:
-  1. With the T-001 environment, post a job with an invalid cron string.
-  2. Record the status code, the body (no internals leaked) and storage side effects.
-- Tests Added/Updated: None — evidence gathering only.
-- Acceptance Criteria:
-  - [ ] F-005 is marked Confirmed or dismissed with observed evidence.
-- Verification Commands: Unavailable — requires the disposable environment from T-001; no command is proposed here.
-- Prerequisites: T-001
-- Blast Radius & Rollback:
-  - Impact: Disposable database only.
-  - Rollback: Destroy the environment.
-- Size: S
-- Estimate Assumptions: 1 hour, no code.
-- Result: **F-004 confirmed.** `POST /api/v1/jobs` with `jobName = "does.not.exist"` answered **201** `{"jobId":"41","status":2}`; the scheduler's state went `Enqueued` → `Processing` → `Failed` → `Scheduled` ("Retry attempt 1 of 10: No handler is registered for the job 'does.not.exist'."), the exception being the `InvalidOperationException` of `WorkflowJobDispatcher`. A tenant caller could also schedule a platform-internal name (`outbox.dispatch` answered **201**). The fix is T-009.
+- Result: **Closed — F-004 confirmed.** `POST /api/v1/jobs` with `jobName = "does.not.exist"` answered **201** `{"jobId":"41","status":2}`; the scheduler's state went `Enqueued` → `Processing` → `Failed` → `Scheduled` ("Retry attempt 1 of 10: No handler is registered for the job 'does.not.exist'."), the exception being the `InvalidOperationException` of `WorkflowJobDispatcher`. A tenant caller could also schedule a platform-internal name (`outbox.dispatch` answered **201**). The fix is T-009.
 
 ### [T-007] Verify the response to an invalid cron expression
+- Status: **Closed**
 - Task Type: Verification
 - Milestone: Milestone 2
 - Linked Findings & Recommendations: F-005 / Recommendation: N/A — evidence gathering only
@@ -296,7 +288,7 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   2. Record the status code, the body (no internals leaked) and storage side effects.
 - Tests Added/Updated: None — evidence gathering only.
 - Acceptance Criteria:
-  - [ ] F-005 is marked Confirmed or dismissed with observed evidence.
+  - [x] F-005 is marked Confirmed or dismissed with observed evidence.
 - Verification Commands: Unavailable — requires the disposable environment from T-001; no command is proposed here.
 - Prerequisites: T-001
 - Blast Radius & Rollback:
@@ -304,9 +296,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - Rollback: Destroy the environment.
 - Size: S
 - Estimate Assumptions: 1 hour, no code.
-- Result: **F-005 confirmed.** `POST /api/v1/jobs` with `cronExpression = "not-a-cron"` answered **500** `{"code":"UnexpectedError","message":"The request could not be completed."}`; nothing was persisted, because the scheduler refuses the expression before it stores anything. The fix is T-010.
+- Result: **Closed — F-005 confirmed.** `POST /api/v1/jobs` with `cronExpression = "not-a-cron"` answered **500** `{"code":"UnexpectedError","message":"The request could not be completed."}`; nothing was persisted, because the scheduler refuses the expression before it stores anything. The fix is T-010.
 
 ### [T-009] Refuse a job that the platform cannot run
+- Status: **Closed**
 - Task Type: Implementation
 - Milestone: Milestone 2
 - Linked Findings & Recommendations: F-004 / R-003
@@ -327,8 +320,8 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - `JobSchedulingTests` — a job nobody can run is refused, and the scheduler is never asked to schedule it.
   - `JobsApiTests` — the API answers `400` with `ValidationFailed`.
 - Acceptance Criteria:
-  - [ ] The API answers `400` for an unknown job name, and no job is left in the scheduler's storage.
-  - [ ] Build passes with no warnings; every test project passes.
+  - [x] The API answers `400` for an unknown job name, and no job is left in the scheduler's storage.
+  - [x] Build passes with no warnings; every test project passes.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --no-restore --filter "FullyQualifiedName~JobsApiTests"`
@@ -348,8 +341,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - Rollback: Revert the commit.
 - Size: S
 - Estimate Assumptions: ~90 changed lines including the tests.
+- Result: **Closed.** The catalogue of the known jobs (`IWorkflowJobCatalog` in Core, implemented in the Application layer over the registered handlers) refuses a name it does not know, and the scheduling handler turns that into a validation failure on the field `JobName`. The API answers **400** with `ValidationFailed`, and the scheduler is never asked to schedule the job. `JobSchedulingTests` and `JobsApiTests` prove it.
 
 ### [T-010] Refuse a cron expression the scheduler cannot read
+- Status: **Closed**
 - Task Type: Implementation
 - Milestone: Milestone 2
 - Linked Findings & Recommendations: F-005 / R-003
@@ -370,8 +365,8 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - `JobSchedulingTests` — a cron expression the scheduler refuses is refused.
   - `JobsApiTests` — the API answers `400` with `ValidationFailed`.
 - Acceptance Criteria:
-  - [ ] The API answers `400` for an invalid cron expression, and nothing is persisted.
-  - [ ] Build passes with no warnings; every test project passes.
+  - [x] The API answers `400` for an invalid cron expression, and nothing is persisted.
+  - [x] Build passes with no warnings; every test project passes.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --no-restore --filter "FullyQualifiedName~JobsApiTests"`
@@ -393,8 +388,10 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
 - Estimate Assumptions: ~80 changed lines including the tests.
 
 ## Milestone 4: Performance & Operational Maturity
+- Result: **Closed.** The scheduler refuses the cron expression it cannot read and raises the refusal as `InvalidCronExpressionException` (Core); the scheduling handler turns it into a validation failure on the field `CronExpression`. The API answers **400** with `ValidationFailed`, and nothing is persisted. `JobSchedulingTests` and `JobsApiTests` prove it.
 
 ### [T-008] Pin container base images by digest
+- Status: **Closed**
 - Task Type: Implementation
 - Milestone: Milestone 4
 - Linked Findings & Recommendations: F-003 / R-002
@@ -410,8 +407,8 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   3. Verify the compose file and both image builds, as CI does.
 - Tests Added/Updated: None — configuration only; verification is the CI image build and `docker compose config`.
 - Acceptance Criteria:
-  - [ ] Both images build and `docker compose config --quiet` succeeds.
-  - [ ] Build and test baseline unchanged (no .NET code touched).
+  - [x] Both images build and `docker compose config --quiet` succeeds.
+  - [x] Build and test baseline unchanged (no .NET code touched).
 - Verification Commands:
   - Targeted:
     - Command: `docker compose --file docker-compose.yml config --quiet`
@@ -431,7 +428,7 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
   - Rollback: Revert the future commit.
 - Size: S
 - Estimate Assumptions: ~10 changed lines.
-- Result: **Done.** The multi-architecture manifest digests were resolved with `docker buildx imagetools inspect` and pinned as `tag@sha256:<digest>` in both Dockerfiles, in `docker-compose.yml` and in the PostgreSQL service of the CI workflow. `docker compose config --quiet` succeeds, both images build with the pinned digests, and the pinned PostgreSQL image pulls.
+- Result: **Closed.** The multi-architecture manifest digests were resolved with `docker buildx imagetools inspect` and pinned as `tag@sha256:<digest>` in both Dockerfiles, in `docker-compose.yml` and in the PostgreSQL service of the CI workflow. `docker compose config --quiet` succeeds, both images build with the pinned digests, and the pinned PostgreSQL image pulls.
 
 ## Semantic gate — what the reviewer found, and what was done
 
@@ -457,3 +454,18 @@ Two findings were accepted as they are: the cleanup of the jobs of the old forma
 
 4. *May a tenant schedule the platform's own jobs?* The experiment of T-006 showed that it may: `outbox.dispatch` was accepted with a 201. The jobs of the platform are scheduled by the host under the platform tenant, so a tenant that schedules one creates a second copy of it that runs under the tenant. The fix of T-009 does not change that — the name is a name the platform knows. Whether the platform's own job names should be closed to tenants is a policy question that the audit did not settle and that this change leaves as it was.
 
+## Closure
+
+Every task of the backlog is closed, and every finding of the audit is either fixed or dismissed with evidence:
+
+| Finding | Verdict | Closed by | Proved by |
+|---|---|---|---|
+| F-001 | Confirmed | T-003, T-004 | `HangfireTenantJobTests`, `JobTenantIsolationTests` |
+| F-002 | Confirmed | T-005 | the same two suites |
+| F-003 | Confirmed | T-008 | the image builds, `docker compose config`, the pinned image pulls |
+| F-004 | Confirmed (T-006) | T-009 | `JobSchedulingTests`, `JobsApiTests` |
+| F-005 | Confirmed (T-007) | T-010 | `JobSchedulingTests`, `JobsApiTests` |
+
+The gate that let the work through: the build with 0 warnings, **408 tests** over the seven projects of the solution (0 skipped), `codecheck` with 0 findings, and the semantic gate PASS on the three changed areas (`Core`, `Application/Jobs`, `Infrastructure/Engines`). The work travelled from `feature/WM-70` into `develop` (PR #135) and from `develop` into `master` (PR #136); the release carries exactly the content of the base branch (the same tree, `e021bc24`).
+
+One question stays open, and it is a policy question and not a task: may a tenant schedule the jobs of the platform? (see the open questions above).
