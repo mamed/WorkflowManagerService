@@ -52,6 +52,7 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
         };
 
         return await scheduler.ScheduleRecurringAsync(
+            BackgroundJobTenants.Platform,
             WorkflowJobNames.OutboxDispatch,
             cronExpression,
             payload,
@@ -75,6 +76,7 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
         };
 
         return await scheduler.ScheduleRecurringAsync(
+            BackgroundJobTenants.Platform,
             WorkflowJobNames.SlaCheck,
             cronExpression,
             payload,
@@ -98,9 +100,21 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
         };
 
         return await scheduler.ScheduleRecurringAsync(
+            BackgroundJobTenants.Platform,
             WorkflowJobNames.ApprovalExpiry,
             cronExpression,
             payload,
             cancellationToken);
     }
+
+    /// <summary>
+    /// Removes the recurring jobs that no tenant owns.
+    /// </summary>
+    /// <remarks>
+    /// The jobs that were scheduled before the tenant became part of a recurring job
+    /// carry no owner. They are removed when the host starts, so the jobs of the platform
+    /// do not run twice - once under the old id and once under the new one.
+    /// </remarks>
+    public Task<int> RemoveUnownedRecurringJobsAsync(CancellationToken cancellationToken) =>
+        scheduler.RemoveUnownedRecurringJobsAsync(cancellationToken);
 }

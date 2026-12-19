@@ -37,6 +37,18 @@ public sealed class PlatformJobsRegistrationHostedService(
 
                 var jobs = scope.ServiceProvider.GetRequiredService<PlatformJobs>();
 
+                // The recurring jobs of the old format carry no tenant, so they belong to
+                // nobody. They are removed before the jobs of the platform are scheduled,
+                // so they do not run beside them.
+                var removed = await jobs.RemoveUnownedRecurringJobsAsync(stoppingToken);
+
+                if (removed > 0)
+                {
+                    logger.LogInformation(
+                        "{Count} recurring job(s) that belonged to no tenant were removed.",
+                        removed);
+                }
+
                 await RegisterAsync(jobs, registered, stoppingToken);
 
                 logger.LogInformation("The recurring jobs of the platform are scheduled.");
