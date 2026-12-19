@@ -726,3 +726,20 @@ public sealed class FakeUnitOfWork : IUnitOfWork
         return Task.CompletedTask;
     }
 }
+
+/// <summary>
+/// A job of an upper system: it carries no marker of the platform, so a tenant may
+/// schedule it.
+/// </summary>
+public sealed class FakeUpperSystemJobHandler : IWorkflowJobHandler
+{
+    /// <summary>The name of the job of the test.</summary>
+    public const string Name = "upper.job";
+
+    public string JobName => Name;
+
+    public Task ExecuteAsync(
+        IReadOnlyDictionary<string, string?> payload,
+        CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+}

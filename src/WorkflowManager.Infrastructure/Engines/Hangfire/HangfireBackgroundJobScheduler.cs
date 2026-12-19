@@ -23,7 +23,8 @@ namespace WorkflowManager.Infrastructure.Engines.Hangfire;
 public sealed class HangfireBackgroundJobScheduler(
     BackgroundJobClient jobClient,
     IRecurringJobManager recurringJobManager,
-    JobStorage storage)
+    JobStorage storage,
+    IPlatformJobOwnership ownership)
     : IBackgroundJobScheduler
 {
     /// <summary>
@@ -105,7 +106,7 @@ public sealed class HangfireBackgroundJobScheduler(
         ArgumentException.ThrowIfNullOrWhiteSpace(jobName);
         ArgumentNullException.ThrowIfNull(payload);
 
-        var job = CreateJob(jobName, payload);
+        var job = CreateJob(tenantId, jobName, payload);
 
         // The tenant travels with the job into the storage: the parameter is written in
         // the same transaction as the job, so a worker cannot pick the job up before it
@@ -134,7 +135,7 @@ public sealed class HangfireBackgroundJobScheduler(
             throw new ArgumentOutOfRangeException(nameof(delay), "The delay must be positive.");
         }
 
-        var job = CreateJob(jobName, payload);
+        var job = CreateJob(tenantId, jobName, payload);
 
         var jobId = jobClient.Create(
             job,
@@ -158,7 +159,7 @@ public sealed class HangfireBackgroundJobScheduler(
 
         var recurringJobId = RecurringJobId(tenantId, jobName, cronExpression);
 
-        var job = CreateJob(jobName, payload);
+        var job = CreateJob(tenantId, jobName, payload);
 
         // The owner is written before the job is scheduled: a cron expression that fires
         // at once must not find a job that belongs to nobody.
@@ -424,14 +425,42 @@ public sealed class HangfireBackgroundJobScheduler(
     }
 
     /// <summary>
+    /// Refuses a job of the platform that a tenant asks for.
+    /// </summary>
+    /// <remarks>
+    /// The jobs of the platform serve every tenant of the platform, so they are scheduled
+    /// by the host and under the reserved platform tenant. The rule is in Core, beside the
+    /// tenant it names; this is where it is enforced, because this is where the job is
+    /// created: a caller that reaches the port without the request around it is refused
+    /// as well.
+    /// </summary>
+    private void RefusePlatformInternalJob(string tenantId, string jobName)
+    {
+        if (ownership.MaySchedule(tenantId, jobName))
+        {
+            return;
+        }
+
+        throw new PlatformInternalJobException(jobName, tenantId);
+    }
+
+    /// <summary>
     /// The job of the platform. The token is a placeholder: Hangfire hands the worker its
     /// own token at runtime, so a job that is shut down with the host stops.
     /// </summary>
-    private static Job CreateJob(string jobName, IReadOnlyDictionary<string, string?> payload) =>
-        new(
+    /// <remarks>
+    /// The guard against a job of the platform sits here, in the one place that creates a
+    /// job: a path that creates one cannot step over it.
+    /// </remarks>
+    private Job CreateJob(string tenantId, string jobName, IReadOnlyDictionary<string, string?> payload)
+    {
+        RefusePlatformInternalJob(tenantId, jobName);
+
+        return new Job(
             typeof(WorkflowJob),
             ExecuteMethod,
             new object[] { jobName, WorkflowJobPayload.Serialize(payload), CancellationToken.None });
+    }
 
     /// <summary>
     /// Maps Hangfire's job states onto the scheduler-neutral status the domain knows.

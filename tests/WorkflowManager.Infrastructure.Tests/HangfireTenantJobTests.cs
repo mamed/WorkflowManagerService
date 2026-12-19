@@ -4,7 +4,9 @@ using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using Hangfire.Storage;
 using System.Text.Json;
+using WorkflowManager.Application.Jobs;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 
 namespace WorkflowManager.Infrastructure.Tests;
@@ -16,6 +18,13 @@ namespace WorkflowManager.Infrastructure.Tests;
 /// </summary>
 public class HangfireTenantJobTests
 {
+    /// <summary>
+    /// The rule of the jobs: the job of the platform is the job of the platform, and the
+    /// job of the test is a job of an upper system.
+    /// </summary>
+    private static readonly PlatformJobOwnership Ownership =
+        TestJobOwnership.With(WorkflowJobNames.OutboxDispatch);
+
     [PostgresHangfireFact]
     public async Task Two_tenants_that_schedule_the_same_job_get_two_jobs()
     {
@@ -28,14 +37,14 @@ public class HangfireTenantJobTests
 
         var first = await scheduler.ScheduleRecurringAsync(
             "tenant-1",
-            "sla.check",
+            "tenant.job",
             "*/15 * * * * *",
             new Dictionary<string, string?> { ["batchSize"] = "50" },
             CancellationToken.None);
 
         var second = await scheduler.ScheduleRecurringAsync(
             "tenant-2",
-            "sla.check",
+            "tenant.job",
             "*/15 * * * * *",
             new Dictionary<string, string?> { ["batchSize"] = "500" },
             CancellationToken.None);
@@ -67,7 +76,7 @@ public class HangfireTenantJobTests
 
         var jobId = await scheduler.ScheduleRecurringAsync(
             "tenant-1",
-            "sla.check",
+            "tenant.job",
             "*/15 * * * * *",
             new Dictionary<string, string?>(),
             CancellationToken.None);
@@ -93,7 +102,7 @@ public class HangfireTenantJobTests
 
         var jobId = await scheduler.ScheduleRecurringAsync(
             "tenant-1",
-            "sla.check",
+            "tenant.job",
             "*/15 * * * * *",
             new Dictionary<string, string?>(),
             CancellationToken.None);
@@ -118,7 +127,7 @@ public class HangfireTenantJobTests
 
         var jobId = await scheduler.EnqueueAsync(
             "tenant-1",
-            "sla.check",
+            "tenant.job",
             new Dictionary<string, string?>(),
             CancellationToken.None);
 
@@ -138,6 +147,65 @@ public class HangfireTenantJobTests
             await scheduler.GetStatusAsync("tenant-1", jobId, CancellationToken.None));
     }
 
+    /// <summary>
+    /// The jobs of the platform serve every tenant of the platform, so they are scheduled
+    /// by the host and under the platform tenant. A tenant that asks for one is refused
+    /// by the scheduler itself: the rule is kept where the job is created, so a caller
+    /// that reaches the port without the request around it is refused as well.
+    /// </summary>
+    [PostgresHangfireFact]
+    public async Task A_job_of_the_platform_is_refused_for_a_tenant()
+    {
+        TestDatabase.EnsureReady();
+
+        var storage = CreateStorage();
+        PostgresDatabase.ResetSchedulerTables();
+
+        var scheduler = CreateScheduler(storage);
+
+        var failure = await Assert.ThrowsAsync<PlatformInternalJobException>(() =>
+            scheduler.EnqueueAsync(
+                "tenant-1",
+                WorkflowJobNames.OutboxDispatch,
+                new Dictionary<string, string?>(),
+                CancellationToken.None));
+
+        Assert.Equal(WorkflowJobNames.OutboxDispatch, failure.JobName);
+        Assert.Equal("tenant-1", failure.TenantId);
+
+        // The job was not created: the storage knows nothing of it.
+        using var connection = storage.GetConnection();
+
+        Assert.Empty(connection.GetAllItemsFromSet("recurring-jobs"));
+    }
+
+    /// <summary>
+    /// The same rule holds for a recurring job: the job of the platform is the host's
+    /// business, whoever asks for it.
+    /// </summary>
+    [PostgresHangfireFact]
+    public async Task A_recurring_job_of_the_platform_is_refused_for_a_tenant()
+    {
+        TestDatabase.EnsureReady();
+
+        var storage = CreateStorage();
+        PostgresDatabase.ResetSchedulerTables();
+
+        var scheduler = CreateScheduler(storage);
+
+        await Assert.ThrowsAsync<PlatformInternalJobException>(() =>
+            scheduler.ScheduleRecurringAsync(
+                "tenant-1",
+                WorkflowJobNames.OutboxDispatch,
+                "*/10 * * * * *",
+                new Dictionary<string, string?>(),
+                CancellationToken.None));
+
+        using var connection = storage.GetConnection();
+
+        Assert.Empty(connection.GetAllItemsFromSet("recurring-jobs"));
+    }
+
     [PostgresHangfireFact]
     public async Task The_job_of_the_platform_is_not_the_job_of_a_tenant()
     {
@@ -150,7 +218,7 @@ public class HangfireTenantJobTests
 
         var jobId = await scheduler.ScheduleRecurringAsync(
             BackgroundJobTenants.Platform,
-            "outbox.dispatch",
+            WorkflowJobNames.OutboxDispatch,
             "*/10 * * * * *",
             new Dictionary<string, string?>(),
             CancellationToken.None);
@@ -212,9 +280,9 @@ public class HangfireTenantJobTests
             typeof(WorkflowJob).GetMethod(
                 nameof(WorkflowJob.Execute),
                 [typeof(string), typeof(string), typeof(CancellationToken)])!,
-            new object[] { "sla.check", "{}", CancellationToken.None });
+            new object[] { "tenant.job", "{}", CancellationToken.None });
 
-        recurringJobManager.AddOrUpdate("sla.check:0123abcd", legacy, "*/15 * * * * *", new RecurringJobOptions());
+        recurringJobManager.AddOrUpdate("tenant.job:0123abcd", legacy, "*/15 * * * * *", new RecurringJobOptions());
 
         var removed = await scheduler.RemoveUnownedRecurringJobsAsync(CancellationToken.None);
 
@@ -223,7 +291,7 @@ public class HangfireTenantJobTests
         using var connection = storage.GetConnection();
 
         // The job is gone: the storage does not know it any more.
-        Assert.True(connection.GetAllEntriesFromHash("recurring-job:sla.check:0123abcd") is not { Count: > 0 });
+        Assert.True(connection.GetAllEntriesFromHash("recurring-job:tenant.job:0123abcd") is not { Count: > 0 });
     }
 
     [PostgresHangfireFact]
@@ -238,7 +306,7 @@ public class HangfireTenantJobTests
 
         var jobId = await scheduler.ScheduleRecurringAsync(
             "tenant-1",
-            "sla.check",
+            "tenant.job",
             "*/15 * * * * *",
             new Dictionary<string, string?>(),
             CancellationToken.None);
@@ -264,7 +332,7 @@ public class HangfireTenantJobTests
 
         var jobId = await scheduler.ScheduleRecurringAsync(
             "tenant-1",
-            "sla.check",
+            "tenant.job",
             "*/15 * * * * *",
             new Dictionary<string, string?>(),
             CancellationToken.None);
@@ -319,7 +387,8 @@ public class HangfireTenantJobTests
         new(
             new BackgroundJobClient(storage),
             new RecurringJobManager(storage, new NoJobFilters()),
-            storage);
+            storage,
+            Ownership);
 
     /// <summary>The storage of the scheduler, with its tables prepared.</summary>
     private static PostgreSqlStorage CreateStorage() =>

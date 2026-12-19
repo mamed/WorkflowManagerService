@@ -1,7 +1,9 @@
 using Hangfire;
 using Hangfire.Common;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Jobs;
 
 namespace WorkflowManager.Infrastructure.Engines.Hangfire;
 
@@ -36,6 +38,11 @@ public static class SchedulerServiceCollectionExtensions
 
         services.AddSingleton<JobActivator>(provider =>
             new ServiceProviderJobActivator(provider.GetRequiredService<IServiceProvider>()));
+
+        // The rule that says who may schedule a job of the platform is registered here as
+        // well, so the scheduler of the platform resolves it whatever the host wires
+        // first.
+        services.TryAddScoped<IPlatformJobOwnership, PlatformJobOwnership>();
 
         services.AddScoped<IBackgroundJobScheduler, HangfireBackgroundJobScheduler>();
         services.AddScoped<WorkflowJob>();

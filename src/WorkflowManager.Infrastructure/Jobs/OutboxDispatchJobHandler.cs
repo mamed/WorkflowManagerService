@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Jobs;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Infrastructure.Persistence.Repositories;
 
 namespace WorkflowManager.Infrastructure.Jobs;
@@ -11,7 +12,7 @@ namespace WorkflowManager.Infrastructure.Jobs;
 /// is lost when a request is rolled back. This job is what carries them out: a message
 /// whose publisher fails stays pending and the next round tries it again.
 /// </remarks>
-public sealed class OutboxDispatchJobHandler(OutboxDispatcher dispatcher) : IWorkflowJobHandler
+public sealed class OutboxDispatchJobHandler(OutboxDispatcher dispatcher) : IPlatformInternalJobHandler
 {
     /// <summary>The key of the payload that says how many messages one round carries out.</summary>
     public const string BatchSizeKey = "batchSize";

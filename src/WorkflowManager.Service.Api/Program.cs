@@ -1,5 +1,7 @@
 using Hangfire;
 using Serilog;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Service.Api.Health;
 using WorkflowManager.Service.Api.Hosting;
 
@@ -15,6 +17,21 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddWorkflowManagerApi(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+
+// The catalogue of the background jobs is checked before the host serves a request: two
+// handlers that claim the same name would leave the one of the platform to chance, and
+// the host that carries a broken catalogue does not start.
+using (var scope = app.Services.CreateScope())
+{
+    var conflicts = JobCatalogValidator.FindConflicts(
+        scope.ServiceProvider.GetServices<IWorkflowJobHandler>());
+
+    if (conflicts.Count > 0)
+    {
+        throw new InvalidOperationException(
+            "The catalogue of the background jobs is not sound: " + string.Join("; ", conflicts));
+    }
+}
 
 // A containerised stack starts with an empty database; the schema is brought up to date
 // before the first request arrives. Several replicas may start at the same time, and the

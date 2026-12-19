@@ -9,6 +9,7 @@ using Hangfire.PostgreSql.Factories;
 using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 
 namespace WorkflowManager.Infrastructure.Tests;
@@ -158,7 +159,8 @@ public class HangfireIntegrationTests
         var scheduler = new HangfireBackgroundJobScheduler(
             new BackgroundJobClient(storage),
             new RecurringJobManager(storage, new NoJobFilters()),
-            storage);
+            storage,
+            Ownership);
 
         // The job is scheduled through the scheduler, so it carries the tenant that
         // owns it: a job that carries no owner belongs to nobody.
@@ -181,7 +183,7 @@ public class HangfireIntegrationTests
     {
         var request = new ScheduleJobRequest
         {
-            JobName = "outbox.dispatch",
+            JobName = "tenant.job",
             TenantId = "tenant-1",
         };
 
@@ -193,7 +195,7 @@ public class HangfireIntegrationTests
     {
         var request = new ScheduleJobRequest
         {
-            JobName = "outbox.dispatch",
+            JobName = "tenant.job",
             Delay = TimeSpan.FromSeconds(-1),
             TenantId = "tenant-1",
         };
@@ -208,7 +210,7 @@ public class HangfireIntegrationTests
     {
         var request = new ScheduleJobRequest
         {
-            JobName = "outbox.dispatch",
+            JobName = "tenant.job",
         };
 
         var failure = Assert.Single(request.Validate());
@@ -231,14 +233,15 @@ public class HangfireIntegrationTests
         var scheduler = new HangfireBackgroundJobScheduler(
             new BackgroundJobClient(storage),
             new RecurringJobManager(storage, new NoJobFilters()),
-            storage);
+            storage,
+            Ownership);
 
-        var handler = new ScheduleJobHandler(scheduler, new KnownJobs("outbox.dispatch"));
+        var handler = new ScheduleJobHandler(scheduler, Catalogue, Ownership);
 
         var response = await handler.HandleAsync(
             new ScheduleJobRequest
             {
-                JobName = "outbox.dispatch",
+                JobName = "tenant.job",
                 TenantId = "tenant-1",
             },
             CancellationToken.None);
@@ -262,14 +265,15 @@ public class HangfireIntegrationTests
         var scheduler = new HangfireBackgroundJobScheduler(
             new BackgroundJobClient(storage),
             new RecurringJobManager(storage, new NoJobFilters()),
-            storage);
+            storage,
+            Ownership);
 
-        var handler = new ScheduleJobHandler(scheduler, new KnownJobs("outbox.dispatch"));
+        var handler = new ScheduleJobHandler(scheduler, Catalogue, Ownership);
 
         var response = await handler.HandleAsync(
             new ScheduleJobRequest
             {
-                JobName = "outbox.dispatch",
+                JobName = "tenant.job",
                 CronExpression = "   ",
                 TenantId = "tenant-1",
             },
@@ -294,11 +298,12 @@ public class HangfireIntegrationTests
         var scheduler = new HangfireBackgroundJobScheduler(
             new BackgroundJobClient(storage),
             new RecurringJobManager(storage, new NoJobFilters()),
-            storage);
+            storage,
+            Ownership);
 
         var jobId = await scheduler.ScheduleRecurringAsync(
             "tenant-1",
-            "sla.check",
+            "tenant.job",
             "*/15 * * * * *",
             new Dictionary<string, string?>(),
             CancellationToken.None);
@@ -343,13 +348,20 @@ public class HangfireIntegrationTests
     }
 
     /// <summary>
-    /// The jobs the platform can run: the test schedules the job of the platform, and
-    /// the catalogue says that it is a job the platform knows.
+    /// The catalogue of the jobs: the job of the test is a job of an upper system, so a
+    /// tenant may schedule it.
     /// </summary>
-    private sealed class KnownJobs(params string[] names) : IWorkflowJobCatalog
-    {
-        public bool Knows(string jobName) => names.Contains(jobName, StringComparer.Ordinal);
-    }
+    private static readonly TestJobCatalog Catalogue = new(
+        [WorkflowJobNames.OutboxDispatch, WorkflowJobNames.SlaCheck, WorkflowJobNames.ApprovalExpiry, "tenant.job"]);
+
+    /// <summary>
+    /// The rule of the jobs: the three jobs of the platform are the ones the platform
+    /// runs for itself, and a tenant may not schedule them.
+    /// </summary>
+    private static readonly PlatformJobOwnership Ownership = TestJobOwnership.With(
+        WorkflowJobNames.OutboxDispatch,
+        WorkflowJobNames.SlaCheck,
+        WorkflowJobNames.ApprovalExpiry);
 
     /// <summary>
     /// The platform's jobs carry no job filters.
