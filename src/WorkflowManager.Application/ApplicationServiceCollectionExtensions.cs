@@ -26,6 +26,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<AiManagerInvocationOutbox>();
         services.AddScoped<RequestCompensation>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
+        services.AddScoped<IWorkflowJobCatalog, WorkflowJobCatalog>();
         services.AddScoped<PlatformJobs>();
         services.AddScoped<ApprovalAssigneePolicy>();
 

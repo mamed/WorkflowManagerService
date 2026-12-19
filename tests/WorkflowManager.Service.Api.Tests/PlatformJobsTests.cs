@@ -103,9 +103,11 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
             CancellationToken.None);
 
         // The id of a recurring job is safe in a path: the status of a job is read
-        // through one.
+        // through one. It carries the tenant that owns the job, so two tenants that
+        // schedule the same job do not share it.
         Assert.Equal(
             HangfireBackgroundJobScheduler.RecurringJobId(
+                BackgroundJobTenants.Platform,
                 WorkflowJobNames.OutboxDispatch,
                 "*/30 * * * * *"),
             jobId);
@@ -121,6 +123,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         // The job has to be known by the scheduler, or the worker of the platform has
         // nothing to run.
         var jobId = await scheduler.ScheduleRecurringAsync(
+            BackgroundJobTenants.Platform,
             WorkflowJobNames.OutboxDispatch,
             "*/45 * * * * *",
             new Dictionary<string, string?>(),
@@ -128,6 +131,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         Assert.Equal(
             HangfireBackgroundJobScheduler.RecurringJobId(
+                BackgroundJobTenants.Platform,
                 WorkflowJobNames.OutboxDispatch,
                 "*/45 * * * * *"),
             jobId);
@@ -163,7 +167,10 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         string jobName,
         string cronExpression)
     {
-        var id = HangfireBackgroundJobScheduler.RecurringJobId(jobName, cronExpression);
+        var id = HangfireBackgroundJobScheduler.RecurringJobId(
+            BackgroundJobTenants.Platform,
+            jobName,
+            cronExpression);
 
         for (var attempt = 0; attempt < 60; attempt++)
         {
@@ -214,6 +221,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         }
 
         public Task<string> ScheduleRecurringAsync(
+            string tenantId,
             string jobName,
             string cronExpression,
             IReadOnlyDictionary<string, string?> payload,
@@ -237,22 +245,27 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         }
 
         public Task<string> EnqueueAsync(
+            string tenantId,
             string jobName,
             IReadOnlyDictionary<string, string?> payload,
             CancellationToken cancellationToken) =>
             Task.FromResult($"job-{jobName}");
 
         public Task<string> ScheduleAsync(
+            string tenantId,
             string jobName,
             IReadOnlyDictionary<string, string?> payload,
             TimeSpan delay,
             CancellationToken cancellationToken) =>
             Task.FromResult($"job-{jobName}");
 
-        public Task<bool> CancelAsync(string jobId, CancellationToken cancellationToken) =>
+        public Task<bool> CancelAsync(string tenantId, string jobId, CancellationToken cancellationToken) =>
             Task.FromResult(true);
 
-        public Task<BackgroundJobStatus> GetStatusAsync(string jobId, CancellationToken cancellationToken) =>
+        public Task<BackgroundJobStatus> GetStatusAsync(string tenantId, string jobId, CancellationToken cancellationToken) =>
             Task.FromResult(BackgroundJobStatus.Scheduled);
+
+        public Task<int> RemoveUnownedRecurringJobsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(0);
     }
 }

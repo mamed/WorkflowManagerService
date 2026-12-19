@@ -64,7 +64,10 @@ public static class ApiTestData
     /// the request that needs it arrives - the request would then be refused, and the
     /// table would be locked for as long as the entry waits.
     /// </remarks>
-    public static async Task GrantPermissionAsync(string permissionKey, string tenantId = "tenant-1")
+    public static async Task GrantPermissionAsync(
+        string permissionKey,
+        string tenantId = "tenant-1",
+        string userId = "user-1")
     {
         await using var connection = new NpgsqlConnection(TestDatabase.ConnectionString);
         await connection.OpenAsync();
@@ -77,10 +80,11 @@ public static class ApiTestData
                 RETURNING "Id"
             )
             INSERT INTO workflow_mgr.aces ("Id", "AclId", "SubjectType", "SubjectId", "PermissionKey", "Effect", "Precedence")
-            SELECT gen_random_uuid(), granted."Id", 'User', 'user-1', @permission, 'Allow', 0
+            SELECT gen_random_uuid(), granted."Id", 'User', @user, @permission, 'Allow', 0
             FROM granted;
             """;
         command.Parameters.AddWithValue("@tenant", tenantId);
+        command.Parameters.AddWithValue("@user", userId);
         command.Parameters.AddWithValue("@permission", permissionKey);
         await command.ExecuteNonQueryAsync();
     }

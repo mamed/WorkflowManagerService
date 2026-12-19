@@ -22,8 +22,14 @@ public static class SchedulerServiceCollectionExtensions
         // all reach the one of the host.
         services.AddSingleton<JobStorage>(storage);
 
-        services.AddSingleton<IBackgroundJobClient>(provider =>
+        // The client of the background jobs. The concrete type is registered as well: the
+        // adapter writes the owner of a job into the storage with the job itself, and
+        // only the concrete client takes the parameters of a job.
+        services.AddSingleton<BackgroundJobClient>(provider =>
             new BackgroundJobClient(provider.GetRequiredService<JobStorage>()));
+
+        services.AddSingleton<IBackgroundJobClient>(provider =>
+            provider.GetRequiredService<BackgroundJobClient>());
 
         services.AddSingleton<IRecurringJobManager>(provider =>
             new RecurringJobManager(provider.GetRequiredService<JobStorage>(), new PlatformJobFilterProvider()));
