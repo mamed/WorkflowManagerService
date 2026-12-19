@@ -1,6 +1,7 @@
 using System.Text.Json;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Workflows;
 using WorkflowManager.Service.Api.Hosting;
 
@@ -59,7 +60,7 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
     /// platform and not a fact about the request, so its message - which may carry a
     /// detail of the internals - is never given to the caller.
     /// </remarks>
-    private static (int StatusCode, ApiError Error) Map(Exception failure, string correlationId)
+    internal static (int StatusCode, ApiError Error) Map(Exception failure, string correlationId)
     {
         switch (failure)
         {
@@ -80,6 +81,18 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     Details = validation.Failures
                         .Select(failure => new ApiErrorDetail(failure.Field, failure.Message))
                         .ToArray(),
+                });
+
+            case PlatformInternalJobException platformJob:
+                // The job of the platform belongs to the host: the tenant that asked for
+                // it may not schedule it. The refusal names the field that was wrong,
+                // like every other refusal of a request.
+                return (StatusCodes.Status400BadRequest, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = platformJob.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail(PlatformInternalJobException.Field, platformJob.Message)],
                 });
 
             case WorkflowDefinitionPayloadException payload:

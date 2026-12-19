@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Client.Contracts.Jobs;
+using BackgroundJobTenants = WorkflowManager.Core.Abstractions.BackgroundJobTenants;
+using IBackgroundJobScheduler = WorkflowManager.Core.Abstractions.IBackgroundJobScheduler;
 
 namespace WorkflowManager.Service.Api.Tests;
 
@@ -31,7 +34,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var scheduled = await client.PostAsJsonAsync("/api/v1/jobs", new
         {
-            jobName = "sla.check",
+            jobName = TestJobHandler.Name,
             cronExpression = "*/15 * * * * *",
             payload = new Dictionary<string, string?> { ["batchSize"] = "50" },
         });
@@ -72,7 +75,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var response = await client.PostAsJsonAsync("/api/v1/jobs", new
         {
-            jobName = "sla.check",
+            jobName = TestJobHandler.Name,
             cronExpression = "*/15 * * * * *",
         });
 
@@ -88,7 +91,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var response = await client.PostAsJsonAsync("/api/v1/jobs", new
         {
-            jobName = "sla.check",
+            jobName = TestJobHandler.Name,
         });
 
         var body = await response.Content.ReadAsStringAsync();
@@ -109,7 +112,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var response = await client.PostAsJsonAsync("/api/v1/jobs", new
         {
-            jobName = "sla.check",
+            jobName = TestJobHandler.Name,
             delay = "-00:00:01",
         });
 
@@ -150,7 +153,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var response = await client.PostAsJsonAsync("/api/v1/jobs", new
         {
-            jobName = "sla.check",
+            jobName = TestJobHandler.Name,
             cronExpression = "not-a-cron",
         });
 
@@ -163,7 +166,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     /// <summary>
-    /// The scheduler of the host runs the jobs of the platform.
+    /// The scheduler of the host runs the jobs it is given.
     /// </summary>
     /// <remarks>
     /// The job is created by the job activator of the platform, in a scope of its own, and
@@ -171,7 +174,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     /// activator would run the job with the wrong scope - or not at all.
     /// </remarks>
     [PostgresFact]
-    public async Task The_scheduler_of_the_host_runs_the_job_of_the_platform()
+    public async Task The_scheduler_of_the_host_runs_a_job()
     {
         using var client = _factory.CreateAuthenticatedClient();
 
@@ -179,7 +182,7 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var scheduled = await client.PostAsJsonAsync("/api/v1/jobs", new
         {
-            jobName = "outbox.dispatch",
+            jobName = TestJobHandler.Name,
             delay = "00:00:01",
             payload = new Dictionary<string, string?>(),
         });
@@ -200,6 +203,54 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     /// <summary>
+    /// The jobs of the platform serve every tenant of the platform, so they are the
+    /// host's business: a tenant that asks for one is refused, and nothing is scheduled.
+    /// </summary>
+    [PostgresFact]
+    public async Task A_job_of_the_platform_is_refused_for_a_tenant()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage");
+
+        var response = await client.PostAsJsonAsync("/api/v1/jobs", new
+        {
+            jobName = "outbox.dispatch",
+            delay = "00:00:01",
+            payload = new Dictionary<string, string?>(),
+        });
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        // The refusal names the field that was wrong: the name of the job is a name the
+        // tenant may not use.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("ValidationFailed", body, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The job of the platform runs when the platform schedules it: the host schedules it
+    /// under the reserved platform tenant, and the workers of the host run it.
+    /// </summary>
+    [PostgresFact]
+    public async Task The_scheduler_of_the_host_runs_the_job_of_the_platform()
+    {
+        using var scope = _factory.Services.CreateScope();
+
+        var scheduler = scope.ServiceProvider.GetRequiredService<IBackgroundJobScheduler>();
+
+        var jobId = await scheduler.EnqueueAsync(
+            BackgroundJobTenants.Platform,
+            "outbox.dispatch",
+            new Dictionary<string, string?>(),
+            CancellationToken.None);
+
+        var status = await WaitForTheJobAsync(scheduler, jobId);
+
+        Assert.Equal((int)BackgroundJobStatus.Succeeded, status);
+    }
+
+    /// <summary>
     /// Reads the status of a job until it has run.
     /// </summary>
     private async Task<int> WaitForTheJobAsync(HttpClient client, string jobId)
@@ -210,6 +261,31 @@ public class JobsApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
             var status = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync())
                 .GetProperty("status").GetInt32();
+
+            if (status is (int)BackgroundJobStatus.Succeeded or (int)BackgroundJobStatus.Failed)
+            {
+                return status;
+            }
+
+            await Task.Delay(500);
+        }
+
+        Assert.Fail($"The job '{jobId}' did not run.");
+        return 0;
+    }
+
+    /// <summary>
+    /// Reads the status of a job until it has run. The job of the platform belongs to the
+    /// platform tenant, so its status is read under that tenant.
+    /// </summary>
+    private static async Task<int> WaitForTheJobAsync(IBackgroundJobScheduler scheduler, string jobId)
+    {
+        for (var attempt = 0; attempt < 60; attempt++)
+        {
+            var status = (int)await scheduler.GetStatusAsync(
+                BackgroundJobTenants.Platform,
+                jobId,
+                CancellationToken.None);
 
             if (status is (int)BackgroundJobStatus.Succeeded or (int)BackgroundJobStatus.Failed)
             {

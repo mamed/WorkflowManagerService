@@ -1,4 +1,4 @@
-# 01 — Assessment (Revision 3)
+# 01 — Assessment (Revision 4)
 
 > Status: **COMPLETE — PARTIAL COVERAGE.** This audit is explicitly incomplete: most modules were only skimmed or not inspected (see the ledger). Absence of a finding in an uninspected area is not evidence of absence.
 > The previous revision is archived under `docs/archive/rev1-2026-12-18/` and was not read or used as evidence.
@@ -12,9 +12,19 @@ Revision 2 ended with two hypotheses that were not verified: F-004 (unknown job 
 | F-004 — an unknown job name is accepted and fails only in the worker | `POST /api/v1/jobs` with `jobName = "does.not.exist"` answered **201** `{"jobId":"41","status":2}`. The scheduler's own state then went `Enqueued` → `Processing` → `Failed` ("An exception occurred during performance of the job.") → `Scheduled` ("Retry attempt 1 of 10: No handler is registered for the job 'does.not.exist'."). The exception was `System.InvalidOperationException` raised by `WorkflowJobDispatcher.ExecuteAsync`. | **Confirmed** |
 | F-005 — an invalid cron expression produces an unhandled 500 | `POST /api/v1/jobs` with `cronExpression = "not-a-cron"` answered **500** `{"code":"UnexpectedError","message":"The request could not be completed."}`. Nothing was persisted: the scheduler refused the expression before it stored anything. | **Confirmed** |
 
-Two further observations came out of the same experiment and are recorded with F-004: a tenant caller **can** schedule a platform-internal job name (`outbox.dispatch` answered **201**), and a job whose name is unknown is retried by the scheduler ten times before it is given up on. Whether a tenant may schedule the platform's own jobs is a policy question and is left open (see the open questions in `03_tasks.md`).
+Two further observations came out of the same experiment and are recorded with F-004: a tenant caller **can** schedule a platform-internal job name (`outbox.dispatch` answered **201**), and a job whose name is unknown is retried by the scheduler ten times before it is given up on. Whether a tenant may schedule the platform's own jobs was left open as a policy question in revision 3; revision 4 closed it — see F-006.
 
 The fixes: an unknown job name is refused with a **400** (`ValidationFailed`, field `JobName`) before the job is scheduled, and an invalid cron expression is refused with a **400** (`ValidationFailed`, field `CronExpression`). The scheduler owns the cron dialect, so it is the one that refuses the expression, and it raises it as a fact about the request rather than as a failure of the platform.
+
+## Revision 4 — the open question of the audit, closed
+
+Revision 3 left one question open: *may a tenant schedule the jobs of the platform?* The experiment of T-006 had shown that it could (`outbox.dispatch` answered **201**), and the question was left to the owner of the platform. Reading the handlers settled it: the three jobs of the platform are **tenant-blind** — `OutboxDispatchJobHandler` dispatches the messages of every tenant, `SlaCheckJobHandler` reports the overdue workflows of every tenant and `ApprovalExpiryJobHandler` ends the expired gates of every tenant — so a tenant that scheduled one ran the work of the platform in the name of its own tenant, and the owner recorded on the job said that the work belonged to it. That is not a policy nuance but a hole in the isolation, and it is recorded as **F-006**.
+
+The question is closed by **refusing**: the jobs of the platform are the host's business, and only the host schedules them, under the reserved platform tenant. The rule is a port of its own in Core (`IPlatformJobOwnership`), so the request and the scheduler ask the same question, and it is kept in two places — the request refuses it with a **400** that names the field `JobName`, and the scheduler refuses it where the job is created, so a caller that reaches the port without the request around it is refused as well. A job of an upper system — a handler that carries no marker of the platform — is scheduled by the tenants, like any other job the platform can run.
+
+| Question | Answer | Implemented by |
+|---|---|---|
+| May a tenant schedule the jobs of the platform? | **No.** They serve every tenant, so they are the host's business; a tenant that schedules one is refused with a 400 that names the field `JobName`, and the scheduler refuses it as well. | T-011 (F-006) |
 
 ## Phase 0 — Baseline
 
@@ -198,7 +208,19 @@ Not assessed (docs not read).
 - How verified: By experiment against a running host on a disposable PostgreSQL (T-007): the status code, the body and the storage were read.
 - Runtime validation: Observed — the API answered 500 with the generic error of the platform.
 
+### [F-006] A tenant can schedule the jobs of the platform
+- Category: 4 Authorization / tenant isolation
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed (revision 3 observation) → **Fixed** (T-011, revision 4)
+- Evidence: `Application/Jobs/WorkflowJobCatalog.cs` (the catalogue knew the name of the job and nothing more); `Infrastructure/Jobs/OutboxDispatchJobHandler.cs`, `Application/Jobs/SlaCheckJobHandler.cs`, `Application/Jobs/ApprovalExpiryJobHandler.cs` (the three handlers of the platform read the rows of **every** tenant: `OutboxDispatcher.DispatchPendingAsync`, `IWorkflowRepository.ListOverdueAsync`, `IApprovalRepository.ListExpiredAsync`).
+- Observed fact: `POST /api/v1/jobs` with `jobName = "outbox.dispatch"` answered **201** for a tenant of the platform. The job was created under the tenant, and the handler it named did the work of the platform for every tenant.
+- Impact: A tenant could run the maintenance of the platform on demand — the dispatch of the events of every tenant, the report of the workflows that are late in every tenant, the end of the gates that waited for their deadline in every tenant — and the owner recorded on the job said that the work belonged to that tenant. The tenant could also spend the throughput of the platform on itself (a round every second with the largest batch).
+- Root cause: The catalogue knew which jobs the platform can run, but not which of them are the platform's own, so nothing distinguished a job of an upper system from a job that serves every tenant.
+- How verified: By experiment against a running host on a disposable PostgreSQL (T-006: the **201** of the platform's job name) and by reading the three handlers (none of them filters by tenant).
+- Runtime validation: Observed — the API answered 201 for `outbox.dispatch`.
+
 ## Integrity notes
 Findings F-001…F-005 are sequential. Findings from areas not in the ledger as read were deliberately not manufactured.
 
-Every finding of this assessment is now closed: F-001 and F-002 by the tenant-owned jobs (T-003, T-004, T-005), F-003 by the pinned images (T-008), F-004 and F-005 by the two refusals (T-009, T-010). The work was merged into `develop` (PR #135) and into `master` (PR #136); the gate that let it through was the build with 0 warnings, 408 tests over the seven projects (0 skipped), `codecheck` with 0 findings and the semantic gate PASS on the three changed areas.
+Every finding of this assessment is now closed: F-001 and F-002 by the tenant-owned jobs (T-003, T-004, T-005), F-003 by the pinned images (T-008), F-004 and F-005 by the two refusals (T-009, T-010), and F-006 by the reservation of the jobs of the platform (T-011). The work of revisions 2 and 3 was merged into `develop` (PR #135) and into `master` (PR #136); the gate that let it through was the build with 0 warnings, 408 tests over the seven projects (0 skipped), `codecheck` with 0 findings and the semantic gate PASS on the three changed areas. The work of revision 4 was merged into `develop` (PR #139) with the same gate: the build with 0 warnings, 421 tests over the seven projects (0 skipped), `codecheck` with 0 findings and the semantic gate PASS on the changed areas.

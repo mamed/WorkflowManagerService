@@ -10,8 +10,8 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
-using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Application.Jobs;
+using WorkflowManager.Core.Abstractions;
 
 namespace WorkflowManager.Service.Api.Tests;
 
@@ -116,6 +116,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
+
+            // The job of an upper system: the tenants may schedule it, like any other
+            // job the platform can run. The jobs of the platform are the host's business.
+            services.AddScoped<IWorkflowJobHandler, TestJobHandler>();
 
             if (ReadyCheckFails)
             {

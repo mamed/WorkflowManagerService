@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using WorkflowManager.Application.Approvals;
 using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
@@ -7,6 +8,7 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
 using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Jobs;
 
 namespace WorkflowManager.Application;
 
@@ -26,7 +28,12 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<AiManagerInvocationOutbox>();
         services.AddScoped<RequestCompensation>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
-        services.AddScoped<IWorkflowJobCatalog, WorkflowJobCatalog>();
+        services.TryAddScoped<IWorkflowJobCatalog, WorkflowJobCatalog>();
+
+        // The rule that says who may schedule a job of the platform: the scheduler of the
+        // Infrastructure asks it as well, so the registration is written once and the
+        // first one wins.
+        services.TryAddScoped<IPlatformJobOwnership, PlatformJobOwnership>();
         services.AddScoped<PlatformJobs>();
         services.AddScoped<ApprovalAssigneePolicy>();
 

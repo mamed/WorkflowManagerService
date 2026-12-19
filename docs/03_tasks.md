@@ -1,10 +1,12 @@
-# 03 — Tasks (Revision 3)
+# 03 — Tasks (Revision 4)
 
-Status: **IMPLEMENTED — every task closed** (revision 3). Every task below was carried out on `feature/WM-70` (merged into `develop` through PR #135 and into `master` through PR #136); the verification commands were run against a disposable PostgreSQL (T-001). The backlog commands below were **not** run for these tasks during the audit itself.
+Status: **IMPLEMENTED — every task closed** (revision 4). Every task below was carried out on `feature/WM-70` (merged into `develop` through PR #135 and into `master` through PR #136); the verification commands were run against a disposable PostgreSQL (T-001). The backlog commands below were **not** run for these tasks during the audit itself.
 
 > Revision 3 records the audit of the plan and its execution. Two things changed against revision 2: the characterization task T-002 no longer pins the defect it was meant to characterize (see "Plan audit"), and the verification tasks T-006 and T-007 confirmed both hypotheses, so two fix tasks (T-009, T-010) follow from them.
+>
+> Revision 4 closes the one question the audit left open: may a tenant schedule the jobs of the platform? It may not (F-006, R-004), and the task that closes it is T-011.
 
-Scope note: the backlog covers only Confirmed findings F-001–F-005 (via R-001, R-002, R-003) and the verification of the hypotheses F-004, F-005. The audit was partial, so this is not a full backlog for the repository.
+Scope note: the backlog covers only Confirmed findings F-001–F-006 (via R-001, R-002, R-003, R-004) and the verification of the hypotheses F-004, F-005. The audit was partial, so this is not a full backlog for the repository.
 
 ## Plan audit (revision 3)
 
@@ -34,8 +36,9 @@ The plan was read against the code before anything was changed. Three defects in
 | T-008 | Implementation | M4 | F-003 / R-002 | None | N/A | **Closed** |
 | T-009 | Implementation | M2 | F-004 / R-003 | T-006 | N/A | **Closed** (added in revision 3) |
 | T-010 | Implementation | M2 | F-005 / R-003 | T-007 | N/A | **Closed** (added in revision 3) |
+| T-011 | Implementation | M2 | F-006 / R-004 | T-006 | N/A | **Closed** (added in revision 4) |
 
-Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M and R-002 is S, so the "L needs several tasks" rule does not apply (R-001 is split into three tasks anyway).
+Milestone counts: M1 = 2, M2 = 8, M3 = 0 (omitted), M4 = 1. R-001 is effort M and R-002 is S, so the "L needs several tasks" rule does not apply (R-001 is split into three tasks anyway).
 
 ## Milestone 1: Baseline, Safety Net & Urgent Fixes
 
@@ -430,6 +433,61 @@ Milestone counts: M1 = 2, M2 = 7, M3 = 0 (omitted), M4 = 1. R-001 is effort M an
 - Estimate Assumptions: ~10 changed lines.
 - Result: **Closed.** The multi-architecture manifest digests were resolved with `docker buildx imagetools inspect` and pinned as `tag@sha256:<digest>` in both Dockerfiles, in `docker-compose.yml` and in the PostgreSQL service of the CI workflow. `docker compose config --quiet` succeeds, both images build with the pinned digests, and the pinned PostgreSQL image pulls.
 
+### [T-011] Reserve the jobs of the platform for the host
+- Status: **Closed**
+- Task Type: Implementation
+- Milestone: Milestone 2
+- Linked Findings & Recommendations: F-006 / R-004
+- Protects: The isolation of the tenants against the work of the platform
+- Objective: A tenant may not schedule a job of the platform: the three jobs of the platform serve every tenant, so they are the host's business and are scheduled by the host under the reserved platform tenant.
+- Files Affected:
+  - `src/WorkflowManager.Core/Abstractions/IWorkflowJobHandler.cs` (Add; the port of a job handler, beside the port of the dispatcher)
+  - `src/WorkflowManager.Core/Abstractions/IWorkflowJobCatalog.cs` (Modify; the catalogue of the known jobs)
+  - `src/WorkflowManager.Core/Abstractions/IPlatformJobOwnership.cs` (Add; the rule of the jobs of the platform)
+  - `src/WorkflowManager.Core/Jobs/IPlatformInternalJobHandler.cs` (Add; the marker of a job of the platform)
+  - `src/WorkflowManager.Core/Jobs/PlatformJobOwnership.cs` (Add; the rule, beside the tenant it names)
+  - `src/WorkflowManager.Core/Jobs/PlatformInternalJobException.cs` (Add; the refusal of the scheduler)
+  - `src/WorkflowManager.Core/Jobs/WorkflowJobCatalog.cs` (Add; the catalogue, over the registered handlers)
+  - `src/WorkflowManager.Core/Jobs/JobCatalogValidator.cs` (Add; two handlers that claim the same name stop the host)
+  - `src/WorkflowManager.Application/Jobs/ScheduleJob.cs` (Modify; the request of a tenant is refused)
+  - `src/WorkflowManager.Application/Jobs/SlaCheckJobHandler.cs`, `ApprovalExpiryJobHandler.cs` (Modify; the marker)
+  - `src/WorkflowManager.Application/Jobs/WorkflowJobDispatcher.cs` (Modify; the port of the handler moves to Core)
+  - `src/WorkflowManager.Infrastructure/Jobs/OutboxDispatchJobHandler.cs` (Modify; the marker)
+  - `src/WorkflowManager.Infrastructure/Engines/Hangfire/HangfireBackgroundJobScheduler.cs` (Modify; the invariant where the job is created)
+  - `src/WorkflowManager.Service.Api/Program.cs` (Modify; the catalogue is checked when the host starts)
+  - `src/WorkflowManager.Service.Api/Middleware/ExceptionHandlingMiddleware.cs` (Modify; the refusal of the scheduler is answered like the refusal of the request)
+- Implementation Steps:
+  1. Mark the handlers of the platform, so the catalogue tells a job of the platform from a job of an upper system.
+  2. Refuse the request of a tenant with a validation failure on the field `JobName`.
+  3. Refuse the same combination in the scheduler, where the job is created.
+  4. Check the catalogue when the host starts: two handlers that claim the same name stop the host.
+- Tests Added/Updated: `JobSchedulingTests` (a tenant is refused, the platform may schedule), `JobCatalogValidatorTests` (two handlers of the same name), `HangfireTenantJobTests` (the scheduler refuses a tenant), `JobsApiTests` (the API refuses a tenant, the job of the platform runs when the platform schedules it), `JobTenantIsolationTests` and `TypedClientTests` (the jobs of the tenants are the jobs of an upper system now).
+- Acceptance Criteria:
+  - [x] A tenant that schedules a job of the platform is refused with a 400 that names the field `JobName`, and nothing is scheduled.
+  - [x] The scheduler refuses the same combination, so a caller that reaches the port without the request around it is refused as well.
+  - [x] The host schedules its own jobs as before, under the reserved platform tenant.
+  - [x] A job of an upper system is scheduled by the tenants, like any other job the platform can run.
+- Verification Commands:
+  - Targeted:
+    - Command: `dotnet test --filter "FullyQualifiedName~JobSchedulingTests|FullyQualifiedName~JobCatalogValidatorTests"`
+    - Provenance: Derived (the task's own tests)
+    - Audit execution: Executed
+    - Verification status: PASS
+    - Safety prerequisites: None for the Application tests; PostgreSQL for the other two suites
+  - Regression:
+    - Command: `dotnet test`
+    - Provenance: Observed (in `.github/workflows/ci.yml`)
+    - Audit execution: Executed against a disposable PostgreSQL
+    - Verification status: PASS — 416 tests over the seven projects, 0 skipped
+    - Safety prerequisites: PostgreSQL
+- Prerequisites: T-006 (the observation that started it)
+- Blast Radius & Rollback:
+  - Impact: The scheduling surface of the jobs. A tenant can no longer schedule the jobs of the platform, and the tests that scheduled one as a tenant now schedule a job of an upper system.
+  - Rollback: Revert the future commit.
+- Size: S
+- Estimate Assumptions: ~120 changed lines across eleven files, plus the tests that schedule a job as a tenant.
+- Result: **Closed.** The jobs of the platform are marked as such (`IPlatformInternalJobHandler`, in Core beside the port of the handler), and the rule is a port of its own (`IPlatformJobOwnership`, in Core beside the tenant it names), so the request and the scheduler ask the same question. The rule is kept in two places: the request of a tenant is refused with a **400** (`ValidationFailed`, field `JobName`), and the scheduler refuses the same combination with `PlatformInternalJobException` where the job is created - in the one method that creates a job, so a path that creates one cannot step over it. The refusal of the scheduler is answered with the same 400 and the same wording as the refusal of the request. The host checks the catalogue when it starts, so two handlers that claim the same name stop the host. The gate: the build with 0 warnings, **421 tests** over the seven projects (0 skipped), `codecheck` with 0 findings, and the semantic gate PASS on the changed areas.
+
 ## Semantic gate — what the reviewer found, and what was done
 
 The semantic gate (`design-review`) was run on the changed areas (`src/WorkflowManager.Application/Jobs`, `src/WorkflowManager.Infrastructure/Engines`, `src/WorkflowManager.Core`). It found three defects in the change itself, and all three are fixed:
@@ -442,6 +500,19 @@ Two smaller findings were taken up as well: the count of the removed jobs counts
 
 Two findings were accepted as they are: the cleanup of the jobs of the old format stays a method of the scheduler's port (the host asks the scheduler for it, and the port is the vocabulary the host speaks), and the argument guards of the five methods of the adapter stay as they are (they are one line each and say what the caller got wrong).
 
+## Semantic gate — revision 4 (T-011)
+
+The semantic gate was run again on the changed areas (`src/WorkflowManager.Application/Jobs`, `src/WorkflowManager.Infrastructure/Engines`, `src/WorkflowManager.Core`). It found no major finding, and three points that were taken up:
+
+1. **The same rule was expressed in two layers with two different failures.** The request refused a job of the platform with a `ValidationException` (a 400 that names the field), and the scheduler refused the same fact with `PlatformInternalJobException`, which nothing answered - it would have been a 500 that hid the reason. The exception is answered now: the middleware maps it onto the same 400 with the same field, and the mapping is proved by `ExceptionMappingTests`.
+2. **The rule lived in the adapter.** The invariant "the jobs of the platform belong to the platform tenant" sat in the Hangfire adapter, while the port in Core stayed a pure scheduling port. The rule is a port of its own in Core now (`IPlatformJobOwnership`), beside the tenant it names, and the adapter only asks.
+3. **The marker sat a layer above the port that read it.** `IPlatformInternalJobHandler` was in the Application layer while the port that answers for it was in Core, so Core knew a concept it could not name. The port of the handler, the marker, the catalogue and the rule are all in Core now, and the whole rule lives in one assembly.
+4. **The catalogue was registered by one layer and needed by another.** A host that wired the scheduler without the registrations of the Application layer could not resolve it, and the Infrastructure tests had to bring their own. The catalogue is needed by the Application layer alone, and the rule is registered in both layers with the first registration winning (`TryAddScoped`), so the scheduler of the platform resolves it whatever the host wires first.
+
+A fifth point was taken up as well: the guard against a job of the platform was called in three places, and every method that creates a job had to remember it. The guard moved into the one method that creates a job, so a path that creates one cannot step over it.
+
+A sixth point was taken up as well: the rule was a static helper that took the catalogue as an argument, so it could not be substituted. It is a registered port now (`IPlatformJobOwnership`), and the two refusals carry the same wording: the tenant of a refusal does not belong in the answer.
+
 ## Open questions — decided and still open
 
 **Decided during the implementation**
@@ -450,9 +521,13 @@ Two findings were accepted as they are: the cleanup of the jobs of the old forma
 2. *How should existing recurring or queued jobs be handled after the id format changes (T-004, T-005)?* → A job that carries no owner belongs to nobody: its status is `Unknown` and it cannot be cancelled. The recurring jobs of the old id format (`{name}:{hash8}`) are removed when the host starts, so the platform's jobs do not run twice — once under the old id and once under the new one. A one-off job that was queued before the change keeps its state in the scheduler until it runs, and nobody sees it.
 3. *Where does the tenant of a recurring job live?* → Beside the job, in a hash of the storage of the scheduler (`recurring-job-owner:{id}`), and in the id of the job itself (the hash of the tenant is part of it), so two tenants that schedule the same job on the same cron get two jobs. The tenant is not part of the arguments of the job: the arguments are the payload of the caller, and the platform's own jobs read them.
 
+**Decided after the audit**
+
+4. *May a tenant schedule the platform's own jobs?* → **No** (T-011, F-006). The experiment of T-006 showed that it could — `outbox.dispatch` was accepted with a 201 — and the reading of the handlers showed why that mattered: the three jobs of the platform read the rows of **every** tenant, so a tenant that scheduled one ran the work of the platform in the name of its own tenant, and the owner recorded on the job said that the work belonged to it. The jobs of the platform are the host's business: they are scheduled by the host under the reserved platform tenant, and a tenant that asks for one is refused with a 400 that names the field `JobName`.
+
 **Still open**
 
-4. *May a tenant schedule the platform's own jobs?* The experiment of T-006 showed that it may: `outbox.dispatch` was accepted with a 201. The jobs of the platform are scheduled by the host under the platform tenant, so a tenant that schedules one creates a second copy of it that runs under the tenant. The fix of T-009 does not change that — the name is a name the platform knows. Whether the platform's own job names should be closed to tenants is a policy question that the audit did not settle and that this change leaves as it was.
+None. The one question the audit left open is closed by T-011.
 
 ## Closure
 
@@ -465,7 +540,8 @@ Every task of the backlog is closed, and every finding of the audit is either fi
 | F-003 | Confirmed | T-008 | the image builds, `docker compose config`, the pinned image pulls |
 | F-004 | Confirmed (T-006) | T-009 | `JobSchedulingTests`, `JobsApiTests` |
 | F-005 | Confirmed (T-007) | T-010 | `JobSchedulingTests`, `JobsApiTests` |
+| F-006 | Confirmed | T-011 | `JobSchedulingTests`, `HangfireTenantJobTests`, `JobsApiTests` |
 
 The gate that let the work through: the build with 0 warnings, **408 tests** over the seven projects of the solution (0 skipped), `codecheck` with 0 findings, and the semantic gate PASS on the three changed areas (`Core`, `Application/Jobs`, `Infrastructure/Engines`). The work travelled from `feature/WM-70` into `develop` (PR #135) and from `develop` into `master` (PR #136); the release carries exactly the content of the base branch (the same tree, `e021bc24`).
 
-One question stays open, and it is a policy question and not a task: may a tenant schedule the jobs of the platform? (see the open questions above).
+No question of the audit stays open: the one that was left — may a tenant schedule the jobs of the platform? — is closed by T-011 (F-006, R-004).

@@ -4,17 +4,6 @@ using WorkflowManager.Core.Abstractions;
 namespace WorkflowManager.Application.Jobs;
 
 /// <summary>
-/// A job the platform can run. The handlers are registered in the container.
-/// </summary>
-public interface IWorkflowJobHandler
-{
-    /// <summary>The name of the job this handler runs.</summary>
-    string JobName { get; }
-
-    Task ExecuteAsync(IReadOnlyDictionary<string, string?> payload, CancellationToken cancellationToken);
-}
-
-/// <summary>
 /// Runs a scheduled job by handing it to the handler that registered for its name.
 /// </summary>
 public sealed class WorkflowJobDispatcher(IEnumerable<IWorkflowJobHandler> handlers) : IWorkflowJobDispatcher
