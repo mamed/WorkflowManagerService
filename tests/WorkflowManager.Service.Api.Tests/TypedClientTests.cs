@@ -262,7 +262,7 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var scheduled = await client.ScheduleJobAsync(new ScheduleJobRequest
         {
-            JobName = "outbox.dispatch",
+            JobName = TestJobHandler.Name,
             Delay = TimeSpan.FromSeconds(1),
             TenantId = ApiFactory.TenantId,
         });

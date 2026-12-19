@@ -1,5 +1,6 @@
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Application.Tests;
@@ -24,12 +25,12 @@ public class JobSchedulingTests
             PermissionKey.WorkflowJobManage);
 
         var response = await host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
-            new ScheduleJobRequest { JobName = "sla.check", TenantId = "tenant-1" },
+            new ScheduleJobRequest { JobName = FakeUpperSystemJobHandler.Name, TenantId = "tenant-1" },
             CancellationToken.None);
 
         var scheduler = (FakeBackgroundJobScheduler)host.Get<Core.Abstractions.IBackgroundJobScheduler>();
 
-        Assert.Contains("enqueue:tenant-1:sla.check", scheduler.Calls);
+        Assert.Contains("enqueue:tenant-1:upper.job", scheduler.Calls);
         Assert.Equal("job-1", response.JobId);
     }
 
@@ -49,7 +50,7 @@ public class JobSchedulingTests
         await host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
             new ScheduleJobRequest
             {
-                JobName = "sla.check",
+                JobName = FakeUpperSystemJobHandler.Name,
                 Delay = TimeSpan.FromMinutes(1),
                 TenantId = "tenant-1",
             },
@@ -57,7 +58,7 @@ public class JobSchedulingTests
 
         var scheduler = (FakeBackgroundJobScheduler)host.Get<Core.Abstractions.IBackgroundJobScheduler>();
 
-        Assert.Contains("schedule:tenant-1:sla.check", scheduler.Calls);
+        Assert.Contains("schedule:tenant-1:upper.job", scheduler.Calls);
     }
 
     [Fact]
@@ -76,7 +77,7 @@ public class JobSchedulingTests
         await host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
             new ScheduleJobRequest
             {
-                JobName = "sla.check",
+                JobName = FakeUpperSystemJobHandler.Name,
                 CronExpression = "*/15 * * * * *",
                 TenantId = "tenant-1",
             },
@@ -84,7 +85,7 @@ public class JobSchedulingTests
 
         var scheduler = (FakeBackgroundJobScheduler)host.Get<Core.Abstractions.IBackgroundJobScheduler>();
 
-        Assert.Contains("recurring:tenant-1:sla.check", scheduler.Calls);
+        Assert.Contains("recurring:tenant-1:upper.job", scheduler.Calls);
     }
 
     [Fact]
@@ -101,7 +102,7 @@ public class JobSchedulingTests
             PermissionKey.WorkflowJobManage);
 
         await host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
-            new ScheduleJobRequest { JobName = "sla.check", TenantId = "tenant-1" },
+            new ScheduleJobRequest { JobName = FakeUpperSystemJobHandler.Name, TenantId = "tenant-1" },
             CancellationToken.None);
 
         var scheduler = (FakeBackgroundJobScheduler)host.Get<Core.Abstractions.IBackgroundJobScheduler>();
@@ -146,7 +147,7 @@ public class JobSchedulingTests
 
         await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
             host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
-                new ScheduleJobRequest { JobName = "sla.check", TenantId = "tenant-1" },
+                new ScheduleJobRequest { JobName = FakeUpperSystemJobHandler.Name, TenantId = "tenant-1" },
                 CancellationToken.None));
     }
 
@@ -178,6 +179,73 @@ public class JobSchedulingTests
         Assert.Empty(scheduler.Calls);
     }
 
+    /// <summary>
+    /// The jobs of the platform serve every tenant of the platform, so they are the
+    /// host's business: a tenant may not schedule one.
+    /// </summary>
+    [Fact]
+    public async Task A_job_of_the_platform_is_refused_for_a_tenant()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowJobManage);
+
+        var failure = await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
+                new ScheduleJobRequest { JobName = WorkflowJobNames.SlaCheck, TenantId = "tenant-1" },
+                CancellationToken.None));
+
+        // The refusal names the field that was wrong: the name of the job is a name the
+        // tenant may not use.
+        Assert.Equal("JobName", failure.Failures[0].Field);
+        Assert.Contains(WorkflowJobNames.SlaCheck, failure.Failures[0].Message, StringComparison.Ordinal);
+
+        // The scheduler was never asked: the job was not created.
+        var scheduler = (FakeBackgroundJobScheduler)host.Get<Core.Abstractions.IBackgroundJobScheduler>();
+
+        Assert.Empty(scheduler.Calls);
+    }
+
+    /// <summary>
+    /// The platform schedules its own jobs under the reserved platform tenant, so the
+    /// platform may schedule them.
+    /// </summary>
+    [Fact]
+    public async Task The_platform_may_schedule_a_job_of_the_platform()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        // The platform schedules its own jobs under the reserved platform tenant, and the
+        // tenant of the request has to be the tenant of the caller.
+        host.Actor.TenantId = BackgroundJobTenants.Platform;
+
+        AclTestData.Grant(
+            host.Acls,
+            BackgroundJobTenants.Platform,
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowJobManage);
+
+        await host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
+            new ScheduleJobRequest
+            {
+                JobName = WorkflowJobNames.SlaCheck,
+                TenantId = BackgroundJobTenants.Platform,
+            },
+            CancellationToken.None);
+
+        var scheduler = (FakeBackgroundJobScheduler)host.Get<Core.Abstractions.IBackgroundJobScheduler>();
+
+        Assert.Contains($"enqueue:{BackgroundJobTenants.Platform}:{WorkflowJobNames.SlaCheck}", scheduler.Calls);
+    }
+
     [Fact]
     public async Task A_cron_expression_the_scheduler_refuses_is_refused()
     {
@@ -195,7 +263,7 @@ public class JobSchedulingTests
             host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
                 new ScheduleJobRequest
                 {
-                    JobName = "sla.check",
+                    JobName = FakeUpperSystemJobHandler.Name,
                     CronExpression = "not-a-cron",
                     TenantId = "tenant-1",
                 },

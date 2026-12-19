@@ -1,5 +1,6 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Jobs;
@@ -23,7 +24,7 @@ public sealed class ApprovalExpiryJobHandler(
     IUnitOfWork unitOfWork,
     DomainEventOutbox outbox,
     IClock clock)
-    : IWorkflowJobHandler
+    : IPlatformInternalJobHandler
 {
     /// <summary>How many gates one round looks at.</summary>
     public const int DefaultBatchSize = 100;

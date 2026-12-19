@@ -33,7 +33,7 @@ public class JobTenantIsolationTests : IClassFixture<ApiFactory>, IAsyncLifetime
         await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage", "tenant-1", "user-1");
         await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage", "tenant-2", "user-2");
 
-        var jobId = await ScheduleAsync(owner, "sla.check", "*/15 * * * * *");
+        var jobId = await ScheduleAsync(owner, TestJobHandler.Name, "*/15 * * * * *");
 
         // The other tenant asks for the job: the service does not say that the job is
         // there.
@@ -62,8 +62,8 @@ public class JobTenantIsolationTests : IClassFixture<ApiFactory>, IAsyncLifetime
         await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage", "tenant-1", "user-1");
         await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage", "tenant-2", "user-2");
 
-        var firstJobId = await ScheduleAsync(first, "sla.check", "*/15 * * * * *");
-        var secondJobId = await ScheduleAsync(second, "sla.check", "*/15 * * * * *");
+        var firstJobId = await ScheduleAsync(first, TestJobHandler.Name, "*/15 * * * * *");
+        var secondJobId = await ScheduleAsync(second, TestJobHandler.Name, "*/15 * * * * *");
 
         // The two tenants do not share the job: the second one did not take the job of
         // the first one over.

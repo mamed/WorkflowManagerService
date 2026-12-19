@@ -73,7 +73,10 @@ public sealed record ScheduleJobRequest
 
 public sealed record ScheduleJobResponse(string JobId, BackgroundJobStatus Status);
 
-public sealed class ScheduleJobHandler(IBackgroundJobScheduler scheduler, IWorkflowJobCatalog catalog)
+public sealed class ScheduleJobHandler(
+    IBackgroundJobScheduler scheduler,
+    IWorkflowJobCatalog catalog,
+    IPlatformJobOwnership ownership)
     : IRequestHandler<ScheduleJobRequest, ScheduleJobResponse>
 {
     public async Task<ScheduleJobResponse> HandleAsync(
@@ -90,6 +93,21 @@ public sealed class ScheduleJobHandler(IBackgroundJobScheduler scheduler, IWorkf
                     new ValidationFailure(
                         nameof(ScheduleJobRequest.JobName),
                         $"There is no job named '{request.JobName}'."),
+                ]);
+        }
+
+        // The jobs of the platform serve every tenant of the platform, so they are the
+        // host's business: a tenant that scheduled one would run the work of the
+        // platform in the name of its own tenant, and the owner of the job would say
+        // that the work belongs to it. The rule itself is in Core, so the request and
+        // the scheduler ask the same question.
+        if (!ownership.MaySchedule(request.TenantId, request.JobName))
+        {
+            throw new ValidationException(
+                [
+                    new ValidationFailure(
+                        nameof(ScheduleJobRequest.JobName),
+                        PlatformInternalJobException.MessageOf(request.JobName)),
                 ]);
         }
 

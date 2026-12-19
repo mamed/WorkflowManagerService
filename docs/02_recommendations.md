@@ -1,8 +1,10 @@
-# 02 — Recommendations (Revision 3)
+# 02 — Recommendations (Revision 4)
 
 Derived only from Confirmed findings F-001, F-002, F-003 in `docs/01_assessment.md`. Hypotheses F-004 and F-005 got verification tasks only, not recommendations. The audit is partial (see the coverage ledger), so these recommendations cover only the job-scheduling slice and the image references. All file names marked `Proposed` do not exist yet.
 
 > Revision 3: the verification tasks T-006 and T-007 confirmed both hypotheses, so both findings are now Confirmed and both are covered by a recommendation (R-003). The statuses of R-001 and R-002 are updated to the state of the implementation.
+>
+> Revision 4: the one question the audit left open is closed. A tenant may not schedule the jobs of the platform: they serve every tenant, so a tenant that scheduled one ran the work of the platform in the name of its own tenant. The finding is F-006 and the recommendation is R-004.
 
 Constraints: no audit context was supplied (all placeholders = none). Public API compatibility is treated as a soft goal: the changes below keep the REST contract unchanged.
 
@@ -58,6 +60,22 @@ Constraints: no audit context was supplied (all placeholders = none). Public API
 - Deferral reason: N/A
 - As implemented: `IWorkflowJobCatalog` (Core) is implemented in the Application layer over the registered handlers, and the scheduling handler refuses a name the catalogue does not know. The scheduler turns Hangfire's refusal of a cron expression into `InvalidCronExpressionException` (Core), and the scheduling handler turns that into a validation failure. Both are answered with a 400 and the field that was wrong.
 
+### [R-004] Reserve the jobs of the platform for the host
+- Status: **Closed** (T-011)
+- Resolves Findings: [F-006]
+- Priority and rationale: 4. The finding is an isolation hole, not a nuance of the policy: the three jobs of the platform read the rows of every tenant, so a tenant that scheduled one ran the work of the platform for everyone and the owner of the job said that the work belonged to that tenant.
+- Architectural objective: The jobs of the platform are the host's business. They are scheduled by the host and under the reserved platform tenant, and a tenant can neither schedule them nor claim them.
+- Target pattern: N/A — a marker on the handler, a question on the catalogue of the jobs and a refusal in two places.
+- Implementation strategy: (Proposed) mark the handlers of the platform so the catalogue can tell a job of the platform from a job of an upper system; refuse the request of a tenant with a validation failure on the field `JobName`; refuse the same combination in the scheduler, where the job is created, so a caller that reaches the port without the request around it is refused as well.
+- Alternatives considered: (a) Make the three handlers tenant-scoped and let the tenants schedule them — rejected, it legitimises the tenants driving the maintenance of the platform and forces a "means every tenant" pseudo-tenant through every handler. (b) Keep the names open and give the platform's jobs a permission no tenant holds — rejected, it adds a permission that no caller can carry, which is the refusal with more machinery. (c) Refuse only in the request — rejected on its own: the invariant belongs where the job is created.
+- Trade-offs: A tenant can no longer schedule the jobs of the platform. In this repository the set of the jobs a tenant may schedule is therefore empty until an upper system registers a handler of its own - the documented extension hook - which is the point.
+- Expected benefit: The work of the platform stays the work of the platform: no tenant can trigger it, spend its throughput or claim it.
+- Effort estimate: S
+- Estimate assumptions: One marker and one question on the catalogue, one exception in Core, the scheduling handler, the scheduler and the start of the host; the tests that scheduled a job of the platform as a tenant now schedule a job of an upper system.
+- Implementation risk: Low
+- Deferral reason: N/A
+- As implemented: `IPlatformInternalJobHandler` marks the handlers of the platform, and the rule is a port of its own in Core (`IPlatformJobOwnership`), so the request and the scheduler ask the same question. The scheduling handler refuses a tenant with a validation failure on the field `JobName`, and the scheduler refuses the same combination with `PlatformInternalJobException` (Core) in the one method that creates a job, so the rule holds where the job is created. The refusal of the scheduler is answered with the same 400 and the same wording as the refusal of the request. The host checks the catalogue when it starts: two handlers that claim the same name stop the host.
+
 ## 3. Foundational / architectural changes
 R-001 is the only one; it changes a port in Core.
 
@@ -67,9 +85,9 @@ R-001 is the only one; it changes a port in Core.
 - No recommendations for modules the audit did not read (Core, UI.Web, persistence, tests, docs).
 
 ## 5. Deferred / accepted findings
-None. All Confirmed findings (F-001, F-002, F-003, F-004, F-005) are addressed by a recommendation, and every recommendation is closed. Because the audit coverage is partial, the absence of further recommendations does not mean other areas are sound.
+None. All Confirmed findings (F-001, F-002, F-003, F-004, F-005, F-006) are addressed by a recommendation, and every recommendation is closed. Because the audit coverage is partial, the absence of further recommendations does not mean other areas are sound.
 
-One question of the audit is still open and is not a recommendation: may a tenant schedule the jobs of the platform? The experiment of T-006 showed that it may, and the change did not close it. It is a policy question, and the answer belongs to the owner of the platform.
+The one question the audit left open - may a tenant schedule the jobs of the platform? - is closed by R-004: it may not. The three jobs of the platform read the rows of every tenant, so a tenant that scheduled one ran the work of the platform in the name of its own tenant.
 
 ## Coverage check
 | Finding | Recommendation | Status |
@@ -79,3 +97,4 @@ One question of the audit is still open and is not a recommendation: may a tenan
 | F-003 | R-002 | Closed (T-008) |
 | F-004 | R-003 | Closed (T-009) |
 | F-005 | R-003 | Closed (T-010) |
+| F-006 | R-004 | Closed (T-011) |

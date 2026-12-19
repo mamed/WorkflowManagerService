@@ -1,6 +1,6 @@
 using WorkflowManager.Core.Abstractions;
 
-namespace WorkflowManager.Application.Jobs;
+namespace WorkflowManager.Core.Jobs;
 
 /// <summary>
 /// The jobs the platform can run: the ones a handler is registered for.

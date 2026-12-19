@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Application.Tests;
@@ -34,6 +35,10 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
         services.AddSingleton<IUnitOfWork, FakeUnitOfWork>();
+
+        // The job of an upper system: it is scheduled by the tenants, like any other job
+        // the platform can run.
+        services.AddScoped<IWorkflowJobHandler, FakeUpperSystemJobHandler>();
 
         configure?.Invoke(services);
 
