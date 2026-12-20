@@ -142,6 +142,10 @@ Workflow operations require actor identity and permission checks:
 * Encapsulates Elsa workflow definitions, execution journals/bookmarks, pause/resume signals, and step execution inside the Infrastructure adapter behind `IWorkflowEngineAdapter`.  
 * Maps Elsa execution progress into `WorkflowInstance` states, `Checkpoint` records, and `ApprovalTask` gates.  
 * Prevents Elsa framework types from leaking into `WorkflowManager.Core`, `WorkflowManager.Application`, or `WorkflowManager.Client.Contracts`.
+* **The engine is never driven inside the transaction of the platform.** The engine keeps its own tables and writes them with its own transaction, so a drive inside the transaction of the platform could leave the two apart: a commit that was refused after the engine ran left the engine's workflow over while the platform still waited for a decision that was never written. The order is therefore: the request writes its decision and **commits it**, the engine is driven afterwards, and the outcome of the engine is written and committed on its own. The five handlers that drive the engine (approve, reject, advance, resume, cancel) ask the coordinator (`EngineDriveCoordinator`), which owns that order.
+* **A drive that fails does not undo the decision.** The decision of the platform is a fact; the engine is behind, and the workflow of the engine waits for a step that is not coming. The drive that is pending is recorded on the instance (`PendingDrive`) with the decision, so a job finds it even when the request that asked for it is gone, and it carries the moment the engine's workflow was last written before the drive — so the job tells a drive that never happened from a drive whose outcome was never written.
+* **The job `engine.sync` closes the gap** (`EngineSyncJobHandler`, a job of the platform that the tenants may not schedule): it finds the workflows whose drive is pending, drives the engine again when the engine did not move, writes the outcome of the engine when it did, and closes the drive when the engine has no workflow for the instance. Every workflow of the batch is repaired in a scope of its own.
+* The adapter reports the state of the engine's workflow (`GetStateAsync`) and whether a workflow was stopped (`CancelAsync`): a workflow of the engine that could not be stopped is a drive that did not happen, and the platform drives the engine again.
 
 ### 5.2 Hangfire \+ `Hangfire.PostgreSql` Adapter (`WorkflowManager.Infrastructure.Engines.Hangfire`)
 
@@ -178,7 +182,7 @@ All service tables reside in the **`workflow_mgr`** PostgreSQL schema (isolated 
 * `acls` — Access control lists tied to resource types/IDs and parent scope links  
 * `aces` — Access control entries (`SubjectType`, `SubjectId`, `PermissionKey`, `Effect`)  
 * `workflow_definitions` — Versioned workflow definitions and metadata  
-* `workflow_instances` — Active and historical workflow runs, correlation IDs, external entity links, current status/step  
+* `workflow_instances` — Active and historical workflow runs, correlation IDs, external entity links, current status/step, and the drive of the engine that is still open (`PendingDrive`, a `jsonb`: the action, the target, the moment it was asked for and the state the engine was in before)
 * `checkpoints` — Step checkpoints and engine resume/bookmark data  
 * `approval_tasks` — Approval gates, assignees (user/group), decisions, and timestamps  
 * `audit_events` — Append-only record of workflow transitions, approvals, ACL changes, and security/auth events  

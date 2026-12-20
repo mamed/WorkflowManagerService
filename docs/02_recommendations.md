@@ -1,6 +1,6 @@
 # WorkflowManagerService — Engineering Recommendations
 
-All recommendations below synthesize Confirmed findings (`F-001` through `F-017`) from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md). `F-018` and `F-019` were confirmed afterwards by runtime probes, but they carry no planned recommendation: their tasks were verification-only. The remedy of `F-019` is implemented since (the task `T-027` of the backlog: the platform owns the table of the diagnostic logs and the table does not grow for ever); the remedy of `F-018` is still open, and its shape is chosen (the task `T-028`: the platform commits its decision first and drives the engine afterwards).
+All recommendations below synthesize Confirmed findings (`F-001` through `F-017`) from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md). `F-018` and `F-019` were confirmed afterwards by runtime probes, but they carry no planned recommendation: their tasks were verification-only. The remedy of `F-019` is implemented since (the task `T-027` of the backlog: the platform owns the table of the diagnostic logs and the table does not grow for ever); the remedy of `F-018` is implemented since as well (the task `T-028`: the platform commits its decision first and drives the engine afterwards, and a drive that fails is retried by the job `engine.sync`).
 
 ---
 
@@ -303,7 +303,7 @@ High-impact, low-effort (`S`) changes that can land early with minimal blast rad
 ## 4. Explicit Non-Goals and Rejected Alternatives
 
 - **No workflow engine or scheduler replacement:** Elsa `3.5.3` and Hangfire `1.8.25` / `Hangfire.PostgreSql 1.21.1` are cleanly encapsulated and deliberate pins (`Directory.Packages.props`); replacing them is unjustified and out of scope.
-- **No distributed saga/2PC across Elsa and `workflow_mgr`:** Full two-phase commit between `WorkflowManagerDbContext` and Elsa's internal EF DbContexts is rejected as unnecessary complexity before first verifying `F-018` impact via fault-injection testing.
+- **No distributed saga/2PC across Elsa and `workflow_mgr`:** Full two-phase commit between `WorkflowManagerDbContext` and Elsa's internal EF DbContexts is rejected as unnecessary complexity; the impact of `F-018` was verified by fault injection, and the remedy that was chosen instead (the platform commits its decision first and drives the engine afterwards, with the job `engine.sync` driving it again when a drive failed) closes the window without one.
 - **No BFF reverse-proxy rewrite for `UI.Web`:** `WorkflowManager.UI.Web` already calls `Service.Api` server-side via `WorkflowManagerClient`; eliminating `PersistentComponentState` token leakage (`R-002`) solves `F-002` directly without re-architecting the UI hosting model.
 - **No breaking REST endpoint URL or DTO renames:** All recommendations preserve existing `/api/v1` routes and public contract shapes (only adding `DELETE /api/v1/jobs/{jobId}` in `R-013`).
 
@@ -311,4 +311,4 @@ High-impact, low-effort (`S`) changes that can land early with minimal blast rad
 
 ## 5. Deferred / Accepted Findings
 
-None — all 17 Confirmed findings (`F-001` through `F-017`) are addressed by Planned recommendations `R-001` through `R-015`. `F-018` and `F-019` were confirmed by runtime probes afterwards and stay outside the planned recommendations: their tasks were verification-only. The remedy of `F-019` is implemented since (the task `T-027`); the remedy of `F-018` is still open (the task `T-028`).
+None — all 17 Confirmed findings (`F-001` through `F-017`) are addressed by Planned recommendations `R-001` through `R-015`. `F-018` and `F-019` were confirmed by runtime probes afterwards and stay outside the planned recommendations: their tasks were verification-only. The remedy of `F-019` is implemented since (the task `T-027`); the remedy of `F-018` is implemented since as well (the task `T-028`: the platform commits its decision first and drives the engine afterwards, and the job `engine.sync` drives it again when a drive failed).

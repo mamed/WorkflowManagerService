@@ -546,6 +546,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("OverdueReportedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("PendingDrive")
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");

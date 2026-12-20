@@ -61,6 +61,17 @@ public sealed class WorkflowInstance : AggregateRoot
     public DateTimeOffset? OverdueReportedAtUtc { get; private set; }
 
     /// <summary>
+    /// The drive of the engine that the platform asked for and that is still open.
+    /// </summary>
+    /// <remarks>
+    /// The platform commits its decision first and drives the engine afterwards, so a
+    /// drive that fails leaves the platform committed. The drive is recorded here, and a
+    /// job of the platform drives the engine again: a workflow that waits for a step that
+    /// is never coming would wait for ever.
+    /// </remarks>
+    public PendingEngineDrive? PendingDrive { get; private set; }
+
+    /// <summary>
     /// The token of the row this instance was loaded from. It advances with every write, so
     /// a write that lost the race against another request is refused instead of
     /// overwriting the change of the other one.
@@ -81,6 +92,25 @@ public sealed class WorkflowInstance : AggregateRoot
     /// that lost the race against another request.
     /// </remarks>
     public void AcceptRowVersion(int rowVersion) => RowVersion = rowVersion;
+
+    /// <summary>
+    /// Records the drive of the engine that the platform asked for.
+    /// </summary>
+    /// <remarks>
+    /// The record is written with the decision of the platform, so a job finds the drive
+    /// even when the request that asked for it is gone.
+    /// </remarks>
+    public void RecordPendingDrive(PendingEngineDrive drive)
+    {
+        ArgumentNullException.ThrowIfNull(drive);
+
+        PendingDrive = drive;
+    }
+
+    /// <summary>
+    /// Forgets the drive of the engine: the engine did what the platform asked for.
+    /// </summary>
+    public void ClearPendingDrive() => PendingDrive = null;
 
     public static WorkflowInstance Create(
         WorkflowDefinition definition,
@@ -448,7 +478,8 @@ public sealed class WorkflowInstance : AggregateRoot
         DateTimeOffset? dueAtUtc = null,
         string? engineInstanceId = null,
         DateTimeOffset? overdueReportedAtUtc = null,
-        int rowVersion = 0) =>
+        int rowVersion = 0,
+        PendingEngineDrive? pendingDrive = null) =>
         new()
         {
             Id = id,
@@ -468,5 +499,6 @@ public sealed class WorkflowInstance : AggregateRoot
             EngineInstanceId = engineInstanceId,
             OverdueReportedAtUtc = overdueReportedAtUtc,
             RowVersion = rowVersion,
+            PendingDrive = pendingDrive,
         };
 }

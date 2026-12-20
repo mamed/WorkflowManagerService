@@ -41,6 +41,10 @@ public sealed class WorkflowInstanceEntityConfiguration : IEntityTypeConfigurati
         builder.Property(instance => instance.RowVersion).IsConcurrencyToken();
         builder.Property(instance => instance.OverdueReportedAtUtc);
 
+        // The drive of the engine that is still open: the job that drives the engine
+        // again looks for the workflows that carry one.
+        builder.Property(instance => instance.PendingDrive).HasColumnType("jsonb");
+
         // The check of the service level looks for the workflows that are due and have not
         // been reported yet.
         builder.HasIndex(instance => new { instance.DueAtUtc, instance.OverdueReportedAtUtc });

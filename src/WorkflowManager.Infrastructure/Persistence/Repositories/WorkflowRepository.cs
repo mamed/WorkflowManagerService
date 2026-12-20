@@ -147,6 +147,23 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
 
+    public async Task<IReadOnlyList<WorkflowInstance>> ListWithPendingDriveAsync(
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        // The workflows whose drive of the engine is still open: the platform committed
+        // its decision and the engine did not do what it was asked for. The oldest drive
+        // comes first: a workflow that waits the longest is the one that waits the most.
+        var entities = await context.WorkflowInstances
+            .AsNoTracking()
+            .Where(instance => instance.PendingDrive != null)
+            .OrderBy(instance => instance.CreatedAtUtc)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
     public async Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken)
     {
         // The tracked row comes first: an instance that was added in this unit of work is

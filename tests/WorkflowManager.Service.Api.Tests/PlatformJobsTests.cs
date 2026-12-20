@@ -67,6 +67,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 WorkflowJobNames.SlaCheck,
                 WorkflowJobNames.ApprovalExpiry,
                 WorkflowJobNames.LogRetention,
+                WorkflowJobNames.EngineSync,
             ],
             scheduler.ScheduledJobs.ToArray());
     }
@@ -91,6 +92,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 WorkflowJobNames.SlaCheck,
                 WorkflowJobNames.ApprovalExpiry,
                 WorkflowJobNames.LogRetention,
+                WorkflowJobNames.EngineSync,
             ],
             scheduler.ScheduledJobs.ToArray());
 
@@ -246,7 +248,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
             ScheduledJobs.Add(jobName);
 
-            if (ScheduledJobs.Count == 4)
+            if (ScheduledJobs.Count == 5)
             {
                 _allRegistered.TrySetResult();
             }

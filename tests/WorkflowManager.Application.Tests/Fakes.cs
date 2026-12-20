@@ -141,6 +141,24 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
         Instances[instance.Id] = instance;
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// The workflows whose drive of the engine is still open.
+    /// </summary>
+    public Task<IReadOnlyList<WorkflowInstance>> ListWithPendingDriveAsync(
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        PendingDriveBatchSize = batchSize;
+
+        return Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
+            .Where(instance => instance.PendingDrive is not null)
+            .Take(batchSize)
+            .ToArray());
+    }
+
+    /// <summary>The batch size the last list of the open drives was read with.</summary>
+    public int PendingDriveBatchSize { get; private set; }
 }
 
 public sealed class FakeCheckpointRepository : ICheckpointRepository
@@ -506,6 +524,37 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
     /// the engine faults on one of them and not on the other.</summary>
     public EngineOutcome? ResumeOutcome { get; set; }
 
+    /// <summary>
+    /// The state of the engine's workflow, as the platform reads it.
+    /// </summary>
+    public EngineState? State { get; set; } = new(
+        EngineExecutionStatus.Running,
+        new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+
+    /// <summary>The engine does not run what the platform asks for when this is set.</summary>
+    public bool DriveFails { get; set; }
+
+    /// <summary>
+    /// How many commits the platform had made when it drove the engine.
+    /// </summary>
+    /// <remarks>
+    /// The platform commits its decision first and drives the engine afterwards, so the
+    /// count tells the order of the two apart.
+    /// </remarks>
+    public Func<int>? CommitCount { get; set; }
+
+    /// <summary>The commits the platform had made at every drive of the engine.</summary>
+    public List<int> CommitsAtDrive { get; } = [];
+
+    /// <summary>Records the commits the platform had made when it drove the engine.</summary>
+    private void Note()
+    {
+        if (CommitCount is not null)
+        {
+            CommitsAtDrive.Add(CommitCount());
+        }
+    }
+
     public Task<string> StartAsync(
         WorkflowDefinition definition,
         WorkflowInstance instance,
@@ -526,19 +575,37 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
     {
         Calls.Add($"advance:{instance.Id}:{stepKey}");
         Contexts.Add(context);
+        Note();
+
+        if (DriveFails)
+        {
+            throw new InvalidOperationException("The engine refused to run the step.");
+        }
+
+        Move();
+
         return Task.FromResult(Outcome);
     }
 
     public Task<EngineOutcome> ResumeAsync(WorkflowInstance instance, string signal, CancellationToken cancellationToken)
     {
         Calls.Add($"resume:{instance.Id}:{signal}");
+        Note();
+
+        if (DriveFails)
+        {
+            throw new InvalidOperationException("The engine refused to continue the workflow.");
+        }
+
+        Move();
+
         return Task.FromResult(ResumeOutcome ?? Outcome);
     }
 
     /// <summary>The engine cannot stop its workflow when this is set.</summary>
     public bool CancelFails { get; set; }
 
-    public Task CancelAsync(
+    public Task<bool> CancelAsync(
         WorkflowInstance instance,
         string? reason,
         CancellationToken cancellationToken)
@@ -548,8 +615,33 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
         Calls.Add(CancelFails
             ? $"cancel-failed:{instance.Id}:{reason}"
             : $"cancel:{instance.Id}:{reason}");
+        Note();
 
-        return Task.CompletedTask;
+        if (!CancelFails)
+        {
+            Move();
+        }
+
+        return Task.FromResult(!CancelFails);
+    }
+
+    public Task<EngineState?> GetStateAsync(
+        WorkflowInstance instance,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(State);
+
+    /// <summary>
+    /// The engine's workflow was written: its moment moves on, so the platform tells a
+    /// drive that never happened from a drive whose outcome was never written.
+    /// </summary>
+    private void Move()
+    {
+        if (State is null)
+        {
+            return;
+        }
+
+        State = State with { UpdatedAtUtc = State.UpdatedAtUtc?.AddMinutes(1) };
     }
 }
 

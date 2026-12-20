@@ -26,8 +26,9 @@ public sealed class CommitFaultSwitch
 /// </summary>
 /// <remarks>
 /// The decorator does the work of the real unit of work - the write of the request and
-/// the transaction around it - and fails only the commit. The failure happens after the
-/// engine has been driven, which is the window the finding F-018 is about.
+/// the transaction around it - and fails only the commit. The failure happens before the
+/// engine is driven: the platform commits its decision first, and a commit that fails
+/// leaves the engine behind - which is the window the finding F-018 is about.
 /// </remarks>
 public sealed class FaultInjectingUnitOfWork : IUnitOfWork, IAsyncDisposable, IDisposable
 {
@@ -95,8 +96,12 @@ public sealed class SplitBrainApiFactory : ApiFactory
 /// The engine keeps its own tables and writes them with its own transaction, so a
 /// request that fails after the engine has run leaves the engine ahead of the platform:
 /// the engine's workflow is over, and the platform still waits for a decision that was
-/// never written. The finding F-018 is the hypothesis of that split; this test injects
-/// the failure of the commit and looks at both schemas afterwards.
+/// never written. The finding F-018 is the hypothesis of that split.
+///
+/// The platform commits its decision first and drives the engine afterwards, so the
+/// window is gone: a commit that fails happens before the engine is driven, and the two
+/// schemas stay together. This test injects the failure of the commit and looks at both
+/// schemas afterwards.
 /// </remarks>
 public sealed class SplitBrainVerificationTests : IClassFixture<SplitBrainApiFactory>, IAsyncLifetime
 {
@@ -115,7 +120,7 @@ public sealed class SplitBrainVerificationTests : IClassFixture<SplitBrainApiFac
     public Task DisposeAsync() => Task.CompletedTask;
 
     [PostgresFact]
-    public async Task A_commit_that_fails_after_the_engine_ran_leaves_the_two_schemas_apart()
+    public async Task A_commit_that_fails_before_the_engine_is_driven_leaves_the_two_schemas_together()
     {
         using var client = _factory.CreateAuthenticatedClient();
 
@@ -189,7 +194,7 @@ public sealed class SplitBrainVerificationTests : IClassFixture<SplitBrainApiFac
         Assert.Single(before);
         Assert.Equal("Running", (string?)before[0]["Status"]);
 
-        // The commit of the next request fails - after the engine has been driven.
+        // The commit of the next request fails - before the engine is driven.
         _factory.Services.GetRequiredService<CommitFaultSwitch>().FailNextCommit = true;
 
         var decisionResponse = await client.PostAsJsonAsync(
@@ -216,13 +221,14 @@ public sealed class SplitBrainVerificationTests : IClassFixture<SplitBrainApiFac
         Assert.Single(tasks);
         Assert.Equal("Pending", (string?)tasks[0]["Status"]);
 
-        // The engine kept its own tables: its workflow ran and it is over - while the
-        // platform still waits for a decision. The two schemas disagree.
+        // The engine kept its own tables, and it was never driven: its workflow waits for
+        // the step of the platform that is not coming. The two schemas agree - the
+        // platform waits for a decision, and the engine waits for the platform.
         var engine = _factory.Query(
             $"""select "Status", "SubStatus" from "Elsa"."WorkflowInstances" where "Id" = '{engineInstanceId}';""");
 
         Assert.Single(engine);
-        Assert.Equal("Finished", (string?)engine[0]["Status"]);
-        Assert.Equal("Finished", (string?)engine[0]["SubStatus"]);
+        Assert.Equal("Running", (string?)engine[0]["Status"]);
+        Assert.NotEqual("Finished", (string?)engine[0]["SubStatus"]);
     }
 }

@@ -110,8 +110,15 @@ public static class InfrastructureServiceCollectionExtensions
         var definitionService = provider.GetRequiredService<Elsa.Workflows.Management.IWorkflowDefinitionService>();
         var definitionStore = provider.GetRequiredService<Elsa.Workflows.Runtime.IWorkflowDefinitionStorePopulator>();
         var serializer = provider.GetRequiredService<Elsa.Workflows.Management.IWorkflowSerializer>();
+        var instanceManager = provider.GetRequiredService<Elsa.Workflows.Management.IWorkflowInstanceManager>();
         var logger = provider.GetRequiredService<ILogger<ElsaWorkflowEngineAdapter>>();
 
-        return new ElsaWorkflowEngineAdapter(runtime, definitionService, definitionStore, serializer, logger);
+        return new ElsaWorkflowEngineAdapter(
+            runtime,
+            definitionService,
+            definitionStore,
+            instanceManager,
+            serializer,
+            logger);
     }
 }

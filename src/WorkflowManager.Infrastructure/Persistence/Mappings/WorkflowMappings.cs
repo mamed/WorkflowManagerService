@@ -55,6 +55,7 @@ internal static class WorkflowMappings
             EngineInstanceId = instance.EngineInstanceId,
             OverdueReportedAtUtc = instance.OverdueReportedAtUtc,
             RowVersion = instance.RowVersion,
+            PendingDrive = instance.PendingDrive.ToColumn(),
         };
 
     public static WorkflowInstance ToDomain(this WorkflowInstanceEntity entity) =>
@@ -75,7 +76,8 @@ internal static class WorkflowMappings
             entity.DueAtUtc,
             entity.EngineInstanceId,
             entity.OverdueReportedAtUtc,
-            entity.RowVersion);
+            entity.RowVersion,
+            entity.PendingDrive.FromColumn());
 
     public static CheckpointEntity ToEntity(this Checkpoint checkpoint) =>
         new()

@@ -1,6 +1,7 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
+using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -54,7 +55,7 @@ public sealed record RejectTaskResponse(Guid ApprovalTaskId, ApprovalStatus Stat
 public sealed class RejectTaskHandler(
     IApprovalRepository approvalRepository,
     IWorkflowRepository repository,
-    IWorkflowEngineAdapter engine,
+    EngineDriveCoordinator drives,
     ApprovalAssigneePolicy assigneePolicy,
     IActorContext actorContext,
     IClock clock,
@@ -98,10 +99,6 @@ public sealed class RejectTaskHandler(
                 clock.UtcNow);
         }
 
-        // The engine's workflow waits for the platform's steps, and those steps are not
-        // coming: without this the engine's workflow would run for ever.
-        await engine.CancelAsync(instance, instance.FailureReason, cancellationToken);
-
         // The failure raised its own event; it goes out with the state change.
         await outbox.PublishAsync(
             instance,
@@ -110,8 +107,16 @@ public sealed class RejectTaskHandler(
             clock.UtcNow,
             cancellationToken);
 
+        // The engine's workflow waits for the platform's steps, and those steps are not
+        // coming: without this the engine's workflow would run for ever. The workflow of
+        // the engine is stopped after the decision of the platform is committed.
         await approvalRepository.SaveAsync(task, cancellationToken);
         await repository.SaveInstanceAsync(instance, cancellationToken);
+
+        await drives.DriveAsync(
+            instance,
+            PendingEngineDrive.Stop(instance.FailureReason, clock.UtcNow),
+            cancellationToken);
 
         return new RejectTaskResponse(task.Id, task.Status, instance.Id, instance.Status);
     }
