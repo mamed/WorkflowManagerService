@@ -785,6 +785,14 @@ public class WorkflowUseCaseTests
         // a workflow that will not run on is a gate nobody may act on any more.
         Assert.Equal(ApprovalStatus.Cancelled, host.Approvals.Tasks[task.Id].Status);
         Assert.Equal("The invoice was withdrawn.", host.Approvals.Tasks[task.Id].DecisionNotes);
+        // The end of the gate is reported like every other end: the clients keep a queue
+        // of the gates they may act on, and a gate nobody may act on any more has to
+        // leave it.
+        var reported = Assert.Single(
+            host.Outbox.Messages,
+            message => message.MessageType == nameof(ApprovalDecidedEvent));
+
+        Assert.Contains(task.Id.ToString(), reported.Payload, StringComparison.Ordinal);
     }
 
     [Fact]

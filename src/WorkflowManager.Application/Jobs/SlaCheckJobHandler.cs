@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Jobs;
@@ -24,7 +23,7 @@ namespace WorkflowManager.Application.Jobs;
 /// </remarks>
 public sealed class SlaCheckJobHandler(
     IWorkflowRepository repository,
-    IServiceScopeFactory scopeFactory,
+    IJobItemScopeFactory itemScopes,
     IClock clock)
     : IPlatformInternalJobHandler
 {
@@ -82,17 +81,22 @@ public sealed class SlaCheckJobHandler(
     /// of the store, so a workflow whose write fails would leave that state behind it and
     /// every workflow behind it would fail with it. A scope of its own keeps the failure
     /// of one workflow to that workflow.
+    ///
+    /// The list of the round is read in the scope of the round and the write of the
+    /// workflow in the scope of the workflow: the two see different snapshots, and the
+    /// write of a workflow that was changed in the meantime is refused by the token of
+    /// the row.
     /// </remarks>
     private async Task ReportAsync(
         WorkflowInstance instance,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
+        await using var item = itemScopes.Create();
 
-        var scopedRepository = scope.ServiceProvider.GetRequiredService<IWorkflowRepository>();
-        var outbox = scope.ServiceProvider.GetRequiredService<DomainEventOutbox>();
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var scopedRepository = item.Resolve<IWorkflowRepository>();
+        var outbox = item.Resolve<DomainEventOutbox>();
+        var unitOfWork = item.Resolve<IUnitOfWork>();
 
         await outbox.PublishAsync(
             instance,

@@ -231,6 +231,7 @@ public sealed class FakeApprovalRepository : IApprovalRepository
         string.Equals(owner, tenantId, StringComparison.Ordinal);
 
     public Task<IReadOnlyList<ApprovalTask>> ListPendingByInstanceAsync(
+        string tenantId,
         Guid instanceId,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values

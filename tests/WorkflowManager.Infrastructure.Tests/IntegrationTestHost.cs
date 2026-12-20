@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Persistence;
@@ -47,6 +48,7 @@ public sealed class IntegrationTestHost : IDisposable
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<DomainEventOutbox>();
+        services.AddScoped<IJobItemScopeFactory, JobItemScopeFactory>();
         services.AddScoped<DatabaseMigrator>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAuditReader, AuditReader>();

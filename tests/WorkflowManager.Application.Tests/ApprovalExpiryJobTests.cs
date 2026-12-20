@@ -57,7 +57,7 @@ public class ApprovalExpiryJobTests
         // The clock of the test is an hour after the deadline of the gate.
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
@@ -120,7 +120,7 @@ public class ApprovalExpiryJobTests
 
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
@@ -157,7 +157,7 @@ public class ApprovalExpiryJobTests
 
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
@@ -207,7 +207,7 @@ public class ApprovalExpiryJobTests
 
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         // The round reports the failure...
@@ -252,7 +252,7 @@ public class ApprovalExpiryJobTests
 
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         // The round reports the failure of the first gate...
@@ -279,7 +279,7 @@ public class ApprovalExpiryJobTests
 
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(

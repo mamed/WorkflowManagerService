@@ -57,7 +57,7 @@ public class SlaCheckJobTests
         // hour after it began.
         var handler = new SlaCheckJobHandler(
             host.Workflows,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(
@@ -83,7 +83,7 @@ public class SlaCheckJobTests
 
         var handler = new SlaCheckJobHandler(
             host.Workflows,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
@@ -107,7 +107,7 @@ public class SlaCheckJobTests
 
         var handler = new SlaCheckJobHandler(
             host.Workflows,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
@@ -137,7 +137,7 @@ public class SlaCheckJobTests
 
         var handler = new SlaCheckJobHandler(
             host.Workflows,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         // The round reports the failure...
@@ -166,7 +166,7 @@ public class SlaCheckJobTests
 
         var handler = new SlaCheckJobHandler(
             host.Workflows,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         // The round reports the failure of the first workflow...
@@ -194,7 +194,7 @@ public class SlaCheckJobTests
 
         var handler = new SlaCheckJobHandler(
             host.Workflows,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(
@@ -215,7 +215,7 @@ public class SlaCheckJobTests
         // The clock of the test is the moment the workflow began: it is not due yet.
         var handler = new SlaCheckJobHandler(
             host.Workflows,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new FakeClock(Now));
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);

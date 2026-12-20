@@ -189,6 +189,16 @@ public class CancelWorkflowTests : IClassFixture<ApiFactory>, IAsyncLifetime
             $"""select "Status" from workflow_mgr.approval_tasks where "Id" = '{taskId}';""");
 
         Assert.Equal("Cancelled", tasks[0]["Status"]);
+
+        // The end of the gate is reported like every other end: the clients keep a queue
+        // of the gates they may act on, and a gate nobody may act on any more has to
+        // leave it.
+        var messages = _factory.Query(
+            $"""select "MessageType" from workflow_mgr.outbox_messages where "Payload"::text like '%{taskId}%';""");
+
+        Assert.Contains(
+            messages,
+            message => (string)message["MessageType"]! == "ApprovalDecidedEvent");
     }
 
     /// <summary>

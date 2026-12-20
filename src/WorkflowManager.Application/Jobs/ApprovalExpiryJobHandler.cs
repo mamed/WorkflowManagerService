@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Jobs;
@@ -24,7 +23,7 @@ namespace WorkflowManager.Application.Jobs;
 /// </remarks>
 public sealed class ApprovalExpiryJobHandler(
     IApprovalRepository approvalRepository,
-    IServiceScopeFactory scopeFactory,
+    IJobItemScopeFactory itemScopes,
     IClock clock)
     : IPlatformInternalJobHandler
 {
@@ -80,19 +79,23 @@ public sealed class ApprovalExpiryJobHandler(
     /// the store, so a gate whose write fails would leave that state behind it and every
     /// gate behind it would fail with it. A scope of its own keeps the failure of one gate
     /// to that gate.
+    ///
+    /// The list of the round is read in the scope of the round and the write of the gate
+    /// in the scope of the gate: the two see different snapshots, and the write of a gate
+    /// that was decided in the meantime is refused by the token of the row.
     /// </remarks>
     private async Task ExpireAsync(
         ApprovalTask task,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        await using var scope = scopeFactory.CreateAsyncScope();
+        await using var item = itemScopes.Create();
 
-        var scopedApprovals = scope.ServiceProvider.GetRequiredService<IApprovalRepository>();
-        var scopedWorkflows = scope.ServiceProvider.GetRequiredService<IWorkflowRepository>();
-        var engine = scope.ServiceProvider.GetRequiredService<IWorkflowEngineAdapter>();
-        var outbox = scope.ServiceProvider.GetRequiredService<DomainEventOutbox>();
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var scopedApprovals = item.Resolve<IApprovalRepository>();
+        var scopedWorkflows = item.Resolve<IWorkflowRepository>();
+        var engine = item.Resolve<IWorkflowEngineAdapter>();
+        var outbox = item.Resolve<DomainEventOutbox>();
+        var unitOfWork = item.Resolve<IUnitOfWork>();
 
         var instance = await scopedWorkflows.GetInstanceAsync(task.InstanceId, cancellationToken);
 

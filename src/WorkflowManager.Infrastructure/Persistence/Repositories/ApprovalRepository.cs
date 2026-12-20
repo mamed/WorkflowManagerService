@@ -71,14 +71,18 @@ public sealed class ApprovalRepository(WorkflowManagerDbContext context) : IAppr
     }
 
     public async Task<IReadOnlyList<ApprovalTask>> ListPendingByInstanceAsync(
+        string tenantId,
         Guid instanceId,
         CancellationToken cancellationToken)
     {
         // The gates of one workflow that wait for a decision: the workflow that is
-        // cancelled ends them all the same.
+        // cancelled ends them all the same. A gate carries no tenant of its own, so the
+        // instance it waits on carries it.
         var entities = await context.ApprovalTasks
             .AsNoTracking()
             .Where(task => task.InstanceId == instanceId && task.Status == nameof(ApprovalStatus.Pending))
+            .Where(task => context.WorkflowInstances.Any(
+                instance => instance.Id == task.InstanceId && instance.TenantId == tenantId))
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();

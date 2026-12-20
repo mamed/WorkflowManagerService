@@ -45,7 +45,7 @@ public class SlaCheckJobIntegrationTests
 
         var handler = new SlaCheckJobHandler(
             repository,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
@@ -105,7 +105,7 @@ public class SlaCheckJobIntegrationTests
 
         var handler = new SlaCheckJobHandler(
             repository,
-            host.Get<IServiceScopeFactory>(),
+            host.Get<IJobItemScopeFactory>(),
             new LateClock());
 
         // The round reports the failure of the first workflow...

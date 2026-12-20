@@ -169,6 +169,33 @@ public class ApprovalTaskTests
     }
 
     [Fact]
+    public void A_cancelled_gate_carries_the_reason_the_time_and_the_tenant()
+    {
+        var task = ApprovalTask.Request(
+            Guid.NewGuid(),
+            stepKey: "signoff",
+            assignedUserId: "user-2",
+            assignedGroupId: null,
+            createdAtUtc: Now,
+            expiresAtUtc: null);
+
+        task.Cancel("the workflow was cancelled", Now.AddMinutes(5), TenantId, CorrelationId);
+
+        Assert.Equal(ApprovalStatus.Cancelled, task.Status);
+        Assert.Equal("the workflow was cancelled", task.DecisionNotes);
+        Assert.Equal(Now.AddMinutes(5), task.DecidedAtUtc);
+
+        // The end of the gate is reported like every other end: the clients keep a queue
+        // of the gates they may act on.
+        var decided = Assert.IsType<ApprovalDecidedEvent>(Assert.Single(task.DomainEvents));
+
+        Assert.Equal(TenantId, decided.TenantId);
+        Assert.Equal(CorrelationId, decided.CorrelationId);
+        Assert.Equal(ApprovalStatus.Cancelled, decided.Status);
+        Assert.Equal(task.Id, decided.ApprovalTaskId);
+    }
+
+    [Fact]
     public void A_gate_is_handed_on_and_keeps_waiting()
     {
         var task = ApprovalTask.Request(
