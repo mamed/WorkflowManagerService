@@ -95,6 +95,12 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
 
         builder.UseSetting("ConnectionStrings:WorkflowManager", _connectionString);
+
+        // The logs of the host are written into the database of the tests and not into
+        // the one of the deployment: the configuration of the development names a
+        // database of its own, and a test that wrote its logs there would fill the
+        // trail of a stack it does not own.
+        builder.UseSetting("ConnectionStrings:WorkflowManagerLogs", _connectionString);
         builder.UseSetting("Authentication:SigningKey", SigningKey);
         builder.UseSetting("Authentication:RequireHttpsMetadata", "false");
         builder.UseSetting("Cors:AllowedOrigins:0", "https://portal.example.test");

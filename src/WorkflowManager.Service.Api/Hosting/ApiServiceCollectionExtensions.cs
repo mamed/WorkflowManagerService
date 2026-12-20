@@ -56,7 +56,11 @@ public static class ApiServiceCollectionExtensions
 
         // The trail of the platform may live in a database of its own: the sink, the store
         // of the logs and the job that brings their table up all talk to that database.
-        var logConnectionString = configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString;
+        // A deployment that does not name one keeps the logs next to the data of the
+        // platform - an empty name is no name.
+        var logConnectionString = DiagnosticLogConnection
+            .Resolve(connectionString, configuration.GetConnectionString("WorkflowManagerLogs"))
+            .ConnectionString;
 
         // The rate limit is read once, when the host starts, and not per request: a limit
         // that is not a number of permits is a mistake of the deployment, and the host

@@ -64,7 +64,7 @@
 
 ## Executive Summary
 
-`WorkflowManagerService` implements a disciplined Clean Architecture and SOA workflow platform on `.NET 10`, with a passing Release build (0 warnings) and 213 passing unit/architecture tests across 5 non-DB suites. Core architecture boundaries are strictly enforced by `NetArchTest` rules, and the Elsa 3.5 / Hangfire / transactional outbox / compensation design shows strong engineering rigor. However, static inspection identified 17 confirmed defects—most critically: global primary keys in `users`/`groups` and tenantless `user_roles` permitting cross-tenant group overwrite and role leakage during OIDC sync (`F-001`), raw OIDC bearer tokens serialized into browser HTML via Blazor `PersistentComponentState` (`F-002`), missing `MudBlazor.min.js` breaking portal controls (`F-003`), EF Core `ChangeTracker` poisoning across batch job loops (`F-004`), and orphaned `ApprovalTask`s on workflow cancellation (`F-005`). A fault-injection test against a disposable PostgreSQL instance confirmed an 18th defect at runtime (`F-018`): the engine and the platform can disagree about a workflow that has been approved. A runtime probe of the log sink confirmed a 19th (`F-019`): a least-privilege log role loses every diagnostic log silently, and the live log table already holds 648,812 rows and 812 MB after three days with no retention. PostgreSQL integration suites were run against the disposable container of `T-001` only; the live local stack on port `5432` was never touched.
+`WorkflowManagerService` implements a disciplined Clean Architecture and SOA workflow platform on `.NET 10`, with a passing Release build (0 warnings) and 213 passing unit/architecture tests across 5 non-DB suites. Core architecture boundaries are strictly enforced by `NetArchTest` rules, and the Elsa 3.5 / Hangfire / transactional outbox / compensation design shows strong engineering rigor. However, static inspection identified 17 confirmed defects—most critically: global primary keys in `users`/`groups` and tenantless `user_roles` permitting cross-tenant group overwrite and role leakage during OIDC sync (`F-001`), raw OIDC bearer tokens serialized into browser HTML via Blazor `PersistentComponentState` (`F-002`), missing `MudBlazor.min.js` breaking portal controls (`F-003`), EF Core `ChangeTracker` poisoning across batch job loops (`F-004`), and orphaned `ApprovalTask`s on workflow cancellation (`F-005`). A fault-injection test against a disposable PostgreSQL instance confirmed an 18th defect at runtime (`F-018`): the engine and the platform can disagree about a workflow that has been approved. A runtime probe of the log sink confirmed a 19th (`F-019`): a least-privilege log role loses every diagnostic log silently, and the live log table already holds 648,812 rows and 812 MB after three days with no retention. The release of the remedy of `F-019` was red on the CI, and the run behind it confirmed a 20th defect (`F-020`): the connection of the diagnostic logs was resolved with a null check, so a deployment that names no database for the logs does not start, and the host of the tests wrote its trail into the log table of the live stack. PostgreSQL integration suites were run against the disposable container of `T-001` only; the live local stack on port `5432` was never touched.
 
 ---
 
@@ -497,9 +497,24 @@ Confirmed security and isolation weaknesses:
 
 ---
 
+### [F-020] The log connection of the deployment and of the tests is not the connection the host writes to
+- Category: Operations and Delivery
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Service.Api/Hosting/ApiServiceCollectionExtensions.cs:59`; `src/WorkflowManager.Service.Api/appsettings.json:4-5`; `src/WorkflowManager.Service.Api/appsettings.Development.json:4-5`; `tests/WorkflowManager.Service.Api.Tests/ApiFactory.cs`; the run `50650662694` of the workflow `build` (PR #148), which failed with 92 of the 122 API tests
+- Observed fact: the connection of the logs was read as `configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString`. An **empty** value is not absent, and the configuration of the platform ships an empty value (`appsettings.json`); the host of the API therefore tried to open an empty connection string and could not start. The host of the tests took the connection of the configuration of the development, which names the database of the live stack (`localhost:5432`, `change-me-local-only`): the tests wrote their logs into the trail of a stack the tests do not own, and the CI - whose password is `ci-only-password` - saw a host that could not start at all.
+- Impact: a deployment that names no database for the logs does not start at all; the tests of the API fill the log table of the live stack; and the release that carried the remedy of `F-019` was red on the CI (92 of the 122 API tests failed with `28P01: password authentication failed for user "workflow_manager"`).
+- Root cause: the connection of the logs was resolved with a null check instead of a check for a value that can be used, and the host of the tests named the data of the platform but not its trail.
+- How verified: read the run `50650662694` of the workflow `build`; then reproduced it locally - the configuration of the development was given a password that does not authenticate (the CI's situation), and the API suite failed with the very same error; the same configuration with the fix in place passes the whole suite.
+- Remedy (implemented - `WM-79`): an empty name is no name - `DiagnosticLogConnection.Resolve` falls back to the connection of the platform when the deployment names no database for the logs, so a host never fails to start over the empty value the configuration ships. The host of the tests names the database of the tests (`ConnectionStrings:WorkflowManagerLogs`), so the tests write their trail into the database they own and not into the one of a stack they do not. The CI names the database of the logs as well, the way the compose stack does.
+- Runtime validation of the remedy: **Executed** against the disposable PostgreSQL of `T-001` (`Host=localhost;Port=5444`). With the configuration of the development given a password that does not authenticate, the whole API suite passes (124 tests), and the log table of the live stack does not grow any more - the rows land in `workflow_manager_api_test.workflow_mgr.logs` (8,209 rows) instead. Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test -c Release` → **Passed** (504 tests, 0 failed).
+
+---
+
 ## Unverified Hypotheses
 
-_None: every finding of this assessment (F-001 … F-019) has been confirmed by inspection or by a runtime probe._
+_None: every finding of this assessment (F-001 … F-020) has been confirmed by inspection or by a runtime probe._
 
 ---
 
