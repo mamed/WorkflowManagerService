@@ -45,10 +45,14 @@ public sealed class AclAuthorizationService(
             roles.Select(role => role.RoleId),
             StringComparer.Ordinal);
 
-        var domainList = await BuildDomainListAsync(request, cancellationToken);
+        var domainList = await BuildDomainListAsync(request, domainChain, cancellationToken);
         if (domainList is not null)
         {
-            domainChain = [.. domainChain, domainList];
+            // The entries of an upper system belong to the resource's own level, so they
+            // come before the persisted lists of that level. A persisted list that opts
+            // out of its parent ends the walk of the chain - and it must not end it
+            // before the entries of the upper system have been read.
+            domainChain = [domainList, .. domainChain];
         }
 
         return PermissionEvaluator.Evaluate(request, platformChain, domainChain, memberships, roleIds);
@@ -56,6 +60,7 @@ public sealed class AclAuthorizationService(
 
     private async Task<AccessControlList?> BuildDomainListAsync(
         PermissionRequest request,
+        IReadOnlyList<AccessControlList> persistedDomainChain,
         CancellationToken cancellationToken)
     {
         var query = new DomainAclQuery
@@ -79,12 +84,25 @@ public sealed class AclAuthorizationService(
             return null;
         }
 
+        // The list of the upper system sits on the resource's own level. When a
+        // persisted list sits there as well, that level keeps its own rule of
+        // inheritance - a list that opts out of its parent still ends the walk above
+        // it. When the list of the upper system is alone on its level, it does not end
+        // the walk: the lists of the parents are still consulted, as they were before.
+        var sharesLevelWithPersistedList = persistedDomainChain.Any(list =>
+            string.Equals(list.ResourceType, request.ResourceType, StringComparison.Ordinal) &&
+            string.Equals(list.ResourceId, request.ResourceId, StringComparison.Ordinal));
+
+        var inheritance = sharesLevelWithPersistedList
+            ? InheritanceMode.Explicit
+            : InheritanceMode.Hierarchical;
+
         var list = AccessControlList.Create(
             request.ResourceType,
             request.ResourceId,
             request.TenantId,
             ResourceScope.Domain,
-            InheritanceMode.Explicit);
+            inheritance);
 
         foreach (var entry in entries)
         {
