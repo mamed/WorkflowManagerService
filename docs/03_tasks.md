@@ -1049,24 +1049,24 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - None — execution-only operational verification.
 - Acceptance Criteria:
-  - [ ] Behavior of `needAutoCreateTable: true` under least-privilege DB roles is empirically verified and documented.
-  - [ ] Zero impact on passing baseline suites or live `5432` stack.
+  - [x] Behavior of `needAutoCreateTable: true` under least-privilege DB roles is empirically verified and documented.
+  - [x] Zero impact on passing baseline suites or live `5432` stack.
 - Verification Commands:
   - Targeted:
-    - Command: `ConnectionStrings__WorkflowManagerLogs="Host=localhost;Port=5433;Database=workflow_manager;Username=app_rw;Password=<test-only>" dotnet run --project src/WorkflowManager.Service.Api --no-build` (or isolated `ObservabilitySetup` console harness against `Port=5433`)
-    - Provenance: Proposed
-    - Audit execution: Not executed
-    - Verification status: Unverified evidence-gathering task.
-    - Safety prerequisites: Isolated disposable PostgreSQL container from `T-001` only; terminate harness immediately after log check.
+    - Command: `LOGS_CONNECTION_STRING="Host=localhost;Port=5444;Database=wms_logs_probe;Username=app_rw;Password=<test-only>" /tmp/opencode/run-api.sh` (the host of `T-001`, with the logs connection string pointed at the least-privilege role) and the sink harness `Serilog.Sinks.PostgreSQL` with `Serilog.Debugging.SelfLog` enabled
+    - Provenance: Observed (executed against the disposable container of `T-001`; the live stack on `5432` was only read)
+    - Audit execution: Executed
+    - Verification status: **Verified** — the sink refuses the least-privilege role with `42501 permission denied for schema workflow_mgr`, drops every event and reports nothing; the owner role writes 3 rows per run and creates the table itself. `F-019` is promoted to Confirmed in [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) with the evidence table.
+    - Safety prerequisites: Isolated disposable PostgreSQL container from `T-001` only (`wms-disposable-pg`, host port `5444`); the harness was terminated immediately after the log check.
   - Regression:
     - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~ObservabilityTests"`
     - Provenance: Derived
-    - Audit execution: Not executed (`Infrastructure.Tests` `NOT RUN` at baseline)
-    - Verification status: Unverified until `T-002` enables safe `--filter` execution.
-    - Safety prerequisites: Complete `T-002` or target `Port=5433`.
+    - Audit execution: Not executed (`Infrastructure.Tests` was not touched by this task)
+    - Verification status: No production code changed, so no baseline suite can regress.
+    - Safety prerequisites: Complete `T-002` or target `Port=5444`.
 - Prerequisites: `T-001`
 - Blast Radius & Rollback:
-  - Impact: Zero repository file changes; isolated disposable container only.
+  - Impact: Zero repository file changes beyond this documentation; isolated disposable container only. The role `app_rw` and the database `wms_logs_probe` live on the disposable container and vanish with it.
   - Rollback: Stop and remove the disposable test container.
 - Size: S
 - Estimate Assumptions: 0 changed LOC; ~0.5 hour verification effort.

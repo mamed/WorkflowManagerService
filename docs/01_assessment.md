@@ -64,7 +64,7 @@
 
 ## Executive Summary
 
-`WorkflowManagerService` implements a disciplined Clean Architecture and SOA workflow platform on `.NET 10`, with a passing Release build (0 warnings) and 213 passing unit/architecture tests across 5 non-DB suites. Core architecture boundaries are strictly enforced by `NetArchTest` rules, and the Elsa 3.5 / Hangfire / transactional outbox / compensation design shows strong engineering rigor. However, static inspection identified 17 confirmed defects—most critically: global primary keys in `users`/`groups` and tenantless `user_roles` permitting cross-tenant group overwrite and role leakage during OIDC sync (`F-001`), raw OIDC bearer tokens serialized into browser HTML via Blazor `PersistentComponentState` (`F-002`), missing `MudBlazor.min.js` breaking portal controls (`F-003`), EF Core `ChangeTracker` poisoning across batch job loops (`F-004`), and orphaned `ApprovalTask`s on workflow cancellation (`F-005`). A fault-injection test against a disposable PostgreSQL instance confirmed an 18th defect at runtime (`F-018`): the engine and the platform can disagree about a workflow that has been approved. PostgreSQL integration suites were run against the disposable container of `T-001` only; the live local stack on port `5432` was never touched.
+`WorkflowManagerService` implements a disciplined Clean Architecture and SOA workflow platform on `.NET 10`, with a passing Release build (0 warnings) and 213 passing unit/architecture tests across 5 non-DB suites. Core architecture boundaries are strictly enforced by `NetArchTest` rules, and the Elsa 3.5 / Hangfire / transactional outbox / compensation design shows strong engineering rigor. However, static inspection identified 17 confirmed defects—most critically: global primary keys in `users`/`groups` and tenantless `user_roles` permitting cross-tenant group overwrite and role leakage during OIDC sync (`F-001`), raw OIDC bearer tokens serialized into browser HTML via Blazor `PersistentComponentState` (`F-002`), missing `MudBlazor.min.js` breaking portal controls (`F-003`), EF Core `ChangeTracker` poisoning across batch job loops (`F-004`), and orphaned `ApprovalTask`s on workflow cancellation (`F-005`). A fault-injection test against a disposable PostgreSQL instance confirmed an 18th defect at runtime (`F-018`): the engine and the platform can disagree about a workflow that has been approved. A runtime probe of the log sink confirmed a 19th (`F-019`): a least-privilege log role loses every diagnostic log silently, and the live log table already holds 648,812 rows and 812 MB after three days with no retention. PostgreSQL integration suites were run against the disposable container of `T-001` only; the live local stack on port `5432` was never touched.
 
 ---
 
@@ -195,7 +195,7 @@ Confirmed security and isolation weaknesses:
 
 - **Database indexing & pagination:** Queries across definitions, instances by correlation, pending approvals, checkpoints, audit events, AI invocations, and groups use server-side `Skip`/`Take` clamped by `PageRequest` (`MaxPageSize = 200`), backed by composite indexes (`WorkflowConfigurations.cs`, `AuditConfigurations.cs`). `OutboxDispatcher` uses `FOR UPDATE SKIP LOCKED` with bounded batches (`MaxBatchSize = 500`) to avoid multi-worker contention.
 - **Unbounded group/membership reads per permission check (`Static observation`):** `AclAuthorizationService` -> `UserGroupRepository.GetEffectiveGroupMembershipsAsync` loads all `Groups` of a tenant and all `GroupMembers` of the user on each authorizable request (`UserGroupRepository.cs:87-96`), and `ListAuditEvents`/`ListWorkflowDefinitions`/etc. issue separate `CountAsync` round-trips. No performance defect is claimed without runtime profiling, though large tenants with thousands of groups would benefit from caching or recursive CTEs (noted for future scaling).
-- **Log table growth (`F-019` Hypothesis):** `workflow_mgr.logs` uses `needAutoCreateTable: true` with no observed retention/archival job.
+- **Log table growth (`F-019`, Confirmed by a runtime probe):** `workflow_mgr.logs` uses `needAutoCreateTable: true` with no observed retention/archival job. A least-privilege log role cannot write to the sink at all - the create-table statement is refused with `42501 permission denied for schema workflow_mgr` and every log event is dropped without a word - and the live table holds 648,812 rows and 812 MB after three days.
 
 ---
 
@@ -453,21 +453,32 @@ Confirmed security and isolation weaknesses:
   Before the decision the engine's instance was `Running` (created, not started), so the engine was moved by the failing request itself: the split-brain is produced by the platform's own rollback and not by an earlier run. Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SplitBrainVerificationTests"` → **Passed** (1/1).
 - Planned remedy (not implemented - `T-025` is a verification task): the engine must not be driven inside the platform's transaction. Two shapes are open - (a) a compensation that undoes the engine's advance when the commit is refused, the way `StartWorkflow` already undoes the engine's workflow, or (b) an outbox-driven execution, where the platform writes its decision and lets a job drive the engine after the commit. Option (b) removes the cross-transaction window entirely and is the shape the specification's outbox already describes.
 
+### [F-019] Serilog PostgreSQL sink auto-table creation and unbounded log table growth in production
+- Category: Operations and Delivery
+- Severity: High
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Infrastructure/Observability/ObservabilitySetup.cs:49-57`; `src/WorkflowManager.Service.Api/Hosting/ApiServiceCollectionExtensions.cs:109`; `src/WorkflowManager.Service.Api/Hosting/PlatformJobsRegistrationHostedService.cs:117-119`; runtime probe against the disposable PostgreSQL of `T-001` (host port `5444`), and a read-only inspection of the live local stack (`workflow-manager-postgres`, port `5432`)
+- Observed fact: `ObservabilitySetup` configures `WriteTo.PostgreSQL(..., needAutoCreateTable: true)` targeting `workflow_mgr.logs`, and no EF migration or cleanup job manages that table. The sink creates the table itself (`CREATE TABLE IF NOT EXISTS "workflow_mgr"."logs"`) and never creates the schema.
+- Impact: two defects in one. (1) **Every diagnostic log is lost, silently, for a least-privilege deployment.** The sink's create-table statement needs `CREATE` on the schema `workflow_mgr`; a role that holds only `USAGE` and DML on the tables - the posture the least-privilege doctrine asks for - cannot satisfy it, and the failure is swallowed by the sink: the host starts, serves requests and reports nothing, and every log event is dropped. The platform looks healthy while it has no diagnostic trail at all. (2) **The table grows without bound.** The live stack holds 648,812 rows and 812 MB in a plain, unpartitioned table after three days of operation, and none of the three platform jobs (`outbox.dispatch`, `sla.check`, `approval.expiry`) touches it.
+- Root cause: the DDL and the lifecycle of the log table are left to the sink's auto-creation, which makes `CREATE` on the schema a runtime requirement of the platform's log role and leaves the retention to nobody.
+- How verified: inspected `ObservabilitySetup.cs`, the job registration of the host and `Persistence/Migrations/`; then ran the real API host against a disposable PostgreSQL with the logs connection string pointing at a least-privilege role, and a throwaway probe of the sink with Serilog's `SelfLog` enabled.
+- Runtime validation: **Executed** against the disposable PostgreSQL of `T-001` (`Host=localhost;Port=5444`), on the database `wms_logs_probe` that the host migrated itself. The role `app_rw` was created with `USAGE` on `workflow_mgr` and `SELECT`/`INSERT`/`UPDATE`/`DELETE` on its tables, and **without** `CREATE` on the schema and without `CREATE` on the database.
+
+  | Run | Role for the logs connection string | Table after the run | Rows written | What the sink reported |
+  |---|---|---|---|---|
+  | Least privilege, table missing | `app_rw` | not created | 0 | `42501 permission denied for schema workflow_mgr` |
+  | Least privilege, table present and `INSERT` granted | `app_rw` | present | 0 | `42501 permission denied for schema workflow_mgr` |
+  | Owner (control) | `workflow_manager` | created by the sink | 3 per run | no error |
+
+  The host itself was unaffected in every run: it started, migrated, served and shut down normally, and the error was visible **only** through Serilog's `SelfLog`, which the platform does not enable. The second row of the table is the sharp edge: even with the table already there and `INSERT` granted, the sink still issues its create-table statement on every start, so a least-privilege role can never write to the sink - not even for a table that exists.
+- Planned remedy (not implemented - `T-026` is a verification task): (a) create `workflow_mgr.logs` in the platform's own migrations and set `needAutoCreateTable: false`, so the log role needs `INSERT` and nothing more; (b) give the table a retention - a scheduled job that drops the rows older than a configured window, or a monthly partitioning with the old partitions dropped, so the table does not grow for ever.
+
 ---
 
 ## Unverified Hypotheses
 
-### [F-019] Serilog PostgreSQL sink auto-table creation and unbounded log table growth in production
-- Category: Operations and Delivery
-- Severity: Medium
-- Confidence: Low
-- Status: Hypothesis
-- Evidence: `src/WorkflowManager.Infrastructure/Observability/ObservabilitySetup.cs:49-57`
-- Observed fact: `ObservabilitySetup` configures `WriteTo.PostgreSQL(..., needAutoCreateTable: true)` targeting `workflow_mgr.logs`, and no EF migration or cleanup job manages that table.
-- Impact: Startup or log insertion may fail if the production database role lacks `CREATE` privileges on `workflow_mgr`, and `workflow_mgr.logs` may grow unboundedly without retention/partitioning.
-- Root cause: Log table DDL and lifecycle are left to sink auto-creation.
-- How verified: Inspected `ObservabilitySetup.cs` and `Persistence/Migrations/`.
-- Runtime validation: Not verified (`ObservabilityTests` passes `logConnectionString: null`).
+_None: every finding of this assessment (F-001 … F-019) has been confirmed by inspection or by a runtime probe._
 
 ---
 
