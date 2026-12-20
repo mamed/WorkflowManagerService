@@ -64,7 +64,7 @@
 
 ## Executive Summary
 
-`WorkflowManagerService` implements a disciplined Clean Architecture and SOA workflow platform on `.NET 10`, with a passing Release build (0 warnings) and 213 passing unit/architecture tests across 5 non-DB suites. Core architecture boundaries are strictly enforced by `NetArchTest` rules, and the Elsa 3.5 / Hangfire / transactional outbox / compensation design shows strong engineering rigor. However, static inspection identified 17 confirmed defects—most critically: global primary keys in `users`/`groups` and tenantless `user_roles` permitting cross-tenant group overwrite and role leakage during OIDC sync (`F-001`), raw OIDC bearer tokens serialized into browser HTML via Blazor `PersistentComponentState` (`F-002`), missing `MudBlazor.min.js` breaking portal controls (`F-003`), EF Core `ChangeTracker` poisoning across batch job loops (`F-004`), and orphaned `ApprovalTask`s on workflow cancellation (`F-005`). PostgreSQL integration suites and container builds were safely marked `NOT RUN` against the live local stack.
+`WorkflowManagerService` implements a disciplined Clean Architecture and SOA workflow platform on `.NET 10`, with a passing Release build (0 warnings) and 213 passing unit/architecture tests across 5 non-DB suites. Core architecture boundaries are strictly enforced by `NetArchTest` rules, and the Elsa 3.5 / Hangfire / transactional outbox / compensation design shows strong engineering rigor. However, static inspection identified 17 confirmed defects—most critically: global primary keys in `users`/`groups` and tenantless `user_roles` permitting cross-tenant group overwrite and role leakage during OIDC sync (`F-001`), raw OIDC bearer tokens serialized into browser HTML via Blazor `PersistentComponentState` (`F-002`), missing `MudBlazor.min.js` breaking portal controls (`F-003`), EF Core `ChangeTracker` poisoning across batch job loops (`F-004`), and orphaned `ApprovalTask`s on workflow cancellation (`F-005`). A fault-injection test against a disposable PostgreSQL instance confirmed an 18th defect at runtime (`F-018`): the engine and the platform can disagree about a workflow that has been approved. PostgreSQL integration suites were run against the disposable container of `T-001` only; the live local stack on port `5432` was never touched.
 
 ---
 
@@ -172,7 +172,7 @@ Concrete structural issues observed:
 - **Definition duplicate/concurrency 500s (`F-014`):** `CreateWorkflowDefinitionHandler` and `UpdateWorkflowDefinitionHandler` do not handle unique constraint `(Key, TenantId, Version)` violations (`WorkflowConfigurations.cs:18`), returning `500 UnexpectedError` instead of `409 Conflict`.
 - **`AuditBehavior` edge failures (`F-009`):** `AuditBehavior.cs:32,90-101` throws `ArgumentException` when `actorContext.TenantId` is empty, and wraps post-commit `AuditWriter` failures inside the handler `catch` block into a 500 `AggregateException`.
 - **UI broken MudBlazor JS & incomplete Definitions page (`F-003`, `F-011`):** `App.razor` omits `MudBlazor.min.js`, and `Definitions.razor` lacks `CreateDefinitionAsync` and defaults payload to invalid `"{}"`.
-- **Cross-transaction Elsa boundary (`F-018` Hypothesis):** `ApproveTask`, `AdvanceWorkflowStep`, and `ResumeWorkflow` run `engine.ResumeAsync`/`AdvanceAsync` (Elsa's independent DbContexts) between `FlushAsync` and `UnitOfWork.CommitAsync` without compensation.
+- **Cross-transaction Elsa boundary (`F-018`, Confirmed by fault injection):** `ApproveTask`, `AdvanceWorkflowStep`, and `ResumeWorkflow` run `engine.ResumeAsync`/`AdvanceAsync` (Elsa's independent DbContexts) between `FlushAsync` and `UnitOfWork.CommitAsync` without compensation. A commit that fails after the engine ran leaves the engine's workflow `Finished` while the platform still waits for the decision that was never written.
 
 ---
 
@@ -432,21 +432,30 @@ Confirmed security and isolation weaknesses:
 - How verified: Inspected `PostgresFactAttribute.cs` and `TestDatabase.cs` in both test projects.
 - Runtime validation: Static only (`Infrastructure.Tests` and `Service.Api.Tests` marked `NOT RUN`).
 
----
-
-## Unverified Hypotheses
-
 ### [F-018] Cross-transaction split-brain between UnitOfWork and Elsa DbContexts on post-engine commit failure
 - Category: Correctness and Reliability
 - Severity: High
-- Confidence: Medium
-- Status: Hypothesis
-- Evidence: `src/WorkflowManager.Application/Approvals/ApproveTask.cs:107-115`; `src/WorkflowManager.Application/Workflows/AdvanceWorkflowStep.cs:152-186`; `src/WorkflowManager.Application/Workflows/ResumeWorkflow.cs:85-91`; `src/WorkflowManager.Infrastructure/Engines/Elsa/ElsaWorkflowEngineAdapter.cs:106-138`
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Application/Approvals/ApproveTask.cs:107-115`; `src/WorkflowManager.Application/Workflows/AdvanceWorkflowStep.cs:152-186`; `src/WorkflowManager.Application/Workflows/ResumeWorkflow.cs:85-91`; `src/WorkflowManager.Infrastructure/Engines/Elsa/ElsaWorkflowEngineAdapter.cs:106-138`; `tests/WorkflowManager.Service.Api.Tests/SplitBrainVerificationTests.cs`
 - Observed fact: Handlers flush platform mutations into an open `UnitOfWork` transaction, drive Elsa (`AdvanceAsync`/`ResumeAsync`), reconcile outcomes, and only then commit `UnitOfWork` in `UnitOfWorkBehavior` without `RequestCompensation`.
-- Impact: If `UnitOfWork.CommitAsync` fails after Elsa executes `RunInstanceAsync` (e.g., transient PostgreSQL disconnect or timeout), `UnitOfWork` rolls back platform state while Elsa's own tables keep the advanced/completed workflow state.
-- Root cause: Elsa 3.5 commits to its own persistence context independently of `WorkflowManagerDbContext`.
-- How verified: Inspected `ApproveTask.cs`, `AdvanceWorkflowStep.cs`, `ResumeWorkflow.cs`, `UnitOfWork.cs`, and `ElsaWorkflowEngineAdapter.cs`.
-- Runtime validation: Not verified (no fault-injection integration test executed).
+- Impact: If `UnitOfWork.CommitAsync` fails after Elsa executes `RunInstanceAsync` (e.g., transient PostgreSQL disconnect or timeout), `UnitOfWork` rolls back platform state while Elsa's own tables keep the advanced/completed workflow state. The platform then waits for a decision that was never written, while the engine has already run the workflow to its end: a later approval drives an engine instance that is over, and the clients of the tenant are told a wrong state.
+- Root cause: Elsa 3.5 commits to its own persistence context independently of `WorkflowManagerDbContext`, and the compensation mechanism (`RequestCompensation`) has no compensation registered for a request that drives the engine after the start.
+- How verified: Inspected `ApproveTask.cs`, `AdvanceWorkflowStep.cs`, `ResumeWorkflow.cs`, `UnitOfWork.cs`, and `ElsaWorkflowEngineAdapter.cs`; then ran a fault-injection test (`T-025`).
+- Runtime validation: **Executed** against the disposable PostgreSQL of `T-001` (`Host=localhost;Port=5444`). The test decorates the scoped `IUnitOfWork` of the host: `FlushAsync` passes through, `CommitAsync` throws once, after `ElsaWorkflowEngineAdapter.ResumeAsync` has run. The decision of the gate answered `500 UnexpectedError`, and the state of the two schemas afterwards was:
+
+  | Row | State after the failed commit | Expected without the fault |
+  |---|---|---|
+  | `workflow_mgr.workflow_instances.Status` | `WaitingForApproval` | `Completed` |
+  | `workflow_mgr.approval_tasks.Status` | `Pending` | `Approved` |
+  | `"Elsa"."WorkflowInstances".Status` / `SubStatus` | `Finished` / `Finished` | `Finished` / `Finished` |
+
+  Before the decision the engine's instance was `Running` (created, not started), so the engine was moved by the failing request itself: the split-brain is produced by the platform's own rollback and not by an earlier run. Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SplitBrainVerificationTests"` → **Passed** (1/1).
+- Planned remedy (not implemented - `T-025` is a verification task): the engine must not be driven inside the platform's transaction. Two shapes are open - (a) a compensation that undoes the engine's advance when the commit is refused, the way `StartWorkflow` already undoes the engine's workflow, or (b) an outbox-driven execution, where the platform writes its decision and lets a job drive the engine after the commit. Option (b) removes the cross-transaction window entirely and is the shape the specification's outbox already describes.
+
+---
+
+## Unverified Hypotheses
 
 ### [F-019] Serilog PostgreSQL sink auto-table creation and unbounded log table growth in production
 - Category: Operations and Delivery
