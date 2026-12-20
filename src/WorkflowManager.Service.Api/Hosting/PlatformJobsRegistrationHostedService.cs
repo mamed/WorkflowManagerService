@@ -121,6 +121,9 @@ public sealed class PlatformJobsRegistrationHostedService(
         var engineSyncBatchSize = configuration.GetValue(
             "Jobs:EngineSyncBatchSize",
             PlatformJobs.DefaultEngineSyncBatchSize);
+        var engineSyncMinimumDriveAge = configuration.GetValue(
+            "Jobs:EngineSyncMinimumDriveAgeSeconds",
+            EngineSyncJobHandler.DefaultMinimumDriveAgeSeconds);
 
         return
         [
@@ -128,7 +131,7 @@ public sealed class PlatformJobsRegistrationHostedService(
             (WorkflowJobNames.SlaCheck, token => jobs.ScheduleSlaCheckAsync(slaCron, slaBatchSize, token)),
             (WorkflowJobNames.ApprovalExpiry, token => jobs.ScheduleApprovalExpiryAsync(expiryCron, expiryBatchSize, token)),
             (WorkflowJobNames.LogRetention, token => jobs.ScheduleLogRetentionAsync(retentionCron, retentionDays, token)),
-            (WorkflowJobNames.EngineSync, token => jobs.ScheduleEngineSyncAsync(engineSyncCron, engineSyncBatchSize, token)),
+            (WorkflowJobNames.EngineSync, token => jobs.ScheduleEngineSyncAsync(engineSyncCron, engineSyncBatchSize, engineSyncMinimumDriveAge, token)),
         ];
     }
 

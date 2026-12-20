@@ -1,6 +1,6 @@
 # WorkflowManagerService — Atomic Implementation Backlog
 
-> **Status:** The 26 tasks of the backlog (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146, #147). The two confirmed findings the backlog left open have their own stories: **T-027** (the remedy of `F-019`, the table of the diagnostic logs) is merged into `develop` (PR #148); **T-028** (the remedy of `F-018`, the split-brain between the transaction of the platform and the one of the engine) is merged into `develop` (PR #149) and released into `master` (PR #150); **T-029** (the remedy of `F-020`, the connection of the diagnostic logs) is merged into `develop` (PR #151) and released into `master` (PR #152) - the story is `WM-79` and the issue is **Verified**.
+> **Status:** The 26 tasks of the backlog (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146, #147). The two confirmed findings the backlog left open have their own stories: **T-027** (the remedy of `F-019`, the table of the diagnostic logs) is merged into `develop` (PR #148); **T-028** (the remedy of `F-018`, the split-brain between the transaction of the platform and the one of the engine) is merged into `develop` (PR #149) and released into `master` (PR #150); **T-029** (the remedy of `F-020`, the connection of the diagnostic logs) is merged into `develop` (PR #151) and released into `master` (PR #152) - the story is `WM-79` and the issue is **Verified**; **T-030** (the remedy of `F-021`, the round that drives the engine again repairing a drive that is still in flight) is merged into `develop` and released into `master` - the story is `WM-82` and the issue is **Verified**.
 
 This backlog translates Planned recommendations from [02_recommendations.md](file:///home/fekry/Projects/WorkflowManagerService/docs/02_recommendations.md) and Confirmed/Hypothesis findings from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) into PR-sized atomic tasks. Every task was implemented on its own branch and merged behind the gate of the suite (`dotnet test`) and of the mechanical quality gate (`codecheck`); the acceptance criteria of a task are ticked when its verification ran, and the `Status` column of the index is the summary of them.
 
@@ -44,6 +44,7 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 | `T-027` | Implementation | Milestone 4 | `[F-019]` (remedy of the confirmed finding) | `T-026` | N/A | M | Validated |
 | `T-028` | Implementation | Milestone 4 | `[F-018]` (remedy of the confirmed finding) | `T-025` | N/A | L | Validated |
 | `T-029` | Implementation | Milestone 4 | `[F-020]` (remedy of the confirmed finding) | `T-027` | N/A | S | Validated |
+| `T-030` | Implementation | Milestone 4 | `[F-021]` (remedy of the confirmed finding) | `T-028` | N/A | S | Validated |
 
 *(Note: `Milestone 3: Structural Refactoring` is omitted because all structural refactoring work (`R-001`, `R-004`, `R-015`) resolves Critical/High/Enablement items sequenced in Milestone 1.)*
 
@@ -1202,3 +1203,38 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
   - Rollback: The rule of the connection is put back to a null check and the host of the tests names no database for its logs.
 - Size: S
 - Estimate Assumptions: ~0 changed LOC; ~2 hours of work.
+
+### [T-030] The round that drives the engine again leaves a drive that is still in flight to the request that asked for it (F-021)
+- Task Type: Implementation
+- Milestone: Milestone 4: Performance & Operational Maturity
+- Linked Findings & Recommendations: `F-021` (Confirmed by the run of the CI behind PR #156)
+- Protects: N/A
+- Objective: The round that drives the engine again repairs the drives that were abandoned, and it leaves the drives that are still in flight to the request that asked for them.
+- Files Affected:
+  - The round that drives the engine again (`src/WorkflowManager.Application/Jobs/EngineSyncJobHandler.cs`), which now reads the clock and leaves a young drive alone.
+  - The scheduling of the round (`src/WorkflowManager.Application/Jobs/PlatformJobs.cs` and `src/WorkflowManager.Service.Api/Hosting/PlatformJobsRegistrationHostedService.cs`), which carries the window in the payload of the job.
+  - The host of the tests (`tests/WorkflowManager.Service.Api.Tests/ApiFactory.cs`), which schedules the round with the cron that never fires.
+- Implementation Steps:
+  1. The record of an open drive carries the moment the platform asked for it, so the round can tell a drive that is in flight from a drive that was abandoned.
+  2. The round leaves a drive that is younger than the window of the deployment (`Jobs:EngineSyncMinimumDriveAgeSeconds`, two minutes by default) to the request that asked for it; an older drive is repaired as before.
+  3. The host of the tests schedules the round with the cron that never fires, like the other jobs of the platform.
+- Tests Added/Updated:
+  - The round that leaves a young drive alone and the window that the deployment may set (`tests/WorkflowManager.Application.Tests/EngineDriveTests.cs`).
+  - The round through the API (`tests/WorkflowManager.Service.Api.Tests/EngineDriveTests.cs`) and the scheduling of the round (`tests/WorkflowManager.Service.Api.Tests/PlatformJobsTests.cs`).
+- Acceptance Criteria:
+  - [x] The engine does not run a step twice because a round ran beside the request that asked for the drive.
+  - [x] A drive that was abandoned is still repaired by the round.
+  - [x] The Release build holds 0 warnings, `dotnet format --verify-no-changes` exits 0, and the whole suite passes against the disposable PostgreSQL of `T-001`.
+- Verification Commands:
+  - Targeted:
+    - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~EngineDrive"`
+    - Provenance: Derived
+    - Audit execution: Executed
+    - Verification status: **Verified** - the situation of the CI was reproduced locally (the round of the test host on the cron of the deployment): the API suite failed three times out of three before the fix and passes with it (three runs in a row). The whole suite passes: 508 tests passed, 0 failed (96 Core, 15 Contracts, 129 Application, 9 ArchTests, 22 UI.Web, 126 Service.Api, 111 Infrastructure). `codecheck .` reports 0 findings and `dotnet format --verify-no-changes --no-restore` exits 0.
+    - Safety prerequisites: Complete `T-001` or target `Port=5444`.
+- Prerequisites: `T-028`
+- Blast Radius & Rollback:
+  - Impact: A drive that was abandoned is repaired two minutes later than before, and the round no longer touches a workflow that a request is working on.
+  - Rollback: The window is set to zero (`Jobs:EngineSyncMinimumDriveAgeSeconds`), and the round repairs every drive it finds again.
+- Size: S
+- Estimate Assumptions: ~0 changed LOC; ~3 hours of work.

@@ -116,9 +116,16 @@ public class ApiFactory : WebApplicationFactory<Program>
         // tables: a job of the host would read and write them in the middle of a test,
         // and the test would see rows that belong to another one. The tests carry the
         // messages out themselves.
+        //
+        // Every job of the platform is idle here, and the round that drives the engine
+        // again is one of them: it reads the workflows whose drive of the engine is open
+        // and writes them, so a round that ran beside a test would take the row of a
+        // workflow away from the request that owns it - and the request would answer
+        // with a conflict.
         builder.UseSetting("Jobs:OutboxDispatchCron", IdleCron);
         builder.UseSetting("Jobs:SlaCheckCron", IdleCron);
         builder.UseSetting("Jobs:ApprovalExpiryCron", IdleCron);
+        builder.UseSetting("Jobs:EngineSyncCron", IdleCron);
 
         builder.ConfigureLogging(logging => logging
             .AddProvider(new ConsoleTestLoggerProvider())

@@ -64,6 +64,22 @@ public class EngineDriveTests
         host.Get<IEnumerable<IWorkflowJobHandler>>()
             .Single(handler => handler.JobName == WorkflowJobNames.EngineSync);
 
+    /// <summary>
+    /// Makes the drive of the platform old enough for the job to repair it.
+    /// </summary>
+    /// <remarks>
+    /// The job leaves a drive that was asked for a moment ago to the request that asked
+    /// for it: the request may still be driving the engine, and a job that drives the
+    /// engine again in the middle of that drive runs the step twice. A drive that is old
+    /// enough belongs to a request that is gone.
+    /// </remarks>
+    private static void AgeTheDrive(TestHost host)
+    {
+        var clock = (FakeClock)host.Get<IClock>();
+
+        clock.UtcNow += TimeSpan.FromMinutes(10);
+    }
+
     [Fact]
     public async Task The_decision_of_the_platform_is_committed_before_the_engine_is_driven()
     {
@@ -135,6 +151,8 @@ public class EngineDriveTests
         host.Engine.DriveFails = false;
         host.Engine.Calls.Clear();
 
+        AgeTheDrive(host);
+
         await SyncJob(host).ExecuteAsync(
             new Dictionary<string, string?> { ["batchSize"] = "10" },
             CancellationToken.None);
@@ -170,6 +188,8 @@ public class EngineDriveTests
         };
         host.Engine.Calls.Clear();
 
+        AgeTheDrive(host);
+
         await SyncJob(host).ExecuteAsync(
             new Dictionary<string, string?> { ["batchSize"] = "10" },
             CancellationToken.None);
@@ -202,11 +222,77 @@ public class EngineDriveTests
         host.Engine.State = null;
         host.Engine.Calls.Clear();
 
+        AgeTheDrive(host);
+
         await SyncJob(host).ExecuteAsync(
             new Dictionary<string, string?> { ["batchSize"] = "10" },
             CancellationToken.None);
 
         Assert.Null(host.Workflows.Instances[instanceId].PendingDrive);
         Assert.Equal(WorkflowStatus.Running, host.Workflows.Instances[instanceId].Status);
+    }
+
+    [Fact]
+    public async Task The_job_leaves_a_drive_that_was_asked_for_moments_ago_to_the_request_that_asked_for_it()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+
+        var instanceId = await StartInstanceAsync(host);
+        var gateId = await GateAsync(host, instanceId);
+
+        host.Engine.DriveFails = true;
+
+        await host.Dispatcher.SendAsync<ApproveTaskRequest, ApproveTaskResponse>(
+            new ApproveTaskRequest { ApprovalTaskId = gateId, Notes = "ok", TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        // The engine works again, but the request that asked for the drive may still be
+        // working on it.
+        host.Engine.DriveFails = false;
+        host.Engine.Calls.Clear();
+
+        await SyncJob(host).ExecuteAsync(
+            new Dictionary<string, string?> { ["batchSize"] = "10" },
+            CancellationToken.None);
+
+        // The engine is not driven again: the step would run twice, and the row of the
+        // workflow would be taken away from the request that owns it.
+        Assert.DoesNotContain($"resume:{instanceId}:approved", host.Engine.Calls);
+        Assert.NotNull(host.Workflows.Instances[instanceId].PendingDrive);
+    }
+
+    [Fact]
+    public async Task The_window_of_the_job_can_be_set_by_the_deployment()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host);
+
+        var instanceId = await StartInstanceAsync(host);
+        var gateId = await GateAsync(host, instanceId);
+
+        host.Engine.DriveFails = true;
+
+        await host.Dispatcher.SendAsync<ApproveTaskRequest, ApproveTaskResponse>(
+            new ApproveTaskRequest { ApprovalTaskId = gateId, Notes = "ok", TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        host.Engine.DriveFails = false;
+        host.Engine.Calls.Clear();
+
+        // A deployment that waits no time at all repairs a drive at once - the window is
+        // the deployment's business.
+        await SyncJob(host).ExecuteAsync(
+            new Dictionary<string, string?>
+            {
+                ["batchSize"] = "10",
+                ["minimumDriveAgeSeconds"] = "0",
+            },
+            CancellationToken.None);
+
+        Assert.Contains($"resume:{instanceId}:approved", host.Engine.Calls);
+        Assert.Null(host.Workflows.Instances[instanceId].PendingDrive);
     }
 }

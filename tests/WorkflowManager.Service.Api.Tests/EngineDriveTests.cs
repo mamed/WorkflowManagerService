@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -124,6 +125,18 @@ public class EngineDriveTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         await RunEngineSyncAsync();
 
+        // The job leaves a drive that was asked for a moment ago to the request that
+        // asked for it: the request may still be driving the engine, and a job that
+        // drives the engine again in the middle of that drive runs the step twice.
+        var untouched = _factory.Query(
+            $"""select "PendingDrive", "Status" from workflow_mgr.workflow_instances where "Id" = '{instanceId}';""");
+
+        Assert.NotNull(untouched[0]["PendingDrive"]);
+        Assert.Equal("Running", (string?)untouched[0]["Status"]);
+
+        // A deployment that waits no time at all repairs a drive at once.
+        await RunEngineSyncAsync(minimumDriveAgeSeconds: 0);
+
         // The drive is closed and the engine's workflow ran.
         var repaired = _factory.Query(
             $"""select "PendingDrive", "Status" from workflow_mgr.workflow_instances where "Id" = '{instanceId}';""");
@@ -141,7 +154,7 @@ public class EngineDriveTests : IClassFixture<ApiFactory>, IAsyncLifetime
     /// <summary>
     /// Runs the round that drives the engine again, the way the host runs it.
     /// </summary>
-    private async Task RunEngineSyncAsync()
+    private async Task RunEngineSyncAsync(int? minimumDriveAgeSeconds = null)
     {
         using var scope = _factory.Services.CreateScope();
 
@@ -149,8 +162,13 @@ public class EngineDriveTests : IClassFixture<ApiFactory>, IAsyncLifetime
             .GetServices<IWorkflowJobHandler>()
             .Single(handler => handler.JobName == WorkflowJobNames.EngineSync);
 
-        await handler.ExecuteAsync(
-            new Dictionary<string, string?> { ["batchSize"] = "10" },
-            CancellationToken.None);
+        var payload = new Dictionary<string, string?> { ["batchSize"] = "10" };
+
+        if (minimumDriveAgeSeconds is { } seconds)
+        {
+            payload["minimumDriveAgeSeconds"] = seconds.ToString(CultureInfo.InvariantCulture);
+        }
+
+        await handler.ExecuteAsync(payload, CancellationToken.None);
     }
 }
