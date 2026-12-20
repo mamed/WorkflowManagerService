@@ -27,6 +27,9 @@ jobs:
 
     env:
       ConnectionStrings__WorkflowManager: "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=ci-only-password"
+      # The trail of the platform may live in a database of its own; the deployment names
+      # it, the way the compose stack does.
+      ConnectionStrings__WorkflowManagerLogs: "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=ci-only-password"
 
     steps:
       # The actions are pinned to the commit they were released as: a tag can be moved,
