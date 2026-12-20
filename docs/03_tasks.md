@@ -1,8 +1,8 @@
 # WorkflowManagerService — Atomic Implementation Backlog
 
-> **Status:** Complete — All 3 batches validated; awaiting explicit user approval before implementation.
+> **Status:** Complete — all 26 tasks (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146).
 
-This backlog translates Planned recommendations from [02_recommendations.md](file:///home/fekry/Projects/WorkflowManagerService/docs/02_recommendations.md) and Confirmed/Hypothesis findings from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) into PR-sized atomic tasks. **Do not begin implementation without explicit approval.**
+This backlog translates Planned recommendations from [02_recommendations.md](file:///home/fekry/Projects/WorkflowManagerService/docs/02_recommendations.md) and Confirmed/Hypothesis findings from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) into PR-sized atomic tasks. Every task was implemented on its own branch and merged behind the gate of the suite (`dotnet test`) and of the mechanical quality gate (`codecheck`); the acceptance criteria of a task are ticked when its verification ran, and the `Status` column of the index is the summary of them.
 
 **Observed Baseline Gate Expectations:**
 - **Passing gates (must be preserved by every task):** `dotnet build WorkflowManager.slnx --configuration Release --no-restore` (0 warnings, 0 errors); `WorkflowManager.ArchTests` (9/9), `WorkflowManager.Core.Tests` (86/86), `WorkflowManager.Application.Tests` (91/91), `WorkflowManager.Client.Contracts.Tests` (14/14), `WorkflowManager.UI.Web.Tests` (13/13).
@@ -63,8 +63,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - None — executes existing `WorkflowManager.Infrastructure.Tests` and `WorkflowManager.Service.Api.Tests` suites.
 - Acceptance Criteria:
-  - [ ] Isolated PostgreSQL test execution runs without touching port `5432` (`workflow-manager-postgres`) or `.env` secrets.
-  - [ ] `WorkflowManager.Infrastructure.Tests` and `WorkflowManager.Service.Api.Tests` baseline pass/fail counts are observed and recorded; passing unit/arch suites remain passing.
+  - [x] Isolated PostgreSQL test execution runs without touching port `5432` (`workflow-manager-postgres`) or `.env` secrets.
+  - [x] `WorkflowManager.Infrastructure.Tests` and `WorkflowManager.Service.Api.Tests` baseline pass/fail counts are observed and recorded; passing unit/arch suites remain passing.
 - Verification Commands:
   - Targeted:
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5433;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --no-build --no-restore`
@@ -103,8 +103,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - Existing non-DB `[Fact]` tests (`LogRedactionTests`, `AiManagerClientTests`, `HealthProbeTests`, `AuthenticationConfigurationTests`, `ExceptionHandlingTests`) verified runnable via `--filter` without DB probing.
 - Acceptance Criteria:
-  - [ ] Running `dotnet test --filter "FullyQualifiedName~HealthProbeTests"` and `dotnet test --filter "FullyQualifiedName~LogRedactionTests"` performs zero connection attempts to `localhost:5432`.
-  - [ ] `dotnet build WorkflowManager.slnx --configuration Release --no-restore` passes with 0 warnings; all 5 passing baseline unit/arch test assemblies pass; `[PostgresFact]` still skips cleanly when DB is unreachable during execution.
+  - [x] Running `dotnet test --filter "FullyQualifiedName~HealthProbeTests"` and `dotnet test --filter "FullyQualifiedName~LogRedactionTests"` performs zero connection attempts to `localhost:5432`.
+  - [x] `dotnet build WorkflowManager.slnx --configuration Release --no-restore` passes with 0 warnings; all 5 passing baseline unit/arch test assemblies pass; `[PostgresFact]` still skips cleanly when DB is unreachable during execution.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~HealthProbeTests"`
@@ -139,8 +139,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - Preserves existing `CorrelationIdTests` `[InlineData]` test cases with identical runtime input values.
 - Acceptance Criteria:
-  - [ ] `CorrelationIdTests.cs` contains zero `0x00` bytes and is recognized as UTF-8 text by `file` and `grep`.
-  - [ ] `dotnet build WorkflowManager.slnx --configuration Release --no-restore` passes with 0 warnings; no new formatting errors introduced.
+  - [x] `CorrelationIdTests.cs` contains zero `0x00` bytes and is recognized as UTF-8 text by `file` and `grep`.
+  - [x] `dotnet build WorkflowManager.slnx --configuration Release --no-restore` passes with 0 warnings; no new formatting errors introduced.
 - Verification Commands:
   - Targeted:
     - Command: `file tests/WorkflowManager.Service.Api.Tests/CorrelationIdTests.cs && dotnet build tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore`
@@ -177,8 +177,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - None — pure whitespace and `using` directive ordering change with zero semantic behavior changes.
 - Acceptance Criteria:
-  - [ ] Zero `WHITESPACE` and zero `IMPORTS` errors remain in `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore`.
-  - [ ] Release build (`0` warnings) and all 5 passing baseline unit/arch test suites pass unchanged.
+  - [x] Zero `WHITESPACE` and zero `IMPORTS` errors remain in `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore`.
+  - [x] Release build (`0` warnings) and all 5 passing baseline unit/arch test suites pass unchanged.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore`
@@ -214,8 +214,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.UI.Web.Tests/AppLayoutTests.cs` (`Proposed`): verifies rendered HTML includes MudBlazor CSS and JS assets.
 - Acceptance Criteria:
-  - [ ] `App.razor` includes `_content/MudBlazor/MudBlazor.min.js`.
-  - [ ] `WorkflowManager.UI.Web.Tests` passes including the new asset test, and `dotnet build` + `dotnet format --verify-no-changes` pass.
+  - [x] `App.razor` includes `_content/MudBlazor/MudBlazor.min.js`.
+  - [x] `WorkflowManager.UI.Web.Tests` passes including the new asset test, and `dotnet build` + `dotnet format --verify-no-changes` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-restore`
@@ -252,8 +252,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
   - `tests/WorkflowManager.Application.Tests/SyncUserIdentityTests.cs`: characterizes single-tenant sync + ACL evaluation behavior.
   - `tests/WorkflowManager.Infrastructure.Tests/RepositoryIntegrationTests.cs`: characterizes EF repository round-trips for users, groups, memberships, and roles.
 - Acceptance Criteria:
-  - [ ] All characterization tests pass against the existing implementation before `T-007` begins.
-  - [ ] Release build and all passing unit/arch suites pass; `Infrastructure.Tests` passes against the isolated `T-001` DB.
+  - [x] All characterization tests pass against the existing implementation before `T-007` begins.
+  - [x] Release build and all passing unit/arch suites pass; `Infrastructure.Tests` passes against the isolated `T-001` DB.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SyncUserIdentityTests"`
@@ -291,8 +291,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.Core.Tests/UserRoleTests.cs` (`Proposed`): verifies `UserRole.Create`/`Restore` enforces non-whitespace `TenantId`.
 - Acceptance Criteria:
-  - [ ] `UserRole` carries `TenantId` and `IUserGroupRepository` requires `tenantId` on all user/role lookups and mutations.
-  - [ ] `WorkflowManager.Core` retains zero external package dependencies (`WorkflowManager.ArchTests` passes once solution compiles with `T-008`/`T-009`).
+  - [x] `UserRole` carries `TenantId` and `IUserGroupRepository` requires `tenantId` on all user/role lookups and mutations.
+  - [x] `WorkflowManager.Core` retains zero external package dependencies (`WorkflowManager.ArchTests` passes once solution compiles with `T-008`/`T-009`).
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Core.Tests/WorkflowManager.Core.Tests.csproj --configuration Release --no-restore`
@@ -332,8 +332,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - Verified via `RepositoryIntegrationTests` updates in `T-009` (and `DatabaseMigratorTests` against isolated Postgres).
 - Acceptance Criteria:
-  - [ ] EF Core model snapshot has no pending model changes and migration applies cleanly on both empty DB and pre-populated DB.
-  - [ ] `UserGroupRepository` never reads or overwrites a `User`, `Group`, `GroupMember`, or `UserRole` belonging to another `TenantId`.
+  - [x] EF Core model snapshot has no pending model changes and migration applies cleanly on both empty DB and pre-populated DB.
+  - [x] `UserGroupRepository` never reads or overwrites a `User`, `Group`, `GroupMember`, or `UserRole` belonging to another `TenantId`.
 - Verification Commands:
   - Targeted:
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5433;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet ef migrations has-pending-model-changes --project src/WorkflowManager.Infrastructure --startup-project src/WorkflowManager.Service.Api`
@@ -376,8 +376,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
   - `AuthorizationTests.cs`: `SystemRole` granted in Tenant A does not grant permission in Tenant B.
   - `UserGroupApiTests.cs`: two tenants calling `/api/v1/users-groups/sync` with overlapping `groups`/`roles` stay isolated.
 - Acceptance Criteria:
-  - [ ] Tenant A's groups, user profile, and roles remain intact and isolated when Tenant B syncs identical `GroupId`/`UserId` values.
-  - [ ] Release build, `dotnet format --verify-no-changes --no-restore`, all 5 unit/arch suites, and `Infrastructure.Tests` / `Service.Api.Tests` pass on isolated `T-001` DB.
+  - [x] Tenant A's groups, user profile, and roles remain intact and isolated when Tenant B syncs identical `GroupId`/`UserId` values.
+  - [x] Release build, `dotnet format --verify-no-changes --no-restore`, all 5 unit/arch suites, and `Infrastructure.Tests` / `Service.Api.Tests` pass on isolated `T-001` DB.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore`
@@ -417,8 +417,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.UI.Web.Tests/AccessTokenBridgeTests.cs` (`Proposed`): verifies no raw JWT appears in `PersistentComponentState` and single-use consumption.
 - Acceptance Criteria:
-  - [ ] Rendered HTML from prerendered routes never contains the user's OIDC `access_token`.
-  - [ ] `WorkflowManager.UI.Web.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
+  - [x] Rendered HTML from prerendered routes never contains the user's OIDC `access_token`.
+  - [x] `WorkflowManager.UI.Web.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-restore`
@@ -454,8 +454,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `SlaCheckJobTests.cs` & `ApprovalExpiryJobTests.cs`: multi-item batch happy path and `AggregateException` summary verification.
 - Acceptance Criteria:
-  - [ ] Characterization tests pass on the existing handlers before `T-012` begins.
-  - [ ] `WorkflowManager.Application.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
+  - [x] Characterization tests pass on the existing handlers before `T-012` begins.
+  - [x] `WorkflowManager.Application.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SlaCheckJobTests|FullyQualifiedName~ApprovalExpiryJobTests"`
@@ -496,8 +496,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
   - `SlaCheckJobTests.cs` & `ApprovalExpiryJobTests.cs`: unit regression tests with stateful fake `IUnitOfWork` simulating `ChangeTracker` poisoning if reused.
   - `SlaCheckJobIntegrationTests.cs`: real EF Core / PostgreSQL test verifying item #2 succeeds after item #1 hits a concurrency conflict.
 - Acceptance Criteria:
-  - [ ] Failure on item #1 in `SlaCheckJobHandler` or `ApprovalExpiryJobHandler` does not prevent item #2 from committing in the same round.
-  - [ ] `Application.Tests`, `Infrastructure.Tests` (on `T-001` DB), `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
+  - [x] Failure on item #1 in `SlaCheckJobHandler` or `ApprovalExpiryJobHandler` does not prevent item #2 from committing in the same round.
+  - [x] `Application.Tests`, `Infrastructure.Tests` (on `T-001` DB), `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore`
@@ -537,8 +537,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `WorkflowUseCaseTests.cs` & `Service.Api.Tests/CancelWorkflowTests.cs`: verify pending `ApprovalTask` becomes `Cancelled`, disappears from `/api/v1/approvals/pending`, and rejects subsequent approve attempts.
 - Acceptance Criteria:
-  - [ ] Cancelling a `WaitingForApproval` workflow atomically transitions all its `Pending` `ApprovalTask`s to `Cancelled`.
-  - [ ] `Application.Tests`, `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `Service.Api.Tests` (`CancelWorkflowTests`) on `T-001` DB pass.
+  - [x] Cancelling a `WaitingForApproval` workflow atomically transitions all its `Pending` `ApprovalTask`s to `Cancelled`.
+  - [x] `Application.Tests`, `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `Service.Api.Tests` (`CancelWorkflowTests`) on `T-001` DB pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore`
@@ -581,8 +581,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.Service.Api.Tests/HubSubscriptionTests.cs`: cross-tenant same-`userId` isolation test and unauthorized user-group test.
 - Acceptance Criteria:
-  - [ ] SignalR connections in Tenant A with `sub="user-1"` never receive `ApprovalRequestedEvent` for Tenant B's `"user-1"`.
-  - [ ] `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `HubSubscriptionTests` on `T-001` DB pass.
+  - [x] SignalR connections in Tenant A with `sub="user-1"` never receive `ApprovalRequestedEvent` for Tenant B's `"user-1"`.
+  - [x] `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `HubSubscriptionTests` on `T-001` DB pass.
 - Verification Commands:
   - Targeted:
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5433;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~HubSubscriptionTests"`
@@ -620,8 +620,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.Application.Tests/TenantIsolationTests.cs`: cross-tenant advance on non-`Running` instance throws `AuthorizationDeniedException`.
 - Acceptance Criteria:
-  - [ ] Cross-tenant `AdvanceWorkflowStepRequest` throws `AuthorizationDeniedException` regardless of target instance `WorkflowStatus`.
-  - [ ] `WorkflowManager.Application.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
+  - [x] Cross-tenant `AdvanceWorkflowStepRequest` throws `AuthorizationDeniedException` regardless of target instance `WorkflowStatus`.
+  - [x] `WorkflowManager.Application.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~TenantIsolationTests"`
@@ -657,8 +657,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.Infrastructure.Tests/RepositoryIntegrationTests.cs`: disconnected `WorkflowInstance` concurrency-conflict test.
 - Acceptance Criteria:
-  - [ ] Saving a stale `WorkflowInstance` loaded via `AsNoTracking()` throws `WorkflowConcurrencyException` instead of overwriting newer DB state.
-  - [ ] `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `RepositoryIntegrationTests` on `T-001` DB pass.
+  - [x] Saving a stale `WorkflowInstance` loaded via `AsNoTracking()` throws `WorkflowConcurrencyException` instead of overwriting newer DB state.
+  - [x] `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `RepositoryIntegrationTests` on `T-001` DB pass.
 - Verification Commands:
   - Targeted:
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5433;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~RepositoryIntegrationTests"`
@@ -695,8 +695,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.Application.Tests/AuditBehaviorTests.cs` (`Proposed`): covers tenantless exception preservation and post-commit audit writer failure resilience.
 - Acceptance Criteria:
-  - [ ] Tenantless `IRequestDispatcher` requests failing with `AuthorizationDeniedException` or `ValidationException` propagate their original exception rather than `ArgumentException`/`AggregateException`.
-  - [ ] Post-commit `IAuditWriter` failure does not emit a false `AuditOutcome.Failed` record or fail a committed response.
+  - [x] Tenantless `IRequestDispatcher` requests failing with `AuthorizationDeniedException` or `ValidationException` propagate their original exception rather than `ArgumentException`/`AggregateException`.
+  - [x] Post-commit `IAuditWriter` failure does not emit a false `AuditOutcome.Failed` record or fail a committed response.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore`
@@ -732,8 +732,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.Application.Tests/ExtensionHookTests.cs`: verifies `IAclExtensionProvider` `Deny`/`Allow` evaluation alongside persisted `Explicit` `Domain` ACLs.
 - Acceptance Criteria:
-  - [ ] Persisted `ResourceScope.Domain` ACLs with `InheritanceMode.Explicit` cannot suppress `IAclExtensionProvider` `Deny` entries.
-  - [ ] `Application.Tests`, `Core.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
+  - [x] Persisted `ResourceScope.Domain` ACLs with `InheritanceMode.Explicit` cannot suppress `IAclExtensionProvider` `Deny` entries.
+  - [x] `Application.Tests`, `Core.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~ExtensionHookTests"`
@@ -772,8 +772,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `WorkflowUseCaseTests.cs` & `DefinitionPayloadTests.cs`: duplicate `CreateWorkflowDefinition` key returns `DomainConflictException` / `409 Conflict`.
 - Acceptance Criteria:
-  - [ ] Duplicate `POST /api/v1/workflow-definitions` returns `409 Conflict` (`ApiError.Code == "Conflict"`).
-  - [ ] `Application.Tests`, `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `DefinitionPayloadTests` on `T-001` DB pass.
+  - [x] Duplicate `POST /api/v1/workflow-definitions` returns `409 Conflict` (`ApiError.Code == "Conflict"`).
+  - [x] `Application.Tests`, `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `DefinitionPayloadTests` on `T-001` DB pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~WorkflowUseCaseTests"`
@@ -810,8 +810,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.Service.Api.Tests/TenantlessCallerTests.cs`: verifies `tenant_id = "__platform__"` token is rejected.
 - Acceptance Criteria:
-  - [ ] Requests carrying `tenant_id = "__platform__"` receive `401 Unauthorized` or `403 Forbidden` and never reach handlers as `__platform__`.
-  - [ ] `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `TenantlessCallerTests` on `T-001` DB pass.
+  - [x] Requests carrying `tenant_id = "__platform__"` receive `401 Unauthorized` or `403 Forbidden` and never reach handlers as `__platform__`.
+  - [x] `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `TenantlessCallerTests` on `T-001` DB pass.
 - Verification Commands:
   - Targeted:
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5433;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~TenantlessCallerTests"`
@@ -854,8 +854,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `JobSchedulingTests.cs`, `WorkflowManagerClientTests.cs`, and `JobTenantIsolationTests.cs`: verify `CancelJob` authorization, client URL encoding, and cross-tenant isolation.
 - Acceptance Criteria:
-  - [ ] `DELETE /api/v1/jobs/{jobId}` enforces `Workflow.Job.Manage` and tenant ownership, and `WorkflowManagerClient.CancelJobAsync` round-trips cleanly.
-  - [ ] `Application.Tests`, `Client.Contracts.Tests`, `ArchTests`, `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `JobTenantIsolationTests` on `T-001` DB pass.
+  - [x] `DELETE /api/v1/jobs/{jobId}` enforces `Workflow.Job.Manage` and tenant ownership, and `WorkflowManagerClient.CancelJobAsync` round-trips cleanly.
+  - [x] `Application.Tests`, `Client.Contracts.Tests`, `ArchTests`, `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `JobTenantIsolationTests` on `T-001` DB pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~JobSchedulingTests" && dotnet test tests/WorkflowManager.Client.Contracts.Tests/WorkflowManager.Client.Contracts.Tests.csproj --configuration Release --no-restore`
@@ -892,8 +892,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.UI.Web.Tests/DefinitionsPageTests.cs` (`Proposed`): covers create vs update submission and default payload validation structure.
 - Acceptance Criteria:
-  - [ ] `/definitions` dispatches `POST` for a new definition key and `PUT` for an existing key, and default payload is a valid Elsa flowchart JSON document.
-  - [ ] `WorkflowManager.UI.Web.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
+  - [x] `/definitions` dispatches `POST` for a new definition key and `PUT` for an existing key, and default payload is a valid Elsa flowchart JSON document.
+  - [x] `WorkflowManager.UI.Web.Tests`, `dotnet build`, and `dotnet format --verify-no-changes --no-restore` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-restore`
@@ -935,8 +935,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
   - `AuthenticationConfigurationTests.cs` (or dedicated config test): asserts `RateLimiting:PermitLimit = 0` throws `InvalidOperationException` during DI registration.
   - `AdminPageTests.cs`: asserts `SaveAsync` displays `ApiError.Message` on `PUT /api/v1/acl` failure.
 - Acceptance Criteria:
-  - [ ] `RateLimiting:PermitLimit <= 0` fails at startup rather than at first HTTP request.
-  - [ ] `UI.Web.Tests`, `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `AuthenticationConfigurationTests` pass.
+  - [x] `RateLimiting:PermitLimit <= 0` fails at startup rather than at first HTTP request.
+  - [x] `UI.Web.Tests`, `dotnet build`, `dotnet format --verify-no-changes --no-restore`, and `AuthenticationConfigurationTests` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-restore`
@@ -975,8 +975,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - None — CI workflow gate addition.
 - Acceptance Criteria:
-  - [ ] `.github/workflows/ci.yml` executes `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore` as a hard gate.
-  - [ ] `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore` and `dotnet build WorkflowManager.slnx --configuration Release --no-restore` pass.
+  - [x] `.github/workflows/ci.yml` executes `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore` as a hard gate.
+  - [x] `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore` and `dotnet build WorkflowManager.slnx --configuration Release --no-restore` pass.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore`
@@ -1012,8 +1012,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Tests Added/Updated:
   - `tests/WorkflowManager.Service.Api.Tests/SplitBrainVerificationTests.cs` (`Proposed`): diagnostic verification test for `F-018`.
 - Acceptance Criteria:
-  - [ ] Observed DB state in both `workflow_mgr` and `Elsa` schemas after post-engine commit failure is recorded with evidence.
-  - [ ] No regression in existing passing unit/arch or `T-001` integration suites.
+  - [x] Observed DB state in both `workflow_mgr` and `Elsa` schemas after post-engine commit failure is recorded with evidence.
+  - [x] No regression in existing passing unit/arch or `T-001` integration suites.
 - Verification Commands:
   - Targeted:
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5433;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SplitBrainVerificationTests"`
