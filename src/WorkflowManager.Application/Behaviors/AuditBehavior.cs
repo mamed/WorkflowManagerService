@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Auditing;
@@ -7,10 +8,17 @@ namespace WorkflowManager.Application.Behaviors;
 /// <summary>
 /// Writes one audit record per request, including the ones that were denied or failed.
 /// </summary>
+/// <remarks>
+/// The behavior is the outermost of the pipeline, so its record is written after the
+/// transaction of the request has been committed. A record that cannot be written at
+/// that point does not undo the work that was committed, and the caller has already
+/// been answered: the failure of the record is reported and the answer stands.
+/// </remarks>
 public sealed class AuditBehavior<TRequest, TResponse>(
     IAuditWriter auditWriter,
     IActorContext actorContext,
-    IClock clock)
+    IClock clock,
+    ILogger<AuditBehavior<TRequest, TResponse>> logger)
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
 {
@@ -26,25 +34,18 @@ public sealed class AuditBehavior<TRequest, TResponse>(
             return await next(cancellationToken);
         }
 
+        TResponse response;
+
         try
         {
-            var response = await next(cancellationToken);
-            await WriteAsync(auditable, AuditOutcome.Succeeded, null, cancellationToken);
-            return response;
+            response = await next(cancellationToken);
         }
         catch (AuthorizationDeniedException denied)
         {
             // The refusal says what was refused: the record of it says why. A record that
             // cannot be written must not hide the refusal - the caller needs to know that
             // it was refused, and the failure of the record travels with it.
-            try
-            {
-                await WriteAsync(auditable, AuditOutcome.Denied, denied.Message, cancellationToken);
-            }
-            catch (Exception auditFailure)
-            {
-                denied.Data["auditFailure"] = auditFailure;
-            }
+            await WriteSafelyAsync(auditable, AuditOutcome.Denied, denied.Message, denied, cancellationToken);
 
             throw;
         }
@@ -52,19 +53,63 @@ public sealed class AuditBehavior<TRequest, TResponse>(
         {
             // The original failure is the one the caller needs; an audit write that also
             // fails is attached to it rather than replacing it.
-            try
-            {
-                await WriteAsync(auditable, AuditOutcome.Failed, failure.Message, cancellationToken);
-            }
-            catch (Exception auditFailure)
-            {
-                throw new AggregateException(
-                    "The operation failed and its audit record could not be written.",
-                    failure,
-                    auditFailure);
-            }
+            await WriteSafelyAsync(auditable, AuditOutcome.Failed, failure.Message, failure, cancellationToken);
 
             throw;
+        }
+
+        // The work is done and the transaction is committed. A record that cannot be
+        // written now must not turn a committed request into a failure: the caller has
+        // been answered already, and the failure of the record is reported.
+        await WriteSucceededAsync(auditable, cancellationToken);
+
+        return response;
+    }
+
+    /// <summary>
+    /// Writes the record of a request that did not go through. The record says what was
+    /// changed, and why the request did not go through.
+    /// </summary>
+    private async Task WriteSafelyAsync(
+        IAuditableRequest auditable,
+        AuditOutcome outcome,
+        string? reason,
+        Exception failure,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await WriteAsync(auditable, outcome, reason, cancellationToken);
+        }
+        catch (Exception auditFailure)
+        {
+            // The failure of the record travels with the failure of the request: it does
+            // not replace it, and it is not lost.
+            failure.Data["auditFailure"] = auditFailure;
+
+            logger.LogError(
+                auditFailure,
+                "The audit record of the request {Action} could not be written.",
+                auditable.Action);
+        }
+    }
+
+    /// <summary>
+    /// Writes the record of a request that went through. A failure of the write is
+    /// reported and the answer of the request stands.
+    /// </summary>
+    private async Task WriteSucceededAsync(IAuditableRequest auditable, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await WriteAsync(auditable, AuditOutcome.Succeeded, null, cancellationToken);
+        }
+        catch (Exception auditFailure)
+        {
+            logger.LogError(
+                auditFailure,
+                "The audit record of the request {Action} could not be written after the commit.",
+                auditable.Action);
         }
     }
 
@@ -87,9 +132,16 @@ public sealed class AuditBehavior<TRequest, TResponse>(
             metadata["reason"] = reason;
         }
 
+        // A caller without a tenant still leaves a record: the record says that the
+        // tenant of the caller was not known. A record that cannot even be created
+        // would hide the failure it is meant to explain.
+        var tenantId = string.IsNullOrWhiteSpace(actorContext.TenantId)
+            ? AuditEvent.UnassignedTenant
+            : actorContext.TenantId;
+
         return auditWriter.WriteAsync(
             AuditEvent.Create(
-                tenantId: actorContext.TenantId ?? string.Empty,
+                tenantId: tenantId,
                 correlationId: actorContext.CorrelationId,
                 action: auditable.Action,
                 resourceType: auditable.ResourceType,

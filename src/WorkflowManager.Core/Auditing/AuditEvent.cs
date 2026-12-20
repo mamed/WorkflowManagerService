@@ -6,6 +6,13 @@ namespace WorkflowManager.Core.Auditing;
 /// </summary>
 public sealed record AuditEvent
 {
+    /// <summary>
+    /// The tenant of a record whose caller had no tenant: a request that was refused
+    /// before it had a tenant still leaves a record, and the record says that the tenant
+    /// of the caller was not known.
+    /// </summary>
+    public const string UnassignedTenant = "__unassigned__";
+
     public Guid EventId { get; init; } = Guid.NewGuid();
 
     public DateTimeOffset TimestampUtc { get; init; }
