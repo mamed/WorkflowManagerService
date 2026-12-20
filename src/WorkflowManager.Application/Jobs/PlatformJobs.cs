@@ -143,17 +143,25 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
     /// <summary>
     /// Schedules the round that drives the engine again for the open drives.
     /// </summary>
+    /// <remarks>
+    /// The round carries how long a drive has to be open before it is repaired: a drive
+    /// that was asked for a moment ago belongs to a request that may still be working on
+    /// it, and the job leaves it alone.
+    /// </remarks>
     public async Task<string> ScheduleEngineSyncAsync(
         string cronExpression,
         int batchSize,
+        int minimumDriveAgeSeconds,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cronExpression);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+        ArgumentOutOfRangeException.ThrowIfNegative(minimumDriveAgeSeconds);
 
         var payload = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
             ["batchSize"] = batchSize.ToString(CultureInfo.InvariantCulture),
+            ["minimumDriveAgeSeconds"] = minimumDriveAgeSeconds.ToString(CultureInfo.InvariantCulture),
         };
 
         return await scheduler.ScheduleRecurringAsync(
