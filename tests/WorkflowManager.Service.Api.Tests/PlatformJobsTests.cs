@@ -1,3 +1,4 @@
+using System.Globalization;
 using Hangfire;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,6 +43,24 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var entries = await WaitForTheRecurringJobAsync(
             storage,
             WorkflowJobNames.OutboxDispatch,
+            ApiFactory.IdleCron);
+
+        Assert.NotNull(entries);
+        Assert.NotEmpty(entries);
+    }
+
+    [PostgresFact]
+    public async Task The_host_does_not_run_the_round_that_drives_the_engine_while_the_tests_work()
+    {
+        var storage = _factory.Services.GetRequiredService<JobStorage>();
+
+        // The round that drives the engine reads the workflows whose drive is open and
+        // writes them: a round that ran beside a test would take the row of a workflow
+        // away from the request that owns it, and the request would answer with a
+        // conflict. The host of the tests schedules it with the cron that never fires.
+        var entries = await WaitForTheRecurringJobAsync(
+            storage,
+            WorkflowJobNames.EngineSync,
             ApiFactory.IdleCron);
 
         Assert.NotNull(entries);
@@ -149,6 +168,29 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
             jobId);
     }
 
+    [PostgresFact]
+    public async Task The_round_that_drives_the_engine_carries_the_window_it_leaves_a_drive_alone_for()
+    {
+        var scheduler = new RecordingScheduler();
+
+        var service = BuildService(scheduler);
+
+        await service.StartAsync(CancellationToken.None);
+
+        await scheduler.AllJobsRegisteredAsync();
+
+        await service.StopAsync(CancellationToken.None);
+
+        // The window is the deployment's business, and it travels with the job.
+        var payload = scheduler.ScheduledPayloads
+            .Single(scheduled => scheduled.JobName == WorkflowJobNames.EngineSync)
+            .Payload;
+
+        Assert.Equal(
+            EngineSyncJobHandler.DefaultMinimumDriveAgeSeconds.ToString(CultureInfo.InvariantCulture),
+            payload["minimumDriveAgeSeconds"]);
+    }
+
     /// <summary>
     /// The hosted service, with a scheduler of its own and without a real pause.
     /// </summary>
@@ -213,6 +255,9 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         /// <summary>The jobs that were scheduled, in the order they were scheduled.</summary>
         public List<string> ScheduledJobs { get; } = [];
 
+        /// <summary>The payloads of the jobs that were scheduled.</summary>
+        public List<(string JobName, IReadOnlyDictionary<string, string?> Payload)> ScheduledPayloads { get; } = [];
+
         /// <summary>The pauses between the tries.</summary>
         public List<TimeSpan> Pauses { get; } = [];
 
@@ -247,6 +292,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
             }
 
             ScheduledJobs.Add(jobName);
+            ScheduledPayloads.Add((jobName, payload));
 
             if (ScheduledJobs.Count == 5)
             {
