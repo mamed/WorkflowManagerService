@@ -48,6 +48,11 @@ jobs:
       - name: Restore
         run: dotnet restore
 
+      # The formatting of the code is a gate and not a matter of taste: a change that
+      # drifts from it fails here and not in the review of the next one.
+      - name: Format
+        run: dotnet format WorkflowManager.slnx --verify-no-changes --no-restore
+
       - name: Build
         run: dotnet build --configuration Release --no-restore
 
