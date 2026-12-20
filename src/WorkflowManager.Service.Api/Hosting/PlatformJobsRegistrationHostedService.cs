@@ -112,11 +112,17 @@ public sealed class PlatformJobsRegistrationHostedService(
             "Jobs:ApprovalExpiryBatchSize",
             PlatformJobs.DefaultApprovalExpiryBatchSize);
 
+        var retentionCron = configuration["Jobs:LogRetentionCron"] ?? PlatformJobs.DefaultLogRetentionCron;
+        var retentionDays = configuration.GetValue(
+            "Observability:LogRetentionDays",
+            LogRetentionJobHandler.DefaultRetentionDays);
+
         return
         [
             (WorkflowJobNames.OutboxDispatch, token => jobs.ScheduleOutboxDispatchAsync(outboxCron, outboxBatchSize, token)),
             (WorkflowJobNames.SlaCheck, token => jobs.ScheduleSlaCheckAsync(slaCron, slaBatchSize, token)),
             (WorkflowJobNames.ApprovalExpiry, token => jobs.ScheduleApprovalExpiryAsync(expiryCron, expiryBatchSize, token)),
+            (WorkflowJobNames.LogRetention, token => jobs.ScheduleLogRetentionAsync(retentionCron, retentionDays, token)),
         ];
     }
 

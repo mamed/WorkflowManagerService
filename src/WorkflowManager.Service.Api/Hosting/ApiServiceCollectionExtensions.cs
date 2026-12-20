@@ -54,6 +54,10 @@ public static class ApiServiceCollectionExtensions
             ?? throw new InvalidOperationException(
                 "The connection string 'WorkflowManager' is not configured.");
 
+        // The trail of the platform may live in a database of its own: the sink, the store
+        // of the logs and the job that brings their table up all talk to that database.
+        var logConnectionString = configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString;
+
         // The rate limit is read once, when the host starts, and not per request: a limit
         // that is not a number of permits is a mistake of the deployment, and the host
         // says so at once instead of throwing at the first request that is limited.
@@ -99,14 +103,17 @@ public static class ApiServiceCollectionExtensions
             storageOptions);
 
         services.AddWorkflowManagerApplication();
-        services.AddWorkflowManagerInfrastructure(connectionString, ReadAiManagerOptions(configuration));
+        services.AddWorkflowManagerInfrastructure(
+            connectionString,
+            ReadAiManagerOptions(configuration),
+            logConnectionString);
 
         // The engine host: Elsa's own services, with its own schema and tables.
         services.AddWorkflowManagerEngine(connectionString);
         services.AddWorkflowManagerScheduler(storage);
         services.AddWorkflowManagerObservability(
             configuration["ServiceName"] ?? "WorkflowManager",
-            configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString,
+            logConnectionString,
             ReadObservabilityOptions(configuration));
 
         services.AddScoped<CorrelationContext>();

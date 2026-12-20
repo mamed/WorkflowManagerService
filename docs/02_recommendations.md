@@ -1,6 +1,6 @@
 # WorkflowManagerService — Engineering Recommendations
 
-All recommendations below synthesize Confirmed findings (`F-001` through `F-017`) from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md). `F-018` and `F-019` were confirmed afterwards by runtime probes, but they carry no planned recommendation: their tasks were verification-only, and the remedy of each is still open.
+All recommendations below synthesize Confirmed findings (`F-001` through `F-017`) from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md). `F-018` and `F-019` were confirmed afterwards by runtime probes, but they carry no planned recommendation: their tasks were verification-only. The remedy of `F-019` is implemented since (the task `T-027` of the backlog: the platform owns the table of the diagnostic logs and the table does not grow for ever); the remedy of `F-018` is still open, and its shape is chosen (the task `T-028`: the platform commits its decision first and drives the engine afterwards).
 
 ---
 
@@ -311,4 +311,4 @@ High-impact, low-effort (`S`) changes that can land early with minimal blast rad
 
 ## 5. Deferred / Accepted Findings
 
-None — all 17 Confirmed findings (`F-001` through `F-017`) are addressed by Planned recommendations `R-001` through `R-015`. `F-018` and `F-019` were confirmed by runtime probes afterwards and stay outside the planned recommendations: their tasks were verification-only, and the remedy of each is still open.
+None — all 17 Confirmed findings (`F-001` through `F-017`) are addressed by Planned recommendations `R-001` through `R-015`. `F-018` and `F-019` were confirmed by runtime probes afterwards and stay outside the planned recommendations: their tasks were verification-only. The remedy of `F-019` is implemented since (the task `T-027`); the remedy of `F-018` is still open (the task `T-028`).

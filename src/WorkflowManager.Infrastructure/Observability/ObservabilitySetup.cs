@@ -4,6 +4,7 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Serilog;
+using Serilog.Debugging;
 
 namespace WorkflowManager.Infrastructure.Observability;
 
@@ -15,10 +16,10 @@ namespace WorkflowManager.Infrastructure.Observability;
 public static class ObservabilitySetup
 {
     /// <summary>The schema the diagnostic logs live in.</summary>
-    public const string LogSchema = "workflow_mgr";
+    public const string LogSchema = DiagnosticLogTable.Schema;
 
     /// <summary>The table the diagnostic logs live in.</summary>
-    public const string LogTable = "logs";
+    public const string LogTable = DiagnosticLogTable.Name;
 
     /// <summary>The path the traces of the OTLP protocol are posted to.</summary>
     public const string TracesPath = "/v1/traces";
@@ -48,12 +49,21 @@ public static class ObservabilitySetup
 
         if (!string.IsNullOrWhiteSpace(logConnectionString))
         {
+            // The sink reports its own failures through Serilog's own channel, and nobody
+            // was listening: a log role that may not write to the table lost every log
+            // without a word, and the platform looked healthy while it had no trail at
+            // all. The channel is opened on the error stream of the process, so a failure
+            // of the sink is a line in the log of the container.
+            SelfLog.Enable(message => Console.Error.WriteLine(message));
+
             loggerConfiguration.WriteTo.PostgreSQL(
                 logConnectionString,
                 LogTable,
                 restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information,
                 schemaName: LogSchema,
-                needAutoCreateTable: true);
+                // The table belongs to the platform: the sink does not create it, so a role
+                // that may only write to the table can write to it.
+                needAutoCreateTable: false);
         }
 
         Log.Logger = loggerConfiguration.CreateLogger();
