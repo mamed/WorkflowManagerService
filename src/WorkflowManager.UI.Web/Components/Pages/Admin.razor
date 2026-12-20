@@ -441,7 +441,9 @@
         }
         catch (ApiException failure)
         {
-            _message = failure.Message;
+            // The message of the error is the one the platform wrote: it says what was
+            // wrong with the request.
+            _message = failure.Error.Message;
             _severity = Severity.Error;
         }
     }

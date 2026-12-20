@@ -127,6 +127,46 @@ public class TenantIsolationTests
     }
 
     [Fact]
+    public async Task An_instance_of_another_tenant_is_refused_before_its_state_is_looked_at()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host, PermissionKey.WorkflowInstanceAdvance);
+
+        var instance = AddInstance(host, "tenant-2");
+
+        // The workflow of the other tenant has already ended: a caller of another tenant
+        // must not learn that from the answer, so the refusal of the tenant comes first.
+        instance.Start(TestHost.Now);
+        instance.Complete(TestHost.Now);
+
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
+            host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+                new AdvanceWorkflowStepRequest
+                {
+                    InstanceId = instance.Id,
+                    StepKey = "step-1",
+                    TenantId = "tenant-1",
+                },
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_timeline_of_an_instance_of_another_tenant_cannot_be_read()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        Allow(host, PermissionKey.WorkflowInstanceRead);
+
+        var instance = AddInstance(host, "tenant-2");
+
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
+            host.Dispatcher.SendAsync<GetWorkflowHistoryRequest, GetWorkflowHistoryResponse>(
+                new GetWorkflowHistoryRequest { InstanceId = instance.Id, TenantId = "tenant-1" },
+                CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_checkpoint_of_another_tenant_cannot_be_recorded()
     {
         using var host = new TestHost();

@@ -38,6 +38,23 @@ public static class JobEndpoints
             return Results.Created($"/api/v1/jobs/{response.JobId}", response);
         });
 
+        group.MapDelete("/{jobId}", async (
+            string jobId,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<AppJobs.CancelJobRequest, AppJobs.CancelJobResponse>(
+                new AppJobs.CancelJobRequest
+                {
+                    JobId = jobId,
+                    TenantId = actor.TenantOf(),
+                },
+                cancellationToken);
+
+            return Results.Ok(response);
+        });
+
         group.MapGet("/{jobId}", async (
             string jobId,
             IRequestDispatcher dispatcher,

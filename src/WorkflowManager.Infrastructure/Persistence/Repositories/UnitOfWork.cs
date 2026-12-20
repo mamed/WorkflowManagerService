@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Workflows;
 
@@ -97,5 +98,20 @@ public sealed class UnitOfWork(WorkflowManagerDbContext context) : IUnitOfWork, 
                 "so the change was not written.",
                 failure);
         }
+        catch (DbUpdateException failure) when (IsUniqueViolation(failure))
+        {
+            // The write broke a rule of the database that the request could not have
+            // known: two requests published the same key at the same time. It is a
+            // conflict, and not a failure of the platform.
+            throw new WorkflowConcurrencyException(
+                "The write broke a uniqueness rule of the database, so it was not written.",
+                failure);
+        }
     }
+
+    /// <summary>
+    /// Whether the write broke a uniqueness rule of the database.
+    /// </summary>
+    private static bool IsUniqueViolation(DbUpdateException failure) =>
+        failure.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }

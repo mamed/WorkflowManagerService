@@ -87,6 +87,8 @@ public static class ApplicationServiceCollectionExtensions
             ScheduleJobHandler>();
         services.AddScoped<IRequestHandler<GetJobStatusRequest, GetJobStatusResponse>,
             GetJobStatusHandler>();
+        services.AddScoped<IRequestHandler<CancelJobRequest, CancelJobResponse>,
+            CancelJobHandler>();
         services.AddScoped<IRequestHandler<SaveAccessControlListRequest, SaveAccessControlListResponse>,
             SaveAccessControlListHandler>();
         services.AddScoped<IRequestHandler<GetAccessControlScopeChainRequest, GetAccessControlScopeChainResponse>,

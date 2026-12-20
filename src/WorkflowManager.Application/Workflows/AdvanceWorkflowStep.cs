@@ -111,13 +111,15 @@ public sealed class AdvanceWorkflowStepHandler(
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
             ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
 
-        instance.AdvanceTo(request.StepKey);
-
         // The instance belongs to a tenant: it is not the caller's to touch, and the
-        // permission of the caller says nothing about it.
+        // permission of the caller says nothing about it. The check comes before the
+        // state of the workflow is looked at, so a caller of another tenant learns
+        // nothing about it - not even that it has already ended.
         TenantOwnershipGuard.EnsureSameTenant(
             OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
             request);
+
+        instance.AdvanceTo(request.StepKey);
 
         // The AI Manager is asked before the row of the workflow is written: the call is an
         // external one, and the write holds the row of the workflow - a lock must not be

@@ -22,6 +22,10 @@ public sealed class TestHost : IDisposable
 
         services.AddWorkflowManagerApplication();
 
+        // The pipeline reports a failure it cannot hand to the caller, so the container
+        // needs a logger.
+        services.AddLogging();
+
         services.AddSingleton<IClock>(new FakeClock(Now));
         services.AddSingleton<IWorkflowRepository, FakeWorkflowRepository>();
         services.AddSingleton<ICheckpointRepository, FakeCheckpointRepository>();

@@ -3,6 +3,7 @@ using System.Text.Json;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Client.Contracts.Workflows;
 
@@ -39,6 +40,33 @@ public class WorkflowManagerClientTests
         Assert.Equal(HttpMethod.Post, handler.Request!.Method);
         Assert.Equal("https://workflow.example.test/api/v1/workflow-instances", handler.Request.RequestUri!.AbsoluteUri);
         Assert.Contains("11111111-1111-1111-1111-111111111111", handler.RequestBody!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A job is cancelled with a DELETE on the job's own url, and the id of the job is
+    /// carried in the path.
+    /// </summary>
+    [Fact]
+    public async Task Cancelling_a_job_deletes_the_job_of_the_url()
+    {
+        var body = JsonSerializer.Serialize(
+            new CancelJobResponse("job 1", true),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var response = await client.CancelJobAsync(new CancelJobRequest
+        {
+            JobId = "job 1",
+            TenantId = "tenant-1",
+        });
+
+        Assert.True(response.Cancelled);
+        Assert.Equal("job 1", response.JobId);
+        Assert.Equal(HttpMethod.Delete, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/jobs/job%201",
+            handler.Request.RequestUri!.AbsoluteUri);
     }
 
     [Fact]

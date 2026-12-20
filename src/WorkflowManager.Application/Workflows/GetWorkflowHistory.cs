@@ -70,17 +70,19 @@ public sealed class GetWorkflowHistoryHandler(
         var instance = await repository.GetInstanceAsync(request.InstanceId, cancellationToken)
             ?? throw new ResourceNotFoundException($"Workflow instance {request.InstanceId} does not exist.");
 
+        // The instance belongs to a tenant: it is not the caller's to touch, and the
+        // permission of the caller says nothing about it. The check comes before the
+        // checkpoints are read, so a caller of another tenant learns nothing about the
+        // timeline of the workflow.
+        TenantOwnershipGuard.EnsureSameTenant(
+            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
+            request);
+
         var page = new PageRequest(request.PageNumber, request.PageSize);
 
         var checkpoints = await checkpointRepository.ListAsync(instance.Id, page, cancellationToken);
 
         var total = await checkpointRepository.CountAsync(instance.Id, cancellationToken);
-
-        // The instance belongs to a tenant: it is not the caller's to touch, and the
-        // permission of the caller says nothing about it.
-        TenantOwnershipGuard.EnsureSameTenant(
-            OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
-            request);
 
         var views = checkpoints
             .Select(checkpoint => new WorkflowCheckpointView(

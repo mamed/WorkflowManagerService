@@ -10,8 +10,20 @@ namespace WorkflowManager.UI.Web.Tests;
 public sealed class StubServiceHandler : HttpMessageHandler
 {
     private readonly Func<HttpRequestMessage, string> _answer;
+    private readonly Func<HttpRequestMessage, HttpStatusCode>? _status;
 
-    public StubServiceHandler(Func<HttpRequestMessage, string> answer) => _answer = answer;
+    /// <summary>
+    /// A stub of the service: it answers every call with a fixed body and remembers what
+    /// it was asked. A test may answer a call with a failure, and the status of the
+    /// answer is then its own.
+    /// </summary>
+    public StubServiceHandler(
+        Func<HttpRequestMessage, string> answer,
+        Func<HttpRequestMessage, HttpStatusCode>? status = null)
+    {
+        _answer = answer;
+        _status = status;
+    }
 
     /// <summary>The requests the console made.</summary>
     public List<(string Method, string Path, string Body)> Requests { get; } = [];
@@ -26,7 +38,9 @@ public sealed class StubServiceHandler : HttpMessageHandler
 
         Requests.Add((request.Method.Method, request.RequestUri?.AbsolutePath ?? string.Empty, body));
 
-        return new HttpResponseMessage(HttpStatusCode.OK)
+        var statusCode = _status?.Invoke(request) ?? HttpStatusCode.OK;
+
+        return new HttpResponseMessage(statusCode)
         {
             Content = new StringContent(_answer(request), Encoding.UTF8, "application/json"),
         };

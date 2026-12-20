@@ -2,6 +2,7 @@ using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Tests;
 
@@ -244,6 +245,97 @@ public class JobSchedulingTests
         var scheduler = (FakeBackgroundJobScheduler)host.Get<Core.Abstractions.IBackgroundJobScheduler>();
 
         Assert.Contains($"enqueue:{BackgroundJobTenants.Platform}:{WorkflowJobNames.SlaCheck}", scheduler.Calls);
+    }
+
+    /// <summary>
+    /// A job is cancelled for the tenant that scheduled it: the tenant of the request
+    /// travels with the call to the scheduler.
+    /// </summary>
+    [Fact]
+    public async Task A_cancelled_job_belongs_to_the_tenant_of_the_request()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowJobManage);
+
+        await host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
+            new ScheduleJobRequest { JobName = FakeUpperSystemJobHandler.Name, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var response = await host.Dispatcher.SendAsync<CancelJobRequest, CancelJobResponse>(
+            new CancelJobRequest { JobId = "job-1", TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var scheduler = (FakeBackgroundJobScheduler)host.Get<Core.Abstractions.IBackgroundJobScheduler>();
+
+        Assert.Contains("cancel:tenant-1:job-1", scheduler.Calls);
+        Assert.True(response.Cancelled);
+        Assert.Equal("job-1", response.JobId);
+    }
+
+    /// <summary>
+    /// The job of another tenant is not cancelled, and the platform does not say that the
+    /// job is there.
+    /// </summary>
+    [Fact]
+    public async Task The_job_of_another_tenant_is_not_cancelled()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowJobManage);
+
+        await host.Dispatcher.SendAsync<ScheduleJobRequest, ScheduleJobResponse>(
+            new ScheduleJobRequest { JobName = FakeUpperSystemJobHandler.Name, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        // The caller is of another tenant, and it has the permission of its own tenant.
+        host.Actor.TenantId = "tenant-2";
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-2",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowJobManage);
+
+        await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
+            host.Dispatcher.SendAsync<CancelJobRequest, CancelJobResponse>(
+                new CancelJobRequest { JobId = "job-1", TenantId = "tenant-2" },
+                CancellationToken.None));
+    }
+
+    /// <summary>
+    /// A caller without the permission of the jobs may not cancel one.
+    /// </summary>
+    [Fact]
+    public async Task A_caller_without_the_permission_cannot_cancel_a_job()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowDefinitionRead);
+
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
+            host.Dispatcher.SendAsync<CancelJobRequest, CancelJobResponse>(
+                new CancelJobRequest { JobId = "job-1", TenantId = "tenant-1" },
+                CancellationToken.None));
     }
 
     [Fact]

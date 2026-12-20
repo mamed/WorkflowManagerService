@@ -278,6 +278,12 @@ public sealed class FakeAclRepository : IAclRepository
 {
     public List<AccessControlList> Lists { get; } = [];
 
+    /// <summary>
+    /// The lists of the parents of the resource. They come after the lists of the
+    /// resource itself, the way the chain of the repository is ordered.
+    /// </summary>
+    public List<AccessControlList> ParentLists { get; } = [];
+
     public Task<AccessControlList?> GetAsync(Guid aclId, CancellationToken cancellationToken) =>
         Task.FromResult(Lists.FirstOrDefault(list => list.Id == aclId));
 
@@ -315,6 +321,8 @@ public sealed class FakeAclRepository : IAclRepository
                 string.Equals(list.ResourceId, resourceId, StringComparison.Ordinal))
             .OrderByDescending(list => list.Scope)
             .ToList();
+
+        chain.AddRange(ParentLists);
 
         chain.AddRange(Lists.Where(list =>
             list.Scope == ResourceScope.Tenant &&

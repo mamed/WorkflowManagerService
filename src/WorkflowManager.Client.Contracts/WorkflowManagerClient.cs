@@ -279,6 +279,20 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             null,
             cancellationToken);
 
+    /// <summary>
+    /// Cancels a background job of the tenant that scheduled it. The job of another
+    /// tenant is not there for the caller, so the request is answered with a
+    /// <c>404</c>.
+    /// </summary>
+    public async Task<CancelJobResponse> CancelJobAsync(
+        CancelJobRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<CancelJobResponse>(
+            HttpMethod.Delete,
+            $"{ApiRoot}/jobs/{Uri.EscapeDataString(request.JobId)}",
+            null,
+            cancellationToken);
+
     // ---------------------------------------------------------------- plumbing
 
     private async Task<TResponse> SendAsync<TResponse>(

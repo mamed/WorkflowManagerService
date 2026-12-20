@@ -172,6 +172,102 @@ public class RepositoryIntegrationTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task Two_definitions_with_the_same_key_and_version_are_refused()
+    {
+        using var host = new IntegrationTestHost();
+
+        // Two requests published the same key at the same time: the database refuses
+        // the second one, and the refusal is a conflict and not a failure.
+        var first = WorkflowDefinition.Create(
+            "v19-definition",
+            1,
+            "V19",
+            "d",
+            "{}",
+            "tenant-race",
+            Now);
+
+        var second = WorkflowDefinition.Create(
+            "v19-definition",
+            1,
+            "V19",
+            "d",
+            "{}",
+            "tenant-race",
+            Now);
+
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(first, CancellationToken.None);
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(second, CancellationToken.None);
+
+        await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
+            host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None));
+    }
+
+    [PostgresFact]
+    public async Task An_instance_that_was_read_without_its_row_does_not_overwrite_a_newer_change()
+    {
+        using var host = new IntegrationTestHost();
+
+        var definition = WorkflowDefinition.Create(
+            "v7-definition",
+            1,
+            "V7",
+            "d",
+            "{}",
+            "tenant-stale",
+            Now,
+            serviceLevel: TimeSpan.FromMinutes(30));
+
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-stale", null, null, Now);
+        instance.Start(Now);
+        await host.Get<IWorkflowRepository>().SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The workflow is read without its row: the reader holds the token of the moment
+        // it read it and nothing else.
+        IReadOnlyList<WorkflowInstance> stale;
+
+        using (var reader = host.CreateScope())
+        {
+            stale = await reader.ServiceProvider.GetRequiredService<IWorkflowRepository>()
+                .ListOverdueAsync(Now.AddHours(1), 10, CancellationToken.None);
+        }
+
+        Assert.Single(stale);
+
+        // Another request writes the same workflow in the meantime.
+        using var other = host.CreateScope();
+
+        var otherRepository = other.ServiceProvider.GetRequiredService<IWorkflowRepository>();
+        var current = await otherRepository.GetInstanceAsync(instance.Id, CancellationToken.None);
+
+        current!.AdvanceTo("review");
+        await otherRepository.SaveInstanceAsync(current, CancellationToken.None);
+        await other.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The reader writes what it read before the other request committed: its change is
+        // refused instead of overwriting the change of the other one.
+        using var writer = host.CreateScope();
+
+        var writerRepository = writer.ServiceProvider.GetRequiredService<IWorkflowRepository>();
+
+        stale[0].AdvanceTo("signoff");
+        await writerRepository.SaveInstanceAsync(stale[0], CancellationToken.None);
+
+        await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
+            writer.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None));
+
+        await using var verification = await host.Get<IDbContextFactory<Infrastructure.Persistence.WorkflowManagerDbContext>>()
+            .CreateDbContextAsync(CancellationToken.None);
+
+        var stored = await verification.WorkflowInstances.SingleAsync();
+
+        Assert.Equal("review", stored.CurrentStepKey);
+    }
+
+    [PostgresFact]
     public async Task The_workflows_that_are_due_and_were_not_reported_are_found()
     {
         using var host = new IntegrationTestHost();

@@ -54,6 +54,18 @@ public static class ApiServiceCollectionExtensions
             ?? throw new InvalidOperationException(
                 "The connection string 'WorkflowManager' is not configured.");
 
+        // The rate limit is read once, when the host starts, and not per request: a limit
+        // that is not a number of permits is a mistake of the deployment, and the host
+        // says so at once instead of throwing at the first request that is limited.
+        var permitLimit = configuration.GetValue("RateLimiting:PermitLimit", 120);
+
+        if (permitLimit <= 0)
+        {
+            throw new InvalidOperationException(
+                "The rate limit of the platform must be a number of permits above zero. " +
+                "Set 'RateLimiting:PermitLimit' to a positive number.");
+        }
+
         var authority = configuration["Authentication:Authority"];
         var audience = configuration["Authentication:Audience"];
         var signingKey = configuration["Authentication:SigningKey"];
@@ -197,7 +209,7 @@ public static class ApiServiceCollectionExtensions
                     partition,
                     _ => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = configuration.GetValue("RateLimiting:PermitLimit", 120),
+                        PermitLimit = permitLimit,
                         Window = TimeSpan.FromSeconds(60),
                         QueueLimit = 0,
                     });

@@ -696,6 +696,38 @@ public class WorkflowUseCaseTests
     }
 
     [Fact]
+    public async Task A_key_that_is_already_published_is_a_conflict()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowDefinitionWrite,
+            resourceType: "WorkflowDefinition",
+            resourceId: "invoice-approval");
+
+        AddDefinition(host);
+
+        await Assert.ThrowsAsync<DomainConflictException>(
+            () => host.Dispatcher.SendAsync<CreateWorkflowDefinitionRequest, CreateWorkflowDefinitionResponse>(
+                new CreateWorkflowDefinitionRequest
+                {
+                    Key = "invoice-approval",
+                    Name = "Invoice Approval",
+                    DefinitionPayload = "{}",
+                    TenantId = "tenant-1",
+                },
+                CancellationToken.None));
+
+        // Nothing was published: the key belongs to the definition that is there.
+        Assert.Single(host.Workflows.Definitions);
+    }
+
+    [Fact]
     public async Task Updating_a_definition_publishes_a_new_version_and_deactivates_the_old_one()
     {
         using var host = new TestHost();

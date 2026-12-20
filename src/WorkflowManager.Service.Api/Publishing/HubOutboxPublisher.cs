@@ -63,7 +63,9 @@ public sealed class HubOutboxPublisher(
 
             if (!string.IsNullOrWhiteSpace(assignedUserId))
             {
-                return WorkflowHub.UserGroupPrefix + assignedUserId;
+                // The gate waits for one person of one tenant: the group carries the
+                // tenant as well, so the "user-1" of another tenant hears nothing.
+                return WorkflowHub.UserGroup(message.TenantId, assignedUserId);
             }
         }
 

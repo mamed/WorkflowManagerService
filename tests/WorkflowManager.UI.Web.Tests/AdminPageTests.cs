@@ -1,3 +1,4 @@
+using System.Net;
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
@@ -28,6 +29,14 @@ public class AdminPageTests : TestContext
     /// </summary>
     private string Answer(string path) => path switch
     {
+        "/api/v1/acl" when _theSaveFails =>
+            """
+            {
+              "code": "ValidationFailed",
+              "message": "The list carries an entry without a subject.",
+              "correlationId": "corr-1"
+            }
+            """,
         "/api/v1/users-groups/groups" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
         "/api/v1/audit" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
         "/api/v1/ai-invocations" => Invocations,
@@ -88,9 +97,19 @@ public class AdminPageTests : TestContext
     }
     """;
 
+    /// <summary>
+    /// The save of the list fails when the test says so: the console shows what the
+    /// platform answered.
+    /// </summary>
+    private bool _theSaveFails;
+
     public AdminPageTests()
     {
-        _service = new StubServiceHandler(request => Answer(request.RequestUri?.AbsolutePath ?? string.Empty));
+        _service = new StubServiceHandler(
+            request => Answer(request.RequestUri?.AbsolutePath ?? string.Empty),
+            request => _theSaveFails && request.Method == HttpMethod.Put
+                ? HttpStatusCode.BadRequest
+                : HttpStatusCode.OK);
 
         // The components of MudBlazor call the browser; the test answers every call.
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -268,6 +287,37 @@ public class AdminPageTests : TestContext
 
         // The other entry is still there.
         Assert.Contains("user-2 (User)", cut.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The save of the list fails, and the console shows the operator the message the
+    /// platform wrote - and not a message of its own.
+    /// </summary>
+    [Fact]
+    public async Task The_console_shows_the_message_of_the_platform_when_the_save_fails()
+    {
+        _theSaveFails = true;
+
+        var cut = RenderComponent<Admin>();
+
+        await ReadTheChainOfAsync(cut, "instance-1");
+
+        var subject = cut.FindComponents<MudTextField<string>>()
+            .First(field => field.Instance.Label == "Subject id");
+
+        subject.Find("input").Change("user-2");
+
+        await ClickAsync(cut, c => c.FindAll("button")
+            .Single(button => button.TextContent.Contains("Add the entry", StringComparison.Ordinal)));
+
+        await ClickAsync(cut, c => c.FindAll("button")
+            .Single(button => button.TextContent.Contains("Save the list", StringComparison.Ordinal)));
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains(
+                "The list carries an entry without a subject.",
+                cut.Markup,
+                StringComparison.Ordinal));
     }
 
     /// <summary>

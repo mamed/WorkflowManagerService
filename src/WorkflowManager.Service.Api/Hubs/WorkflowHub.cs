@@ -25,8 +25,16 @@ public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IAclEvaluator aclEv
     /// <summary>The prefix of the group that carries the events of one tenant.</summary>
     public const string TenantGroupPrefix = "tenant:";
 
-    /// <summary>The prefix of the group that carries the events of one user.</summary>
-    public const string UserGroupPrefix = "user:";
+    /// <summary>
+    /// The group that carries the events of one user of one tenant.
+    /// </summary>
+    /// <remarks>
+    /// The group carries the tenant as well, so two tenants that happen to call their
+    /// user the same way do not hear each other's gates: the gate of the tenant B waits
+    /// for the "user-1" of the tenant B and for nobody else.
+    /// </remarks>
+    public static string UserGroup(string tenantId, string userId) =>
+        $"{TenantGroupPrefix}{tenantId}:user:{userId}";
 
     /// <summary>
     /// The name of the client method that receives the events.
@@ -38,18 +46,29 @@ public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IAclEvaluator aclEv
     /// user.
     /// </summary>
     public async Task SubscribeAsync() =>
-        await ChangeGroupsAsync((group, connectionId) => Groups.AddToGroupAsync(connectionId, group));
+        await ChangeGroupsAsync(
+            (group, connectionId) => Groups.AddToGroupAsync(connectionId, group),
+            authorize: true);
 
     /// <summary>
     /// Leaves the groups of the caller.
     /// </summary>
+    /// <remarks>
+    /// Leaving asks no permission: a caller whose permission was taken away must still
+    /// be able to leave the groups it was in.
+    /// </remarks>
     public async Task UnsubscribeAsync() =>
-        await ChangeGroupsAsync((group, connectionId) => Groups.RemoveFromGroupAsync(connectionId, group));
+        await ChangeGroupsAsync(
+            (group, connectionId) => Groups.RemoveFromGroupAsync(connectionId, group),
+            authorize: false);
 
     /// <summary>
     /// Joins or leaves the groups of the caller, whichever the caller asked for.
     /// </summary>
-    private async Task ChangeGroupsAsync(Func<string, string, Task> change)
+    /// <param name="authorize">
+    /// Whether the caller has to be allowed to hear the events before it joins a group.
+    /// </param>
+    private async Task ChangeGroupsAsync(Func<string, string, Task> change, bool authorize)
     {
         var tenantId = ActorClaims.TenantOf(Context.User);
         var userId = ActorClaims.UserOf(Context.User);
@@ -65,15 +84,79 @@ public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IAclEvaluator aclEv
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(tenantId) && await MayReadTheTenantAsync(userId, tenantId))
+        if (string.IsNullOrWhiteSpace(tenantId))
+        {
+            // A caller without a tenant belongs to no group: the groups are named after
+            // the tenant, so there is no group it could be a member of.
+            logger.LogWarning(
+                "The caller of {ConnectionId} carries no tenant, so it joined no group.",
+                Context.ConnectionId);
+
+            return;
+        }
+
+        if (!authorize)
+        {
+            await change(TenantGroupPrefix + tenantId, Context.ConnectionId);
+
+            if (!string.IsNullOrWhiteSpace(userId))
+            {
+                await change(UserGroup(tenantId, userId), Context.ConnectionId);
+            }
+
+            return;
+        }
+
+        var mayRead = await MayReadTheTenantAsync(userId, tenantId);
+
+        if (mayRead)
         {
             await change(TenantGroupPrefix + tenantId, Context.ConnectionId);
         }
 
-        if (!string.IsNullOrWhiteSpace(userId))
+        if (!string.IsNullOrWhiteSpace(userId) && await MayJoinTheUserGroupAsync(userId, tenantId, mayRead))
         {
-            await change(UserGroupPrefix + userId, Context.ConnectionId);
+            await change(UserGroup(tenantId, userId), Context.ConnectionId);
         }
+    }
+
+    /// <summary>
+    /// Whether the caller may hear the events that are addressed to it: the gates that
+    /// wait for it.
+    /// </summary>
+    /// <remarks>
+    /// The gate of a workflow waits for one person, so the person needs the permission to
+    /// decide it - and the permission to read the workflows of the tenant is enough for
+    /// it as well. A caller with neither hears nothing.
+    /// </remarks>
+    private async Task<bool> MayJoinTheUserGroupAsync(string userId, string tenantId, bool mayRead)
+    {
+        if (mayRead)
+        {
+            return true;
+        }
+
+        var decision = await aclEvaluator.EvaluateAsync(
+            new PermissionRequest
+            {
+                UserId = userId,
+                TenantId = tenantId,
+                PermissionKey = PermissionKey.WorkflowApprovalDecide,
+                Scope = ResourceScope.Tenant,
+                ResourceType = "ApprovalTask",
+                ResourceId = "gates",
+            },
+            Context.ConnectionAborted);
+
+        if (!decision.IsAllowed)
+        {
+            logger.LogWarning(
+                "The caller of {ConnectionId} may neither read the workflows of {TenantId} nor decide its gates, so it joined no user group.",
+                Context.ConnectionId,
+                tenantId);
+        }
+
+        return decision.IsAllowed;
     }
 
     /// <summary>
