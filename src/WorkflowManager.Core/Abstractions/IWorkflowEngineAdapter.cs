@@ -45,14 +45,40 @@ public interface IWorkflowEngineAdapter
     /// ends without those steps coming - a gate that was rejected - the engine's workflow
     /// would wait for ever, so it has to be stopped.
     ///
-    /// The call reports what it could not do and does not throw: the decision of the
-    /// platform is a fact and does not depend on the engine.
-    /// </remarks>
-    Task CancelAsync(
+    /// The call reports whether the workflow is no longer running and does not throw: the
+    /// decision of the platform is a fact and does not depend on the engine. A workflow
+    /// that could not be stopped is a drive that did not happen, and the platform drives
+    /// the engine again.
+    /// </summary>
+    /// <returns>Whether the workflow of the engine is no longer running.</returns>
+    Task<bool> CancelAsync(
         WorkflowInstance instance,
         string? reason,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The state of the engine's workflow of the instance, or nothing when the engine has
+    /// no workflow for it.
+    /// </summary>
+    /// <remarks>
+    /// The job that drives the engine again needs to tell a drive that never happened from
+    /// a drive whose outcome was never written: the moment the engine's workflow was last
+    /// written tells the two apart.
+    /// </remarks>
+    Task<EngineState?> GetStateAsync(
+        WorkflowInstance instance,
+        CancellationToken cancellationToken);
 }
+
+/// <summary>
+/// The state of the engine's workflow of an instance, in the engine's own words.
+/// </summary>
+/// <param name="Status">What the engine's workflow is doing.</param>
+/// <param name="UpdatedAtUtc">
+/// When the engine's workflow was last written. The moment comes from the engine, so two
+/// moments of it can be compared without a clock that runs at different speeds.
+/// </param>
+public sealed record EngineState(EngineExecutionStatus Status, DateTimeOffset? UpdatedAtUtc);
 
 /// <summary>
 /// The engine's view of an instance, independent of any engine-specific type.

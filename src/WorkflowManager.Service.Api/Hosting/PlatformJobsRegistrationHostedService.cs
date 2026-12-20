@@ -117,12 +117,18 @@ public sealed class PlatformJobsRegistrationHostedService(
             "Observability:LogRetentionDays",
             LogRetentionJobHandler.DefaultRetentionDays);
 
+        var engineSyncCron = configuration["Jobs:EngineSyncCron"] ?? PlatformJobs.DefaultEngineSyncCron;
+        var engineSyncBatchSize = configuration.GetValue(
+            "Jobs:EngineSyncBatchSize",
+            PlatformJobs.DefaultEngineSyncBatchSize);
+
         return
         [
             (WorkflowJobNames.OutboxDispatch, token => jobs.ScheduleOutboxDispatchAsync(outboxCron, outboxBatchSize, token)),
             (WorkflowJobNames.SlaCheck, token => jobs.ScheduleSlaCheckAsync(slaCron, slaBatchSize, token)),
             (WorkflowJobNames.ApprovalExpiry, token => jobs.ScheduleApprovalExpiryAsync(expiryCron, expiryBatchSize, token)),
             (WorkflowJobNames.LogRetention, token => jobs.ScheduleLogRetentionAsync(retentionCron, retentionDays, token)),
+            (WorkflowJobNames.EngineSync, token => jobs.ScheduleEngineSyncAsync(engineSyncCron, engineSyncBatchSize, token)),
         ];
     }
 

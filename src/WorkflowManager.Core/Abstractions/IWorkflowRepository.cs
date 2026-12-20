@@ -64,4 +64,16 @@ public interface IWorkflowRepository
         DateTimeOffset now,
         int batchSize,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The workflows whose drive of the engine is still open.
+    /// </summary>
+    /// <remarks>
+    /// The platform commits its decision first and drives the engine afterwards: a drive
+    /// that failed left the platform committed and the engine behind, and the job that
+    /// drives the engine again finds its work here.
+    /// </remarks>
+    Task<IReadOnlyList<WorkflowInstance>> ListWithPendingDriveAsync(
+        int batchSize,
+        CancellationToken cancellationToken);
 }

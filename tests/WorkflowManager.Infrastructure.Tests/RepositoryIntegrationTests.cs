@@ -318,6 +318,58 @@ public class RepositoryIntegrationTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_open_drive_of_the_engine_survives_a_round_trip()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create(
+            "v6-definition",
+            1,
+            "V6",
+            "d",
+            "{}",
+            "tenant-drive",
+            Now);
+
+        await repository.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-drive", null, null, Now);
+        instance.Start(Now);
+
+        // The platform asked the engine to continue the workflow, and the drive is still
+        // open: the engine did not do what it was asked for.
+        var drive = PendingEngineDrive.Resume("approved", Now).WithEngineState(Now.AddMinutes(-3));
+        instance.RecordPendingDrive(drive);
+
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var loaded = await repository.GetInstanceAsync(instance.Id, CancellationToken.None);
+
+        Assert.NotNull(loaded);
+        Assert.NotNull(loaded!.PendingDrive);
+        Assert.Equal(EngineDriveAction.Resume, loaded.PendingDrive!.Action);
+        Assert.Equal("approved", loaded.PendingDrive.Signal);
+        Assert.Equal(Now.AddMinutes(-3), loaded.PendingDrive.EngineUpdatedAtUtc);
+
+        // The job of the platform finds the workflow whose drive is still open.
+        var open = await repository.ListWithPendingDriveAsync(10, CancellationToken.None);
+
+        Assert.Single(open);
+        Assert.Equal(instance.Id, open[0].Id);
+
+        // The drive is closed when the engine did what the platform asked for.
+        instance.ClearPendingDrive();
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var closed = await repository.ListWithPendingDriveAsync(10, CancellationToken.None);
+
+        Assert.Empty(closed);
+    }
+
+    [PostgresFact]
     public async Task An_approval_task_is_persisted_with_its_decision()
     {
         using var host = new IntegrationTestHost();

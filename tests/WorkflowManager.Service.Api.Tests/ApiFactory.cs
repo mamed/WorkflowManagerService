@@ -74,6 +74,12 @@ public class ApiFactory : WebApplicationFactory<Program>
     /// </summary>
     public bool ReadyCheckFails { get; init; }
 
+    /// <summary>
+    /// The fault the engine of the host reports, so a test can break the drive of the
+    /// engine and see what the platform does.
+    /// </summary>
+    public EngineFaultSwitch EngineFaults { get; } = new();
+
     private readonly string _connectionString;
 
     public ApiFactory()
@@ -120,6 +126,16 @@ public class ApiFactory : WebApplicationFactory<Program>
             // The job of an upper system: the tenants may schedule it, like any other
             // job the platform can run. The jobs of the platform are the host's business.
             services.AddScoped<IWorkflowJobHandler, TestJobHandler>();
+
+            // The engine of the host is wrapped and not replaced: a test that breaks the
+            // drive of the engine still starts the workflow of the engine for real.
+            services.AddSingleton(EngineFaults);
+
+            var engine = services.Last(descriptor => descriptor.ServiceType == typeof(IWorkflowEngineAdapter));
+
+            services.AddScoped<IWorkflowEngineAdapter>(provider => new FaultyEngineAdapter(
+                (IWorkflowEngineAdapter)engine.ImplementationFactory!(provider),
+                provider.GetRequiredService<EngineFaultSwitch>()));
 
             if (ReadyCheckFails)
             {
@@ -216,6 +232,9 @@ public class ApiFactory : WebApplicationFactory<Program>
         {
             aiManager.Reset();
         }
+
+        // The fault of the engine belongs to the test that asked for it.
+        EngineFaults.Reset();
 
         using var connection = new NpgsqlConnection(_connectionString);
         connection.Open();

@@ -85,12 +85,10 @@ public sealed record AdvanceWorkflowStepResponse(
 
 public sealed class AdvanceWorkflowStepHandler(
     IWorkflowRepository repository,
-    IWorkflowEngineAdapter engine,
-    EngineOutcomeReconciler reconciler,
+    EngineDriveCoordinator drives,
     IAiManagerClient aiManager,
     DomainEventOutbox outbox,
     AiManagerInvocationOutbox aiInvocations,
-    IUnitOfWork unitOfWork,
     IClock clock)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
 {
@@ -152,7 +150,6 @@ public sealed class AdvanceWorkflowStepHandler(
         // lost the race against another one is refused here, and it never drives a
         // workflow that another request has already moved on.
         await repository.SaveInstanceAsync(instance, cancellationToken);
-        await unitOfWork.FlushAsync(cancellationToken);
 
         if (request.AiEvaluation is { } asked && evaluation is not null)
         {
@@ -182,10 +179,13 @@ public sealed class AdvanceWorkflowStepHandler(
             }
         }
 
-        var outcome = await engine.AdvanceAsync(instance, request.StepKey, request.Context, cancellationToken);
-
-        // The engine decides whether the workflow runs on or ends; the platform follows it.
-        await reconciler.ApplyAsync(instance, outcome, cancellationToken);
+        // The decision of the platform is committed first, and the engine is driven
+        // afterwards: the engine writes its own tables with its own transaction, and a
+        // commit that was refused after the engine ran left the two apart.
+        await drives.DriveAsync(
+            instance,
+            PendingEngineDrive.AdvanceTo(request.StepKey, request.Context, clock.UtcNow),
+            cancellationToken);
 
         return new AdvanceWorkflowStepResponse(
             instance.Id,
@@ -218,8 +218,6 @@ public sealed class AdvanceWorkflowStepHandler(
 
         instance.Fail(reason, now);
 
-        await engine.CancelAsync(instance, reason, cancellationToken);
-
         // The transition raised its own events; they go out with the state change.
         await outbox.PublishAsync(
             instance,
@@ -229,5 +227,13 @@ public sealed class AdvanceWorkflowStepHandler(
             cancellationToken);
 
         await repository.SaveInstanceAsync(instance, cancellationToken);
+
+        // The workflow of the engine is stopped after the decision of the platform is
+        // committed: the engine writes its own tables with its own transaction, and a
+        // commit that was refused after the engine was stopped left the two apart.
+        await drives.DriveAsync(
+            instance,
+            PendingEngineDrive.Stop(reason, now),
+            cancellationToken);
     }
 }

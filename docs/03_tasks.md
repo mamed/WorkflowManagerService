@@ -1,6 +1,6 @@
 # WorkflowManagerService — Atomic Implementation Backlog
 
-> **Status:** The 26 tasks of the backlog (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146, #147). The two confirmed findings the backlog left open have their own stories: **T-027** (the remedy of `F-019`, the table of the diagnostic logs) is implemented on `feature/WM-77`; **T-028** (the remedy of `F-018`, the split-brain between the transaction of the platform and the one of the engine) is still open.
+> **Status:** The 26 tasks of the backlog (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146, #147). The two confirmed findings the backlog left open have their own stories: **T-027** (the remedy of `F-019`, the table of the diagnostic logs) is implemented on `feature/WM-77` and merged into `develop` (PR #148); **T-028** (the remedy of `F-018`, the split-brain between the transaction of the platform and the one of the engine) is implemented on `feature/WM-78`.
 
 This backlog translates Planned recommendations from [02_recommendations.md](file:///home/fekry/Projects/WorkflowManagerService/docs/02_recommendations.md) and Confirmed/Hypothesis findings from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) into PR-sized atomic tasks. Every task was implemented on its own branch and merged behind the gate of the suite (`dotnet test`) and of the mechanical quality gate (`codecheck`); the acceptance criteria of a task are ticked when its verification ran, and the `Status` column of the index is the summary of them.
 
@@ -42,7 +42,7 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 | `T-025` | Verification | Milestone 4 | `F-018` (Recommendation: N/A — evidence gathering only) | `T-001, T-004` | N/A | S | Validated |
 | `T-026` | Verification | Milestone 4 | `F-019` (Recommendation: N/A — evidence gathering only) | `T-001` | N/A | S | Validated |
 | `T-027` | Implementation | Milestone 4 | `[F-019]` (remedy of the confirmed finding) | `T-026` | N/A | M | Validated |
-| `T-028` | Implementation | Milestone 4 | `[F-018]` (remedy of the confirmed finding) | `T-025` | N/A | L | Open |
+| `T-028` | Implementation | Milestone 4 | `[F-018]` (remedy of the confirmed finding) | `T-025` | N/A | L | Validated |
 
 *(Note: `Milestone 3: Structural Refactoring` is omitted because all structural refactoring work (`R-001`, `R-004`, `R-015`) resolves Critical/High/Enablement items sequenced in Milestone 1.)*
 
@@ -1138,26 +1138,29 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 - Protects: N/A
 - Objective: The engine is never driven inside the transaction of the platform: the request commits the decision of the platform first, drives Elsa afterwards, and a drive that fails is retried by a job.
 - Files Affected:
-  - The three handlers that drive the engine: `src/WorkflowManager.Application/Approvals/ApproveTask.cs`, `src/WorkflowManager.Application/Workflows/AdvanceWorkflowStep.cs`, `src/WorkflowManager.Application/Workflows/ResumeWorkflow.cs`.
-  - The record of the drive that is pending on the instance, and the column that carries it.
-  - The adapter of the engine, with the state of the engine's instance.
-  - The job `engine.sync`, which drives or reconciles the instances whose drive is pending.
+  - The five handlers that drive the engine: `src/WorkflowManager.Application/Approvals/ApproveTask.cs`, `src/WorkflowManager.Application/Approvals/RejectTask.cs`, `src/WorkflowManager.Application/Workflows/AdvanceWorkflowStep.cs`, `src/WorkflowManager.Application/Workflows/ResumeWorkflow.cs`, `src/WorkflowManager.Application/Workflows/CancelWorkflow.cs`.
+  - The coordinator that drives the engine after the commit: `src/WorkflowManager.Application/Workflows/EngineDriveCoordinator.cs`.
+  - The record of the drive that is pending on the instance (`src/WorkflowManager.Core/Workflows/PendingEngineDrive.cs`), and the column that carries it (`PendingDrive`, a `jsonb`).
+  - The adapter of the engine, with the state of the engine's instance (`GetStateAsync`) and a `CancelAsync` that reports whether the workflow was stopped.
+  - The job `engine.sync` (`src/WorkflowManager.Application/Jobs/EngineSyncJobHandler.cs`), which drives or reconciles the instances whose drive is pending.
 - Implementation Steps:
-  1. The drive that is pending is recorded on the instance - the action, the target and the moment it was asked for.
+  1. The drive that is pending is recorded on the instance - the action, the target, the moment it was asked for and the state the engine was in before.
   2. The request commits its decision and drives the engine afterwards; a drive that fails does not undo the decision.
   3. The job `engine.sync` picks the instances whose drive is pending up: it drives the engine when the engine did not move, and it reconciles the state of the platform with the state of the engine when the engine did.
 - Tests Added/Updated:
-  - The fault injection of `T-025` inverted: the commit succeeds and the drive fails, and the job repairs the instance.
+  - The fault injection of `T-025` inverted: the commit succeeds and the drive fails, and the job repairs the instance (`tests/WorkflowManager.Service.Api.Tests/EngineDriveTests.cs`).
+  - The test of `T-025` inverted with it: a commit that is refused happens before the engine is driven, so the two schemas stay together (`tests/WorkflowManager.Service.Api.Tests/SplitBrainVerificationTests.cs`).
+  - The order of the platform (`tests/WorkflowManager.Application.Tests/EngineDriveTests.cs`), the record of the drive (`tests/WorkflowManager.Core.Tests/PendingEngineDriveTests.cs`) and the round trip of the column (`tests/WorkflowManager.Infrastructure.Tests/RepositoryIntegrationTests.cs`).
 - Acceptance Criteria:
-  - [ ] A commit that is refused does not leave the engine ahead of the platform.
-  - [ ] A drive that fails leaves the platform committed, and the job brings the engine back to the state of the platform.
-  - [ ] The Release build holds 0 warnings, `dotnet format --verify-no-changes` exits 0, and the whole suite passes against the disposable PostgreSQL of `T-001`.
+  - [x] A commit that is refused does not leave the engine ahead of the platform.
+  - [x] A drive that fails leaves the platform committed, and the job brings the engine back to the state of the platform.
+  - [x] The Release build holds 0 warnings, `dotnet format --verify-no-changes` exits 0, and the whole suite passes against the disposable PostgreSQL of `T-001`.
 - Verification Commands:
   - Targeted:
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SplitBrain"`
     - Provenance: Derived
-    - Audit execution: Not executed
-    - Verification status: **Not executed** — the task is open.
+    - Audit execution: Executed
+    - Verification status: **Verified** — the fault injection was inverted and the two schemas stay together; the drive that fails leaves the platform committed and the job `engine.sync` repairs the workflow. The whole suite passes: 499 tests passed, 0 failed (96 Core, 15 Contracts, 127 Application, 9 ArchTests, 22 UI.Web, 123 Service.Api, 107 Infrastructure). `codecheck .` reports 0 findings and `dotnet format --verify-no-changes --no-restore` exits 0.
     - Safety prerequisites: Complete `T-001` or target `Port=5444`.
 - Prerequisites: `T-025`
 - Blast Radius & Rollback:

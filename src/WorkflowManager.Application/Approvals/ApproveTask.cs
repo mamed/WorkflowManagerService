@@ -59,13 +59,11 @@ public sealed record ApproveTaskResponse(
 public sealed class ApproveTaskHandler(
     IApprovalRepository approvalRepository,
     IWorkflowRepository repository,
-    IWorkflowEngineAdapter engine,
-    EngineOutcomeReconciler reconciler,
+    EngineDriveCoordinator drives,
     ApprovalAssigneePolicy assigneePolicy,
     IActorContext actorContext,
     IClock clock,
-    DomainEventOutbox outbox,
-    IUnitOfWork unitOfWork)
+    DomainEventOutbox outbox)
     : IRequestHandler<ApproveTaskRequest, ApproveTaskResponse>
 {
     public async Task<ApproveTaskResponse> HandleAsync(
@@ -101,17 +99,15 @@ public sealed class ApproveTaskHandler(
             instance.Resume(clock.UtcNow);
         }
 
-        // The rows are written before the engine is driven: a request that lost the race
-        // against another one is refused here, and it never drives a workflow that another
-        // request has already moved on.
         await approvalRepository.SaveAsync(task, cancellationToken);
-        await repository.SaveInstanceAsync(instance, cancellationToken);
-        await unitOfWork.FlushAsync(cancellationToken);
 
-        var outcome = await engine.ResumeAsync(instance, "approved", cancellationToken);
-
-        // The engine decides whether the workflow runs on or ends; the platform follows it.
-        await reconciler.ApplyAsync(instance, outcome, cancellationToken);
+        // The decision of the platform is committed first, and the engine is driven
+        // afterwards: the engine writes its own tables with its own transaction, and a
+        // commit that was refused after the engine ran left the two apart.
+        await drives.DriveAsync(
+            instance,
+            PendingEngineDrive.Resume("approved", clock.UtcNow),
+            cancellationToken);
 
         return new ApproveTaskResponse(task.Id, task.Status, instance.Id, instance.Status);
     }

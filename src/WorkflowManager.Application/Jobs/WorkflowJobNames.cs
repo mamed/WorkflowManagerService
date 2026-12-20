@@ -34,4 +34,14 @@ public static class WorkflowJobNames
     /// removed the logs that were too old to keep. This job is the one that does.
     /// </remarks>
     public const string LogRetention = "logs.retention";
+
+    /// <summary>
+    /// The job that drives the engine again for the workflows whose drive is still open.
+    /// </summary>
+    /// <remarks>
+    /// The platform commits its decision first and drives the engine afterwards: a drive
+    /// that failed leaves the platform committed and the workflow of the engine waiting
+    /// for a step that is not coming. This job is what drives it again.
+    /// </remarks>
+    public const string EngineSync = "engine.sync";
 }

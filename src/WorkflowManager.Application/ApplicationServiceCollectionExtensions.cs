@@ -48,6 +48,12 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IWorkflowJobHandler, ApprovalExpiryJobHandler>();
         services.AddScoped<EngineOutcomeReconciler>();
 
+        // The job that drives the engine again for the workflows whose drive is still
+        // open, and the coordinator that drives the engine after the decision of the
+        // platform was committed.
+        services.AddScoped<IWorkflowJobHandler, EngineSyncJobHandler>();
+        services.AddScoped<EngineDriveCoordinator>();
+
         // The order in which these are listed is irrelevant: every behavior declares its
         // own Order, and the dispatcher sorts by it.
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(AuditBehavior<,>));

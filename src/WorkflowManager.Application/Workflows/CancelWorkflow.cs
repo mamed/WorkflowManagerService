@@ -60,7 +60,7 @@ public sealed record CancelWorkflowResponse(Guid InstanceId, WorkflowStatus Stat
 public sealed class CancelWorkflowHandler(
     IWorkflowRepository repository,
     IApprovalRepository approvalRepository,
-    IWorkflowEngineAdapter engine,
+    EngineDriveCoordinator drives,
     DomainEventOutbox outbox,
     IClock clock)
     : IRequestHandler<CancelWorkflowRequest, CancelWorkflowResponse>
@@ -105,13 +105,20 @@ public sealed class CancelWorkflowHandler(
             await approvalRepository.SaveAsync(task, cancellationToken);
         }
 
-        // The workflow of the engine is stopped: it waits for a step that is not coming.
-        await engine.CancelAsync(instance, reason, cancellationToken);
-
         // The transition raised its own event; it goes out with the state change.
         await outbox.PublishAsync(instance, instance.TenantId, instance.CorrelationId, now, cancellationToken);
 
         await repository.SaveInstanceAsync(instance, cancellationToken);
+
+        // The decision of the platform is committed first, and the engine is driven
+        // afterwards: the engine writes its own tables with its own transaction, and a
+        // commit that was refused after the engine was stopped left the two apart. The
+        // workflow of the engine is stopped with it: it waits for a step that is not
+        // coming.
+        await drives.DriveAsync(
+            instance,
+            PendingEngineDrive.Stop(reason, now),
+            cancellationToken);
 
         return new CancelWorkflowResponse(instance.Id, instance.Status, reason);
     }

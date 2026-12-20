@@ -90,6 +90,7 @@ public sealed class EngineHost : IAsyncDisposable
             Get<IWorkflowRuntime>(),
             Get<IWorkflowDefinitionService>(),
             Get<IWorkflowDefinitionStorePopulator>(),
+            Get<IWorkflowInstanceManager>(),
             Get<IWorkflowSerializer>(),
             NullLogger<ElsaWorkflowEngineAdapter>.Instance);
 
