@@ -205,19 +205,21 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 ### Running it locally
 
 ```bash
-# the platform
+# the platform (5052 is the port of its own launch profile)
 cd src/WorkflowManager.Service.Api
 Authentication__SigningKey="local-dev-signing-key-long-enough-for-hmac-sha256" \
-  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5050 dotnet run --no-launch-profile
+  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5052 dotnet run --no-launch-profile
 
-# the portal (the token is signed with the same key)
+# the portal (the token is signed with the same key; 5031 is the port of its own launch profile)
 cd src/WorkflowManager.UI.Web
 Authentication__DevelopmentToken="<a token signed with the key above>" \
-  WorkflowManager__BaseAddress="http://localhost:5050" \
-  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5052 dotnet run --no-launch-profile
+  WorkflowManager__BaseAddress="http://localhost:5052" \
+  ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://localhost:5031 dotnet run --no-launch-profile
 ```
 
 The API's redirect to HTTPS is **production only**: in development it would break every call of a service that listens on HTTP alone.
+
+- **The ports of the local development agree**: the platform listens on `5052` and the portal on `5031` - the ports of their launch profiles. The portal's fallback address for the platform is the address of the platform's launch profile, and the CORS of the platform names the origin of the portal. The three places used to disagree, so the portal talked to a port nothing listened on.
 
 ## Mobile surface
 

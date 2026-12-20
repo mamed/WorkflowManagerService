@@ -16,7 +16,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddMudServices();
 
 // The portal talks to the platform only through the contracts.
-var platformAddress = builder.Configuration["WorkflowManager:BaseAddress"] ?? "http://localhost:5050";
+var platformAddress = builder.Configuration["WorkflowManager:BaseAddress"] ?? "http://localhost:5052";
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache();

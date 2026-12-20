@@ -63,6 +63,51 @@ public class AuthenticationConfigurationTests
         Assert.NotEmpty(services);
     }
 
+    /// <summary>
+    /// The rate limit is a number of permits. A limit that is not one is a mistake of the
+    /// deployment, and the host says so when it starts and not at the first request that
+    /// is limited.
+    /// </summary>
+    [Fact]
+    public void A_rate_limit_of_no_permits_refuses_to_start()
+    {
+        var services = new ServiceCollection();
+        var configuration = Configuration(
+            ("ConnectionStrings:WorkflowManager", ConnectionString),
+            ("RateLimiting:PermitLimit", "0"));
+
+        var failure = Assert.Throws<InvalidOperationException>(() =>
+            services.AddWorkflowManagerApi(configuration, new TestHostEnvironment(Environments.Development)));
+
+        Assert.Contains("RateLimiting:PermitLimit", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_negative_rate_limit_refuses_to_start()
+    {
+        var services = new ServiceCollection();
+        var configuration = Configuration(
+            ("ConnectionStrings:WorkflowManager", ConnectionString),
+            ("RateLimiting:PermitLimit", "-1"));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            services.AddWorkflowManagerApi(configuration, new TestHostEnvironment(Environments.Development)));
+    }
+
+    [Fact]
+    public void A_rate_limit_of_permits_starts()
+    {
+        var services = new ServiceCollection();
+        var configuration = Configuration(
+            ("ConnectionStrings:WorkflowManager", ConnectionString),
+            ("Authentication:SigningKey", "a-symmetric-key-that-is-long-enough"),
+            ("RateLimiting:PermitLimit", "60"));
+
+        services.AddWorkflowManagerApi(configuration, new TestHostEnvironment(Environments.Development));
+
+        Assert.NotEmpty(services);
+    }
+
     private static IConfiguration Configuration(params (string Key, string? Value)[] settings) =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(settings.ToDictionary(
