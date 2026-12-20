@@ -34,8 +34,10 @@ public static class InfrastructureServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(aiManagerOptions.BaseAddress);
 
         // The trail of the platform may live in a database of its own. The store of the
-        // logs and the job that brings their table up both talk to that database.
-        var diagnosticLogs = new DiagnosticLogConnection(logConnectionString ?? connectionString);
+        // logs and the job that brings their table up both talk to that database, and a
+        // deployment that does not name one keeps the logs next to the data of the
+        // platform.
+        var diagnosticLogs = DiagnosticLogConnection.Resolve(connectionString, logConnectionString);
 
         services.AddSingleton(diagnosticLogs);
 

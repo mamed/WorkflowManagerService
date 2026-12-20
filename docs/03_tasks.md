@@ -1,6 +1,6 @@
 # WorkflowManagerService — Atomic Implementation Backlog
 
-> **Status:** The 26 tasks of the backlog (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146, #147). The two confirmed findings the backlog left open have their own stories: **T-027** (the remedy of `F-019`, the table of the diagnostic logs) is implemented on `feature/WM-77` and merged into `develop` (PR #148); **T-028** (the remedy of `F-018`, the split-brain between the transaction of the platform and the one of the engine) is implemented on `feature/WM-78`.
+> **Status:** The 26 tasks of the backlog (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146, #147). The two confirmed findings the backlog left open have their own stories: **T-027** (the remedy of `F-019`, the table of the diagnostic logs) is merged into `develop` (PR #148); **T-028** (the remedy of `F-018`, the split-brain between the transaction of the platform and the one of the engine) is merged into `develop` (PR #149) and released into `master` (PR #150); **T-029** (the remedy of `F-020`, the connection of the diagnostic logs) is implemented on `feature/WM-79`.
 
 This backlog translates Planned recommendations from [02_recommendations.md](file:///home/fekry/Projects/WorkflowManagerService/docs/02_recommendations.md) and Confirmed/Hypothesis findings from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) into PR-sized atomic tasks. Every task was implemented on its own branch and merged behind the gate of the suite (`dotnet test`) and of the mechanical quality gate (`codecheck`); the acceptance criteria of a task are ticked when its verification ran, and the `Status` column of the index is the summary of them.
 
@@ -43,6 +43,7 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 | `T-026` | Verification | Milestone 4 | `F-019` (Recommendation: N/A — evidence gathering only) | `T-001` | N/A | S | Validated |
 | `T-027` | Implementation | Milestone 4 | `[F-019]` (remedy of the confirmed finding) | `T-026` | N/A | M | Validated |
 | `T-028` | Implementation | Milestone 4 | `[F-018]` (remedy of the confirmed finding) | `T-025` | N/A | L | Validated |
+| `T-029` | Implementation | Milestone 4 | `[F-020]` (remedy of the confirmed finding) | `T-027` | N/A | S | Validated |
 
 *(Note: `Milestone 3: Structural Refactoring` is omitted because all structural refactoring work (`R-001`, `R-004`, `R-015`) resolves Critical/High/Enablement items sequenced in Milestone 1.)*
 
@@ -1168,3 +1169,36 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
   - Rollback: The handlers drive the engine inside the transaction again, and the column is dropped by a migration.
 - Size: L
 - Estimate Assumptions: ~0 changed LOC; ~1 day of work.
+
+### [T-029] The connection of the diagnostic logs is the one of the deployment, and the tests write theirs into their own database (F-020)
+- Task Type: Implementation
+- Milestone: Milestone 4: Performance & Operational Maturity
+- Linked Findings & Recommendations: `F-020` (Confirmed by the run of the CI behind PR #148)
+- Protects: N/A
+- Objective: The host writes its diagnostic logs into the database the deployment names for them, and the host of the tests writes them into the database of the tests.
+- Files Affected:
+  - The connection of the logs and the rule that resolves it (`src/WorkflowManager.Infrastructure/Observability/DiagnosticLogConnection.cs`), and the two places that read it (`ApiServiceCollectionExtensions`, `InfrastructureServiceCollectionExtensions`).
+  - The host of the tests (`tests/WorkflowManager.Service.Api.Tests/ApiFactory.cs`).
+  - The deployment of the CI (`.github/workflows/ci.yml`), which names the database of the logs the way the compose stack does.
+- Implementation Steps:
+  1. An empty name is no name: the connection of the logs falls back to the connection of the platform when the deployment names no database for the logs.
+  2. The host of the tests names the database of the tests for its logs, so the tests write their trail into the database they own.
+- Tests Added/Updated:
+  - The rule of the connection (`tests/WorkflowManager.Infrastructure.Tests/DiagnosticLogConnectionTests.cs`) and the host of the tests (`tests/WorkflowManager.Service.Api.Tests/DiagnosticLogConnectionTests.cs`).
+- Acceptance Criteria:
+  - [x] A deployment that names no database for the logs starts, and its logs land next to its data.
+  - [x] The tests write their logs into the database of the tests and not into the trail of another stack.
+  - [x] The Release build holds 0 warnings, `dotnet format --verify-no-changes` exits 0, and the whole suite passes against the disposable PostgreSQL of `T-001`.
+- Verification Commands:
+  - Targeted:
+    - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~DiagnosticLogConnectionTests"`
+    - Provenance: Derived
+    - Audit execution: Executed
+    - Verification status: **Verified** - the CI's situation was reproduced locally (a configuration of the development whose password does not authenticate): the API suite failed with the very same error before the fix (92 of 122 tests) and passes with it (124 tests). The whole suite passes: 504 tests passed, 0 failed (96 Core, 15 Contracts, 127 Application, 9 ArchTests, 22 UI.Web, 124 Service.Api, 111 Infrastructure). `codecheck .` reports 0 findings and `dotnet format --verify-no-changes --no-restore` exits 0.
+    - Safety prerequisites: Complete `T-001` or target `Port=5444`.
+- Prerequisites: `T-027`
+- Blast Radius & Rollback:
+  - Impact: The host of a deployment that named an empty database for the logs now writes them next to its data instead of refusing to start; the host of the tests writes them into the database of the tests.
+  - Rollback: The rule of the connection is put back to a null check and the host of the tests names no database for its logs.
+- Size: S
+- Estimate Assumptions: ~0 changed LOC; ~2 hours of work.
