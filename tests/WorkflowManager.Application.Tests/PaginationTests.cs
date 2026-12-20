@@ -101,8 +101,8 @@ public class PaginationTests
         // The user belongs to two groups.
         host.Users.Groups.Add(Group.Create("devs", "tenant-1", "Devs"));
         host.Users.Groups.Add(Group.Create("seniors", "tenant-1", "Seniors"));
-        host.Users.Memberships.Add(GroupMember.Create("devs", "user-1", TestHost.Now));
-        host.Users.Memberships.Add(GroupMember.Create("seniors", "user-1", TestHost.Now));
+        host.Users.Memberships.Add(GroupMember.Create("tenant-1", "devs", "user-1", TestHost.Now));
+        host.Users.Memberships.Add(GroupMember.Create("tenant-1", "seniors", "user-1", TestHost.Now));
 
         var response = await host.Dispatcher.SendAsync<ListPendingApprovalsRequest, ListPendingApprovalsResponse>(
             new ListPendingApprovalsRequest

@@ -34,6 +34,8 @@ public sealed class GroupEntity
 
 public sealed class GroupMemberEntity
 {
+    public string TenantId { get; set; } = string.Empty;
+
     public string GroupId { get; set; } = string.Empty;
 
     public string UserId { get; set; } = string.Empty;
@@ -43,6 +45,8 @@ public sealed class GroupMemberEntity
 
 public sealed class UserRoleEntity
 {
+    public string TenantId { get; set; } = string.Empty;
+
     public string UserId { get; set; } = string.Empty;
 
     public string RoleId { get; set; } = string.Empty;

@@ -42,24 +42,26 @@ internal static class SecurityMappings
     public static GroupMemberEntity ToEntity(this GroupMember membership) =>
         new()
         {
+            TenantId = membership.TenantId,
             GroupId = membership.GroupId,
             UserId = membership.UserId,
             JoinedAtUtc = membership.JoinedAtUtc,
         };
 
     public static GroupMember ToDomain(this GroupMemberEntity entity) =>
-        GroupMember.Restore(entity.GroupId, entity.UserId, entity.JoinedAtUtc);
+        GroupMember.Restore(entity.TenantId, entity.GroupId, entity.UserId, entity.JoinedAtUtc);
 
     public static UserRoleEntity ToEntity(this UserRole role) =>
         new()
         {
+            TenantId = role.TenantId,
             UserId = role.UserId,
             RoleId = role.RoleId,
             GrantedAtUtc = role.GrantedAtUtc,
         };
 
     public static UserRole ToDomain(this UserRoleEntity entity) =>
-        UserRole.Restore(entity.UserId, entity.RoleId, entity.GrantedAtUtc);
+        UserRole.Restore(entity.TenantId, entity.UserId, entity.RoleId, entity.GrantedAtUtc);
 
     public static AclEntity ToEntity(this AccessControlList acl)
     {

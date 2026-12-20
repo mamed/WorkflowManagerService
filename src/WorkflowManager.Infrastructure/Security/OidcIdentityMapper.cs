@@ -23,8 +23,20 @@ public sealed class OidcIdentityMapper
     /// <summary>The claim that carries the groups the user belongs to.</summary>
     public const string GroupsClaim = "groups";
 
+    /// <summary>The claim that carries the groups the user belongs to, in the singular form.</summary>
+    public const string GroupClaim = "group";
+
+    /// <summary>
+    /// The claim the bearer of the token renames the group claim into. The map of the
+    /// inbound claims of the bearer sends <c>group</c> here.
+    /// </summary>
+    public const string GroupClaimType = "http://schemas.xmlsoap.org/claims/Group";
+
     /// <summary>The claim that carries the roles the user holds.</summary>
     public const string RolesClaim = "roles";
+
+    /// <summary>The claim that carries the roles the user holds, in the singular form.</summary>
+    public const string RoleClaim = "role";
 
     /// <summary>
     /// Builds the platform user of a token. The external subject id is the provider's
@@ -49,8 +61,8 @@ public sealed class OidcIdentityMapper
             userId: subject,
             externalSubjectId: subject,
             username: principal.FindFirst(UserNameClaim)?.Value ?? principal.Identity?.Name ?? subject,
-            email: principal.FindFirst(EmailClaim)?.Value ?? string.Empty,
-            displayName: principal.FindFirst(NameClaim)?.Value ?? subject,
+            email: FirstValueOf(principal, EmailClaim, ClaimTypes.Email) ?? string.Empty,
+            displayName: FirstValueOf(principal, NameClaim, ClaimTypes.Name) ?? subject,
             tenantId: tenantId);
     }
 
@@ -61,11 +73,7 @@ public sealed class OidcIdentityMapper
     {
         ArgumentNullException.ThrowIfNull(principal);
 
-        return principal.FindAll(GroupsClaim)
-            .Select(claim => claim.Value)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        return ValuesOf(principal, GroupsClaim, GroupClaim, GroupClaimType);
     }
 
     /// <summary>
@@ -75,8 +83,45 @@ public sealed class OidcIdentityMapper
     {
         ArgumentNullException.ThrowIfNull(principal);
 
-        return principal.FindAll(RolesClaim)
-            .Select(claim => claim.Value)
+        return ValuesOf(principal, RolesClaim, RoleClaim, ClaimTypes.Role);
+    }
+
+    /// <summary>
+    /// The value of the first of the claims that carries one.
+    /// </summary>
+    /// <remarks>
+    /// A provider writes a claim under a name of its own, and the bearer of the token may
+    /// rename it: <c>email</c> arrives as the claim of the email address, <c>roles</c> as
+    /// the claim of the role. A reader that knows one name only reads nothing at all.
+    /// </remarks>
+    private static string? FirstValueOf(ClaimsPrincipal principal, params string[] claimTypes)
+    {
+        foreach (var claimType in claimTypes)
+        {
+            var value = principal.FindFirst(claimType)?.Value;
+
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The values of the claims of the given types, without a duplicate.
+    /// </summary>
+    private static IReadOnlyList<string> ValuesOf(ClaimsPrincipal principal, params string[] claimTypes)
+    {
+        var values = new List<string>();
+
+        foreach (var claimType in claimTypes)
+        {
+            values.AddRange(principal.FindAll(claimType).Select(claim => claim.Value));
+        }
+
+        return values
             .Where(value => !string.IsNullOrWhiteSpace(value))
             .Distinct(StringComparer.Ordinal)
             .ToArray();

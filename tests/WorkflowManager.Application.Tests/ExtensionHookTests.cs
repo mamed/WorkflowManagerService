@@ -1,9 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Application.Requests;
-using WorkflowManager.Core.Workflows;
 using WorkflowManager.Application.Security;
 using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Tests;
 
@@ -68,7 +68,7 @@ public class ExtensionHookTests
         using var host = new TestHost(services => services.AddSingleton<IAclExtensionProvider, ProjectAclExtensionProvider>());
         _ = host.Actor;
         host.Users.Groups.Add(Group.Create("project-owners", "tenant-1", "Project Owners"));
-        host.Users.Memberships.Add(GroupMember.Create("project-owners", "user-1", TestHost.Now));
+        host.Users.Memberships.Add(GroupMember.Create("tenant-1", "project-owners", "user-1", TestHost.Now));
 
         var definition = WorkflowDefinition.Create(
             "invoice-approval",

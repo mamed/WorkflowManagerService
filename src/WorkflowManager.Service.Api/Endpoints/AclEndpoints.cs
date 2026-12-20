@@ -1,8 +1,8 @@
 using WorkflowManager.Application.Requests;
-using AppSecurity = WorkflowManager.Application.Security;
 using WorkflowManager.Client.Contracts.Security;
-using CoreSecurity = WorkflowManager.Core.Security;
 using WorkflowManager.Service.Api.Endpoints;
+using AppSecurity = WorkflowManager.Application.Security;
+using CoreSecurity = WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Service.Api.Endpoints;
 

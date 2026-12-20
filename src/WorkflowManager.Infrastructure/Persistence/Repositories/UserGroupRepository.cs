@@ -7,11 +7,14 @@ namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 
 public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUserGroupRepository
 {
-    public async Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken)
+    public async Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken)
     {
+        // The tenant is part of the key: the user of another tenant is not this one.
         var entity = await context.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(user => user.UserId == userId, cancellationToken);
+            .FirstOrDefaultAsync(
+                user => user.TenantId == tenantId && user.UserId == userId,
+                cancellationToken);
 
         return entity?.ToDomain();
     }
@@ -55,23 +58,26 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         string tenantId,
         CancellationToken cancellationToken)
     {
-        // A membership carries no tenant of its own: the group it belongs to carries it.
+        // A membership carries the tenant of its group: the one of another tenant is not
+        // read here.
         var entities = await context.GroupMembers
             .AsNoTracking()
-            .Where(membership => context.Groups.Any(
-                group => group.GroupId == membership.GroupId && group.TenantId == tenantId))
+            .Where(membership => membership.TenantId == tenantId)
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
 
     public async Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string tenantId,
         string userId,
         CancellationToken cancellationToken)
     {
+        // The grant belongs to a tenant: a role granted in another tenant says nothing
+        // about this one.
         var entities = await context.UserRoles
             .AsNoTracking()
-            .Where(role => role.UserId == userId)
+            .Where(role => role.TenantId == tenantId && role.UserId == userId)
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();
@@ -91,7 +97,7 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
 
         var memberships = await context.GroupMembers
             .AsNoTracking()
-            .Where(membership => membership.UserId == userId)
+            .Where(membership => membership.TenantId == tenantId && membership.UserId == userId)
             .ToListAsync(cancellationToken);
 
         return GroupMembershipResolver.Expand(
@@ -105,9 +111,12 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
     {
         // The tracked row comes first: a user that was added in this unit of work is not
         // in the database yet, so the query alone would add it a second time.
-        var entity = context.Users.Local.FirstOrDefault(stored => stored.UserId == user.UserId)
+        var entity = context.Users.Local.FirstOrDefault(stored =>
+                stored.TenantId == user.TenantId && stored.UserId == user.UserId)
             ?? await context.Users
-                .FirstOrDefaultAsync(stored => stored.UserId == user.UserId, cancellationToken);
+                .FirstOrDefaultAsync(
+                    stored => stored.TenantId == user.TenantId && stored.UserId == user.UserId,
+                    cancellationToken);
 
         if (entity is null)
         {
@@ -123,9 +132,12 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
 
     public async Task SaveGroupAsync(Group group, CancellationToken cancellationToken)
     {
-        var entity = context.Groups.Local.FirstOrDefault(stored => stored.GroupId == group.GroupId)
+        var entity = context.Groups.Local.FirstOrDefault(stored =>
+                stored.TenantId == group.TenantId && stored.GroupId == group.GroupId)
             ?? await context.Groups
-                .FirstOrDefaultAsync(stored => stored.GroupId == group.GroupId, cancellationToken);
+                .FirstOrDefaultAsync(
+                    stored => stored.TenantId == group.TenantId && stored.GroupId == group.GroupId,
+                    cancellationToken);
 
         if (entity is null)
         {
@@ -144,10 +156,14 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         // The tracked row comes first: a membership that was added in this unit of work is
         // not in the database yet.
         var exists = context.GroupMembers.Local.Any(
-                stored => stored.GroupId == membership.GroupId && stored.UserId == membership.UserId)
+                stored => stored.TenantId == membership.TenantId &&
+                    stored.GroupId == membership.GroupId &&
+                    stored.UserId == membership.UserId)
             || await context.GroupMembers
                 .AnyAsync(
-                    stored => stored.GroupId == membership.GroupId && stored.UserId == membership.UserId,
+                    stored => stored.TenantId == membership.TenantId &&
+                        stored.GroupId == membership.GroupId &&
+                        stored.UserId == membership.UserId,
                     cancellationToken);
 
         if (!exists)
@@ -165,32 +181,21 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
     {
         var wanted = new HashSet<string>(groupIds, StringComparer.Ordinal);
 
-        // The memberships of the user are read once: the ones of a group of another
-        // tenant are not the caller's business and stay as they are.
+        // Only the memberships of the tenant are read: the ones of another tenant are not
+        // the caller's business and stay as they are.
         var stored = await context.GroupMembers
-            .Where(membership => membership.UserId == userId)
+            .Where(membership => membership.TenantId == tenantId && membership.UserId == userId)
             .ToListAsync(cancellationToken);
 
         // The rows that were added in this unit of work are not in the database yet: they
         // are part of the list, so they are pruned with it.
         stored.AddRange(context.GroupMembers.Local
-            .Where(membership => string.Equals(membership.UserId, userId, StringComparison.Ordinal)));
-
-        var tenantGroupIds = await context.Groups
-            .Where(group => group.TenantId == tenantId)
-            .Select(group => group.GroupId)
-            .ToListAsync(cancellationToken);
-
-        var ofTenant = new HashSet<string>(tenantGroupIds, StringComparer.Ordinal);
+            .Where(membership =>
+                string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
+                string.Equals(membership.UserId, userId, StringComparison.Ordinal)));
 
         foreach (var membership in stored)
         {
-            if (!ofTenant.Contains(membership.GroupId))
-            {
-                // The membership belongs to a group of another tenant: it is not pruned.
-                continue;
-            }
-
             if (!wanted.Contains(membership.GroupId))
             {
                 // The user was taken out of the group: the membership goes away.
@@ -205,12 +210,13 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
                     string.Equals(membership.UserId, userId, StringComparison.Ordinal)))
             {
                 context.GroupMembers.Add(
-                    GroupMember.Create(groupId, userId, joinedAtUtc).ToEntity());
+                    GroupMember.Create(tenantId, groupId, userId, joinedAtUtc).ToEntity());
             }
         }
     }
 
     public async Task ReplaceUserRolesAsync(
+        string tenantId,
         string userId,
         IReadOnlyCollection<string> roleIds,
         DateTimeOffset grantedAtUtc,
@@ -218,14 +224,18 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
     {
         var wanted = new HashSet<string>(roleIds, StringComparer.Ordinal);
 
+        // Only the grants of the tenant are read: the ones of another tenant are not the
+        // caller's business and stay as they are.
         var stored = await context.UserRoles
-            .Where(role => role.UserId == userId)
+            .Where(role => role.TenantId == tenantId && role.UserId == userId)
             .ToListAsync(cancellationToken);
 
         // The rows that were added in this unit of work are not in the database yet: they
         // are part of the list, so they are pruned with it.
         stored.AddRange(context.UserRoles.Local
-            .Where(role => string.Equals(role.UserId, userId, StringComparison.Ordinal)));
+            .Where(role =>
+                string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
+                string.Equals(role.UserId, userId, StringComparison.Ordinal)));
 
         foreach (var role in stored)
         {
@@ -243,7 +253,7 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
                     string.Equals(role.UserId, userId, StringComparison.Ordinal)))
             {
                 context.UserRoles.Add(
-                    UserRole.Create(userId, roleId, grantedAtUtc).ToEntity());
+                    UserRole.Create(tenantId, userId, roleId, grantedAtUtc).ToEntity());
             }
         }
     }

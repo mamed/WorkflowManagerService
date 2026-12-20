@@ -335,7 +335,11 @@ public sealed class FakeAclRepository : IAclRepository
 
 public sealed class FakeUserGroupRepository : IUserGroupRepository
 {
-    public Dictionary<string, User> Users { get; } = [];
+    /// <summary>
+    /// The users of the platform, keyed by the tenant and the user: the same user id may
+    /// exist in more than one tenant, and the user of another tenant is not this one.
+    /// </summary>
+    public Dictionary<(string TenantId, string UserId), User> Users { get; } = [];
 
     public List<Group> Groups { get; } = [];
 
@@ -343,8 +347,8 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
 
     public List<UserRole> UserRoles { get; } = [];
 
-    public Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken) =>
-        Task.FromResult(Users.GetValueOrDefault(userId));
+    public Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users.GetValueOrDefault((tenantId, userId)));
 
     public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken)
     {
@@ -376,18 +380,21 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
             .Count(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)));
 
     /// <summary>
-    /// A membership carries no tenant of its own: the group it belongs to carries it.
+    /// The memberships of one tenant: the one of another tenant is not read here.
     /// </summary>
     public Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(string tenantId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<GroupMember>>(Memberships
-            .Where(membership => Groups.Any(group =>
-                string.Equals(group.GroupId, membership.GroupId, StringComparison.Ordinal) &&
-                string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)))
+            .Where(membership => string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal))
             .ToArray());
 
-    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(string userId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
-            .Where(role => string.Equals(role.UserId, userId, StringComparison.Ordinal))
+            .Where(role =>
+                string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
+                string.Equals(role.UserId, userId, StringComparison.Ordinal))
             .ToArray());
 
     public Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
@@ -399,7 +406,7 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
 
     public Task SaveUserAsync(User user, CancellationToken cancellationToken)
     {
-        Users[user.UserId] = user;
+        Users[(user.TenantId, user.UserId)] = user;
         return Task.CompletedTask;
     }
 
@@ -424,23 +431,19 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     {
         var wanted = new HashSet<string>(groupIds, StringComparer.Ordinal);
 
-        var ofTenant = Groups
-            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
-            .Select(group => group.GroupId)
-            .ToHashSet(StringComparer.Ordinal);
-
         Memberships.RemoveAll(membership =>
+            string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
-            ofTenant.Contains(membership.GroupId) &&
             !wanted.Contains(membership.GroupId));
 
         foreach (var groupId in wanted)
         {
             if (!Memberships.Any(membership =>
+                    string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
                     string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
                     string.Equals(membership.GroupId, groupId, StringComparison.Ordinal)))
             {
-                Memberships.Add(GroupMember.Create(groupId, userId, joinedAtUtc));
+                Memberships.Add(GroupMember.Create(tenantId, groupId, userId, joinedAtUtc));
             }
         }
 
@@ -448,6 +451,7 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     }
 
     public Task ReplaceUserRolesAsync(
+        string tenantId,
         string userId,
         IReadOnlyCollection<string> roleIds,
         DateTimeOffset grantedAtUtc,
@@ -456,16 +460,18 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
         var wanted = new HashSet<string>(roleIds, StringComparer.Ordinal);
 
         UserRoles.RemoveAll(role =>
+            string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
             !wanted.Contains(role.RoleId));
 
         foreach (var roleId in wanted)
         {
             if (!UserRoles.Any(role =>
+                    string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
                     string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
                     string.Equals(role.RoleId, roleId, StringComparison.Ordinal)))
             {
-                UserRoles.Add(UserRole.Create(userId, roleId, grantedAtUtc));
+                UserRoles.Add(UserRole.Create(tenantId, userId, roleId, grantedAtUtc));
             }
         }
 

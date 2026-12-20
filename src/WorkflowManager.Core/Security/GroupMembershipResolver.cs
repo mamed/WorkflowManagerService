@@ -46,6 +46,13 @@ public static class GroupMembershipResolver
                 continue;
             }
 
+            // The membership belongs to a tenant: the one of another tenant says nothing
+            // about this one, even when the group id is the same.
+            if (!string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             // The membership of a group of another tenant says nothing about this tenant.
             if (!parents.ContainsKey(membership.GroupId))
             {

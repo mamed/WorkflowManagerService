@@ -407,7 +407,9 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await users.SaveUserAsync(
             User.Create("user-1", "sub-1", "user-1", "user@example.test", "User One", "tenant-groups"),
             CancellationToken.None);
-        await users.SaveGroupMemberAsync(GroupMember.Create("junior-devs", "user-1", Now), CancellationToken.None);
+        await users.SaveGroupMemberAsync(
+            GroupMember.Create("tenant-groups", "junior-devs", "user-1", Now),
+            CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
         var memberships = await users.GetEffectiveGroupMembershipsAsync(
@@ -435,10 +437,10 @@ public class RepositoryIntegrationTests : IAsyncLifetime
             Group.Create("tenant-a-parent", "tenant-groups-a", "Parent"),
             CancellationToken.None);
         await users.SaveUserAsync(
-            User.Create("shared-user", "sub-1", "shared-user", "shared@example.test", "Shared User", "tenant-groups-a"),
+            User.Create("shared-user", "sub-1", "shared-user", "shared@example.test", "Shared User", "tenant-groups-b"),
             CancellationToken.None);
         await users.SaveGroupMemberAsync(
-            GroupMember.Create("shared-group", "shared-user", Now),
+            GroupMember.Create("tenant-groups-b", "shared-group", "shared-user", Now),
             CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
@@ -800,13 +802,23 @@ public class RepositoryIntegrationTests : IAsyncLifetime
             User.Create("user-1", "subject-1", "fekry", "fekry@example.test", "Fekry", "tenant-1"),
             CancellationToken.None);
 
-        await users.ReplaceUserRolesAsync("user-1", ["Workflow.Admin", "Workflow.Auditor"], Now, CancellationToken.None);
+        await users.ReplaceUserRolesAsync(
+            "tenant-1",
+            "user-1",
+            ["Workflow.Admin", "Workflow.Auditor"],
+            Now,
+            CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        await users.ReplaceUserRolesAsync("user-1", ["Workflow.Admin"], Now, CancellationToken.None);
+        await users.ReplaceUserRolesAsync(
+            "tenant-1",
+            "user-1",
+            ["Workflow.Admin"],
+            Now,
+            CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        var roles = await users.ListUserRolesAsync("user-1", CancellationToken.None);
+        var roles = await users.ListUserRolesAsync("tenant-1", "user-1", CancellationToken.None);
 
         var role = Assert.Single(roles);
         Assert.Equal("Workflow.Admin", role.RoleId);

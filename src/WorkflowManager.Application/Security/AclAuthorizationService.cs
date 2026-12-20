@@ -37,7 +37,10 @@ public sealed class AclAuthorizationService(
             request.UserId,
             cancellationToken);
 
-        var roles = await userGroupRepository.ListUserRolesAsync(request.UserId, cancellationToken);
+        var roles = await userGroupRepository.ListUserRolesAsync(
+            request.TenantId,
+            request.UserId,
+            cancellationToken);
         var roleIds = new HashSet<string>(
             roles.Select(role => role.RoleId),
             StringComparer.Ordinal);

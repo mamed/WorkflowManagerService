@@ -10,7 +10,7 @@ public class GroupMembershipResolverTests
     public void Direct_membership_is_returned()
     {
         var groups = new[] { Group.Create("devs", "tenant-1", "Devs") };
-        var memberships = new[] { GroupMember.Create("devs", "user-1", Now) };
+        var memberships = new[] { GroupMember.Create("tenant-1", "devs", "user-1", Now) };
 
         var effective = GroupMembershipResolver.Expand(groups, memberships, "user-1", "tenant-1");
 
@@ -26,7 +26,7 @@ public class GroupMembershipResolverTests
             Group.Create("devs", "tenant-1", "Devs", parentGroupId: "engineering"),
             Group.Create("engineering", "tenant-1", "Engineering"),
         };
-        var memberships = new[] { GroupMember.Create("junior-devs", "user-1", Now) };
+        var memberships = new[] { GroupMember.Create("tenant-1", "junior-devs", "user-1", Now) };
 
         var effective = GroupMembershipResolver.Expand(groups, memberships, "user-1", "tenant-1");
 
@@ -39,7 +39,7 @@ public class GroupMembershipResolverTests
     public void Memberships_of_other_users_are_excluded()
     {
         var groups = new[] { Group.Create("devs", "tenant-1", "Devs") };
-        var memberships = new[] { GroupMember.Create("devs", "user-2", Now) };
+        var memberships = new[] { GroupMember.Create("tenant-1", "devs", "user-2", Now) };
 
         var effective = GroupMembershipResolver.Expand(groups, memberships, "user-1", "tenant-1");
 
@@ -54,7 +54,7 @@ public class GroupMembershipResolverTests
             Group.Create("a", "tenant-1", "A", parentGroupId: "b"),
             Group.Create("b", "tenant-1", "B", parentGroupId: "a"),
         };
-        var memberships = new[] { GroupMember.Create("a", "user-1", Now) };
+        var memberships = new[] { GroupMember.Create("tenant-1", "a", "user-1", Now) };
 
         var effective = GroupMembershipResolver.Expand(groups, memberships, "user-1", "tenant-1");
 
@@ -63,7 +63,7 @@ public class GroupMembershipResolverTests
     }
 
     [Fact]
-    public void A_group_of_another_tenant_is_not_a_membership()
+    public void A_membership_of_another_tenant_is_excluded()
     {
         // The same group id exists in two tenants: the membership of one of them says
         // nothing about the other.
@@ -72,15 +72,20 @@ public class GroupMembershipResolverTests
             Group.Create("devs", "tenant-1", "Devs"),
             Group.Create("devs", "tenant-2", "Devs"),
         };
-        var memberships = new[] { GroupMember.Create("devs", "user-1", Now) };
 
-        var effective = GroupMembershipResolver.Expand(groups, memberships, "user-1", "tenant-1");
+        var ofFirst = new[] { GroupMember.Create("tenant-1", "devs", "user-1", Now) };
+        var ofSecond = new[] { GroupMember.Create("tenant-2", "devs", "user-1", Now) };
 
-        Assert.Contains("devs", effective);
+        var first = GroupMembershipResolver.Expand(groups, ofFirst, "user-1", "tenant-1");
+        var second = GroupMembershipResolver.Expand(groups, ofSecond, "user-1", "tenant-2");
 
-        var other = GroupMembershipResolver.Expand(groups, memberships, "user-1", "tenant-2");
+        Assert.Contains("devs", first);
+        Assert.Contains("devs", second);
 
-        Assert.Contains("devs", other);
+        // The membership of the first tenant grants nothing in the second one.
+        var crossed = GroupMembershipResolver.Expand(groups, ofFirst, "user-1", "tenant-2");
+
+        Assert.Empty(crossed);
     }
 
     [Fact]
@@ -93,7 +98,7 @@ public class GroupMembershipResolverTests
             Group.Create("junior-devs", "tenant-1", "Junior Devs", parentGroupId: "devs"),
             Group.Create("devs", "tenant-2", "Devs"),
         };
-        var memberships = new[] { GroupMember.Create("junior-devs", "user-1", Now) };
+        var memberships = new[] { GroupMember.Create("tenant-1", "junior-devs", "user-1", Now) };
 
         var effective = GroupMembershipResolver.Expand(groups, memberships, "user-1", "tenant-1");
 
@@ -105,7 +110,7 @@ public class GroupMembershipResolverTests
     public void A_membership_of_a_group_of_another_tenant_is_excluded()
     {
         var groups = new[] { Group.Create("devs", "tenant-2", "Devs") };
-        var memberships = new[] { GroupMember.Create("devs", "user-1", Now) };
+        var memberships = new[] { GroupMember.Create("tenant-2", "devs", "user-1", Now) };
 
         var effective = GroupMembershipResolver.Expand(groups, memberships, "user-1", "tenant-1");
 

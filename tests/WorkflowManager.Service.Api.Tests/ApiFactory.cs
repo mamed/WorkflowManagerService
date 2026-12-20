@@ -142,12 +142,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         string? tenantId = TenantId,
         string[]? roles = null,
         string[]? scopes = null,
-        string? rolesClaimType = null)
+        string? rolesClaimType = null,
+        string[]? groups = null)
     {
         var client = CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            CreateToken(userId, tenantId, roles, scopes, rolesClaimType));
+            CreateToken(userId, tenantId, roles, scopes, rolesClaimType, groups));
         return client;
     }
 
@@ -163,7 +164,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         string? tenantId = TenantId,
         string[]? roles = null,
         string[]? scopes = null,
-        string? rolesClaimType = null)
+        string? rolesClaimType = null,
+        string[]? groups = null)
     {
         var claims = new List<Claim>();
 
@@ -181,6 +183,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         foreach (var role in roles ?? [])
         {
             claims.Add(new Claim(rolesClaimType ?? "role", role));
+        }
+
+        foreach (var group in groups ?? [])
+        {
+            claims.Add(new Claim("groups", group));
         }
 
         if (scopes is { Length: > 0 })
@@ -228,7 +235,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// The rows of a table, for the assertions.
     /// </summary>
     public IReadOnlyList<Dictionary<string, object?>> Query(string sql)
-    {        using var connection = new NpgsqlConnection(_connectionString);
+    {
+        using var connection = new NpgsqlConnection(_connectionString);
         connection.Open();
 
         using var command = connection.CreateCommand();

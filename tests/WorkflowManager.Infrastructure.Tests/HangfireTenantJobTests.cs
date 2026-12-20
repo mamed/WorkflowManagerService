@@ -1,9 +1,9 @@
+using System.Text.Json;
 using Hangfire;
 using Hangfire.Common;
 using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using Hangfire.Storage;
-using System.Text.Json;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Jobs;

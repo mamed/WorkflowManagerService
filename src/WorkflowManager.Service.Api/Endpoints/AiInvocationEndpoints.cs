@@ -1,9 +1,9 @@
 using WorkflowManager.Application.Requests;
-using WorkflowManager.Core.Abstractions;
-using AppAuditing = WorkflowManager.Application.Auditing;
 using WorkflowManager.Client.Contracts.AI;
 using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Service.Api.Endpoints;
+using AppAuditing = WorkflowManager.Application.Auditing;
 
 namespace WorkflowManager.Service.Api.Endpoints;
 

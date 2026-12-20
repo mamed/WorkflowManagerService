@@ -1,10 +1,10 @@
-using AppApprovals = WorkflowManager.Application.Approvals;
 using WorkflowManager.Application.Requests;
-using WorkflowManager.Core.Abstractions;
-using WorkflowManager.Core.Workflows;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Workflows;
 using WorkflowManager.Service.Api.Endpoints;
+using AppApprovals = WorkflowManager.Application.Approvals;
 
 namespace WorkflowManager.Service.Api.Endpoints;
 
