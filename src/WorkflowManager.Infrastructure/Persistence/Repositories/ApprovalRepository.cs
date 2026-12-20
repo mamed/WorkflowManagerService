@@ -70,6 +70,20 @@ public sealed class ApprovalRepository(WorkflowManagerDbContext context) : IAppr
             instance => instance.Id == task.InstanceId && instance.TenantId == tenantId));
     }
 
+    public async Task<IReadOnlyList<ApprovalTask>> ListPendingByInstanceAsync(
+        Guid instanceId,
+        CancellationToken cancellationToken)
+    {
+        // The gates of one workflow that wait for a decision: the workflow that is
+        // cancelled ends them all the same.
+        var entities = await context.ApprovalTasks
+            .AsNoTracking()
+            .Where(task => task.InstanceId == instanceId && task.Status == nameof(ApprovalStatus.Pending))
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
     public async Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
         DateTimeOffset now,
         int batchSize,

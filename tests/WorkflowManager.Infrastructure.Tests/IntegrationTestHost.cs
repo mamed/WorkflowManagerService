@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Persistence;
 using WorkflowManager.Infrastructure.Persistence.Repositories;
@@ -14,7 +15,7 @@ public sealed class IntegrationTestHost : IDisposable
 {
     private readonly ServiceProvider _provider;
 
-    public IntegrationTestHost(DbCommandInterceptor? interceptor = null)
+    public IntegrationTestHost(IInterceptor? interceptor = null)
     {
         TestDatabase.EnsureReady();
 
@@ -45,6 +46,7 @@ public sealed class IntegrationTestHost : IDisposable
         services.AddScoped<IAclRepository, AclRepository>();
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
+        services.AddScoped<DomainEventOutbox>();
         services.AddScoped<DatabaseMigrator>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAuditReader, AuditReader>();

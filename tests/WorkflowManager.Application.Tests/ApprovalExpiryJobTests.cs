@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
@@ -56,10 +57,7 @@ public class ApprovalExpiryJobTests
         // The clock of the test is an hour after the deadline of the gate.
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Workflows,
-            host.Engine,
-            host.Get<IUnitOfWork>(),
-            host.Get<DomainEventOutbox>(),
+            host.Get<IServiceScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
@@ -122,16 +120,54 @@ public class ApprovalExpiryJobTests
 
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Workflows,
-            host.Engine,
-            host.Get<IUnitOfWork>(),
-            host.Get<DomainEventOutbox>(),
+            host.Get<IServiceScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
 
         Assert.Equal(ApprovalStatus.Pending, host.Approvals.Tasks[task.Id].Status);
         Assert.Equal(WorkflowStatus.WaitingForApproval, host.Workflows.Instances[instance.Id].Status);
+    }
+
+    [Fact]
+    public async Task Every_gate_of_the_batch_is_expired()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        var definition = WorkflowDefinition.Create(
+            "invoice-approval",
+            1,
+            "Invoice Approval",
+            "Two-step approval",
+            "{}",
+            "tenant-1",
+            Now);
+
+        host.Workflows.Definitions[definition.Id] = definition;
+
+        var first = Gate(definition, "first");
+        var second = Gate(definition, "second");
+
+        host.Workflows.Instances[first.Instance.Id] = first.Instance;
+        host.Approvals.Tasks[first.Task.Id] = first.Task;
+
+        host.Workflows.Instances[second.Instance.Id] = second.Instance;
+        host.Approvals.Tasks[second.Task.Id] = second.Task;
+
+        var handler = new ApprovalExpiryJobHandler(
+            host.Approvals,
+            host.Get<IServiceScopeFactory>(),
+            new LateClock());
+
+        await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
+
+        // Every gate of the batch is expired, and the workflow of every one of them ends.
+        Assert.Equal(ApprovalStatus.Expired, host.Approvals.Tasks[first.Task.Id].Status);
+        Assert.Equal(ApprovalStatus.Expired, host.Approvals.Tasks[second.Task.Id].Status);
+
+        Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[first.Instance.Id].Status);
+        Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[second.Instance.Id].Status);
     }
 
     /// <summary>The clock of the test is an hour after the start of the workflow.</summary>
@@ -171,10 +207,7 @@ public class ApprovalExpiryJobTests
 
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Workflows,
-            host.Engine,
-            host.Get<IUnitOfWork>(),
-            host.Get<DomainEventOutbox>(),
+            host.Get<IServiceScopeFactory>(),
             new LateClock());
 
         // The round reports the failure...
@@ -189,6 +222,56 @@ public class ApprovalExpiryJobTests
     }
 
     [Fact]
+    public async Task A_gate_whose_write_fails_does_not_stop_the_gates_behind_it()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        var definition = WorkflowDefinition.Create(
+            "invoice-approval",
+            1,
+            "Invoice Approval",
+            "Two-step approval",
+            "{}",
+            "tenant-1",
+            Now);
+
+        host.Workflows.Definitions[definition.Id] = definition;
+
+        var first = Gate(definition, "first");
+        var second = Gate(definition, "second");
+
+        host.Workflows.Instances[first.Instance.Id] = first.Instance;
+        host.Approvals.Tasks[first.Task.Id] = first.Task;
+
+        host.Workflows.Instances[second.Instance.Id] = second.Instance;
+        host.Approvals.Tasks[second.Task.Id] = second.Task;
+
+        // The write of the first gate loses the race against another request.
+        host.Seed.Seed(new WorkflowConcurrencyException("the row was changed by another request"));
+
+        var handler = new ApprovalExpiryJobHandler(
+            host.Approvals,
+            host.Get<IServiceScopeFactory>(),
+            new LateClock());
+
+        // The round reports the failure of the first gate...
+        var failure = await Assert.ThrowsAsync<AggregateException>(() =>
+            handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None));
+
+        Assert.Single(failure.InnerExceptions);
+        Assert.IsType<WorkflowConcurrencyException>(failure.InnerExceptions[0]);
+
+        // ...and the gate behind it is expired all the same: the write of one gate does
+        // not leave the store behind it in a broken state.
+        Assert.Equal(1, host.Seed.FailedCommits);
+        Assert.Equal(1, host.Seed.Commits);
+
+        Assert.Equal(ApprovalStatus.Expired, host.Approvals.Tasks[second.Task.Id].Status);
+        Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[second.Instance.Id].Status);
+    }
+
+    [Fact]
     public async Task The_batch_of_the_gates_is_capped()
     {
         using var host = new TestHost();
@@ -196,10 +279,7 @@ public class ApprovalExpiryJobTests
 
         var handler = new ApprovalExpiryJobHandler(
             host.Approvals,
-            host.Workflows,
-            host.Engine,
-            host.Get<IUnitOfWork>(),
-            host.Get<DomainEventOutbox>(),
+            host.Get<IServiceScopeFactory>(),
             new LateClock());
 
         await handler.ExecuteAsync(

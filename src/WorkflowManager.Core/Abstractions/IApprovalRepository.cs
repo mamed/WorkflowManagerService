@@ -34,6 +34,17 @@ public interface IApprovalRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The gates of one workflow that are still pending.
+    /// </summary>
+    /// <remarks>
+    /// A workflow that is cancelled ends the gates that wait for it: a gate that waits
+    /// for a workflow that will not run on is a gate nobody may act on any more.
+    /// </remarks>
+    Task<IReadOnlyList<ApprovalTask>> ListPendingByInstanceAsync(
+        Guid instanceId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The gates that waited for their deadline and have not been decided.
     /// </summary>
     Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(

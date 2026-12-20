@@ -230,6 +230,13 @@ public sealed class FakeApprovalRepository : IApprovalRepository
         InstanceTenants.TryGetValue(task.InstanceId, out var owner) &&
         string.Equals(owner, tenantId, StringComparison.Ordinal);
 
+    public Task<IReadOnlyList<ApprovalTask>> ListPendingByInstanceAsync(
+        Guid instanceId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+            .Where(task => task.InstanceId == instanceId && task.Status == ApprovalStatus.Pending)
+            .ToArray());
+
     public Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
         DateTimeOffset now,
         int batchSize,
@@ -703,8 +710,54 @@ public sealed class FakeOutboxWriter : IOutboxWriter
 /// <summary>
 /// The unit of work of a test does not have to commit anything.
 /// </summary>
+/// <summary>
+/// The state the commit of a round shares.
+/// </summary>
+/// <remarks>
+/// The seed is shared by every scope of the round: the failure belongs to the round and
+/// not to a scope. The scope of a commit keeps the failure of a write that failed: a store
+/// that is left in a broken state fails every write behind it, and that is the failure the
+/// seed lets a test reproduce.
+/// </remarks>
+public sealed class FakeCommitSeed
+{
+    private Exception? _nextFailure;
+    private int _commits;
+    private int _failedCommits;
+
+    /// <summary>The failure the next commit of the round reports.</summary>
+    public void Seed(Exception failure) => _nextFailure = failure;
+
+    /// <summary>The failure of the next commit, if there is one.</summary>
+    public Exception? Take() => Interlocked.Exchange(ref _nextFailure, null);
+
+    /// <summary>The commits of the round that went through.</summary>
+    public int Commits => Volatile.Read(ref _commits);
+
+    /// <summary>The commits of the round that failed.</summary>
+    public int FailedCommits => Volatile.Read(ref _failedCommits);
+
+    /// <summary>Records a commit of the round.</summary>
+    public void Record(bool failed)
+    {
+        if (failed)
+        {
+            Interlocked.Increment(ref _failedCommits);
+        }
+        else
+        {
+            Interlocked.Increment(ref _commits);
+        }
+    }
+}
+
 public sealed class FakeUnitOfWork : IUnitOfWork
 {
+    private readonly FakeCommitSeed _seed;
+    private Exception? _poison;
+
+    public FakeUnitOfWork(FakeCommitSeed? seed = null) => _seed = seed ?? new FakeCommitSeed();
+
     public int Commits { get; private set; }
 
     public int Flushes { get; private set; }
@@ -717,6 +770,21 @@ public sealed class FakeUnitOfWork : IUnitOfWork
     public Task CommitAsync(CancellationToken cancellationToken)
     {
         Commits++;
+
+        // The store of this scope is in a broken state: every write behind the one that
+        // failed fails with it.
+        var failure = _poison ?? _seed.Take();
+
+        if (failure is not null)
+        {
+            _poison = failure;
+            _seed.Record(failed: true);
+
+            throw failure;
+        }
+
+        _seed.Record(failed: false);
+
         return Task.CompletedTask;
     }
 
