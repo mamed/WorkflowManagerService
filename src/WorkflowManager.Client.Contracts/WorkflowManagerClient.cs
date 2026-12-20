@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using WorkflowManager.Client.Contracts.AI;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
-using WorkflowManager.Client.Contracts.AI;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Security;

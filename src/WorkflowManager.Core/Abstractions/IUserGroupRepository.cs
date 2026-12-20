@@ -8,7 +8,11 @@ namespace WorkflowManager.Core.Abstractions;
 /// </summary>
 public interface IUserGroupRepository
 {
-    Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken);
+    /// <summary>
+    /// One user of one tenant. The tenant is part of the question: the same user id may
+    /// exist in more than one tenant, and the user of another tenant is not this one.
+    /// </summary>
+    Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Every group of the tenant. The list is not bounded, because the parent chain of a
@@ -31,7 +35,14 @@ public interface IUserGroupRepository
 
     Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(string tenantId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<UserRole>> ListUserRolesAsync(string userId, CancellationToken cancellationToken);
+    /// <summary>
+    /// The roles of a user within one tenant. A role granted in another tenant says
+    /// nothing about this one.
+    /// </summary>
+    Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Returns the user's group memberships within one tenant, including every ancestor
@@ -66,10 +77,15 @@ public interface IUserGroupRepository
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Replaces the roles of a user: the roles that are not in the list are taken away,
-    /// and the ones that are in it are written.
+    /// Replaces the roles of a user within one tenant: the roles that are not in the list
+    /// are taken away, and the ones that are in it are written.
+    /// </summary>
+    /// <remarks>
+    /// The tenant is part of the question: the roles of a user of another tenant are not
+    /// this one's to take away.
     /// </remarks>
     Task ReplaceUserRolesAsync(
+        string tenantId,
         string userId,
         IReadOnlyCollection<string> roleIds,
         DateTimeOffset grantedAtUtc,

@@ -230,6 +230,14 @@ public sealed class FakeApprovalRepository : IApprovalRepository
         InstanceTenants.TryGetValue(task.InstanceId, out var owner) &&
         string.Equals(owner, tenantId, StringComparison.Ordinal);
 
+    public Task<IReadOnlyList<ApprovalTask>> ListPendingByInstanceAsync(
+        string tenantId,
+        Guid instanceId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+            .Where(task => task.InstanceId == instanceId && task.Status == ApprovalStatus.Pending)
+            .ToArray());
+
     public Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
         DateTimeOffset now,
         int batchSize,
@@ -335,7 +343,11 @@ public sealed class FakeAclRepository : IAclRepository
 
 public sealed class FakeUserGroupRepository : IUserGroupRepository
 {
-    public Dictionary<string, User> Users { get; } = [];
+    /// <summary>
+    /// The users of the platform, keyed by the tenant and the user: the same user id may
+    /// exist in more than one tenant, and the user of another tenant is not this one.
+    /// </summary>
+    public Dictionary<(string TenantId, string UserId), User> Users { get; } = [];
 
     public List<Group> Groups { get; } = [];
 
@@ -343,8 +355,8 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
 
     public List<UserRole> UserRoles { get; } = [];
 
-    public Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken) =>
-        Task.FromResult(Users.GetValueOrDefault(userId));
+    public Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users.GetValueOrDefault((tenantId, userId)));
 
     public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken)
     {
@@ -376,18 +388,21 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
             .Count(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)));
 
     /// <summary>
-    /// A membership carries no tenant of its own: the group it belongs to carries it.
+    /// The memberships of one tenant: the one of another tenant is not read here.
     /// </summary>
     public Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(string tenantId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<GroupMember>>(Memberships
-            .Where(membership => Groups.Any(group =>
-                string.Equals(group.GroupId, membership.GroupId, StringComparison.Ordinal) &&
-                string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)))
+            .Where(membership => string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal))
             .ToArray());
 
-    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(string userId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
-            .Where(role => string.Equals(role.UserId, userId, StringComparison.Ordinal))
+            .Where(role =>
+                string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
+                string.Equals(role.UserId, userId, StringComparison.Ordinal))
             .ToArray());
 
     public Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
@@ -399,7 +414,7 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
 
     public Task SaveUserAsync(User user, CancellationToken cancellationToken)
     {
-        Users[user.UserId] = user;
+        Users[(user.TenantId, user.UserId)] = user;
         return Task.CompletedTask;
     }
 
@@ -424,23 +439,19 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     {
         var wanted = new HashSet<string>(groupIds, StringComparer.Ordinal);
 
-        var ofTenant = Groups
-            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
-            .Select(group => group.GroupId)
-            .ToHashSet(StringComparer.Ordinal);
-
         Memberships.RemoveAll(membership =>
+            string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
-            ofTenant.Contains(membership.GroupId) &&
             !wanted.Contains(membership.GroupId));
 
         foreach (var groupId in wanted)
         {
             if (!Memberships.Any(membership =>
+                    string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
                     string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
                     string.Equals(membership.GroupId, groupId, StringComparison.Ordinal)))
             {
-                Memberships.Add(GroupMember.Create(groupId, userId, joinedAtUtc));
+                Memberships.Add(GroupMember.Create(tenantId, groupId, userId, joinedAtUtc));
             }
         }
 
@@ -448,6 +459,7 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     }
 
     public Task ReplaceUserRolesAsync(
+        string tenantId,
         string userId,
         IReadOnlyCollection<string> roleIds,
         DateTimeOffset grantedAtUtc,
@@ -456,16 +468,18 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
         var wanted = new HashSet<string>(roleIds, StringComparer.Ordinal);
 
         UserRoles.RemoveAll(role =>
+            string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
             !wanted.Contains(role.RoleId));
 
         foreach (var roleId in wanted)
         {
             if (!UserRoles.Any(role =>
+                    string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
                     string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
                     string.Equals(role.RoleId, roleId, StringComparison.Ordinal)))
             {
-                UserRoles.Add(UserRole.Create(userId, roleId, grantedAtUtc));
+                UserRoles.Add(UserRole.Create(tenantId, userId, roleId, grantedAtUtc));
             }
         }
 
@@ -697,8 +711,54 @@ public sealed class FakeOutboxWriter : IOutboxWriter
 /// <summary>
 /// The unit of work of a test does not have to commit anything.
 /// </summary>
+/// <summary>
+/// The state the commit of a round shares.
+/// </summary>
+/// <remarks>
+/// The seed is shared by every scope of the round: the failure belongs to the round and
+/// not to a scope. The scope of a commit keeps the failure of a write that failed: a store
+/// that is left in a broken state fails every write behind it, and that is the failure the
+/// seed lets a test reproduce.
+/// </remarks>
+public sealed class FakeCommitSeed
+{
+    private Exception? _nextFailure;
+    private int _commits;
+    private int _failedCommits;
+
+    /// <summary>The failure the next commit of the round reports.</summary>
+    public void Seed(Exception failure) => _nextFailure = failure;
+
+    /// <summary>The failure of the next commit, if there is one.</summary>
+    public Exception? Take() => Interlocked.Exchange(ref _nextFailure, null);
+
+    /// <summary>The commits of the round that went through.</summary>
+    public int Commits => Volatile.Read(ref _commits);
+
+    /// <summary>The commits of the round that failed.</summary>
+    public int FailedCommits => Volatile.Read(ref _failedCommits);
+
+    /// <summary>Records a commit of the round.</summary>
+    public void Record(bool failed)
+    {
+        if (failed)
+        {
+            Interlocked.Increment(ref _failedCommits);
+        }
+        else
+        {
+            Interlocked.Increment(ref _commits);
+        }
+    }
+}
+
 public sealed class FakeUnitOfWork : IUnitOfWork
 {
+    private readonly FakeCommitSeed _seed;
+    private Exception? _poison;
+
+    public FakeUnitOfWork(FakeCommitSeed? seed = null) => _seed = seed ?? new FakeCommitSeed();
+
     public int Commits { get; private set; }
 
     public int Flushes { get; private set; }
@@ -711,6 +771,21 @@ public sealed class FakeUnitOfWork : IUnitOfWork
     public Task CommitAsync(CancellationToken cancellationToken)
     {
         Commits++;
+
+        // The store of this scope is in a broken state: every write behind the one that
+        // failed fails with it.
+        var failure = _poison ?? _seed.Take();
+
+        if (failure is not null)
+        {
+            _poison = failure;
+            _seed.Record(failed: true);
+
+            throw failure;
+        }
+
+        _seed.Record(failed: false);
+
         return Task.CompletedTask;
     }
 

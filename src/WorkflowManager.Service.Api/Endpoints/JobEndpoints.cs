@@ -1,8 +1,8 @@
-using AppJobs = WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Service.Api.Endpoints;
+using AppJobs = WorkflowManager.Application.Jobs;
 
 namespace WorkflowManager.Service.Api.Endpoints;
 

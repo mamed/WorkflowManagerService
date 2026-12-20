@@ -113,6 +113,7 @@ public sealed class SyncUserIdentityHandler(
             cancellationToken);
 
         await userGroupRepository.ReplaceUserRolesAsync(
+            request.TenantId,
             request.UserId,
             request.RoleIds,
             clock.UtcNow,

@@ -34,7 +34,11 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
-        services.AddSingleton<IUnitOfWork, FakeUnitOfWork>();
+
+        // The unit of work belongs to a scope: the state of the store is the state of the
+        // scope, and a write that fails leaves that state behind it.
+        services.AddSingleton<FakeCommitSeed>();
+        services.AddScoped<IUnitOfWork, FakeUnitOfWork>();
 
         // The job of an upper system: it is scheduled by the tenants, like any other job
         // the platform can run.
@@ -83,6 +87,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The unit of work of the request: the commit and the flush.</summary>
     public FakeUnitOfWork UnitOfWork => (FakeUnitOfWork)Get<IUnitOfWork>();
+
+    /// <summary>The state the commit of a round shares.</summary>
+    public FakeCommitSeed Seed => Get<FakeCommitSeed>();
 
     /// <summary>The AI Manager the steps ask for an evaluation.</summary>
     public FakeAiManagerClient AiManager => (FakeAiManagerClient)Get<IAiManagerClient>();

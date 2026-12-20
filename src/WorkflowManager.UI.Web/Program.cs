@@ -1,9 +1,9 @@
 using System.Net;
-using MudBlazor.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.HttpOverrides;
+using MudBlazor.Services;
 using WorkflowManager.Client.Contracts;
 using WorkflowManager.UI.Web.Components;
 using WorkflowManager.UI.Web.Services;
@@ -19,6 +19,13 @@ builder.Services.AddMudServices();
 var platformAddress = builder.Configuration["WorkflowManager:BaseAddress"] ?? "http://localhost:5050";
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
+
+// The token of the signed-in user is handed over to the circuit through the memory of
+// the server: the prerendered page never carries the token itself.
+builder.Services.AddSingleton<CircuitTokenHandoff>();
+builder.Services.AddScoped<ComponentStateStore>();
+builder.Services.AddScoped<IComponentStateStore>(services => services.GetRequiredService<ComponentStateStore>());
 builder.Services.AddScoped<CircuitTokenProvider>();
 builder.Services.AddTransient<BearerTokenHandler>();
 builder.Services.AddWorkflowManagerClient(new Uri(platformAddress))

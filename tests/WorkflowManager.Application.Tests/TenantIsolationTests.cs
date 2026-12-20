@@ -183,7 +183,7 @@ public class TenantIsolationTests
         _ = host.Actor;
         Allow(host, PermissionKey.WorkflowInstanceRead);
 
-        host.Users.Users["user-2"] = User.Create(
+        host.Users.Users[("tenant-2", "user-2")] = User.Create(
             "user-2",
             "sub-2",
             "user-2",
@@ -191,7 +191,9 @@ public class TenantIsolationTests
             "User Two",
             "tenant-2");
 
-        await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
+        // The user of the other tenant is not the caller's to read: the read asks for the
+        // user of the caller's tenant, and there it does not exist.
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
             host.Dispatcher.SendAsync<GetUserRequest, GetUserResponse>(
                 new GetUserRequest { UserId = "user-2", TenantId = "tenant-1" },
                 CancellationToken.None));

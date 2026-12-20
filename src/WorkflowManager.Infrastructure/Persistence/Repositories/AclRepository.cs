@@ -154,26 +154,26 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
         switch (resource.ResourceType)
         {
             case ApprovalTaskResourceType:
-            {
-                var instanceId = await context.ApprovalTasks
-                    .AsNoTracking()
-                    .Where(task => task.Id == id)
-                    .Select(task => (Guid?)task.InstanceId)
-                    .FirstOrDefaultAsync(cancellationToken);
+                {
+                    var instanceId = await context.ApprovalTasks
+                        .AsNoTracking()
+                        .Where(task => task.Id == id)
+                        .Select(task => (Guid?)task.InstanceId)
+                        .FirstOrDefaultAsync(cancellationToken);
 
-                return instanceId is null ? null : new ResourceKey(WorkflowInstanceResourceType, instanceId.Value.ToString());
-            }
+                    return instanceId is null ? null : new ResourceKey(WorkflowInstanceResourceType, instanceId.Value.ToString());
+                }
 
             case WorkflowInstanceResourceType:
-            {
-                var definitionId = await context.WorkflowInstances
-                    .AsNoTracking()
-                    .Where(instance => instance.Id == id)
-                    .Select(instance => (Guid?)instance.DefinitionId)
-                    .FirstOrDefaultAsync(cancellationToken);
+                {
+                    var definitionId = await context.WorkflowInstances
+                        .AsNoTracking()
+                        .Where(instance => instance.Id == id)
+                        .Select(instance => (Guid?)instance.DefinitionId)
+                        .FirstOrDefaultAsync(cancellationToken);
 
-                return definitionId is null ? null : new ResourceKey(WorkflowDefinitionResourceType, definitionId.Value.ToString());
-            }
+                    return definitionId is null ? null : new ResourceKey(WorkflowDefinitionResourceType, definitionId.Value.ToString());
+                }
 
             default:
                 return null;

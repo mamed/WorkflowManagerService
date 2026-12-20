@@ -19,6 +19,9 @@
     <Routes @rendermode="RenderMode.InteractiveServer" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <!-- The controls of MudBlazor need their script: without it the dropdowns, the
+         popovers, the dialogs and the messages of the portal do not work. -->
+    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
 </body>
 
 </html>

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Npgsql;
 
 namespace WorkflowManager.Service.Api.Tests;
 
@@ -77,5 +78,66 @@ public class UserGroupApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         // The identity of the caller is written without a permission - it is the identity
         // of the caller itself - but reading it asks for one.
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Two_tenants_that_share_a_user_and_a_group_stay_isolated()
+    {
+        // The same user id and the same group id in two tenants: the identity of one of
+        // them says nothing about the other.
+        using var first = _factory.CreateAuthenticatedClient(
+            userId: "user-1",
+            tenantId: "tenant-1",
+            roles: ["Workflow.Admin"],
+            rolesClaimType: "roles",
+            groups: ["admins"]);
+
+        using var second = _factory.CreateAuthenticatedClient(
+            userId: "user-1",
+            tenantId: "tenant-2",
+            roles: ["Workflow.Auditor"],
+            rolesClaimType: "roles",
+            groups: ["admins"]);
+
+        var firstSync = await first.PostAsync("/api/v1/users-groups/sync", null);
+        var secondSync = await second.PostAsync("/api/v1/users-groups/sync", null);
+
+        Assert.Equal(HttpStatusCode.OK, firstSync.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, secondSync.StatusCode);
+
+        // Two users, two groups and two grants: one of each tenant.
+        Assert.Equal(2, await CountAsync("SELECT count(*) FROM workflow_mgr.users"));
+        Assert.Equal(2, await CountAsync("SELECT count(*) FROM workflow_mgr.groups"));
+        Assert.Equal(2, await CountAsync("SELECT count(*) FROM workflow_mgr.user_roles"));
+        Assert.Equal(2, await CountAsync("SELECT count(*) FROM workflow_mgr.group_members"));
+
+        // The role of one tenant is not the role of the other.
+        Assert.Equal(1, await CountAsync(
+            """
+            SELECT count(*) FROM workflow_mgr.user_roles
+            WHERE "TenantId" = 'tenant-1' AND "RoleId" = 'Workflow.Admin'
+            """));
+
+        Assert.Equal(1, await CountAsync(
+            """
+            SELECT count(*) FROM workflow_mgr.user_roles
+            WHERE "TenantId" = 'tenant-2' AND "RoleId" = 'Workflow.Auditor'
+            """));
+    }
+
+    /// <summary>
+    /// How many rows a statement of the test counts.
+    /// </summary>
+    private static async Task<long> CountAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(TestDatabase.ConnectionString);
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        var result = await command.ExecuteScalarAsync();
+
+        return Convert.ToInt64(result, System.Globalization.CultureInfo.InvariantCulture);
     }
 }

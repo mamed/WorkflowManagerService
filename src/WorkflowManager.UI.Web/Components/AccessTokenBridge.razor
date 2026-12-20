@@ -1,20 +1,28 @@
 @using Microsoft.AspNetCore.Authentication
-@inject PersistentComponentState State
+@inject IComponentStateStore State
 @inject CircuitTokenProvider TokenProvider
+@inject CircuitTokenHandoff Handoff
 @inject IHttpContextAccessor HttpContextAccessor
 
 @*
     Carries the access token of the signed-in user from the request that started the
     circuit into the circuit itself: the request is gone by the time the circuit runs.
+
+    The token itself never travels with the page: the prerendered page is delivered to the
+    browser, so only an opaque handle is written into it, and the token stays in the
+    memory of the server.
 *@
 
 @code {
-    private const string TokenKey = "workflow-manager.access-token";
+    private const string HandleKey = "workflow-manager.access-token-handle";
 
     protected override async Task OnInitializedAsync()
     {
-        // The circuit reads the token that the request left behind.
-        if (State.TryTakeFromJson<string>(TokenKey, out var persisted) &&
+        // The circuit reads the handle the request left behind. A handle is good once:
+        // the token behind it is taken away when it is read.
+        if (State.TryTakeFromJson<string>(HandleKey, out var handle) &&
+            !string.IsNullOrWhiteSpace(handle) &&
+            Handoff.TryConsume(handle, out var persisted) &&
             !string.IsNullOrWhiteSpace(persisted))
         {
             TokenProvider.Set(persisted);
@@ -41,7 +49,9 @@
 
         State.RegisterOnPersisting(() =>
         {
-            State.PersistAsJson(TokenKey, token);
+            // Only the handle is written into the page: the token stays in the memory of
+            // the server.
+            State.PersistAsJson(HandleKey, Handoff.Store(token));
             return Task.CompletedTask;
         });
     }

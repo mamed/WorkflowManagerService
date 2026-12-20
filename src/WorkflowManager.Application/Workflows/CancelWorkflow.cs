@@ -59,6 +59,7 @@ public sealed record CancelWorkflowResponse(Guid InstanceId, WorkflowStatus Stat
 
 public sealed class CancelWorkflowHandler(
     IWorkflowRepository repository,
+    IApprovalRepository approvalRepository,
     IWorkflowEngineAdapter engine,
     DomainEventOutbox outbox,
     IClock clock)
@@ -84,6 +85,25 @@ public sealed class CancelWorkflowHandler(
             : request.Reason.Trim();
 
         instance.Cancel(reason, now);
+
+        // The gates that wait for the workflow end with it: a gate that waits for a
+        // workflow that will not run on is a gate nobody may act on any more. The gates
+        // are ended in the same unit of work as the workflow itself.
+        var pending = await approvalRepository.ListPendingByInstanceAsync(
+            instance.TenantId,
+            instance.Id,
+            cancellationToken);
+
+        foreach (var task in pending)
+        {
+            task.Cancel(reason, now, instance.TenantId, instance.CorrelationId);
+
+            // The end of the gate is reported like every other end: the clients keep a
+            // queue of the gates they may act on.
+            await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, now, cancellationToken);
+
+            await approvalRepository.SaveAsync(task, cancellationToken);
+        }
 
         // The workflow of the engine is stopped: it waits for a step that is not coming.
         await engine.CancelAsync(instance, reason, cancellationToken);

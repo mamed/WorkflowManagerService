@@ -30,6 +30,10 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
         services.TryAddScoped<IWorkflowJobCatalog, WorkflowJobCatalog>();
 
+        // The scope of one item of a batch: a job that writes many items gives every item
+        // a scope of its own, so a write that fails does not stop the items behind it.
+        services.TryAddScoped<IJobItemScopeFactory, JobItemScopeFactory>();
+
         // The rule that says who may schedule a job of the platform: the scheduler of the
         // Infrastructure asks it as well, so the registration is written once and the
         // first one wins.

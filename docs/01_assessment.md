@@ -1,226 +1,469 @@
-# 01 — Assessment (Revision 4)
+# WorkflowManagerService — Architectural & Code Audit
 
-> Status: **COMPLETE — PARTIAL COVERAGE.** This audit is explicitly incomplete: most modules were only skimmed or not inspected (see the ledger). Absence of a finding in an uninspected area is not evidence of absence.
-> The previous revision is archived under `docs/archive/rev1-2026-12-18/` and was not read or used as evidence.
+## Phase 0: Baseline Discovery and Environment Introspection
 
-## Revision 3 — runtime verification of the two hypotheses
+### Audit Context & Constraints
+- **Primary goal:** `none` (general production readiness, maintainability, security, correctness, and operational audit)
+- **Hard constraints:** `none`
+- **Prioritized / excluded areas:** `none`
+- **Dependencies installed locally:** Confirmed available in local NuGet/build cache (`obj/project.assets.json` present); no restore or installation performed (`--no-restore`).
+- **Network access:** `no` (`DOTNET_CLI_TELEMETRY_OPTOUT=1` enforced on CLI invocations).
+- **Per-command time limit:** 10 minutes (`timeout --kill-after=10s 600s`).
 
-Revision 2 ended with two hypotheses that were not verified: F-004 (unknown job names) and F-005 (an invalid cron expression). Both were checked against a running host on a disposable PostgreSQL (see T-001 in `03_tasks.md`), and both are **confirmed**. The evidence is below, and the fixes that follow from them are recorded in `03_tasks.md` as T-009 and T-010.
+### Command Provenance & Execution Baseline
 
-| Hypothesis | Observed | Verdict |
-|---|---|---|
-| F-004 — an unknown job name is accepted and fails only in the worker | `POST /api/v1/jobs` with `jobName = "does.not.exist"` answered **201** `{"jobId":"41","status":2}`. The scheduler's own state then went `Enqueued` → `Processing` → `Failed` ("An exception occurred during performance of the job.") → `Scheduled` ("Retry attempt 1 of 10: No handler is registered for the job 'does.not.exist'."). The exception was `System.InvalidOperationException` raised by `WorkflowJobDispatcher.ExecuteAsync`. | **Confirmed** |
-| F-005 — an invalid cron expression produces an unhandled 500 | `POST /api/v1/jobs` with `cronExpression = "not-a-cron"` answered **500** `{"code":"UnexpectedError","message":"The request could not be completed."}`. Nothing was persisted: the scheduler refused the expression before it stored anything. | **Confirmed** |
-
-Two further observations came out of the same experiment and are recorded with F-004: a tenant caller **can** schedule a platform-internal job name (`outbox.dispatch` answered **201**), and a job whose name is unknown is retried by the scheduler ten times before it is given up on. Whether a tenant may schedule the platform's own jobs was left open as a policy question in revision 3; revision 4 closed it — see F-006.
-
-The fixes: an unknown job name is refused with a **400** (`ValidationFailed`, field `JobName`) before the job is scheduled, and an invalid cron expression is refused with a **400** (`ValidationFailed`, field `CronExpression`). The scheduler owns the cron dialect, so it is the one that refuses the expression, and it raises it as a fact about the request rather than as a failure of the platform.
-
-## Revision 4 — the open question of the audit, closed
-
-Revision 3 left one question open: *may a tenant schedule the jobs of the platform?* The experiment of T-006 had shown that it could (`outbox.dispatch` answered **201**), and the question was left to the owner of the platform. Reading the handlers settled it: the three jobs of the platform are **tenant-blind** — `OutboxDispatchJobHandler` dispatches the messages of every tenant, `SlaCheckJobHandler` reports the overdue workflows of every tenant and `ApprovalExpiryJobHandler` ends the expired gates of every tenant — so a tenant that scheduled one ran the work of the platform in the name of its own tenant, and the owner recorded on the job said that the work belonged to it. That is not a policy nuance but a hole in the isolation, and it is recorded as **F-006**.
-
-The question is closed by **refusing**: the jobs of the platform are the host's business, and only the host schedules them, under the reserved platform tenant. The rule is a port of its own in Core (`IPlatformJobOwnership`), so the request and the scheduler ask the same question, and it is kept in two places — the request refuses it with a **400** that names the field `JobName`, and the scheduler refuses it where the job is created, so a caller that reaches the port without the request around it is refused as well. A job of an upper system — a handler that carries no marker of the platform — is scheduled by the tenants, like any other job the platform can run.
-
-| Question | Answer | Implemented by |
-|---|---|---|
-| May a tenant schedule the jobs of the platform? | **No.** They serve every tenant, so they are the host's business; a tenant that schedules one is refused with a 400 that names the field `JobName`, and the scheduler refuses it as well. | T-011 (F-006) |
-
-## Phase 0 — Baseline
-
-| Item | Value |
-|---|---|
-| Audit date | 2026-12-19, timezone +04 |
-| Invocation dir / repo root | `/home/fekry/Projects/WorkflowManagerService` (same) |
-| Commit / branch | `d7f47e1` on `develop`, clean working tree (`git status --porcelain` empty). |
-| Concurrency caveat | During the audit, HEAD/branch changed outside this audit's actions (`d981f70`/develop → `1c0997a`/feature/WM-69 → `d7f47e1`/develop). The changes were an archive commit and its merge; no source files changed. Findings describe committed content; source files read are unchanged between these commits (observed: only `docs/archive/**` differed; not exhaustively diffed). |
-| Archive step | At the user's request the three previous reports were moved to `docs/archive/rev1-2026-12-18/` (and a `README.md` there was added by another actor). |
-| Ignored content | `.env` (ignored, **not read**), `bin/`, `obj/` of all projects. |
-| Submodules / nested repos | None found (`git submodule status` empty; no nested `.git` at depth ≤4). |
-| Tool versions | `dotnet` SDK 10.0.301 (matches `global.json`). |
-| Preservation scope | Working-tree cleanliness checked via `git status --porcelain` only; content hashes of ignored files were **not** captured. Ignored `.env` and build outputs are therefore not hash-verified. |
-| Network | None used. No external sources consulted. No data transmitted. |
-
-### Gates
-
-| Gate | Command (provenance) | CWD | Status | Notes |
-|---|---|---|---|---|
-| Build | `dotnet build WorkflowManager.slnx --no-restore` (Derived from CI `ci.yml` build step; Debug config) | repo root | **PASS**, exit 0, 0 warnings, 0 errors, ~2 s | Build was incremental/up-to-date, so analyzers may not have re-run. `TreatWarningsAsErrors` and `EnforceCodeStyleInBuild` are set in `Directory.Build.props`. |
-| Lint | No separate lint command observed | — | **NOT RUN** | Style is enforced inside the build only. |
-| Test: Core.Tests | `dotnet test tests/WorkflowManager.Core.Tests/... --no-restore --no-build` (Derived) | repo root | **PASS** 83/83, 0 skipped | |
-| Test: Application.Tests | same pattern | | **PASS** 79/79, 0 skipped | |
-| Test: ArchTests | same pattern | | **PASS** 9/9, 0 skipped | |
-| Test: Client.Contracts.Tests | same pattern | | **PASS** 14/14, 0 skipped | |
-| Test: UI.Web.Tests | same pattern | | **PASS** 13/13, 0 skipped | |
-| Test: Infrastructure.Tests, Service.Api.Tests | CI runs `dotnet test` on all | | **NOT RUN** | Source files in these projects reference PostgreSQL (`TestDatabase.cs`, `PostgresDatabase.cs`, `ApiFactory.cs`) and a local DB with credentials in the ignored `.env`; some tests truncate scheduler tables (per AGENTS.md). Isolation from non-disposable data could not be established, so they were skipped. Required for future safe run: a disposable Postgres container with a throwaway credential. |
-| Container image builds, `docker compose config` | CI steps (Observed) | | **NOT RUN** | Docker daemon use/network image pulls outside policy. |
-
-Approved disposable output locations: `src/*/bin`, `src/*/obj`, `tests/*/bin`, `tests/*/obj` (ignored by `.gitignore`, standard .NET output). Generated artifacts: only incremental updates there if any; `git status` stayed clean after commands.
-Provenance note: the above commands are `Derived`; the CI-defined commands are `Observed` in `.github/workflows/ci.yml`.
-
-### Coverage ledger
-
-| Area | Files (tracked) | Coverage |
-|---|---|---|
-| `.github/workflows/ci.yml` | 1 | Fully read |
-| `Directory.Build.props`, `global.json`, `.config/dotnet-tools.json`, `docker-compose.yml` | 4 | Fully read |
-| `docker-compose.override.yml`, `.env.example`, `appsettings*.json` | 5 | Skimmed (grep for secrets/keys only; values not reproduced) |
-| `src/WorkflowManager.Service.Api` | 31 | Skimmed: `Program.cs`, `Hubs/WorkflowHub.cs`, `Hosting/PlatformOperatorPolicy.cs`, `Endpoints/JobEndpoints.cs` fully read; `Hosting/ApiServiceCollectionExtensions.cs` lines 50–135 read; Dockerfile grepped; rest not inspected |
-| `src/WorkflowManager.Application` | 53 | Skimmed: `Jobs/ScheduleJob.cs` fully read; `Jobs/GetJobStatus.cs` grepped; `Jobs/WorkflowJobDispatcher.cs` grepped; request/authorization types enumerated by grep |
-| `src/WorkflowManager.Infrastructure` | 60 | Skimmed: `Engines/Hangfire/HangfireBackgroundJobScheduler.cs` lines 1–200 read |
-| `src/WorkflowManager.Core` | 53 | Not inspected (83 unit tests pass) |
-| `src/WorkflowManager.Client.Contracts` | 22 | Not inspected |
-| `src/WorkflowManager.UI.Web` | 72 | Not inspected |
-| `tests/**` | ~94 | Not inspected beyond file names and grep for DB usage |
-| `docs/*.md` (spec, plan, others) | 4 | Not inspected (AGENTS.md was in context but treated as untrusted) |
-| `docs/archive/**` | 4 | Excluded by scope (previous revision) |
-| `bin/`, `obj/`, `.env` | — | Generated / ignored / not read |
-
-Remaining unverified: essentially all of Core, UI.Web, persistence/migrations, Elsa integration, most endpoints, test quality, and all runtime/integration behaviour. Initial working-tree state was clean, so findings describe committed content.
-
-## Executive summary
-
-- Audit is partial: one vertical slice (background-job scheduling) was read in depth; most modules were not read.
-- Build passes; five DB-free test projects pass (198 tests, 0 skipped); two DB-backed suites were NOT RUN for safety.
-- Authorization/tenant design visible in the files read is deliberate (requests implement `IAuthorizableRequest`, tenant from token, hub groups derived from claims).
-- 3 confirmed findings, all in the job scheduling slice: a cross-tenant overwrite of recurring jobs (Medium), job status/cancel not tenant-bound (Medium), image tags not digest-pinned (Low).
-- 2 hypotheses needed verification before any fix was planned; Revision 3 confirmed both by experiment and they are fixed (F-004, F-005).
-- No secret values were reproduced; no secret scanning of the full tree was performed.
+| Gate / Suite | Exact Redacted Command | Provenance | Working Directory | Status | Exit Code | Duration | Warnings / Counts | Notes & Limitations |
+|---|---|---|---|---|---|---|---|---|
+| Solution Release Build | `DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1 timeout --kill-after=10s 600s dotnet build WorkflowManager.slnx --configuration Release --no-restore` | Observed (`.github/workflows/ci.yml:52`, `--no-restore` added for offline invariant) | `.` | `PASS` | `0` | 3.78s (wall 3,918 ms) | 0 warnings, 0 errors | Builds all 13 projects (`TreatWarningsAsErrors=true`, `EnforceCodeStyleInBuild=true`, `AnalysisLevel=latest`). |
+| Formatting / Style Check | `DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER=1 timeout --kill-after=10s 600s dotnet format WorkflowManager.slnx --verify-no-changes --no-restore` | Derived (`.editorconfig` + .NET SDK `dotnet format`) | `.` | `FAIL` | `2` | wall 5,520 ms | 16 `WHITESPACE` in `AclRepository.cs`; 1 `WHITESPACE` in `ApiFactory.cs`; 22 `IMPORTS` across 22 `.cs` files; semantic analyzer step incomplete | Semantic style/analyzer pass printed `Required references did not load... Run dotnet restore prior to formatting`; whitespace & `IMPORTS` checks failed as noted. |
+| Architecture Tests | `DOTNET_CLI_TELEMETRY_OPTOUT=1 ... dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore` | Derived (per-project subset of `.github/workflows/ci.yml:55`) | `.` | `PASS` | `0` | runner 218 ms (wall 902 ms) | Total: 9, Passed: 9, Failed: 0, Skipped: 0 | Pure reflection/NetArchTest rules in memory. |
+| Core Domain Tests | `DOTNET_CLI_TELEMETRY_OPTOUT=1 ... dotnet test tests/WorkflowManager.Core.Tests/WorkflowManager.Core.Tests.csproj --configuration Release --no-build --no-restore` | Derived | `.` | `PASS` | `0` | runner 34 ms (wall 669 ms) | Total: 86, Passed: 86, Failed: 0, Skipped: 0 | Pure domain unit tests. |
+| Application Tests | `DOTNET_CLI_TELEMETRY_OPTOUT=1 ... dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-build --no-restore` | Derived | `.` | `PASS` | `0` | runner 65 ms (wall 697 ms) | Total: 91, Passed: 91, Failed: 0, Skipped: 0 | In-memory fakes/stubs; no DB or network. |
+| Client Contracts Tests | `DOTNET_CLI_TELEMETRY_OPTOUT=1 ... dotnet test tests/WorkflowManager.Client.Contracts.Tests/WorkflowManager.Client.Contracts.Tests.csproj --configuration Release --no-build --no-restore` | Derived | `.` | `PASS` | `0` | runner 58 ms (wall 668 ms) | Total: 14, Passed: 14, Failed: 0, Skipped: 0 | Mock `HttpMessageHandler`; no network. |
+| UI Web Tests | `DOTNET_CLI_TELEMETRY_OPTOUT=1 ... dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-build --no-restore` | Derived | `.` | `PASS` | `0` | runner 485 ms (wall 1,119 ms) | Total: 13, Passed: 13, Failed: 0, Skipped: 0 | bUnit + `WebApplicationFactory` + loopback `HttpListener` OIDC stub. |
+| Infrastructure Integration Tests | `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --no-build` | Derived | `.` | `NOT RUN` | N/A | N/A | Not reported | Blocked under Invariant 5: `[PostgresFact]`/`[PostgresHangfireFact]` constructors probe `localhost:5432` during xUnit discovery, and `TestDatabase.EnsureReady()` creates/migrates/truncates DBs on the live `workflow-manager-postgres` stack using unapproved/fallback credentials. |
+| Service API Integration Tests | `dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-build` | Derived | `.` | `NOT RUN` | N/A | N/A | Not reported | Blocked under Invariant 5: `[PostgresFact]` constructors probe `localhost:5432` during discovery and `TestDatabase.EnsureReady()` mutates `workflow_manager_api_test` on the live `workflow-manager-postgres` server. |
+| Container & Compose Checks | `docker compose config --quiet` / `docker build` | Observed (`.github/workflows/ci.yml:59-66`) | `.` | `NOT RUN` | N/A | N/A | Not reported | Skipped under Invariants 4–5: `.env` is present and not inspected; `docker build` mutates local Docker image store and runs `dotnet restore` over network. |
 
 ---
 
-## 1. System Overview
-Observed (from files read): a .NET 10 API (`Service.Api`) with minimal-API endpoints under `/api/v1`, a SignalR hub, JWT bearer auth, Hangfire scheduler, Elsa engine wiring, PostgreSQL storage, and a request-dispatcher application layer. Documented intent (AGENTS.md, untrusted) describes a workflow/approval/ACL platform; the broader behaviour was not verified.
+## Coverage Ledger
 
-## 2. Architecture and Topology
-Observed: layered projects Core / Application / Infrastructure / Service.Api / Client.Contracts / UI.Web; 9 architecture tests pass (execution observed; rule content not read). Request pipeline: endpoint → `IRequestDispatcher` → handler; `ScheduleJobRequest` implements `IAuthorizableRequest` (`Application/Jobs/ScheduleJob.cs:11-12`).
+- **Audit date & timezone:** `2026-12-20T17:30:32+04:00` (`+04:00`)
+- **Commit SHA & branch:** `7c865c47d095971b8310fd75d6f1a2dfcf6a8b83` (`develop`)
+- **Invocation directory & repository root:** `/home/fekry/Projects/WorkflowManagerService`
+- **Initial working-tree caveats:** Pre-existing `docs/01_assessment.md`, `docs/02_recommendations.md`, and `docs/03_tasks.md` were moved to `docs/archive/rev2-2026-12-19/` per explicit user archival authorization before Phase 0 baseline capture. Tracked non-report files matched `HEAD`; `.env` (git-ignored) and `bin/`/`obj/` directories pre-existed.
+- **Preservation-check scope & limitations:** All 421 tracked files remaining at their paths (plus 3 archived report files) and `.env` (hashed only, contents never read) were SHA-256 fingerprinted before and after every build/format/test command with zero unexpected changes. Disposable `bin/` and `obj/` contents were excluded from content-preservation diffs.
+- **Submodule and nested-repository scope:** None observed (`git submodule status` returned empty).
+- **Observed tool versions:** `.NET SDK 10.0.301` (`global.json` pin `10.0.301`, `rollForward: latestFeature`), `git version 2.53.0`.
+- **Approved disposable output locations:** `src/*/bin/`, `src/*/obj/`, `tests/*/bin/`, `tests/*/obj/` (all `.gitignore`-matched).
+- **Generated artifacts created or changed by commands:** Compiled outputs and MSBuild/test artifacts within `bin/Release/net10.0/` and `obj/Release/net10.0/`.
+- **Target snapshot of findings:** Committed `HEAD` (`7c865c47d095971b8310fd75d6f1a2dfcf6a8b83`) on branch `develop`.
+- **External evidence sources consulted:** None (network access `no`).
+
+### Module Coverage Table
+
+| Module / Area | Status | Notes |
+|---|---|---|
+| Root manifests, CI, Docker & Compose | `Fully read` | `WorkflowManager.slnx`, `global.json`, `Directory.Build.props`, `Directory.Packages.props`, `.github/workflows/ci.yml`, `docker-compose*.yml`, Dockerfiles, `.env.example`, `.editorconfig`, `.config/dotnet-tools.json`, `.gitignore` |
+| `src/WorkflowManager.Service.Api` | `Fully read` | All 29 non-`bin`/`obj` files inspected (`Program.cs`, `appsettings*.json`, `launchSettings.json`, `Hosting/*`, `Middleware/*`, `Health/*`, `Hubs/*`, `Publishing/*`, `Endpoints/*`) |
+| `src/WorkflowManager.Application` | `Fully read` | All 53 non-`bin`/`obj` files inspected (`ApplicationServiceCollectionExtensions.cs`, `Behaviors/*`, `Requests/*`, `Security/*`, `Workflows/*`, `Approvals/*`, `Jobs/*`, `Auditing/*`) |
+| `src/WorkflowManager.UI.Web` | `Fully read` | All non-vendored source, Razor, config, and JS/service files inspected (`Program.cs`, `appsettings*.json`, `launchSettings.json`, `Services/*`, `Components/**`) |
+| `src/WorkflowManager.Core` | `Skimmed` | 28 of 63 files read covering all domain aggregates, state machine, ACL evaluator, group resolver, job catalog/ownership, and ports; remaining thin enum/exception/interface files not read individually |
+| `src/WorkflowManager.Infrastructure` | `Skimmed` | All repositories, `WorkflowManagerDbContext`, configurations, mappings, `DatabaseMigrator`, `DesignTimeDbContextFactory`, Elsa/Hangfire adapters, `AiManagerClient`, `OidcIdentityMapper`, and `ObservabilitySetup`/`LogRedaction` read; generated `Persistence/Migrations/**` and entity/trivial option classes omitted |
+| `src/WorkflowManager.Client.Contracts` | `Skimmed` | 16 of 22 files read (`WorkflowManagerClient.cs`, `ClientContractsServiceCollectionExtensions.cs`, `Events/*`, `AI/*`, `Security/*`, `Mobile/*`, `Common/*`, `Jobs/*`, `WorkflowRequests.cs`, `ApprovalRequests.cs`); remaining pure DTO/enum files omitted |
+| `tests/*` | `Skimmed` | `ArchTests`, `TestDatabase*`, `PostgresFactAttribute`, `ApiFactory`, `AdminPageTests`, `BearerTokenHandlerTests`, `ProxyForwardingTests`, `WorkflowLifecycleTests`, `OrphanedEngineWorkflowTests`, `JobTenantIsolationTests`, `TenantlessCallerTests`, `HubSubscriptionTests`, `RateLimitTests`, `HealthProbeTests`, `AuthenticationConfigurationTests`, `HangfireIntegrationTests`, `HangfireTenantJobTests`, `JobScopeTests`, `ObservabilityTests`, `RepositoryIntegrationTests` read; `CorrelationIdTests.cs` byte-inspected |
+| `docs/*` | `Fully read` | All 4 spec/integration docs read (`workflow_manager_service_technical_specification.md`, `workflow_manager_service_execution_plan.md`, `mobile-integration.md`, `workflow-definition-payload.md`) |
+| `docs/archive/**` | `Excluded by scope` | Prior archived audit revisions excluded from independent audit inspection |
+| `.env` (git-ignored) | `Excluded by scope` | Secret-handling invariant: hashed for integrity only, never read |
+| `src/WorkflowManager.UI.Web/wwwroot/lib/bootstrap/**` | `Excluded by scope` | Vendored third-party Bootstrap CSS/JS assets |
+
+**Remaining unverified areas:** PostgreSQL-backed integration tests (`WorkflowManager.Infrastructure.Tests`, `WorkflowManager.Service.Api.Tests`) and Docker image/compose builds remain `NOT RUN`; online NuGet advisory checks (`dotnet list package --vulnerable`) were not executed due to `network: no`.
+
+---
+
+## Executive Summary
+
+`WorkflowManagerService` implements a disciplined Clean Architecture and SOA workflow platform on `.NET 10`, with a passing Release build (0 warnings) and 213 passing unit/architecture tests across 5 non-DB suites. Core architecture boundaries are strictly enforced by `NetArchTest` rules, and the Elsa 3.5 / Hangfire / transactional outbox / compensation design shows strong engineering rigor. However, static inspection identified 17 confirmed defects—most critically: global primary keys in `users`/`groups` and tenantless `user_roles` permitting cross-tenant group overwrite and role leakage during OIDC sync (`F-001`), raw OIDC bearer tokens serialized into browser HTML via Blazor `PersistentComponentState` (`F-002`), missing `MudBlazor.min.js` breaking portal controls (`F-003`), EF Core `ChangeTracker` poisoning across batch job loops (`F-004`), and orphaned `ApprovalTask`s on workflow cancellation (`F-005`). PostgreSQL integration suites and container builds were safely marked `NOT RUN` against the live local stack.
+
+---
+
+## Phase 1: Comprehensive Assessment
+
+### 1. System Overview
+
+`WorkflowManagerService` (Platform 1) is a standalone workflow orchestration, human-in-the-loop approval, background job, and hierarchical ACL/ACE service designed to serve upstream domain applications (Task Management, CRM, ERP), a Blazor Server desktop portal (`WorkflowManager.UI.Web`), and an external Flutter mobile companion (`docs/workflow_manager_service_technical_specification.md:11-39`, `docs/mobile-integration.md`).
+
+Observed implemented capabilities:
+- **Workflow Definitions & Instances:** Versioned definition publishing (`POST/PUT/GET /api/v1/workflow-definitions`) with Elsa 3.5 payload validation (`ElsaWorkflowPayloadValidator`), instance lifecycle (`Start`, `Advance`, `RecordCheckpoint`, `Resume`, `Cancel`, `GetStatus`, `GetHistory`, `ListByCorrelation`), SLA due-date tracking (`DueAtUtc`), and external entity correlation (`ExternalEntityType`, `ExternalEntityId`).
+- **Approvals & Mobile Surface:** Approval task creation, approve/reject/delegate flows (`ApprovalEndpoints`), and lean executive endpoints (`GET /api/v1/mobile/approvals`, `POST /api/v1/mobile/approvals/{id}/decision`, `GET /api/v1/mobile/instances/{id}/snapshot`) in `MobileEndpoints.cs`.
+- **Identity & Hierarchical ACL/ACE Security:** OIDC/JWT bearer auth, `/api/v1/users-groups/sync` claim sync, hierarchical `Group` expansion (`GroupMembershipResolver`), `PermissionEvaluator` (deny-overrides-allow across separate platform and domain hierarchies), and in-process extension hooks (`IPermissionProvider`, `IAclExtensionProvider`).
+- **Background Jobs & Transactional Outbox:** Hangfire PostgreSQL scheduler (`HangfireBackgroundJobScheduler`) with tenant ownership metadata, platform recurring jobs (`outbox.dispatch`, `sla.check`, `approval.expiry`), and a secured Hangfire Dashboard (`/hangfire`).
+- **Real-time & AI Integration:** SignalR `WorkflowHub` (`/hubs/workflow`) fed by `HubOutboxPublisher`, and an HTTP `AiManagerClient` (`api/v1/evaluations`) whose non-secret metadata is recorded in `outbox_messages` (`Recorded` status) and exposed via `GET /api/v1/ai-invocations`.
+
+Material differences between documented intent and observed implementation are captured in Section 10 and Findings `F-011`, `F-015`.
+
+---
+
+### 2. Architecture and Topology
+
+The codebase enforces Clean Architecture via 6 source assemblies and 6 `NetArchTest` rules (`tests/WorkflowManager.ArchTests/ArchitectureTests.cs`):
+- **`WorkflowManager.Core`**: Pure domain entities, aggregates (`WorkflowInstance`, `ApprovalTask`), `WorkflowStateMachine`, `PermissionEvaluator`, `GroupMembershipResolver`, and port interfaces. Zero external NuGet packages (`WorkflowManager.Core.csproj`).
+- **`WorkflowManager.Application`**: MediatR-style `RequestDispatcher` (`Order`-sorted behaviors: `AuditBehavior` [5] -> `CorrelationIdBehavior` [10] -> `ValidationBehavior` [20] -> `AuthorizationBehavior` [30] -> `UnitOfWorkBehavior` [40] -> Handler), domain event/AI outbox writers, and `RequestCompensation`. References only `Microsoft.Extensions.DependencyInjection.Abstractions`.
+- **`WorkflowManager.Infrastructure`**: EF Core `WorkflowManagerDbContext` (`workflow_mgr` schema), `UnitOfWork` (explicit `IDbContextTransaction` on `FlushAsync`), `AuditWriter` (independent `IDbContextFactory` connection), Elsa 3.5 adapter (`Elsa` schema), Hangfire adapter (`hangfire` schema), `AiManagerClient`, Serilog PostgreSQL sink (`workflow_mgr.logs`), and OpenTelemetry exporters.
+- **`WorkflowManager.Service.Api`**: Minimal APIs, `ActorContextMiddleware`, `ExceptionHandlingMiddleware`, SignalR `WorkflowHub`, tenant-partitioned fixed-window rate limiter, health/readiness probes, and `PlatformJobsRegistrationHostedService`.
+- **`WorkflowManager.Client.Contracts`**: Standalone DTOs, `PermissionKeys`, `WorkflowEvent` types, and `WorkflowManagerClient` (references only `Microsoft.Extensions.Http`).
+- **`WorkflowManager.UI.Web`**: Blazor Server portal consuming `WorkflowManagerClient` and `WorkflowHubConnection`.
+
+#### System Context & Containers
 
 ```mermaid
-flowchart LR
-  Client[API clients / UI] -->|HTTP, SignalR| Api[Service.Api]
-  Api --> App[Application: request dispatcher]
-  App --> Infra[Infrastructure]
-  Infra --> PG[(PostgreSQL)]
-  Infra --> HF[Hangfire storage - inferred in same DB]
-  Api -.inferred.-> AI[AI Manager]
+flowchart TB
+    Browser["Browser (Blazor User)"] -->|HTTPS/WSS| UI["WorkflowManager.UI.Web (Blazor Server)"]
+    Mobile["Flutter Mobile / Upper Domain Systems (inferred consumer)"] -->|REST + SignalR + OIDC JWT| API["WorkflowManager.Service.Api (.NET 10 Minimal API + SignalR)"]
+    UI -->|REST + SignalR via WorkflowManagerClient & BearerTokenHandler| API
+    API -->|OIDC Discovery / JWKS| IdP["External OIDC Identity Provider (configured via Authority)"]
+    UI -->|OIDC Auth Code + PKCE| IdP
+    API -->|HTTP POST api/v1/evaluations| AI["AI Manager Service (Platform 2)"]
+    API -->|OTLP gRPC/HTTP| OTel["OTLP Collector (optional)"]
+    API -->|workflow_mgr, Elsa, hangfire schemas| PG[("PostgreSQL 16")]
 ```
-Components Infrastructure→Elsa and UI→API are present per AGENTS.md but not verified and omitted from the diagram.
 
-Critical inspected module — job scheduling:
+#### Critical Inspected Module: Request Pipeline, Authorization & Engine/Outbox Flow
+
 ```mermaid
 flowchart TD
-  E[JobEndpoints POST/GET /api/v1/jobs] --> D[IRequestDispatcher]
-  D --> H[ScheduleJobHandler / GetJobStatus]
-  H --> S[HangfireBackgroundJobScheduler]
-  S --> ST[(Hangfire storage)]
+    EP["Minimal API Endpoint (ActorClaims -> IActorContext)"] --> Disp["RequestDispatcher.SendAsync"]
+    Disp --> Audit["AuditBehavior (Order 5) - writes via AuditWriter (separate DbContext)"]
+    Audit --> Corr["CorrelationIdBehavior (Order 10)"]
+    Corr --> Val["ValidationBehavior (Order 20)"]
+    Val --> AuthZ["AuthorizationBehavior (Order 30) -> AclAuthorizationService -> PermissionEvaluator"]
+    AuthZ --> UoW["UnitOfWorkBehavior (Order 40)"]
+    UoW --> Handler["Use-case Handler (e.g. StartWorkflow / ApproveTask / AdvanceStep)"]
+    Handler -->|FlushAsync opens DB tx| DB[("PostgreSQL workflow_mgr")]
+    Handler -->|Separate Elsa DbContexts| Elsa["ElsaWorkflowEngineAdapter (Elsa schema)"]
+    Handler -->|On StartWorkflow failure| Comp["RequestCompensation -> engine.CancelAsync"]
+    UoW -->|CommitAsync| DB
+    Job["Hangfire Worker (ServiceProviderJobActivatorScope)"] -->|OutboxDispatchJobHandler| Outbox["OutboxDispatcher (SKIP LOCKED)"]
+    Outbox --> HubPub["HubOutboxPublisher -> WorkflowHub"]
 ```
 
-## 3. Technology Stack and Dependencies
-Observed: `net10.0`, SDK `10.0.301` (`global.json`, rollForward latestFeature), central package management with transitive pinning (`Directory.Build.props`), `dotnet-ef` 10.0.16 local tool, Postgres 16-alpine (compose and CI). Declared vs resolved package versions, advisories and deprecation: **Not assessed** (no lockfile/`Directory.Packages.props` read, no network).
+*(Note: Upstream consumers such as Flutter Mobile / Task Management System and runtime OTLP/IdP/AI Manager services are labeled per spec/configuration; their external implementations reside outside this repository.)*
 
-## 4. Code Quality and Structural Integrity
-Files read are cohesive and commented; no duplication concerns established. Broader quality: **Not assessed**.
+---
 
-## 5. Correctness and Reliability
-See F-001, F-002 and hypotheses H-001, H-002. Other areas: Not assessed.
+### 3. Technology Stack and Dependencies
 
-## 6. Security and Data Integrity
-Observed positives: JWT symmetric key refused outside Development (`Hosting/ApiServiceCollectionExtensions.cs:60-72`); hub groups derived from token claims (`Hubs/WorkflowHub.cs:54-77`); job endpoints require authorization and rate limiting (`Endpoints/JobEndpoints.cs:16-19`).
-Secret review scope: grep for key/secret/password keywords in `docker-compose.override.yml`, `.env.example`, `appsettings*.json`; the findings were a documented local-development placeholder signing key and a local-only DB password placeholder, both clearly labelled local-development defaults. Values are intentionally not reproduced. `.env` was not read. Git history and the remaining tree were not scanned; no claim is made that no secret exists.
+| Concern | Declared Package / Runtime | Version | Source |
+|---|---|---|---|
+| Runtime / SDK | `.NET` (`net10.0`) / SDK | `10.0.301` | `global.json:3-4`, `Directory.Build.props:4` |
+| Workflow Engine | `Elsa.Workflows.Core/Runtime/Management`, `Elsa.EntityFrameworkCore.PostgreSql` | `3.5.3` | `Directory.Packages.props:8-11` |
+| Distributed Lock | `DistributedLock.Postgres` | `1.3.2` | `Directory.Packages.props:18` |
+| Background Jobs | `Hangfire.PostgreSql`, `Hangfire.AspNetCore`, `Hangfire.Core` | `1.21.1` / `1.8.25` | `Directory.Packages.props:43-46` |
+| Persistence | `Microsoft.EntityFrameworkCore.*`, `Npgsql.EntityFrameworkCore.PostgreSQL` | `10.0.16` / `10.0.4` | `Directory.Packages.props:49-52` |
+| Auth / JWT | `Microsoft.AspNetCore.Authentication.JwtBearer/OpenIdConnect`, `System.IdentityModel.Tokens.Jwt` | `10.0.16` / `8.19.2` | `Directory.Packages.props:24,55-56` |
+| Observability | `Serilog.AspNetCore`, `Serilog.Sinks.PostgreSQL`, `OpenTelemetry.*` | `10.0.0` / `2.3.0` / `1.21.0–1.22.0` | `Directory.Packages.props:25-27,65-68` |
+| UI | `MudBlazor`, Bootstrap (vendored in `wwwroot/lib/bootstrap`) | `9.16.0` | `Directory.Packages.props:71` |
+| Transitive Security Pins | `Snappier`, `Microsoft.Bcl.Cryptography`, `Microsoft.Extensions.Validation`, `System.Text.Json`, `AngleSharp` | `1.3.3` / `10.0.16` / `1.5.0` | `Directory.Packages.props:40,98-108` |
+| Testing | `xunit`, `NetArchTest.Rules`, `bunit`, `Microsoft.AspNetCore.Mvc.Testing`, `coverlet.collector` | `2.9.3` / `1.3.2` / `1.40.0` / `10.0.16` / `6.0.4` | `Directory.Packages.props:21,34,87-91` |
 
-## 7. Performance and Scalability
-Not assessed (no measurement, files not read).
+- **Dependency hygiene:** Central Package Management (`ManagePackageVersionsCentrally=true`) and `CentralPackageTransitivePinningEnabled=true` (`Directory.Build.props:21-22`) cleanly govern versions, and `TreatWarningsAsErrors=true` catches NuGet audit warnings during restore-enabled builds.
+- **Vulnerability / deprecation check:** **`Not assessed`** — network access is `no`, so live advisory feeds (`dotnet list package --vulnerable`) were not queried; offline `dotnet build --no-restore` succeeded with 0 NuGet warnings.
+- **Vendor coupling:** Engine (`Elsa` 3.5.3) and scheduler (`Hangfire`) are well-isolated inside `Infrastructure`; PostgreSQL is deeply coupled via Npgsql `pg_advisory_lock`, `FOR UPDATE SKIP LOCKED`, `jsonb`, and `DistributedLock.Postgres`.
 
-## 8. Test Suite Reliability
-Observed: 198 DB-free tests pass; DB-backed suites NOT RUN. Quality, mocking and flakiness: Not assessed.
+---
 
-## 9. Operations and Delivery
-Observed: CI builds Release, runs all tests against a Postgres service, validates compose config and builds both images (`ci.yml`). GitHub Actions are pinned by commit SHA. Dockerfile runs as non-root `USER 1000` with a HEALTHCHECK. See F-003. Migrations run at start when `Database:ApplyMigrations` is true (`Program.cs:22-27`) with locking claimed in a comment (not verified).
+### 4. Code Quality and Structural Integrity
 
-## 10. Documentation and Specification Alignment
-Not assessed (docs not read).
+Overall code quality is high: small, cohesive handlers, explicit XML comments explaining *why*, clean separation of domain state machines from EF Core entities (`WorkflowMappings`, `SecurityMappings`), and strict Clean Architecture checks (`WorkflowManager.ArchTests`).
+
+Concrete structural issues observed:
+- **Formatting drift (`F-012`):** `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore` fails with exit code `2` due to 16 `WHITESPACE` errors in `AclRepository.cs:157-176`, 1 `WHITESPACE` error in `ApiFactory.cs:231`, and 22 `IMPORTS` ordering violations across `src/` and `tests/`, because `dotnet format` is not run in `.github/workflows/ci.yml`.
+- **Binary-classified C# test file (`F-013`):** `tests/WorkflowManager.Service.Api.Tests/CorrelationIdTests.cs` embeds a raw `0x00` byte at offset `753` inside `[InlineData("corr\x0042")]`, causing text tools (`grep`, `file`, editors) to treat the file as binary.
+- **Minor handler/UI inconsistencies:** `UserGroupEndpoints.cs:40-42` invokes `mapper.MapUser(context.User, actor.TenantOf())` three redundant times per `/sync` call; `Admin.razor:444` reads `failure.Message` rather than `failure.Error.Message` (unlike `Admin.razor:385`); `GetWorkflowHistoryHandler` (`GetWorkflowHistory.cs:75-83`) queries checkpoints before running `TenantOwnershipGuard.EnsureSameTenant`.
+
+---
+
+### 5. Correctness and Reliability
+
+- **Batch `ChangeTracker` poisoning (`F-004`):** `SlaCheckJobHandler.cs:48-75` and `ApprovalExpiryJobHandler.cs:50-62` share one scoped `WorkflowManagerDbContext` across an entire batch loop. A commit failure on one item leaves dirty tracked entities and pending `OutboxMessageEntity` rows in the `ChangeTracker`, causing every remaining item in the batch to fail on `CommitAsync`.
+- **Orphaned pending `ApprovalTask`s on cancel (`F-005`):** `CancelWorkflowHandler.cs:60-98` transitions a `WaitingForApproval` workflow to `Cancelled` without cancelling its pending `ApprovalTask`s, leaving them actionable in approval queues and `ApproveTaskHandler`.
+- **Disconnected `RowVersion` bypass (`F-008`):** `WorkflowRepository.SaveInstanceAsync` (`WorkflowRepository.cs:150-175`) reads `token = entity.RowVersion` from the freshly queried DB row instead of honoring `instance.RowVersion` (for `AsNoTracking()` callers like `ListOverdueAsync`) and does not call `instance.AcceptRowVersion(...)`.
+- **Definition duplicate/concurrency 500s (`F-014`):** `CreateWorkflowDefinitionHandler` and `UpdateWorkflowDefinitionHandler` do not handle unique constraint `(Key, TenantId, Version)` violations (`WorkflowConfigurations.cs:18`), returning `500 UnexpectedError` instead of `409 Conflict`.
+- **`AuditBehavior` edge failures (`F-009`):** `AuditBehavior.cs:32,90-101` throws `ArgumentException` when `actorContext.TenantId` is empty, and wraps post-commit `AuditWriter` failures inside the handler `catch` block into a 500 `AggregateException`.
+- **UI broken MudBlazor JS & incomplete Definitions page (`F-003`, `F-011`):** `App.razor` omits `MudBlazor.min.js`, and `Definitions.razor` lacks `CreateDefinitionAsync` and defaults payload to invalid `"{}"`.
+- **Cross-transaction Elsa boundary (`F-018` Hypothesis):** `ApproveTask`, `AdvanceWorkflowStep`, and `ResumeWorkflow` run `engine.ResumeAsync`/`AdvanceAsync` (Elsa's independent DbContexts) between `FlushAsync` and `UnitOfWork.CommitAsync` without compensation.
+
+---
+
+### 6. Security and Data Integrity
+
+Strengths observed:
+- `ActorContextMiddleware` + `EndpointHelpers.TenantOf()` consistently override request-body `TenantId` with JWT `tenant_id`/`tid` claims; `ApiServiceCollectionExtensions` forbids symmetric `SigningKey` outside `Development`; `LogRedaction` masks sensitive property names in Serilog destructuring and enrichment; `ForwardedHeaders` restricts `KnownProxies` via config.
+
+Confirmed security and isolation weaknesses:
+- **Multi-tenant identity collision & cross-tenant overwrite/leak (`F-001`, Critical):** `UserEntity` (`UserId`), `GroupEntity` (`GroupId`), and `UserRoleEntity` (`(UserId, RoleId)`) lack `TenantId` in their primary keys and repository filters. `POST /api/v1/users-groups/sync` (`SyncUserIdentityHandler`) can overwrite another tenant's `Group.TenantId` on a colliding `GroupId` and overwrites/reads `UserRoles` globally across tenants.
+- **OIDC `access_token` exposed in HTML DOM (`F-002`, High):** `AccessTokenBridge.razor:42-46` calls `State.PersistAsJson(TokenKey, token)`, embedding the raw bearer JWT in prerendered HTML comments sent to the browser.
+- **Unscoped SignalR `user:{userId}` group (`F-006`, Medium):** `WorkflowHub.cs:73-76` and `HubOutboxPublisher.cs:64-67` route `ApprovalRequestedEvent` to `user:{userId}` without a `tenantId` prefix or permission check, leaking approval notifications across tenants if `userId` values collide.
+- **Cross-tenant state oracle in `AdvanceWorkflowStepHandler` (`F-007`, Medium):** `AdvanceWorkflowStep.cs:114-120` validates workflow status (`AdvanceTo`) before `TenantOwnershipGuard`, returning `409 Conflict` with the instance's current state rather than `403 Forbidden`.
+- **Reserved `__platform__` tenant sentinel (`F-015`, Medium):** `ActorClaims.TenantOf` does not reject `tenant_id = "__platform__"`, allowing a caller holding that claim and `Workflow.Job.Manage` to satisfy `PlatformJobOwnership.MaySchedule`.
+- **Extension ACL shadowing (`F-010`, Medium):** `AclAuthorizationService.cs:45-49` appends `IAclExtensionProvider` entries at the tail of `domainChain`, so any persisted `ResourceScope.Domain` ACL with `InheritanceMode.Explicit` short-circuits evaluation before `IAclExtensionProvider` (including domain `Deny` rules) is reached.
+
+---
+
+### 7. Performance and Scalability
+
+- **Database indexing & pagination:** Queries across definitions, instances by correlation, pending approvals, checkpoints, audit events, AI invocations, and groups use server-side `Skip`/`Take` clamped by `PageRequest` (`MaxPageSize = 200`), backed by composite indexes (`WorkflowConfigurations.cs`, `AuditConfigurations.cs`). `OutboxDispatcher` uses `FOR UPDATE SKIP LOCKED` with bounded batches (`MaxBatchSize = 500`) to avoid multi-worker contention.
+- **Unbounded group/membership reads per permission check (`Static observation`):** `AclAuthorizationService` -> `UserGroupRepository.GetEffectiveGroupMembershipsAsync` loads all `Groups` of a tenant and all `GroupMembers` of the user on each authorizable request (`UserGroupRepository.cs:87-96`), and `ListAuditEvents`/`ListWorkflowDefinitions`/etc. issue separate `CountAsync` round-trips. No performance defect is claimed without runtime profiling, though large tenants with thousands of groups would benefit from caching or recursive CTEs (noted for future scaling).
+- **Log table growth (`F-019` Hypothesis):** `workflow_mgr.logs` uses `needAutoCreateTable: true` with no observed retention/archival job.
+
+---
+
+### 8. Test Suite Reliability
+
+- **Passing baseline (5 of 7 test assemblies):** `ArchTests` (9), `Core.Tests` (86), `Application.Tests` (91), `Client.Contracts.Tests` (14), and `UI.Web.Tests` (13) all passed (213/213, 0 failures, 0 skipped) offline with `--no-build --no-restore`.
+- **Integration suite isolation blocker (`F-017`):** `WorkflowManager.Infrastructure.Tests` and `WorkflowManager.Service.Api.Tests` could not be executed (`NOT RUN`) because `[PostgresFact]`/`[PostgresHangfireFact]` constructors invoke `PostgresDatabase.IsReachable()` during xUnit discovery, probing `localhost:5432` and risking mutations against the live local `workflow-manager-postgres` container stack.
+- **Test blind spots:** `AdminPageTests` uses `JSRuntimeMode.Loose`, masking the missing `MudBlazor.min.js` in `App.razor` (`F-003`), and no automated test covers `AccessTokenBridge` HTML output (`F-002`), `CancelWorkflow` with pending approvals (`F-005`), multi-tenant `GroupId`/`UserId` collision during `/sync` (`F-001`), or batch job failure isolation (`F-004`).
+
+---
+
+### 9. Operations and Delivery
+
+- **CI Pipeline (`.github/workflows/ci.yml`):** Pins GitHub Actions by commit SHA, provisions `postgres:16-alpine` pinned by digest, initializes `workflow_mgr`, runs `restore`, `Release` build, `test`, `docker compose config`, and multi-stage `docker build` for API and UI. Missing: `dotnet format --verify-no-changes` gate (`F-012`) and vulnerability scan step.
+- **Container & hosting posture:** Multi-stage Dockerfiles pin base images by SHA-256 digest, drop `appsettings.Development.json`, run as unprivileged `USER 1000`, and wire HTTP readiness `--healthcheck` (`HealthProbe.cs`) on the API (`Dockerfile:39-40`). `UI.Web/Dockerfile` omits a `HEALTHCHECK`, and `Service.Api/appsettings.Development.json` + `ApiFactory`/`TestDatabase` hold local-only placeholder credentials (excluded from production images).
+- **Config validation (`F-016`):** Non-positive `RateLimiting:PermitLimit` fails at request time instead of startup; local dev ports differ between `UI.Web/Program.cs` (`5050`), `Service.Api/launchSettings.json` (`5052`), and `UI.Web/launchSettings.json` (`5031`).
+- **Observability:** Serilog console + PostgreSQL sink (`workflow_mgr.logs`) with redaction, plus OpenTelemetry ASP.NET Core / HttpClient / Runtime instrumentation with OTLP path normalization (`/v1/traces`, `/v1/metrics`).
+
+---
+
+### 10. Documentation and Specification Alignment
+
+- **Well-aligned:** Clean Architecture boundaries, `workflow_mgr` schema isolation, Elsa 3.5 payload validation (`docs/workflow-definition-payload.md`), mobile endpoints (`docs/mobile-integration.md`), and AI invocation outbox recording (`docs/workflow_manager_service_technical_specification.md:181`) match the code closely.
+- **Observed discrepancies:**
+  - `docs/workflow_manager_service_technical_specification.md:63` lists `CancelJob`, whereas `JobEndpoints.cs` only exposes `POST /api/v1/jobs` and `GET /api/v1/jobs/{jobId}` (`F-015`).
+  - `docs/workflow_manager_service_technical_specification.md:149` states the Hangfire Dashboard uses `Workflow.Admin`, whereas `ApiApplicationBuilderExtensions.cs:66-70` and `PlatformOperatorPolicy.cs` enforce `Workflow.Platform.Operator` / `workflow.platform.admin` (an intentional security tightening not yet reflected in the spec).
+  - `docs/workflow_manager_service_execution_plan.md:142` expects the desktop portal to publish/manage workflows end-to-end, which is currently blocked by `Definitions.razor` (`F-011`) and missing `MudBlazor.min.js` (`F-003`).
 
 ---
 
 ## Confirmed Findings
 
-### [F-001] Recurring job identity is global, so tenants overwrite each other's recurring jobs
-- Category: 5 Correctness / 6 Data integrity
-- Severity: Medium
-- Confidence: Medium
-- Status: Confirmed → **Fixed** (T-003, T-004)
-- Evidence: `src/WorkflowManager.Infrastructure/Engines/Hangfire/HangfireBackgroundJobScheduler.cs:75-76` (id = job name + hash of cron), `:88-96` (`AddOrUpdate` with that id and the caller's payload); `src/WorkflowManager.Application/Jobs/ScheduleJob.cs:82-87` (tenant is not passed to the scheduler).
-- Observed fact: The recurring-job id is derived only from job name and cron expression. `TenantId` is not an input to the scheduler call, and `AddOrUpdate` replaces an existing job with the same id.
-- Impact: Two tenants (or two callers) scheduling the same job name with the same cron share one recurring job; the later call replaces the earlier payload. Requires the `Workflow.Job.Manage`-type permission and identical name+cron; the permission is evaluated per tenant.
-- Root cause: The scheduler abstraction has no tenant parameter.
-- How verified: Read both files.
-- Runtime validation: Static only
+### [F-001] Global PK collisions and cross-tenant overwrite/leakage in users, groups, and user_roles
+- Category: Security and Data Integrity
+- Severity: Critical
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Infrastructure/Persistence/Configurations/IdentityConfigurations.cs:12-71`; `src/WorkflowManager.Infrastructure/Persistence/Repositories/UserGroupRepository.cs:10-17,68-78,104-140,213-249`; `src/WorkflowManager.Application/Security/SyncUserIdentity.cs:92-121`; `src/WorkflowManager.Application/Security/AclAuthorizationService.cs:40-43`; `src/WorkflowManager.Service.Api/Endpoints/UserGroupEndpoints.cs:28-50`
+- Observed fact: `users` uses `UserId` as its sole primary key, `groups` uses `GroupId` as its sole primary key, `user_roles` uses `(UserId, RoleId)` with no `TenantId`, and `UserGroupRepository` (`GetUserAsync`, `ListUserRolesAsync`, `SaveUserAsync`, `SaveGroupAsync`, `ReplaceUserRolesAsync`) queries and updates rows without filtering by `TenantId`.
+- Impact: Any caller calling `POST /api/v1/users-groups/sync` with a `GroupId` already used by another tenant overwrites that group's `TenantId` via `SaveGroupAsync` (removing the group from the original tenant's `GetEffectiveGroupMembershipsAsync` / `ListGroupsAsync`). A shared `UserId`/`sub` across tenants overwrites `users.TenantId` and `user_roles` globally, leaking `SystemRole` grants evaluated by `AclAuthorizationService.EvaluateAsync` across tenants.
+- Root cause: Identity tables and `UserGroupRepository` model `UserId`, `GroupId`, and `UserRole` globally instead of scoping primary keys and lookups by `TenantId`.
+- How verified: Inspected EF configurations, repository queries, `SyncUserIdentityHandler`, `AclAuthorizationService`, and `UserGroupEndpoints`.
+- Runtime validation: Static only (`WorkflowManager.Infrastructure.Tests` and `WorkflowManager.Service.Api.Tests` `NOT RUN`).
 
-### [F-002] Job status and cancellation lookups are not bound to the caller's tenant
-- Category: 6 Security
-- Severity: Medium
-- Confidence: Medium
-- Status: Confirmed → **Fixed** (T-005)
-- Evidence: `Application/Jobs/GetJobStatus.cs:15` (only mention of `TenantId` in the file, 49 lines; resource id = job id at `:21`); `HangfireBackgroundJobScheduler.cs:123-145` (status read by raw job id with no tenant check); `:105-121` (`CancelAsync` by raw id).
-- Observed fact: A job id (numeric Hangfire id or recurring name+hash) is looked up globally; the request's `TenantId` is not compared with any owner of the job and jobs carry no tenant (`CreateJob`, `:180-184`).
-- Impact: A caller authorized for job management in their own tenant can read the status of another tenant's job if the id is known or guessed (numeric ids are sequential). Disclosure is limited to the status enum. Cancellation exposure depends on callers of `CancelAsync` (not inspected).
-- Root cause: Jobs are stored without a tenant attribute.
-- How verified: Files read as cited; handler body of `GetJobStatus.cs` confirmed by grep to not use `TenantId`.
-- Runtime validation: Static only
+### [F-002] AccessTokenBridge serializes raw OIDC access_token into HTML DOM via PersistentComponentState
+- Category: Security and Data Integrity
+- Severity: High
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.UI.Web/Components/AccessTokenBridge.razor:33-47`; `src/WorkflowManager.UI.Web/Components/App.razor:19`; `src/WorkflowManager.UI.Web/Components/Routes.razor:14`
+- Observed fact: `AccessTokenBridge` reads `httpContext.GetTokenAsync("access_token")` during server prerendering and calls `State.PersistAsJson(TokenKey, token)`, which Blazor serializes into an HTML comment in the rendered page sent to the client browser.
+- Impact: Exposes the raw OIDC bearer access token in the HTML response body to XSS scripts, browser extensions, or HTML caches, undermining cookie-based `HttpOnly` token protection despite `UI.Web` executing API calls from the server circuit.
+- Root cause: `PersistentComponentState` transfers state through the HTML response payload and was used to pass the access token from the prerender HTTP request to the Interactive Server circuit.
+- How verified: Inspected `AccessTokenBridge.razor`, `Routes.razor`, `App.razor`, `CircuitTokenProvider.cs`, and `BearerTokenHandler.cs`.
+- Runtime validation: Static only.
 
-### [F-003] Container base images are pinned by tag, not by digest
-- Category: 9 Operations
+### [F-003] Missing MudBlazor.min.js script in App.razor breaks MudBlazor interactive components
+- Category: Correctness and Reliability
+- Severity: High
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.UI.Web/Components/App.razor:9-23`; `src/WorkflowManager.UI.Web/Components/Layout/MainLayout.razor:4-7`; `src/WorkflowManager.UI.Web/Components/Pages/Admin.razor:44-50,120-147`; `src/WorkflowManager.UI.Web/Components/Pages/Instances.razor:25-30`; `tests/WorkflowManager.UI.Web.Tests/AdminPageTests.cs:96`
+- Observed fact: `App.razor` includes `_content/MudBlazor/MudBlazor.min.css` and `_framework/blazor.web.js` but omits `<script src="_content/MudBlazor/MudBlazor.min.js"></script>`.
+- Impact: MudBlazor components requiring JS interop (`MudSelect`, `MudPopoverProvider`, `MudDialogProvider`, `MudSnackbarProvider`) fail at runtime in real browsers on `/admin` and `/instances`. Existing bUnit tests mask this because `AdminPageTests` sets `JSInterop.Mode = JSRuntimeMode.Loose` and does not render `App.razor`.
+- Root cause: Missing MudBlazor JavaScript reference in `App.razor`.
+- How verified: Inspected `App.razor`, `MainLayout.razor`, `Admin.razor`, `Instances.razor`, and `AdminPageTests.cs`.
+- Runtime validation: Static only.
+
+### [F-004] EF Core ChangeTracker poisoning in SlaCheckJobHandler and ApprovalExpiryJobHandler batch loops
+- Category: Correctness and Reliability
+- Severity: High
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Application/Jobs/SlaCheckJobHandler.cs:48-75`; `src/WorkflowManager.Application/Jobs/ApprovalExpiryJobHandler.cs:50-62,76-121`; `src/WorkflowManager.Infrastructure/Persistence/Repositories/UnitOfWork.cs:21-33,85-100`
+- Observed fact: Both handlers loop over a batch of instances/tasks using a single scoped `IUnitOfWork` / `WorkflowManagerDbContext` and catch per-item exceptions around `unitOfWork.CommitAsync(cancellationToken)` without clearing tracked entities on failure.
+- Impact: If any item in a batch fails `CommitAsync` (e.g., `WorkflowConcurrencyException`), its mutated entity and added `OutboxMessageEntity` remain tracked in `WorkflowManagerDbContext.ChangeTracker`, causing `SaveChangesAsync` for every subsequent item in the same batch to fail with the same error.
+- Root cause: Per-item `try/catch` error isolation shares one mutable `DbContext` / `ChangeTracker` across iterations without resetting failed tracked state or isolating each item in its own scope.
+- How verified: Inspected `SlaCheckJobHandler.cs`, `ApprovalExpiryJobHandler.cs`, `UnitOfWork.cs`, `OutboxWriter.cs`, and `WorkflowRepository.cs`.
+- Runtime validation: Static only (`WorkflowManager.Infrastructure.Tests` `NOT RUN`).
+
+### [F-005] CancelWorkflowHandler leaves pending ApprovalTasks active on WaitingForApproval workflows
+- Category: Correctness and Reliability
+- Severity: High
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Core/Workflows/WorkflowStateMachine.cs:19`; `src/WorkflowManager.Core/Workflows/ApprovalTask.cs:136-142`; `src/WorkflowManager.Application/Workflows/CancelWorkflow.cs:60-98`; `src/WorkflowManager.Application/Approvals/ApproveTask.cs:89-115`
+- Observed fact: `WorkflowStateMachine` allows `WaitingForApproval -> Cancelled` and `ApprovalTask.Cancel(string? reason)` exists, yet `CancelWorkflowHandler` never loads or cancels pending `ApprovalTask`s belonging to the cancelled `WorkflowInstance`.
+- Impact: Orphaned `Pending` tasks remain visible in desktop/mobile approval queues (`/api/v1/approvals/pending`, `/api/v1/mobile/approvals`), can still be approved/rejected/delegated (with `ApproveTaskHandler` transitioning the task to `Approved` on a `Cancelled` workflow and calling `engine.ResumeAsync`), or later processed by `ApprovalExpiryJobHandler`.
+- Root cause: `IApprovalRepository` exposes no query for pending tasks by `InstanceId`, and `CancelWorkflowHandler` does not cascade cancellation to pending approval tasks.
+- How verified: Inspected `WorkflowStateMachine.cs`, `ApprovalTask.cs`, `CancelWorkflow.cs`, `ApproveTask.cs`, and `IApprovalRepository.cs`.
+- Runtime validation: Static only.
+
+### [F-006] WorkflowHub subscribes to unscoped user group without tenant boundary
+- Category: Security and Data Integrity
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Service.Api/Hubs/WorkflowHub.cs:29,52-77`; `src/WorkflowManager.Service.Api/Publishing/HubOutboxPublisher.cs:56-71`
+- Observed fact: `WorkflowHub.ChangeGroupsAsync` joins every authenticated connection with a non-empty `userId` to `user:{userId}` without a `tenantId` prefix or ACL permission check, and `HubOutboxPublisher.TargetGroup` publishes `ApprovalRequestedEvent` to `user:{assignedUserId}`.
+- Impact: If two tenants share a `userId` identifier (e.g., `"user-1"` or shared OIDC `sub`), a connected user in Tenant A receives `ApprovalRequestedEvent` payloads (containing `TenantId`, `InstanceId`, `ApprovalTaskId`, `StepKey`) belonging to Tenant B.
+- Root cause: SignalR user-group naming lacks tenant scoping (`tenant:{tenantId}:user:{userId}`) and permission verification.
+- How verified: Inspected `WorkflowHub.cs`, `HubOutboxPublisher.cs`, and `HubSubscriptionTests.cs`.
+- Runtime validation: Static only (`Service.Api.Tests` `NOT RUN`; `HubSubscriptionTests` tests only single-tenant `"tenant-1"`).
+
+### [F-007] AdvanceWorkflowStepHandler validates state before TenantOwnershipGuard, leaking cross-tenant status
+- Category: Security and Data Integrity
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Application/Workflows/AdvanceWorkflowStep.cs:111-120`; `src/WorkflowManager.Service.Api/Middleware/ExceptionHandlingMiddleware.cs:67-73,117-124`
+- Observed fact: `AdvanceWorkflowStepHandler` calls `instance.AdvanceTo(request.StepKey)` on line 114 before calling `TenantOwnershipGuard.EnsureSameTenant(...)` on line 118.
+- Impact: A caller in Tenant A targeting an `InstanceId` belonging to Tenant B receives `409 Conflict` (`WorkflowTransitionException` message disclosing the instance's `WorkflowStatus`) whenever Tenant B's instance is not `Running`, instead of `403 Forbidden`.
+- Root cause: State transition check precedes tenant-ownership check in `AdvanceWorkflowStepHandler`.
+- How verified: Inspected `AdvanceWorkflowStep.cs` and `ExceptionHandlingMiddleware.cs`.
+- Runtime validation: Static only.
+
+### [F-008] WorkflowRepository.SaveInstanceAsync ignores disconnected aggregate RowVersion
+- Category: Correctness and Reliability
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Infrastructure/Persistence/Repositories/WorkflowRepository.cs:127-175`; `src/WorkflowManager.Infrastructure/Persistence/Repositories/ApprovalRepository.cs:122-131`
+- Observed fact: Unlike `ApprovalRepository.SaveAsync` (which restores `OriginalValue` from `approvalTask.RowVersion` when it differs from the tracked entity's DB token and calls `approvalTask.AcceptRowVersion(token + 1)`), `WorkflowRepository.SaveInstanceAsync` always uses the freshly loaded `entity.RowVersion` as `OriginalValue` and never calls `instance.AcceptRowVersion`.
+- Impact: Updates on `WorkflowInstance` aggregates loaded via `AsNoTracking()` (such as `ListOverdueAsync` in `SlaCheckJobHandler`) silently overwrite concurrent modifications instead of raising `WorkflowConcurrencyException`.
+- Root cause: Concurrency-token propagation added to `ApprovalRepository.SaveAsync` was not mirrored in `WorkflowRepository.SaveInstanceAsync`.
+- How verified: Inspected `WorkflowRepository.cs`, `ApprovalRepository.cs`, and `WorkflowInstance.cs`.
+- Runtime validation: Static only (`WorkflowManager.Infrastructure.Tests` `NOT RUN`).
+
+### [F-009] AuditBehavior throws ArgumentException on tenantless failure and masks post-commit audit failures
+- Category: Correctness and Reliability
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Application/Behaviors/AuditBehavior.cs:32-68,90-101`; `src/WorkflowManager.Core/Auditing/AuditEvent.cs:44`; `src/WorkflowManager.Application/Behaviors/AuthorizationBehavior.cs:39-45`
+- Observed fact: `AuditBehavior.WriteAsync` passes `actorContext.TenantId ?? string.Empty` to `AuditEvent.Create`, which throws `ArgumentException` when whitespace; additionally, `WriteAsync(..., AuditOutcome.Succeeded, ...)` sits inside the `try` block that catches handler exceptions and attempts a second `WriteAsync(..., Failed, ...)`.
+- Impact: In-process callers of `IRequestDispatcher` without a `TenantId` fail to record denial/failure audit events and receive `AggregateException` (`500`) on non-auth failures; transient audit DB errors after `UnitOfWork.CommitAsync` return `500` even though the business transaction committed.
+- Root cause: `AuditBehavior` lacks a tenant-missing guard/fallback and places post-commit success auditing inside the handler `try/catch`.
+- How verified: Inspected `AuditBehavior.cs`, `AuditEvent.cs`, `AuthorizationBehavior.cs`, and `UnitOfWorkBehavior.cs`.
+- Runtime validation: Static only.
+
+### [F-010] AclAuthorizationService appends IAclExtensionProvider at the end of domainChain, risking Explicit-mode shadowing
+- Category: Security and Data Integrity
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Application/Security/AclAuthorizationService.cs:32-33,45-49,79-96`; `src/WorkflowManager.Core/Security/PermissionEvaluator.cs:143-195`
+- Observed fact: `AclAuthorizationService` puts persisted `ResourceScope.Domain` ACLs first in `domainChain` and appends the `IAclExtensionProvider` list (`domainList`) at the end.
+- Impact: If any persisted `ResourceScope.Domain` ACL has `InheritanceMode.Explicit` (the default), `PermissionEvaluator.ApplyInheritance` halts at that list and ignores all entries from `IAclExtensionProvider`, including domain-level explicit `Deny` entries.
+- Root cause: `AclAuthorizationService` appends `domainList` after persisted domain lists without aligning level ordering or merging same-resource entries before `ApplyInheritance`.
+- How verified: Inspected `AclAuthorizationService.cs` and `PermissionEvaluator.cs`.
+- Runtime validation: Static only.
+
+### [F-011] Definitions.razor UI cannot create version 1 definitions and defaults payload to invalid "{}"
+- Category: Correctness and Reliability
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.UI.Web/Components/Pages/Definitions.razor:27-30,66,90-95`; `src/WorkflowManager.Application/Workflows/UpdateWorkflowDefinition.cs:96-105`; `docs/workflow-definition-payload.md:136-140`
+- Observed fact: `Definitions.razor` initializes `_payload = "{}"` and `PublishAsync` calls only `Client.UpdateDefinitionAsync(...)` (which returns `404` when a key does not yet exist). It also exposes no inputs for `Description` or `ServiceLevelMinutes`.
+- Impact: Operators cannot create a new workflow definition key from the Blazor portal, and submitting the default `"{}"` payload fails engine validation (`400 ValidationFailed`).
+- Root cause: `Definitions.razor` implements only `UpdateDefinitionAsync` without a create path or valid starter payload.
+- How verified: Inspected `Definitions.razor`, `UpdateWorkflowDefinition.cs`, `CreateWorkflowDefinition.cs`, and `docs/workflow-definition-payload.md`.
+- Runtime validation: Static only.
+
+### [F-012] dotnet format verify-no-changes fails on whitespace and import ordering, and is absent from CI
+- Category: Code Quality and Structural Integrity
 - Severity: Low
 - Confidence: High
-- Status: Confirmed → **Fixed** (T-008)
-- Evidence: `src/WorkflowManager.Service.Api/Dockerfile:2` and `:16` (`mcr.microsoft.com/dotnet/sdk:10.0.301`, `.../aspnet:10.0.3`); `docker-compose.yml` (`postgres:16-alpine`); contrast with SHA-pinned actions in `.github/workflows/ci.yml`.
-- Observed fact: Images are referenced by mutable tags. The UI Dockerfile was not inspected.
-- Impact: Rebuilds can pull different image content; reproducibility depends on registry tag immutability. Low impact.
-- Root cause: Tag-only references; the repo's own policy for actions is stricter.
-- How verified: grep of the Dockerfile, read of compose and CI.
-- Runtime validation: Static only
+- Status: Confirmed
+- Evidence: Phase 0 execution of `dotnet format WorkflowManager.slnx --verify-no-changes --no-restore` (exit code `2`): 16 `WHITESPACE` errors in `src/WorkflowManager.Infrastructure/Persistence/Repositories/AclRepository.cs`, 1 `WHITESPACE` error in `tests/WorkflowManager.Service.Api.Tests/ApiFactory.cs`, and 22 `IMPORTS` errors across `src/` and `tests/`; `.github/workflows/ci.yml:49-56`; `.editorconfig:22`
+- Observed fact: `dotnet format --verify-no-changes --no-restore` fails with 39 formatting diagnostics across 24 files, and CI does not enforce `dotnet format`. Semantic analyzer checks in `dotnet format` also reported `Required references did not load` under `--no-restore`.
+- Impact: Source formatting drifts from `.editorconfig`, increasing noise in future PR diffs.
+- Root cause: Lack of an automated formatting check in CI.
+- How verified: Executed `dotnet format` in Phase 0 and inspected `.github/workflows/ci.yml` and `.editorconfig`.
+- Runtime validation: Executed (`FAIL`, exit code `2`).
+
+### [F-013] Literal NUL byte (0x00) in CorrelationIdTests.cs causes tools to classify the file as binary
+- Category: Code Quality and Structural Integrity
+- Severity: Low
+- Confidence: High
+- Status: Confirmed
+- Evidence: `tests/WorkflowManager.Service.Api.Tests/CorrelationIdTests.cs` byte offset `753` (`0x00` inside `b'[InlineData("corr\x0042")]'`); `file` reports `data`; `grep` reports `binary file matches`; `read_file` rejects it as binary.
+- Observed fact: `CorrelationIdTests.cs` contains a literal `0x00` byte inside a C# string literal rather than an escaped Unicode/control sequence (e.g., `"corr\u000042"`).
+- Impact: Standard search, diff, and text-inspection tools classify the file as binary and skip or refuse to display it.
+- Root cause: Unescaped NUL byte embedded in test source.
+- How verified: Inspected raw bytes of `CorrelationIdTests.cs` via Python and `file`.
+- Runtime validation: Static only (`dotnet build` compiled the file).
+
+### [F-014] WorkflowDefinition create/update lacks duplicate conflict handling and concurrency control
+- Category: Correctness and Reliability
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Infrastructure/Persistence/Configurations/WorkflowConfigurations.cs:18`; `src/WorkflowManager.Application/Workflows/CreateWorkflowDefinition.cs:96-118`; `src/WorkflowManager.Application/Workflows/UpdateWorkflowDefinition.cs:92-129`; `src/WorkflowManager.Service.Api/Middleware/ExceptionHandlingMiddleware.cs:63-153`
+- Observed fact: `workflow_definitions` enforces a unique index on `(Key, TenantId, Version)`, `CreateWorkflowDefinitionHandler` does not check for an existing key before inserting `Version = 1`, `WorkflowDefinition` has no `RowVersion` concurrency token for `UpdateWorkflowDefinitionHandler`, and `DbUpdateException` is unmapped in `ExceptionHandlingMiddleware`.
+- Impact: Re-creating an existing definition key or concurrently updating the same key fails with `500 UnexpectedError` instead of `409 Conflict`.
+- Root cause: Missing pre-insert conflict check / `WorkflowDefinition` concurrency token and missing PostgreSQL unique-violation translation in `UnitOfWork`.
+- How verified: Inspected `WorkflowConfigurations.cs`, `CreateWorkflowDefinition.cs`, `UpdateWorkflowDefinition.cs`, `UnitOfWork.cs`, and `ExceptionHandlingMiddleware.cs`.
+- Runtime validation: Static only.
+
+### [F-015] Reserved __platform__ tenant sentinel is not blocked at caller boundary, and CancelJob endpoint is absent
+- Category: Security and Data Integrity
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Core/Abstractions/BackgroundJobTenants.cs:17`; `src/WorkflowManager.Core/Jobs/PlatformJobOwnership.cs:17-19`; `src/WorkflowManager.Service.Api/Hosting/ActorClaims.cs:29-31`; `src/WorkflowManager.Service.Api/Endpoints/JobEndpoints.cs:14-57`; `docs/workflow_manager_service_technical_specification.md:63`
+- Observed fact: `ActorClaims.TenantOf` accepts `"__platform__"` from a token claim without rejecting the reserved sentinel (`BackgroundJobTenants.Platform`), and `JobEndpoints` omits a cancel route (`DELETE /api/v1/jobs/{jobId}`) despite `IBackgroundJobScheduler.CancelAsync` and spec §3 (`CancelJob`).
+- Impact: A caller carrying `tenant_id = "__platform__"` and `Workflow.Job.Manage` passes `PlatformJobOwnership.MaySchedule` and shares the recurring-job ID/owner namespace with platform-internal jobs (`outbox.dispatch`, `sla.check`, `approval.expiry`). Tenants also cannot cancel scheduled jobs via REST.
+- Root cause: Sentinel reservation is checked only inside `PlatformJobOwnership` rather than rejected at actor extraction/validation, and `CancelJob` was not wired into `Application`/`Service.Api`.
+- How verified: Inspected `BackgroundJobTenants.cs`, `PlatformJobOwnership.cs`, `ActorClaims.cs`, `JobEndpoints.cs`, `HangfireBackgroundJobScheduler.cs`, and tech spec §3.
+- Runtime validation: Static only.
+
+### [F-016] Unvalidated RateLimiting:PermitLimit, mismatched local dev URLs, and minor UI error message inconsistency
+- Category: Operations and Delivery
+- Severity: Low
+- Confidence: High
+- Status: Confirmed
+- Evidence: `src/WorkflowManager.Service.Api/Hosting/ApiServiceCollectionExtensions.cs:189-205`; `src/WorkflowManager.UI.Web/Program.cs:19`; `src/WorkflowManager.Service.Api/Properties/launchSettings.json:8`; `src/WorkflowManager.Service.Api/appsettings.Development.json:11`; `src/WorkflowManager.UI.Web/Properties/launchSettings.json:8`; `src/WorkflowManager.UI.Web/Components/Pages/Admin.razor:385,444`
+- Observed fact: `RateLimiting:PermitLimit` is read per request without startup validation (`<= 0` throws `ArgumentException` at runtime); `UI.Web/Program.cs` defaults `WorkflowManager:BaseAddress` to `http://localhost:5050` while `Service.Api/launchSettings.json` binds `http://localhost:5052`; `Admin.razor:444` displays `failure.Message` rather than `failure.Error.Message`.
+- Impact: Invalid `PermitLimit` config crashes API requests at runtime; running API and UI locally via `dotnet run` fails to connect without manual URL overrides.
+- Root cause: Missing startup options validation and unaligned local development defaults.
+- How verified: Inspected `ApiServiceCollectionExtensions.cs`, `UI.Web/Program.cs`, `launchSettings.json`, `appsettings.Development.json`, and `Admin.razor`.
+- Runtime validation: Static only.
+
+### [F-017] Integration test attributes probe localhost:5432 at xUnit discovery time, preventing isolated unit runs in those assemblies
+- Category: Test Suite Reliability
+- Severity: Medium
+- Confidence: High
+- Status: Confirmed
+- Evidence: `tests/WorkflowManager.Infrastructure.Tests/PostgresFactAttribute.cs:7-30`; `tests/WorkflowManager.Infrastructure.Tests/TestDatabase.cs:73-91`; `tests/WorkflowManager.Service.Api.Tests/PostgresFactAttribute.cs:9-54`; `tests/WorkflowManager.Service.Api.Tests/TestDatabase.cs:73-83`; Phase 0 `docker ps` showing running `workflow-manager-postgres` on port `5432`
+- Observed fact: `[PostgresFact]` and `[PostgresHangfireFact]` evaluate `PostgresDatabase.IsReachable()` in their attribute constructors during xUnit test discovery, attempting an Npgsql connection to `localhost:5432` with fallback credentials when `ConnectionStrings__WorkflowManager` is unset and exposing `TestDatabase.EnsureReady()` database creation/migration/truncation.
+- Impact: Non-DB unit tests inside `Infrastructure.Tests` and `Service.Api.Tests` cannot be executed via `--filter` without triggering discovery-time connections to a live local PostgreSQL instance.
+- Root cause: Mixing non-DB unit tests with `[PostgresFact]` integration tests in the same assemblies and running reachability checks inside `FactAttribute` constructors.
+- How verified: Inspected `PostgresFactAttribute.cs` and `TestDatabase.cs` in both test projects.
+- Runtime validation: Static only (`Infrastructure.Tests` and `Service.Api.Tests` marked `NOT RUN`).
+
+---
 
 ## Unverified Hypotheses
 
-> Revision 3: both hypotheses below were verified against a running host and are **Confirmed**. Their entries are kept here so the revision that produced them stays readable; the evidence and the fixes are at the top of this document.
+### [F-018] Cross-transaction split-brain between UnitOfWork and Elsa DbContexts on post-engine commit failure
+- Category: Correctness and Reliability
+- Severity: High
+- Confidence: Medium
+- Status: Hypothesis
+- Evidence: `src/WorkflowManager.Application/Approvals/ApproveTask.cs:107-115`; `src/WorkflowManager.Application/Workflows/AdvanceWorkflowStep.cs:152-186`; `src/WorkflowManager.Application/Workflows/ResumeWorkflow.cs:85-91`; `src/WorkflowManager.Infrastructure/Engines/Elsa/ElsaWorkflowEngineAdapter.cs:106-138`
+- Observed fact: Handlers flush platform mutations into an open `UnitOfWork` transaction, drive Elsa (`AdvanceAsync`/`ResumeAsync`), reconcile outcomes, and only then commit `UnitOfWork` in `UnitOfWorkBehavior` without `RequestCompensation`.
+- Impact: If `UnitOfWork.CommitAsync` fails after Elsa executes `RunInstanceAsync` (e.g., transient PostgreSQL disconnect or timeout), `UnitOfWork` rolls back platform state while Elsa's own tables keep the advanced/completed workflow state.
+- Root cause: Elsa 3.5 commits to its own persistence context independently of `WorkflowManagerDbContext`.
+- How verified: Inspected `ApproveTask.cs`, `AdvanceWorkflowStep.cs`, `ResumeWorkflow.cs`, `UnitOfWork.cs`, and `ElsaWorkflowEngineAdapter.cs`.
+- Runtime validation: Not verified (no fault-injection integration test executed).
 
-### [F-004] Unknown job names are accepted at scheduling time (and fail only inside the worker)
-- Category: 5 Correctness
-- Severity: Low
-- Confidence: High
-- Status: Hypothesis → **Confirmed** (Revision 3) → **Fixed** (T-009)
-- Evidence: `ScheduleJob.cs:51-70` (validation checks name is non-empty only); `Application/Jobs/WorkflowJobDispatcher.cs:26-27` (throws `InvalidOperationException` when no handler is registered).
-- Observed fact: Validation does not check the name against registered handlers. The scheduler accepted the job with a **201**, and the worker failed it with `System.InvalidOperationException: No handler is registered for the job 'does.not.exist'.` — retried ten times before it was given up on.
-- Impact: A caller is told that an impossible job was scheduled, and the scheduler spends ten rounds on a job that can never run. A tenant can also trigger the platform-internal handlers (such as the outbox dispatch handler named in `OutboxDispatchJobHandler.cs:19`); whether that is intended is a policy question that is still open.
-- Root cause: The request was validated against the shape of the input and not against the platform itself: nothing asked whether a handler exists for the name.
-- How verified: By experiment against a running host on a disposable PostgreSQL (T-006): the response, the states of the job in the scheduler's storage and the reason of the retry were read.
-- Runtime validation: Observed — the API answered 201, and the job went `Enqueued → Processing → Failed → Scheduled`.
-
-### [F-005] An invalid cron expression produces an unhandled 500
-- Category: 5 Correctness
-- Severity: Low
-- Confidence: High
-- Status: Hypothesis → **Confirmed** (Revision 3) → **Fixed** (T-010)
-- Evidence: `ScheduleJob.cs:51-70` (no cron validation); `HangfireBackgroundJobScheduler.cs:92-96`.
-- Observed fact: The cron string is not validated before `AddOrUpdate`. The request was answered with a **500** `{"code":"UnexpectedError","message":"The request could not be completed."}`; nothing was persisted, because the scheduler refuses the expression before it stores anything.
-- Impact: The caller learns that something went wrong and not what: the field that was wrong is not named, and the failure is reported as a failure of the platform.
-- Root cause: The dialect of the cron expressions belongs to the scheduler, and nothing asked it before the request reached it.
-- How verified: By experiment against a running host on a disposable PostgreSQL (T-007): the status code, the body and the storage were read.
-- Runtime validation: Observed — the API answered 500 with the generic error of the platform.
-
-### [F-006] A tenant can schedule the jobs of the platform
-- Category: 4 Authorization / tenant isolation
+### [F-019] Serilog PostgreSQL sink auto-table creation and unbounded log table growth in production
+- Category: Operations and Delivery
 - Severity: Medium
-- Confidence: High
-- Status: Confirmed (revision 3 observation) → **Fixed** (T-011, revision 4)
-- Evidence: `Application/Jobs/WorkflowJobCatalog.cs` (the catalogue knew the name of the job and nothing more); `Infrastructure/Jobs/OutboxDispatchJobHandler.cs`, `Application/Jobs/SlaCheckJobHandler.cs`, `Application/Jobs/ApprovalExpiryJobHandler.cs` (the three handlers of the platform read the rows of **every** tenant: `OutboxDispatcher.DispatchPendingAsync`, `IWorkflowRepository.ListOverdueAsync`, `IApprovalRepository.ListExpiredAsync`).
-- Observed fact: `POST /api/v1/jobs` with `jobName = "outbox.dispatch"` answered **201** for a tenant of the platform. The job was created under the tenant, and the handler it named did the work of the platform for every tenant.
-- Impact: A tenant could run the maintenance of the platform on demand — the dispatch of the events of every tenant, the report of the workflows that are late in every tenant, the end of the gates that waited for their deadline in every tenant — and the owner recorded on the job said that the work belonged to that tenant. The tenant could also spend the throughput of the platform on itself (a round every second with the largest batch).
-- Root cause: The catalogue knew which jobs the platform can run, but not which of them are the platform's own, so nothing distinguished a job of an upper system from a job that serves every tenant.
-- How verified: By experiment against a running host on a disposable PostgreSQL (T-006: the **201** of the platform's job name) and by reading the three handlers (none of them filters by tenant).
-- Runtime validation: Observed — the API answered 201 for `outbox.dispatch`.
+- Confidence: Low
+- Status: Hypothesis
+- Evidence: `src/WorkflowManager.Infrastructure/Observability/ObservabilitySetup.cs:49-57`
+- Observed fact: `ObservabilitySetup` configures `WriteTo.PostgreSQL(..., needAutoCreateTable: true)` targeting `workflow_mgr.logs`, and no EF migration or cleanup job manages that table.
+- Impact: Startup or log insertion may fail if the production database role lacks `CREATE` privileges on `workflow_mgr`, and `workflow_mgr.logs` may grow unboundedly without retention/partitioning.
+- Root cause: Log table DDL and lifecycle are left to sink auto-creation.
+- How verified: Inspected `ObservabilitySetup.cs` and `Persistence/Migrations/`.
+- Runtime validation: Not verified (`ObservabilityTests` passes `logConnectionString: null`).
 
-## Integrity notes
-Findings F-001…F-005 are sequential. Findings from areas not in the ledger as read were deliberately not manufactured.
+---
 
-Every finding of this assessment is now closed: F-001 and F-002 by the tenant-owned jobs (T-003, T-004, T-005), F-003 by the pinned images (T-008), F-004 and F-005 by the two refusals (T-009, T-010), and F-006 by the reservation of the jobs of the platform (T-011). The work of revisions 2 and 3 was merged into `develop` (PR #135) and into `master` (PR #136); the gate that let it through was the build with 0 warnings, 408 tests over the seven projects (0 skipped), `codecheck` with 0 findings and the semantic gate PASS on the three changed areas. The work of revision 4 was merged into `develop` (PR #139) and released into `master` (PR #141) with the same gate: the build with 0 warnings, 421 tests over the seven projects (0 skipped), `codecheck` with 0 findings and the semantic gate PASS on the changed areas.
+## Secret Review Scope and Limitations
+
+- **Scope inspected:** Root manifests, `.env.example`, `docker-compose*.yml`, Dockerfiles, `appsettings*.json`, `launchSettings.json`, and all inspected C# / Razor files in `src/` and read `tests/`.
+- **Observed placeholder credentials (not reproduced):** `src/WorkflowManager.Service.Api/appsettings.Development.json:4-5` contains a local-only PostgreSQL placeholder connection string (`Service.Api/Dockerfile:32` removes this file from production images). Test fixtures (`tests/WorkflowManager.Infrastructure.Tests/TestDatabase.cs:85`, `tests/WorkflowManager.Service.Api.Tests/TestDatabase.cs:77`, `tests/WorkflowManager.Service.Api.Tests/ApiFactory.cs:54`, `tests/WorkflowManager.Service.Api.Tests/AuthenticationConfigurationTests.cs:15`) and `.env.example` contain local-only placeholder keys/passwords. No real production secrets were observed in inspected tracked files.
+- **Limitations:** Git-ignored `.env` was excluded by policy (hashed only, contents never read). Git commit history, compiled `bin/`/`obj/` binaries, `docs/archive/**`, and unread files in `Core`/`Infrastructure`/`Client.Contracts`/`tests` were not scanned for secrets. Every possible secret cannot be ruled out.
