@@ -118,8 +118,8 @@ WorkflowManager/
 
 Workflow operations require actor identity and permission checks:
 
-* **`User`**: Internal/synced user record (`UserId`, `ExternalSubjectId`, `Username`, `Email`, `DisplayName`, `TenantId`, `IsActive`).  
-* **`Group` & `GroupMember`**: Organizational teams/departments/roles (`GroupId`, `TenantId`, `Name`, `ParentGroupId`, membership links to `UserId`).  
+* **`User`**: Internal/synced user record (`UserId`, `ExternalSubjectId`, `Username`, `Email`, `DisplayName`, `TenantId`, `IsActive`). The key of the row is the **tenant and the user**: the same `UserId` may exist in more than one tenant, and the user of another tenant is not this one.  
+* **`Group` & `GroupMember`**: Organizational teams/departments/roles (`GroupId`, `TenantId`, `Name`, `ParentGroupId`, membership links to `UserId`). The key of a group is the tenant and the group, the key of a membership is the tenant, the group and the user, and the key of a role is the tenant, the user and the role — so a membership or a role of one tenant can never name a user of another one.  
 * **`AccessControlList` (`ACL`)**: Scoped to a target resource (`ResourceType`, `ResourceId`, `TenantId`), supporting parent/hierarchical inheritance (`InheritFromParent = true/false`).  
 * **`AccessControlEntry` (`ACE`)**: Individual rule inside an ACL:  
   * `SubjectType`: `User`, `Group`, or `SystemRole`  
@@ -131,7 +131,7 @@ Workflow operations require actor identity and permission checks:
 ### 4.3 Inheritance & Extension for Upper Systems
 
 1. **Hierarchical Scope Resolution:** Permissions resolve across scopes (e.g., `Tenant` \-\> `WorkflowDefinition` \-\> `WorkflowInstance` \-\> `Step/ApprovalTask`, or domain scope `Project` \-\> `Task`) when `InheritFromParent` is enabled.  
-2. **Domain Permission Extension:** Upper systems implement `IPermissionProvider` to register domain-specific permission keys (such as `Task.Assign`, `Task.Transition`, `Board.Configure`) and `IAclExtensionProvider` to supply domain-level ACL context without altering `WorkflowManager.Core`.
+2. **Domain Permission Extension:** Upper systems implement `IPermissionProvider` to register domain-specific permission keys (such as `Task.Assign`, `Task.Transition`, `Board.Configure`) and `IAclExtensionProvider` to supply domain-level ACL context without altering `WorkflowManager.Core`. The list of an upper system belongs to the resource's own level, so it is read **before** the persisted lists of that level; when a persisted list shares that level, the level keeps its own rule of inheritance and a list that opts out of its parent ends the walk only after the entries of the upper system have been read.  
 
 ---
 
@@ -148,6 +148,9 @@ Workflow operations require actor identity and permission checks:
 * Handles recurring cron jobs, delayed reminders, SLA timeout checks, outbox dispatch/retry helpers, and maintenance tasks behind `IBackgroundJobScheduler`.  
 * Mounts the Hangfire Dashboard under `WorkflowManager.Service.Api` protected by strict authentication and authorization policies (`Workflow.Admin` / authorized role).  
 * Maintains a clear split: Hangfire schedules/executes background/recurring jobs; the workflow engine & `WorkflowInstance` state machine own workflow instance progression and checkpoints.
+* Every job carries the **tenant** that scheduled it, and the tenant travels on every method of the scheduler's port: a one-off job keeps it as a parameter of the job, a recurring job keeps it beside the job in the storage of the scheduler, and the id of a recurring job carries the hash of the tenant — so two tenants that schedule the same job on the same cron get two jobs. The status of the job of another tenant is `Unknown`, and it cannot be cancelled. The jobs of the platform use the reserved tenant `__platform__`, which no caller holds.
+* A job of a tenant is cancelled through `DELETE /api/v1/jobs/{jobId}` (behind the permission `WorkflowJobManage`); a job of another tenant is answered with a `404` and not with a `403`, so the caller learns nothing about a job it may not see.
+* A batch that writes many items gives **every item a scope of its own** (`IJobItemScopeFactory` in `WorkflowManager.Core.Abstractions`), so a write that fails leaves that item behind it and not the items behind it.
 
 ### 5.3 Real-Time Streaming (`SignalR`)
 
@@ -161,6 +164,7 @@ Workflow operations require actor identity and permission checks:
   * `CheckpointRecordedEvent`  
   * `ApprovalRequestedEvent` / `ApprovalResolvedEvent`  
   * `ExecutiveAlertRaisedEvent` (used by Flutter mobile for high-priority escalations/approvals)
+* The subscription joins the group of the tenant (`tenant:{tenantId}`) and the group of the user **of that tenant** (`tenant:{tenantId}:user:{userId}`), so two tenants that happen to call their user the same way do not hear each other's gates. Joining the group of a user asks for the permission to decide a gate (the permission to read the workflows of the tenant is enough as well); leaving asks no permission, because a caller whose permission was taken away must still be able to leave the groups it was in.
 
 ---
 
@@ -179,7 +183,7 @@ All service tables reside in the **`workflow_mgr`** PostgreSQL schema (isolated 
 * `approval_tasks` — Approval gates, assignees (user/group), decisions, and timestamps  
 * `audit_events` — Append-only record of workflow transitions, approvals, ACL changes, and security/auth events  
 * `outbox_messages` — Transactional outbox for reliable event publication and AI Manager invocation tracking  
-* Diagnostic logs written via **Serilog (PostgreSQL sink)** (configured in a dedicated log table/schema per operational policy).
+* Diagnostic logs written via **Serilog (PostgreSQL sink)** (configured in a dedicated log table/schema per operational policy). The sink creates its own table (`workflow_mgr.logs`), so the role of the logs needs `CREATE` on that schema; a least-privilege role is refused with `permission denied for schema workflow_mgr` and every log event is dropped without a word, so the table is meant to be created by the migrations of the platform and the role of the logs to need `INSERT` alone. The table grows with the traffic of the platform and needs a retention — a scheduled job that drops the rows older than a configured window, or a monthly partitioning with the old partitions dropped.  
 
 ---
 
@@ -187,7 +191,7 @@ All service tables reside in the **`workflow_mgr`** PostgreSQL schema (isolated 
 
 * **Authentication:** OpenID Connect (OIDC) / JWT bearer validation in `WorkflowManager.Service.Api`, supporting interactive user sessions (Blazor/Flutter) and confidential service credentials (upper systems / AI Manager).  
 * **Authorization:** Every use case in `WorkflowManager.Application` enforces permission checks via `IAclEvaluator` and tenant isolation (`TenantId` must match on all queries and mutations unless explicitly cross-tenant authorized).  
-* **Auditability:** Every state change, approval decision, failed authorization attempt, and ACL/ACE modification emits a structured `AuditEvent` containing `EventId`, `TimestampUtc`, `TenantId`, `CorrelationId`, `ActorUserId`, `Action`, `ResourceType`, `ResourceId`, `Outcome`, and sanitized payload/diff details.  
+* **Auditability:** Every state change, approval decision, failed authorization attempt, and ACL/ACE modification emits a structured `AuditEvent` containing `EventId`, `TimestampUtc`, `TenantId`, `CorrelationId`, `ActorUserId`, `Action`, `ResourceType`, `ResourceId`, `Outcome`, and sanitized payload/diff details. The record of a request that went through is written **after** the transaction of the request is committed, so a record that cannot be written does not undo committed work; the failure of the record is reported and the answer of the request stands. A request that failed or was refused writes its record with the reason, and a record that cannot be written travels with the failure of the request instead of replacing it. A caller without a tenant still leaves a record, under the tenant `__unassigned__`.  
 * **Transport & Secrets Security:** Enforce HTTPS/TLS everywhere, store secrets/connection strings in environment variables or a secret manager (never in source code), and sanitize sensitive fields from logs.
 
 ---
@@ -203,4 +207,5 @@ All service tables reside in the **`workflow_mgr`** PostgreSQL schema (isolated 
 
 * **Containerization:** Multi-stage Dockerfiles for `WorkflowManager.Service.Api` and `WorkflowManager.UI.Web` (or hosted deployment), orchestrated via Docker Compose for local/single-host setups and container orchestrators/Kubernetes for scaled environments.  
 * **Observability:** OpenTelemetry traces, metrics, and correlation ID propagation across API requests, SignalR, Hangfire jobs, Elsa execution, and AI Manager calls. Every trace and every metric carries the name of the service as a resource attribute (`service.name`), so a collector that watches several services tells them apart. The OTLP endpoint is named by the deployment; the path of the signal (`/v1/traces`, `/v1/metrics`) is part of the endpoint, and an endpoint that already carries it is not given it twice.  
-* **Testing & Governance:** Unit tests for Core and Application, integration tests against PostgreSQL, and `NetArchTest` rules enforcing Clean Architecture boundaries in CI.
+* **Testing & Governance:** Unit tests for Core and Application, integration tests against PostgreSQL, and `NetArchTest` rules enforcing Clean Architecture boundaries in CI. The formatting of the code is a gate of the pipeline as well (`dotnet format --verify-no-changes`), so a change that drifts from it fails there and not in the review of the next one.
+* **Concurrency & Throttling:** The row of a workflow instance carries a concurrency token (`RowVersion`); a write that lost the race against another request changes no row and is refused with a conflict, and a write that breaks a uniqueness rule of the database is a conflict as well and not a failure. The rate limit of the platform is a number of permits per tenant and per minute, and it is read once when the host starts: a limit that is not a positive number stops the host with a clear message instead of throwing at the first request that is limited.

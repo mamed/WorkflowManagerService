@@ -48,7 +48,7 @@ public sealed class ConsoleTestLoggerProvider : ILoggerProvider
 /// <summary>
 /// The API, hosted in memory against the local PostgreSQL.
 /// </summary>
-public sealed class ApiFactory : WebApplicationFactory<Program>
+public class ApiFactory : WebApplicationFactory<Program>
 {
     /// <summary>The key the tests sign their tokens with.</summary>
     public const string SigningKey = "test-signing-key-that-is-long-enough-for-hmac-sha256";

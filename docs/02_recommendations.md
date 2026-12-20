@@ -1,6 +1,6 @@
 # WorkflowManagerService — Engineering Recommendations
 
-All recommendations below synthesize Confirmed findings (`F-001` through `F-017`) from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md). Unverified Hypotheses (`F-018`, `F-019`) are excluded from implementation recommendations until verified.
+All recommendations below synthesize Confirmed findings (`F-001` through `F-017`) from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md). `F-018` and `F-019` were confirmed afterwards by runtime probes, but they carry no planned recommendation: their tasks were verification-only, and the remedy of each is still open.
 
 ---
 
@@ -311,4 +311,4 @@ High-impact, low-effort (`S`) changes that can land early with minimal blast rad
 
 ## 5. Deferred / Accepted Findings
 
-None — all 17 Confirmed findings (`F-001` through `F-017`) are addressed by Planned recommendations `R-001` through `R-015`. Findings `F-018` and `F-019` are Unverified Hypotheses and are routed exclusively to Phase 3 Verification tasks rather than implementation recommendations.
+None — all 17 Confirmed findings (`F-001` through `F-017`) are addressed by Planned recommendations `R-001` through `R-015`. `F-018` and `F-019` were confirmed by runtime probes afterwards and stay outside the planned recommendations: their tasks were verification-only, and the remedy of each is still open.
