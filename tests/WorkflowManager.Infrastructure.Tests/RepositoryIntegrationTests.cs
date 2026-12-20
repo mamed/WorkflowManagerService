@@ -172,6 +172,38 @@ public class RepositoryIntegrationTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task Two_definitions_with_the_same_key_and_version_are_refused()
+    {
+        using var host = new IntegrationTestHost();
+
+        // Two requests published the same key at the same time: the database refuses
+        // the second one, and the refusal is a conflict and not a failure.
+        var first = WorkflowDefinition.Create(
+            "v19-definition",
+            1,
+            "V19",
+            "d",
+            "{}",
+            "tenant-race",
+            Now);
+
+        var second = WorkflowDefinition.Create(
+            "v19-definition",
+            1,
+            "V19",
+            "d",
+            "{}",
+            "tenant-race",
+            Now);
+
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(first, CancellationToken.None);
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(second, CancellationToken.None);
+
+        await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
+            host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None));
+    }
+
+    [PostgresFact]
     public async Task An_instance_that_was_read_without_its_row_does_not_overwrite_a_newer_change()
     {
         using var host = new IntegrationTestHost();

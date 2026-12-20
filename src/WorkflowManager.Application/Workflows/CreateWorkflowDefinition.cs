@@ -97,6 +97,20 @@ public sealed class CreateWorkflowDefinitionHandler(
         CreateWorkflowDefinitionRequest request,
         CancellationToken cancellationToken)
     {
+        // The key belongs to the tenant: a key that is already published is a conflict,
+        // and not a second version of the same definition. The version of a definition
+        // is published by the update, which reads the definition that is there.
+        var existing = await repository.GetLatestDefinitionByKeyAsync(
+            request.Key,
+            request.TenantId,
+            cancellationToken);
+
+        if (existing is not null)
+        {
+            throw new DomainConflictException(
+                $"A workflow definition with key '{request.Key}' already exists for tenant '{request.TenantId}'.");
+        }
+
         // The payload is a workflow of the engine: a definition that the engine cannot
         // read is refused here, and not when an instance of it is started.
         await DefinitionPayload.RefuseIfUnreadableAsync(

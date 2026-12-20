@@ -66,6 +66,52 @@ public class DefinitionPayloadTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task A_key_that_is_already_published_is_a_conflict()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+
+        var key = $"duplicate-{Guid.NewGuid()}";
+
+        var published = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            key,
+            name = "Duplicate",
+            description = "The first publication of the key.",
+            definitionPayload = ApiTestData.Payload,
+            tenantId = ApiFactory.TenantId,
+        });
+
+        Assert.Equal(HttpStatusCode.Created, published.StatusCode);
+
+        var second = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            key,
+            name = "Duplicate",
+            description = "The second publication of the key.",
+            definitionPayload = ApiTestData.Payload,
+            tenantId = ApiFactory.TenantId,
+        });
+
+        var body = await second.Content.ReadAsStringAsync();
+
+        Assert.True(
+            second.StatusCode == HttpStatusCode.Conflict,
+            $"The service answered with {(int)second.StatusCode}: {body}");
+
+        var error = JsonSerializer.Deserialize<JsonElement>(body);
+
+        Assert.Equal("Conflict", error.GetProperty("code").GetString());
+
+        // The key was published once: the second publication changed nothing.
+        var definitions = _factory.Query(
+            """select count(*) as "count" from workflow_mgr.workflow_definitions;""");
+
+        Assert.Equal(1L, (long)definitions[0]["count"]!);
+    }
+
+    [PostgresFact]
     public async Task A_payload_that_is_not_json_is_refused_when_it_is_published()
     {
         using var client = _factory.CreateAuthenticatedClient();
