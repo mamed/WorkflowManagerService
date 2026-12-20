@@ -25,4 +25,13 @@ public static class WorkflowJobNames
     /// The job that ends the gates that waited for their deadline.
     /// </summary>
     public const string ApprovalExpiry = "approval.expiry";
+
+    /// <summary>
+    /// The job that removes the diagnostic logs that are too old to keep.
+    /// </summary>
+    /// <remarks>
+    /// The trail of the platform is a table of its own, and it grew for ever: nobody
+    /// removed the logs that were too old to keep. This job is the one that does.
+    /// </remarks>
+    public const string LogRetention = "logs.retention";
 }

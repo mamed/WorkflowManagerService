@@ -43,6 +43,15 @@ if (app.Configuration.GetValue("Database:ApplyMigrations", false))
     await migrator.MigrateAllAsync(CancellationToken.None);
 }
 
+// The table of the diagnostic logs belongs to the platform: the sink does not create it,
+// so a role that may only write to the table can write to it. A deployment that may not
+// create the table brings it up itself, and the platform finds it there.
+using (var scope = app.Services.CreateScope())
+{
+    var provisioner = scope.ServiceProvider.GetRequiredService<WorkflowManager.Infrastructure.Observability.DiagnosticLogTableProvisioner>();
+    await provisioner.EnsureTableAsync(CancellationToken.None);
+}
+
 // The scheduler reads its storage from the current one.
 JobStorage.Current = app.Services.GetRequiredService<JobStorage>();
 

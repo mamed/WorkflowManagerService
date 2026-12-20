@@ -42,6 +42,9 @@ services:
       # The collector the traces and the metrics go to. Without it they are collected and
       # dropped.
       Observability__OtlpEndpoint: ${OBSERVABILITY_OTLP_ENDPOINT:-}
+      # How many days a diagnostic log is kept. The job "logs.retention" removes the logs
+      # that are older than this.
+      Observability__LogRetentionDays: ${OBSERVABILITY_LOG_RETENTION_DAYS:-14}
       # The AI Manager the platform asks for an evaluation. The secrets come from the
       # environment, never from the image.
       AiManager__BaseAddress: ${AIMANAGER_BASEADDRESS:-http://ai-manager:5100}

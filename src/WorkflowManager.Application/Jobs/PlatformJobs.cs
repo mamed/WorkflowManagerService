@@ -31,6 +31,9 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
     /// <summary>How many gates one round of the expiry looks at.</summary>
     public const int DefaultApprovalExpiryBatchSize = 100;
 
+    /// <summary>How often the diagnostic logs that are too old to keep are removed, in cron.</summary>
+    public const string DefaultLogRetentionCron = "0 3 * * *";
+
     /// <summary>
     /// Schedules the recurring jobs of the platform.
     /// </summary>
@@ -102,6 +105,30 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
         return await scheduler.ScheduleRecurringAsync(
             BackgroundJobTenants.Platform,
             WorkflowJobNames.ApprovalExpiry,
+            cronExpression,
+            payload,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Schedules the removal of the diagnostic logs that are too old to keep.
+    /// </summary>
+    public async Task<string> ScheduleLogRetentionAsync(
+        string cronExpression,
+        int retentionDays,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cronExpression);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(retentionDays);
+
+        var payload = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["retentionDays"] = retentionDays.ToString(CultureInfo.InvariantCulture),
+        };
+
+        return await scheduler.ScheduleRecurringAsync(
+            BackgroundJobTenants.Platform,
+            WorkflowJobNames.LogRetention,
             cronExpression,
             payload,
             cancellationToken);

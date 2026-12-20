@@ -1,6 +1,6 @@
 # WorkflowManagerService — Atomic Implementation Backlog
 
-> **Status:** Complete — all 26 tasks (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146).
+> **Status:** The 26 tasks of the backlog (T-001 … T-026) are implemented, validated and merged into `develop` (PRs #144, #145, #146, #147). The two confirmed findings the backlog left open have their own stories: **T-027** (the remedy of `F-019`, the table of the diagnostic logs) is implemented on `feature/WM-77`; **T-028** (the remedy of `F-018`, the split-brain between the transaction of the platform and the one of the engine) is still open.
 
 This backlog translates Planned recommendations from [02_recommendations.md](file:///home/fekry/Projects/WorkflowManagerService/docs/02_recommendations.md) and Confirmed/Hypothesis findings from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) into PR-sized atomic tasks. Every task was implemented on its own branch and merged behind the gate of the suite (`dotnet test`) and of the mechanical quality gate (`codecheck`); the acceptance criteria of a task are ticked when its verification ran, and the `Status` column of the index is the summary of them.
 
@@ -41,6 +41,8 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
 | `T-024` | Implementation | Milestone 4 | `[F-012, R-014]` | `T-004` | N/A | S | Validated |
 | `T-025` | Verification | Milestone 4 | `F-018` (Recommendation: N/A — evidence gathering only) | `T-001, T-004` | N/A | S | Validated |
 | `T-026` | Verification | Milestone 4 | `F-019` (Recommendation: N/A — evidence gathering only) | `T-001` | N/A | S | Validated |
+| `T-027` | Implementation | Milestone 4 | `[F-019]` (remedy of the confirmed finding) | `T-026` | N/A | M | Validated |
+| `T-028` | Implementation | Milestone 4 | `[F-018]` (remedy of the confirmed finding) | `T-025` | N/A | L | Open |
 
 *(Note: `Milestone 3: Structural Refactoring` is omitted because all structural refactoring work (`R-001`, `R-004`, `R-015`) resolves Critical/High/Enablement items sequenced in Milestone 1.)*
 
@@ -1070,3 +1072,96 @@ This backlog translates Planned recommendations from [02_recommendations.md](fil
   - Rollback: Stop and remove the disposable test container.
 - Size: S
 - Estimate Assumptions: 0 changed LOC; ~0.5 hour verification effort.
+
+---
+
+## Milestone 4: Performance & Operational Maturity — the remedies of the confirmed findings
+
+### [T-027] The platform owns the table of the diagnostic logs, and the table does not grow for ever (F-019)
+- Task Type: Implementation
+- Milestone: Milestone 4: Performance & Operational Maturity
+- Linked Findings & Recommendations: `F-019` (Confirmed by the runtime probe of `T-026`)
+- Protects: N/A
+- Objective: The table of the diagnostic logs belongs to the platform and not to the sink that writes it, so a role that may only write to the logs can write to them; and the table has a retention, so it does not grow for ever.
+- Files Affected:
+  - `src/WorkflowManager.Core/Abstractions/IDiagnosticLogStore.cs` (new) — the port of the table of the logs.
+  - `src/WorkflowManager.Infrastructure/Observability/DiagnosticLogTable.cs` (new) — the schema, the name and the DDL of the table, the one place that knows its shape.
+  - `src/WorkflowManager.Infrastructure/Observability/DiagnosticLogConnection.cs` (new) — the database the logs live in.
+  - `src/WorkflowManager.Infrastructure/Observability/DiagnosticLogTableProvisioner.cs` (new) — brings the schema and the table up on the connection of the logs, and leaves a table that is there alone.
+  - `src/WorkflowManager.Infrastructure/Observability/PostgresDiagnosticLogStore.cs` (new) — removes the logs that are too old to keep.
+  - `src/WorkflowManager.Infrastructure/Observability/ObservabilitySetup.cs` — `needAutoCreateTable: false` and Serilog's own `SelfLog` on the error stream of the process.
+  - `src/WorkflowManager.Application/Jobs/LogRetentionJobHandler.cs` (new) — the job `logs.retention`.
+  - `src/WorkflowManager.Application/Jobs/WorkflowJobNames.cs`, `src/WorkflowManager.Application/Jobs/PlatformJobs.cs` — the name and the scheduling of the job.
+  - `src/WorkflowManager.Infrastructure/Persistence/Migrations/20261220161429_AddDiagnosticLogTable.cs` (new) — the migration that creates the table in the database of the platform.
+  - `src/WorkflowManager.Service.Api/Program.cs`, `src/WorkflowManager.Service.Api/Hosting/ApiServiceCollectionExtensions.cs`, `src/WorkflowManager.Service.Api/Hosting/PlatformJobsRegistrationHostedService.cs` — the wiring of the table and of the job.
+  - `.env.example`, `docker-compose.yml`, `src/WorkflowManager.Service.Api/appsettings.json` — the window of the retention and the cron of the job.
+- Implementation Steps:
+  1. The DDL of the table moves into the platform (`DiagnosticLogTable`), the sink stops creating the table, and the platform brings it up - by its own migration and by a provisioner on the connection of the logs.
+  2. A table that is already there is left alone: a deployment that keeps its own shape keeps it.
+  3. The job `logs.retention` removes the logs that are older than the window of the deployment (fourteen days by default, a minimum of one), and the host schedules it every day.
+  4. A failure of the sink is a line in the log of the container: Serilog's own `SelfLog` is enabled.
+- Tests Added/Updated:
+  - `tests/WorkflowManager.Infrastructure.Tests/DiagnosticLogTests.cs` (new) — the platform brings the table up with the shape of the sink, a table that is there is left alone, a role that may only write to the logs writes to them, and the retention removes the logs that are too old.
+  - `tests/WorkflowManager.Application.Tests/LogRetentionJobTests.cs` (new) — the window of the job, its floor and its failure.
+  - `tests/WorkflowManager.Service.Api.Tests/PlatformJobsTests.cs` — the host schedules the fourth job of the platform.
+- Acceptance Criteria:
+  - [x] The sink runs with `needAutoCreateTable: false`, and the table is created by the platform.
+  - [x] A role with `USAGE` on the schema and `INSERT` on the table writes every log - proved at runtime, with zero `42501` in the log of the host.
+  - [x] A table that is already there is left alone.
+  - [x] The job `logs.retention` removes the logs that are older than the window, and the host schedules it.
+  - [x] A failure of the sink is visible: `SelfLog` writes on the error stream of the process.
+  - [x] The Release build holds 0 warnings, `dotnet format --verify-no-changes` exits 0, and the whole suite passes against the disposable PostgreSQL of `T-001`.
+- Verification Commands:
+  - Targeted:
+    - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~DiagnosticLogTests"`
+    - Provenance: Observed
+    - Audit execution: Executed
+    - Verification status: **Verified** — 4/4 passed, and the runtime proof of the host against the disposable container wrote 63 rows through the least-privilege role with zero `42501`.
+    - Safety prerequisites: The disposable PostgreSQL of `T-001` only (host port `5444`); the live stack on `5432` was never written to.
+  - Regression:
+    - Command: `dotnet test --configuration Release --no-build` (the whole solution)
+    - Provenance: Derived
+    - Audit execution: Executed
+    - Verification status: **Verified** — 487 tests passed, 0 failed (91 Core, 15 Contracts, 122 Application, 9 ArchTests, 22 UI.Web, 122 Service.Api, 106 Infrastructure).
+    - Safety prerequisites: Complete `T-001` or target `Port=5444`.
+- Prerequisites: `T-026`
+- Blast Radius & Rollback:
+  - Impact: The sink no longer creates the table - a deployment whose table was never created and that may not create it has to bring it up itself (the DDL is written down in `DiagnosticLogTable.CreateTableSql`). The log table of a deployment keeps its shape: the table is left alone.
+  - Rollback: The migration `20261220161429_AddDiagnosticLogTable` drops the table; the sink may be put back on `needAutoCreateTable: true` and the job may be removed from the registration of the host.
+- Size: M
+- Estimate Assumptions: ~0 changed LOC; ~4 hours of work and of runtime proof.
+
+### [T-028] The platform commits its decision first and drives the engine afterwards (F-018)
+- Task Type: Implementation
+- Milestone: Milestone 4: Performance & Operational Maturity
+- Linked Findings & Recommendations: `F-018` (Confirmed by the fault injection of `T-025`)
+- Protects: N/A
+- Objective: The engine is never driven inside the transaction of the platform: the request commits the decision of the platform first, drives Elsa afterwards, and a drive that fails is retried by a job.
+- Files Affected:
+  - The three handlers that drive the engine: `src/WorkflowManager.Application/Approvals/ApproveTask.cs`, `src/WorkflowManager.Application/Workflows/AdvanceWorkflowStep.cs`, `src/WorkflowManager.Application/Workflows/ResumeWorkflow.cs`.
+  - The record of the drive that is pending on the instance, and the column that carries it.
+  - The adapter of the engine, with the state of the engine's instance.
+  - The job `engine.sync`, which drives or reconciles the instances whose drive is pending.
+- Implementation Steps:
+  1. The drive that is pending is recorded on the instance - the action, the target and the moment it was asked for.
+  2. The request commits its decision and drives the engine afterwards; a drive that fails does not undo the decision.
+  3. The job `engine.sync` picks the instances whose drive is pending up: it drives the engine when the engine did not move, and it reconciles the state of the platform with the state of the engine when the engine did.
+- Tests Added/Updated:
+  - The fault injection of `T-025` inverted: the commit succeeds and the drive fails, and the job repairs the instance.
+- Acceptance Criteria:
+  - [ ] A commit that is refused does not leave the engine ahead of the platform.
+  - [ ] A drive that fails leaves the platform committed, and the job brings the engine back to the state of the platform.
+  - [ ] The Release build holds 0 warnings, `dotnet format --verify-no-changes` exits 0, and the whole suite passes against the disposable PostgreSQL of `T-001`.
+- Verification Commands:
+  - Targeted:
+    - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<test-only>" dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SplitBrain"`
+    - Provenance: Derived
+    - Audit execution: Not executed
+    - Verification status: **Not executed** — the task is open.
+    - Safety prerequisites: Complete `T-001` or target `Port=5444`.
+- Prerequisites: `T-025`
+- Blast Radius & Rollback:
+  - Impact: The three handlers that drive the engine change the order of their steps, and the instances carry a column of their own.
+  - Rollback: The handlers drive the engine inside the transaction again, and the column is dropped by a migration.
+- Size: L
+- Estimate Assumptions: ~0 changed LOC; ~1 day of work.
