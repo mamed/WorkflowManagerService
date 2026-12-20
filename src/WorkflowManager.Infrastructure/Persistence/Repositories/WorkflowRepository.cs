@@ -158,19 +158,37 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         if (entity is null)
         {
             context.WorkflowInstances.Add(instance.ToEntity());
+            return;
         }
-        else
+
+        var entry = context.Entry(entity);
+        var token = entity.RowVersion;
+
+        entry.CurrentValues.SetValues(instance.ToEntity());
+
+        if (entry.State == EntityState.Added)
         {
-            var entry = context.Entry(entity);
-            var token = entity.RowVersion;
-            var loaded = entry.State == EntityState.Unchanged;
-
-            entry.CurrentValues.SetValues(instance.ToEntity());
-
-            // The token advances with every write, so a write that lost the race against
-            // another request changes no row and is refused by the database. The aggregate
-            // does not carry the token: it belongs to the row.
-            entity.RowVersion = loaded ? token + 1 : token;
+            // A row that was added in this unit of work is not in the database yet: it has
+            // no token to be compared against.
+            entity.RowVersion = instance.RowVersion;
+            return;
         }
+
+        // The aggregate carries the token of the row it was loaded with. When the row was
+        // changed by another request in the meantime, the write is compared against the
+        // token of the aggregate: the database changes no row and refuses the write.
+        // An aggregate that was loaded without the row - a workflow of the batch of the
+        // service level, for example - carries the token of the moment it was read, so a
+        // write that lost the race against another request is refused as well.
+        if (instance.RowVersion != token)
+        {
+            entry.Property(stored => stored.RowVersion).OriginalValue = instance.RowVersion;
+        }
+
+        // The token advances with every write, so the next request finds a row it cannot
+        // write. The aggregate learns the new token: the write that follows in this
+        // request is not a write that lost the race.
+        entity.RowVersion = token + 1;
+        instance.AcceptRowVersion(token + 1);
     }
 }
