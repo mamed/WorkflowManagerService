@@ -44,3 +44,15 @@ public sealed record GetJobStatusRequest
 }
 
 public sealed record GetJobStatusResponse(string JobId, BackgroundJobStatus Status);
+
+/// <summary>
+/// Cancels a background job of the tenant that scheduled it.
+/// </summary>
+public sealed record CancelJobRequest
+{
+    public string JobId { get; init; } = string.Empty;
+
+    public string TenantId { get; init; } = string.Empty;
+}
+
+public sealed record CancelJobResponse(string JobId, bool Cancelled);
