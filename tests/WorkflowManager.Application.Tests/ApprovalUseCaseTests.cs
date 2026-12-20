@@ -1,5 +1,5 @@
-using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Approvals;
+using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -306,7 +306,7 @@ public class ApprovalUseCaseTests
         _ = host.Actor;
         Allow(host);
         host.Users.Groups.Add(Group.Create("group-managers", "tenant-1", "Managers"));
-        host.Users.Memberships.Add(GroupMember.Create("group-managers", "user-1", TestHost.Now));
+        host.Users.Memberships.Add(GroupMember.Create("tenant-1", "group-managers", "user-1", TestHost.Now));
 
         var instanceId = await StartInstanceAsync(host);
 
@@ -358,7 +358,7 @@ public class ApprovalUseCaseTests
         _ = host.Actor;
         Allow(host);
         host.Users.Groups.Add(Group.Create("group-managers", "tenant-1", "Managers"));
-        host.Users.Memberships.Add(GroupMember.Create("group-managers", "user-1", TestHost.Now));
+        host.Users.Memberships.Add(GroupMember.Create("tenant-1", "group-managers", "user-1", TestHost.Now));
 
         var instanceId = await StartInstanceAsync(host);
 

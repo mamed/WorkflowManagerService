@@ -59,7 +59,8 @@ public sealed record CancelWorkflowResponse(Guid InstanceId, WorkflowStatus Stat
 
 public sealed class CancelWorkflowHandler(
     IWorkflowRepository repository,
-    IWorkflowEngineAdapter engine,
+    IApprovalRepository approvalRepository,
+    EngineDriveCoordinator drives,
     DomainEventOutbox outbox,
     IClock clock)
     : IRequestHandler<CancelWorkflowRequest, CancelWorkflowResponse>
@@ -85,13 +86,39 @@ public sealed class CancelWorkflowHandler(
 
         instance.Cancel(reason, now);
 
-        // The workflow of the engine is stopped: it waits for a step that is not coming.
-        await engine.CancelAsync(instance, reason, cancellationToken);
+        // The gates that wait for the workflow end with it: a gate that waits for a
+        // workflow that will not run on is a gate nobody may act on any more. The gates
+        // are ended in the same unit of work as the workflow itself.
+        var pending = await approvalRepository.ListPendingByInstanceAsync(
+            instance.TenantId,
+            instance.Id,
+            cancellationToken);
+
+        foreach (var task in pending)
+        {
+            task.Cancel(reason, now, instance.TenantId, instance.CorrelationId);
+
+            // The end of the gate is reported like every other end: the clients keep a
+            // queue of the gates they may act on.
+            await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, now, cancellationToken);
+
+            await approvalRepository.SaveAsync(task, cancellationToken);
+        }
 
         // The transition raised its own event; it goes out with the state change.
         await outbox.PublishAsync(instance, instance.TenantId, instance.CorrelationId, now, cancellationToken);
 
         await repository.SaveInstanceAsync(instance, cancellationToken);
+
+        // The decision of the platform is committed first, and the engine is driven
+        // afterwards: the engine writes its own tables with its own transaction, and a
+        // commit that was refused after the engine was stopped left the two apart. The
+        // workflow of the engine is stopped with it: it waits for a step that is not
+        // coming.
+        await drives.DriveAsync(
+            instance,
+            PendingEngineDrive.Stop(reason, now),
+            cancellationToken);
 
         return new CancelWorkflowResponse(instance.Id, instance.Status, reason);
     }

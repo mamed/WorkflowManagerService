@@ -1,19 +1,19 @@
+using Elsa.Workflows;
 using Elsa.Workflows.Management;
 using Elsa.Workflows.Management.Services;
 using Elsa.Workflows.Models;
 using Elsa.Workflows.Runtime;
 using Elsa.Workflows.Runtime.Exceptions;
 using Elsa.Workflows.Runtime.Messages;
-using Elsa.Workflows;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Workflows;
-using ElsaVersionOptions = Elsa.Common.Models.VersionOptions;
-using ElsaWorkflowDefinition = Elsa.Workflows.Management.Entities.WorkflowDefinition;
 using CoreWorkflowDefinition = WorkflowManager.Core.Workflows.WorkflowDefinition;
 using CoreWorkflowInstance = WorkflowManager.Core.Workflows.WorkflowInstance;
+using ElsaVersionOptions = Elsa.Common.Models.VersionOptions;
+using ElsaWorkflowDefinition = Elsa.Workflows.Management.Entities.WorkflowDefinition;
 
 namespace WorkflowManager.Infrastructure.Engines.Elsa;
 
@@ -30,6 +30,7 @@ public sealed class ElsaWorkflowEngineAdapter(
     IWorkflowRuntime runtime,
     IWorkflowDefinitionService definitionService,
     IWorkflowDefinitionStorePopulator definitionStore,
+    IWorkflowInstanceManager instanceManager,
     IWorkflowSerializer serializer,
     ILogger<ElsaWorkflowEngineAdapter> logger)
     : IWorkflowEngineAdapter
@@ -137,7 +138,7 @@ public sealed class ElsaWorkflowEngineAdapter(
         return OutcomeOf(response);
     }
 
-    public async Task CancelAsync(
+    public async Task<bool> CancelAsync(
         CoreWorkflowInstance instance,
         string? reason,
         CancellationToken cancellationToken)
@@ -147,7 +148,7 @@ public sealed class ElsaWorkflowEngineAdapter(
         // An instance that never reached the engine has no workflow to stop.
         if (string.IsNullOrWhiteSpace(instance.EngineInstanceId))
         {
-            return;
+            return true;
         }
 
         var client = await runtime.CreateClientAsync(instance.RequireEngineInstance(), cancellationToken);
@@ -163,7 +164,7 @@ public sealed class ElsaWorkflowEngineAdapter(
                 "The engine has no workflow {EngineInstanceId} for instance {InstanceId}; nothing was stopped.",
                 instance.EngineInstanceId,
                 instance.Id);
-            return;
+            return true;
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
@@ -174,7 +175,7 @@ public sealed class ElsaWorkflowEngineAdapter(
                 "The workflow {EngineInstanceId} of instance {InstanceId} could not be stopped.",
                 instance.EngineInstanceId,
                 instance.Id);
-            return;
+            return false;
         }
 
         logger.LogInformation(
@@ -182,6 +183,34 @@ public sealed class ElsaWorkflowEngineAdapter(
             instance.EngineInstanceId,
             instance.Id,
             reason ?? "no reason given");
+
+        return true;
+    }
+
+    public async Task<EngineState?> GetStateAsync(
+        CoreWorkflowInstance instance,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+
+        // An instance that never reached the engine has no workflow of its own.
+        if (string.IsNullOrWhiteSpace(instance.EngineInstanceId))
+        {
+            return null;
+        }
+
+        var engineInstance = await instanceManager.FindByIdAsync(
+            instance.EngineInstanceId,
+            cancellationToken);
+
+        if (engineInstance is null)
+        {
+            return null;
+        }
+
+        return new EngineState(
+            EngineOutcomeMapper.Map(engineInstance.Status, engineInstance.SubStatus, null).Status,
+            engineInstance.UpdatedAt);
     }
 
     /// <summary>

@@ -66,7 +66,7 @@ public sealed class WorkflowHubConnection(
             return;
         }
 
-        var baseAddress = (configuration["WorkflowManager:BaseAddress"] ?? "http://localhost:5050")
+        var baseAddress = (configuration["WorkflowManager:BaseAddress"] ?? "http://localhost:5052")
             .TrimEnd('/');
 
         var connection = new HubConnectionBuilder()

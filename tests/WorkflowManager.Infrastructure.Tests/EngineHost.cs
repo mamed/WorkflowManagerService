@@ -1,8 +1,8 @@
 using Elsa.EntityFrameworkCore.Modules.Management;
 using Elsa.EntityFrameworkCore.Modules.Runtime;
 using Elsa.Workflows;
-using Elsa.Workflows.Activities.Flowchart.Activities;
 using Elsa.Workflows.Activities;
+using Elsa.Workflows.Activities.Flowchart.Activities;
 using Elsa.Workflows.Management;
 using Elsa.Workflows.Models;
 using Elsa.Workflows.Runtime;
@@ -90,6 +90,7 @@ public sealed class EngineHost : IAsyncDisposable
             Get<IWorkflowRuntime>(),
             Get<IWorkflowDefinitionService>(),
             Get<IWorkflowDefinitionStorePopulator>(),
+            Get<IWorkflowInstanceManager>(),
             Get<IWorkflowSerializer>(),
             NullLogger<ElsaWorkflowEngineAdapter>.Instance);
 

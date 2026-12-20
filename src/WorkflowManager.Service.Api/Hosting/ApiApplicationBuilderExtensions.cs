@@ -1,7 +1,7 @@
 using Hangfire;
 using Serilog;
-using WorkflowManager.Service.Api.Endpoints;
 using WorkflowManager.Client.Contracts.Events;
+using WorkflowManager.Service.Api.Endpoints;
 using WorkflowManager.Service.Api.Hubs;
 using WorkflowManager.Service.Api.Middleware;
 

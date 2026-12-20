@@ -9,7 +9,10 @@ public sealed class UserEntityConfiguration : IEntityTypeConfiguration<UserEntit
     public void Configure(EntityTypeBuilder<UserEntity> builder)
     {
         builder.ToTable("users");
-        builder.HasKey(user => user.UserId);
+
+        // The key of a user is the tenant and the user: the same user id may exist in more
+        // than one tenant, and the user of another tenant is not this one.
+        builder.HasKey(user => new { user.TenantId, user.UserId });
         builder.Property(user => user.UserId).HasMaxLength(128).ValueGeneratedNever();
         builder.Property(user => user.ExternalSubjectId).HasMaxLength(256);
         builder.Property(user => user.Username).HasMaxLength(256);
@@ -26,7 +29,10 @@ public sealed class GroupEntityConfiguration : IEntityTypeConfiguration<GroupEnt
     public void Configure(EntityTypeBuilder<GroupEntity> builder)
     {
         builder.ToTable("groups");
-        builder.HasKey(group => group.GroupId);
+
+        // The key of a group is the tenant and the group: the same group id may exist in
+        // more than one tenant, and the group of another tenant is not this one.
+        builder.HasKey(group => new { group.TenantId, group.GroupId });
         builder.Property(group => group.GroupId).HasMaxLength(128).ValueGeneratedNever();
         builder.Property(group => group.TenantId).HasMaxLength(128).IsRequired();
         builder.Property(group => group.Name).HasMaxLength(256).IsRequired();
@@ -41,18 +47,19 @@ public sealed class GroupMemberEntityConfiguration : IEntityTypeConfiguration<Gr
     public void Configure(EntityTypeBuilder<GroupMemberEntity> builder)
     {
         builder.ToTable("group_members");
-        builder.HasKey(member => new { member.GroupId, member.UserId });
+        builder.HasKey(member => new { member.TenantId, member.GroupId, member.UserId });
+        builder.Property(member => member.TenantId).HasMaxLength(128).IsRequired();
         builder.Property(member => member.GroupId).HasMaxLength(128);
         builder.Property(member => member.UserId).HasMaxLength(128);
         builder.HasOne<GroupEntity>()
             .WithMany()
-            .HasForeignKey(member => member.GroupId)
+            .HasForeignKey(member => new { member.TenantId, member.GroupId })
             .OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<UserEntity>()
             .WithMany()
-            .HasForeignKey(member => member.UserId)
+            .HasForeignKey(member => new { member.TenantId, member.UserId })
             .OnDelete(DeleteBehavior.Cascade);
-        builder.HasIndex(member => member.UserId);
+        builder.HasIndex(member => new { member.TenantId, member.UserId });
     }
 }
 
@@ -61,12 +68,13 @@ public sealed class UserRoleEntityConfiguration : IEntityTypeConfiguration<UserR
     public void Configure(EntityTypeBuilder<UserRoleEntity> builder)
     {
         builder.ToTable("user_roles");
-        builder.HasKey(role => new { role.UserId, role.RoleId });
+        builder.HasKey(role => new { role.TenantId, role.UserId, role.RoleId });
+        builder.Property(role => role.TenantId).HasMaxLength(128).IsRequired();
         builder.Property(role => role.UserId).HasMaxLength(128);
         builder.Property(role => role.RoleId).HasMaxLength(128);
         builder.HasOne<UserEntity>()
             .WithMany()
-            .HasForeignKey(role => role.UserId)
+            .HasForeignKey(role => new { role.TenantId, role.UserId })
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

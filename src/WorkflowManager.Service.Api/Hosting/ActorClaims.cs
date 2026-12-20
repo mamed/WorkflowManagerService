@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Security;
 
 namespace WorkflowManager.Service.Api.Hosting;
@@ -26,9 +27,24 @@ public static class ActorClaims
     /// from the token and never from the request body: a client cannot ask for another
     /// tenant's data.
     /// </summary>
-    public static string? TenantOf(ClaimsPrincipal? user) =>
-        user?.FindFirst(Tenant)?.Value
-        ?? user?.FindFirst(TenantFallback)?.Value;
+    /// <remarks>
+    /// The tenant of the jobs of the platform is reserved: no caller holds it, and a
+    /// token that claims it is a token that says nothing about a tenant of the
+    /// platform. It is read as a caller without a tenant, and it is refused like one.
+    /// </remarks>
+    public static string? TenantOf(ClaimsPrincipal? user)
+    {
+        var tenant = user?.FindFirst(Tenant)?.Value
+            ?? user?.FindFirst(TenantFallback)?.Value;
+
+        if (tenant is not null &&
+            string.Equals(tenant, BackgroundJobTenants.Platform, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return tenant;
+    }
 
     /// <summary>
     /// The user of the caller, or <c>null</c> when the token carries none.

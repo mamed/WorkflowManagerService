@@ -1,26 +1,25 @@
 using System.Net;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Authorization;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
-using OpenTelemetry.Exporter;
-using WorkflowManager.Infrastructure.Observability;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
+using OpenTelemetry.Exporter;
 using WorkflowManager.Application;
 using WorkflowManager.Application.Requests;
-using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Client.Contracts.Events;
+using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure;
-using WorkflowManager.Infrastructure.Integrations;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
-
+using WorkflowManager.Infrastructure.Integrations;
+using WorkflowManager.Infrastructure.Observability;
 using WorkflowManager.Service.Api.Health;
 using WorkflowManager.Service.Api.Hubs;
 using WorkflowManager.Service.Api.Publishing;
@@ -55,6 +54,22 @@ public static class ApiServiceCollectionExtensions
             ?? throw new InvalidOperationException(
                 "The connection string 'WorkflowManager' is not configured.");
 
+        // The trail of the platform may live in a database of its own: the sink, the store
+        // of the logs and the job that brings their table up all talk to that database.
+        var logConnectionString = configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString;
+
+        // The rate limit is read once, when the host starts, and not per request: a limit
+        // that is not a number of permits is a mistake of the deployment, and the host
+        // says so at once instead of throwing at the first request that is limited.
+        var permitLimit = configuration.GetValue("RateLimiting:PermitLimit", 120);
+
+        if (permitLimit <= 0)
+        {
+            throw new InvalidOperationException(
+                "The rate limit of the platform must be a number of permits above zero. " +
+                "Set 'RateLimiting:PermitLimit' to a positive number.");
+        }
+
         var authority = configuration["Authentication:Authority"];
         var audience = configuration["Authentication:Audience"];
         var signingKey = configuration["Authentication:SigningKey"];
@@ -88,14 +103,17 @@ public static class ApiServiceCollectionExtensions
             storageOptions);
 
         services.AddWorkflowManagerApplication();
-        services.AddWorkflowManagerInfrastructure(connectionString, ReadAiManagerOptions(configuration));
+        services.AddWorkflowManagerInfrastructure(
+            connectionString,
+            ReadAiManagerOptions(configuration),
+            logConnectionString);
 
         // The engine host: Elsa's own services, with its own schema and tables.
         services.AddWorkflowManagerEngine(connectionString);
         services.AddWorkflowManagerScheduler(storage);
         services.AddWorkflowManagerObservability(
             configuration["ServiceName"] ?? "WorkflowManager",
-            configuration.GetConnectionString("WorkflowManagerLogs") ?? connectionString,
+            logConnectionString,
             ReadObservabilityOptions(configuration));
 
         services.AddScoped<CorrelationContext>();
@@ -198,7 +216,7 @@ public static class ApiServiceCollectionExtensions
                     partition,
                     _ => new FixedWindowRateLimiterOptions
                     {
-                        PermitLimit = configuration.GetValue("RateLimiting:PermitLimit", 120),
+                        PermitLimit = permitLimit,
                         Window = TimeSpan.FromSeconds(60),
                         QueueLimit = 0,
                     });

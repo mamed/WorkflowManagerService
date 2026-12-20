@@ -6,10 +6,11 @@
 <MudText Typo="Typo.h4" Class="mb-4">Workflow definitions</MudText>
 
 <MudPaper Class="pa-4 mb-6" Elevation="1">
-    <MudText Typo="Typo.h6">Publish a new version</MudText>
+    <MudText Typo="Typo.h6">@(IsPublished ? "Publish a new version" : "Publish a new definition")</MudText>
     <MudText Typo="Typo.body2" Class="mb-4">
-        A definition is versioned: publishing replaces the active version with a new one, so
-        the running instances keep the version they started with.
+        A definition is versioned: publishing a key that is already there replaces the
+        active version with a new one, so the running instances keep the version they
+        started with. A key that is not there yet is published as its first version.
     </MudText>
 
     <MudGrid>
@@ -20,7 +21,14 @@
             <MudTextField @bind-Value="_name" Label="Name" Variant="Variant.Outlined" />
         </MudItem>
         <MudItem xs="12" md="4">
-            <MudTextField @bind-Value="_payload" Label="Definition payload" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="_description" Label="Description" Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <MudNumericField T="int?" @bind-Value="_serviceLevelMinutes" Label="Service level (minutes)"
+                             Variant="Variant.Outlined" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudTextField @bind-Value="_payload" Label="Definition payload" Variant="Variant.Outlined" Lines="12" />
         </MudItem>
     </MudGrid>
 
@@ -60,12 +68,70 @@
 </MudPaper>
 
 @code {
+    /// <summary>
+    /// A payload the engine can read: a flowchart with one activity. The editor starts
+    /// with it, so a definition that is published from the portal is a workflow the engine
+    /// can run.
+    /// </summary>
+    private const string StarterPayload = """
+        {
+          "id": "starter-workflow",
+          "definitionId": "starter-workflow",
+          "createdAt": "2026-12-17T12:00:00+00:00",
+          "version": 1,
+          "variables": [],
+          "inputs": [],
+          "outputs": [],
+          "outcomes": [],
+          "customProperties": {},
+          "isReadonly": false,
+          "isSystem": false,
+          "isLatest": true,
+          "isPublished": true,
+          "options": { "autoUpdateConsumingWorkflows": false },
+          "root": {
+            "type": "Elsa.Flowchart",
+            "version": 1,
+            "start": {
+              "type": "Elsa.WriteLine",
+              "version": 1,
+              "text": {
+                "typeName": "String",
+                "expression": { "type": "Literal", "value": "The workflow ran." }
+              }
+            },
+            "connections": [],
+            "activities": [
+              {
+                "type": "Elsa.WriteLine",
+                "version": 1,
+                "text": {
+                  "typeName": "String",
+                  "expression": { "type": "Literal", "value": "The workflow ran." }
+                }
+              }
+            ],
+            "variables": []
+          }
+        }
+        """;
+
     private IReadOnlyList<WorkflowDefinitionDto> _definitions = [];
     private string? _key;
     private string? _name;
-    private string? _payload = "{}";
+    private string? _description;
+    private int? _serviceLevelMinutes;
+    private string? _payload = StarterPayload;
     private string? _message;
     private Severity _severity = Severity.Info;
+
+    /// <summary>
+    /// Whether the key of the editor is a key the tenant has published before. The
+    /// platform knows the keys of its own tenant, so the comparison is the one the
+    /// platform makes: the same key, and not a key that only looks like it.
+    /// </summary>
+    private bool IsPublished => _definitions.Any(definition =>
+        string.Equals(definition.Key, _key?.Trim(), StringComparison.Ordinal));
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -83,18 +149,47 @@
         }
     }
 
+    /// <summary>
+    /// Publishes the definition. A key that is published already is published again as a
+    /// new version of it, and a key that is not there yet is published as its first
+    /// version.
+    /// </summary>
     private async Task PublishAsync()
     {
+        var key = _key!.Trim();
+        var name = _name!.Trim();
+        var description = _description?.Trim() ?? string.Empty;
+        var payload = string.IsNullOrWhiteSpace(_payload) ? StarterPayload : _payload!;
+
         try
         {
-            await Client.UpdateDefinitionAsync(new UpdateWorkflowDefinitionRequest
+            if (IsPublished)
             {
-                Key = _key!.Trim(),
-                Name = _name!.Trim(),
-                DefinitionPayload = _payload ?? "{}",
-            });
+                await Client.UpdateDefinitionAsync(new UpdateWorkflowDefinitionRequest
+                {
+                    Key = key,
+                    Name = name,
+                    Description = description,
+                    DefinitionPayload = payload,
+                    ServiceLevelMinutes = _serviceLevelMinutes,
+                });
 
-            _message = "The definition was published.";
+                _message = "A new version of the definition was published.";
+            }
+            else
+            {
+                await Client.CreateDefinitionAsync(new CreateWorkflowDefinitionRequest
+                {
+                    Key = key,
+                    Name = name,
+                    Description = description,
+                    DefinitionPayload = payload,
+                    ServiceLevelMinutes = _serviceLevelMinutes,
+                });
+
+                _message = "The definition was published.";
+            }
+
             _severity = Severity.Success;
             await LoadAsync();
         }

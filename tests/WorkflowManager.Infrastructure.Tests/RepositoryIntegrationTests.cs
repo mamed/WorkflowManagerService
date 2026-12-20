@@ -172,6 +172,102 @@ public class RepositoryIntegrationTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task Two_definitions_with_the_same_key_and_version_are_refused()
+    {
+        using var host = new IntegrationTestHost();
+
+        // Two requests published the same key at the same time: the database refuses
+        // the second one, and the refusal is a conflict and not a failure.
+        var first = WorkflowDefinition.Create(
+            "v19-definition",
+            1,
+            "V19",
+            "d",
+            "{}",
+            "tenant-race",
+            Now);
+
+        var second = WorkflowDefinition.Create(
+            "v19-definition",
+            1,
+            "V19",
+            "d",
+            "{}",
+            "tenant-race",
+            Now);
+
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(first, CancellationToken.None);
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(second, CancellationToken.None);
+
+        await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
+            host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None));
+    }
+
+    [PostgresFact]
+    public async Task An_instance_that_was_read_without_its_row_does_not_overwrite_a_newer_change()
+    {
+        using var host = new IntegrationTestHost();
+
+        var definition = WorkflowDefinition.Create(
+            "v7-definition",
+            1,
+            "V7",
+            "d",
+            "{}",
+            "tenant-stale",
+            Now,
+            serviceLevel: TimeSpan.FromMinutes(30));
+
+        await host.Get<IWorkflowRepository>().SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-stale", null, null, Now);
+        instance.Start(Now);
+        await host.Get<IWorkflowRepository>().SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The workflow is read without its row: the reader holds the token of the moment
+        // it read it and nothing else.
+        IReadOnlyList<WorkflowInstance> stale;
+
+        using (var reader = host.CreateScope())
+        {
+            stale = await reader.ServiceProvider.GetRequiredService<IWorkflowRepository>()
+                .ListOverdueAsync(Now.AddHours(1), 10, CancellationToken.None);
+        }
+
+        Assert.Single(stale);
+
+        // Another request writes the same workflow in the meantime.
+        using var other = host.CreateScope();
+
+        var otherRepository = other.ServiceProvider.GetRequiredService<IWorkflowRepository>();
+        var current = await otherRepository.GetInstanceAsync(instance.Id, CancellationToken.None);
+
+        current!.AdvanceTo("review");
+        await otherRepository.SaveInstanceAsync(current, CancellationToken.None);
+        await other.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The reader writes what it read before the other request committed: its change is
+        // refused instead of overwriting the change of the other one.
+        using var writer = host.CreateScope();
+
+        var writerRepository = writer.ServiceProvider.GetRequiredService<IWorkflowRepository>();
+
+        stale[0].AdvanceTo("signoff");
+        await writerRepository.SaveInstanceAsync(stale[0], CancellationToken.None);
+
+        await Assert.ThrowsAsync<WorkflowConcurrencyException>(() =>
+            writer.ServiceProvider.GetRequiredService<IUnitOfWork>().CommitAsync(CancellationToken.None));
+
+        await using var verification = await host.Get<IDbContextFactory<Infrastructure.Persistence.WorkflowManagerDbContext>>()
+            .CreateDbContextAsync(CancellationToken.None);
+
+        var stored = await verification.WorkflowInstances.SingleAsync();
+
+        Assert.Equal("review", stored.CurrentStepKey);
+    }
+
+    [PostgresFact]
     public async Task The_workflows_that_are_due_and_were_not_reported_are_found()
     {
         using var host = new IntegrationTestHost();
@@ -219,6 +315,58 @@ public class RepositoryIntegrationTests : IAsyncLifetime
             CancellationToken.None);
 
         Assert.Empty(reported);
+    }
+
+    [PostgresFact]
+    public async Task The_open_drive_of_the_engine_survives_a_round_trip()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IWorkflowRepository>();
+
+        var definition = WorkflowDefinition.Create(
+            "v6-definition",
+            1,
+            "V6",
+            "d",
+            "{}",
+            "tenant-drive",
+            Now);
+
+        await repository.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(definition, "user-1", "corr-drive", null, null, Now);
+        instance.Start(Now);
+
+        // The platform asked the engine to continue the workflow, and the drive is still
+        // open: the engine did not do what it was asked for.
+        var drive = PendingEngineDrive.Resume("approved", Now).WithEngineState(Now.AddMinutes(-3));
+        instance.RecordPendingDrive(drive);
+
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var loaded = await repository.GetInstanceAsync(instance.Id, CancellationToken.None);
+
+        Assert.NotNull(loaded);
+        Assert.NotNull(loaded!.PendingDrive);
+        Assert.Equal(EngineDriveAction.Resume, loaded.PendingDrive!.Action);
+        Assert.Equal("approved", loaded.PendingDrive.Signal);
+        Assert.Equal(Now.AddMinutes(-3), loaded.PendingDrive.EngineUpdatedAtUtc);
+
+        // The job of the platform finds the workflow whose drive is still open.
+        var open = await repository.ListWithPendingDriveAsync(10, CancellationToken.None);
+
+        Assert.Single(open);
+        Assert.Equal(instance.Id, open[0].Id);
+
+        // The drive is closed when the engine did what the platform asked for.
+        instance.ClearPendingDrive();
+        await repository.SaveInstanceAsync(instance, CancellationToken.None);
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var closed = await repository.ListWithPendingDriveAsync(10, CancellationToken.None);
+
+        Assert.Empty(closed);
     }
 
     [PostgresFact]
@@ -407,7 +555,9 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await users.SaveUserAsync(
             User.Create("user-1", "sub-1", "user-1", "user@example.test", "User One", "tenant-groups"),
             CancellationToken.None);
-        await users.SaveGroupMemberAsync(GroupMember.Create("junior-devs", "user-1", Now), CancellationToken.None);
+        await users.SaveGroupMemberAsync(
+            GroupMember.Create("tenant-groups", "junior-devs", "user-1", Now),
+            CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
         var memberships = await users.GetEffectiveGroupMembershipsAsync(
@@ -435,10 +585,10 @@ public class RepositoryIntegrationTests : IAsyncLifetime
             Group.Create("tenant-a-parent", "tenant-groups-a", "Parent"),
             CancellationToken.None);
         await users.SaveUserAsync(
-            User.Create("shared-user", "sub-1", "shared-user", "shared@example.test", "Shared User", "tenant-groups-a"),
+            User.Create("shared-user", "sub-1", "shared-user", "shared@example.test", "Shared User", "tenant-groups-b"),
             CancellationToken.None);
         await users.SaveGroupMemberAsync(
-            GroupMember.Create("shared-group", "shared-user", Now),
+            GroupMember.Create("tenant-groups-b", "shared-group", "shared-user", Now),
             CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
@@ -800,13 +950,23 @@ public class RepositoryIntegrationTests : IAsyncLifetime
             User.Create("user-1", "subject-1", "fekry", "fekry@example.test", "Fekry", "tenant-1"),
             CancellationToken.None);
 
-        await users.ReplaceUserRolesAsync("user-1", ["Workflow.Admin", "Workflow.Auditor"], Now, CancellationToken.None);
+        await users.ReplaceUserRolesAsync(
+            "tenant-1",
+            "user-1",
+            ["Workflow.Admin", "Workflow.Auditor"],
+            Now,
+            CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        await users.ReplaceUserRolesAsync("user-1", ["Workflow.Admin"], Now, CancellationToken.None);
+        await users.ReplaceUserRolesAsync(
+            "tenant-1",
+            "user-1",
+            ["Workflow.Admin"],
+            Now,
+            CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        var roles = await users.ListUserRolesAsync("user-1", CancellationToken.None);
+        var roles = await users.ListUserRolesAsync("tenant-1", "user-1", CancellationToken.None);
 
         var role = Assert.Single(roles);
         Assert.Equal("Workflow.Admin", role.RoleId);

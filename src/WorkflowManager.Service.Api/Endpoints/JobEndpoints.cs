@@ -1,8 +1,8 @@
-using AppJobs = WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Service.Api.Endpoints;
+using AppJobs = WorkflowManager.Application.Jobs;
 
 namespace WorkflowManager.Service.Api.Endpoints;
 
@@ -36,6 +36,23 @@ public static class JobEndpoints
                 cancellationToken);
 
             return Results.Created($"/api/v1/jobs/{response.JobId}", response);
+        });
+
+        group.MapDelete("/{jobId}", async (
+            string jobId,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<AppJobs.CancelJobRequest, AppJobs.CancelJobResponse>(
+                new AppJobs.CancelJobRequest
+                {
+                    JobId = jobId,
+                    TenantId = actor.TenantOf(),
+                },
+                cancellationToken);
+
+            return Results.Ok(response);
         });
 
         group.MapGet("/{jobId}", async (

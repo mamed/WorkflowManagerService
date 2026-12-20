@@ -45,6 +45,52 @@ public class TenantlessCallerTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task A_token_that_claims_the_tenant_of_the_platform_is_refused()
+    {
+        using var client = _factory.CreateClient();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            ApiFactory.CreateToken(tenantId: "__platform__"));
+
+        var response = await client.GetAsync("/api/v1/workflow-definitions");
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"The service answered with {(int)response.StatusCode}.");
+    }
+
+    [PostgresFact]
+    public async Task A_token_that_claims_the_tenant_of_the_platform_writes_nothing()
+    {
+        using var client = _factory.CreateClient();
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            ApiFactory.CreateToken(tenantId: "__platform__"));
+
+        var response = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            key = "platform-definition",
+            name = "Platform",
+            description = "A definition of a caller that claims the tenant of the platform.",
+            definitionPayload = ApiTestData.Payload,
+            tenantId = "__platform__",
+        });
+
+        Assert.True(
+            response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"The service answered with {(int)response.StatusCode}.");
+
+        // Nothing was written under the tenant of the platform: it belongs to the jobs
+        // of the platform and to no caller.
+        var definitions = _factory.Query(
+            """select "Key" from workflow_mgr.workflow_definitions;""");
+
+        Assert.Empty(definitions);
+    }
+
+    [PostgresFact]
     public async Task A_token_without_a_tenant_writes_nothing()
     {
         using var client = _factory.CreateClient();

@@ -66,6 +66,12 @@ public sealed class WorkflowInstanceEntity
 
     /// <summary>When the workflow was reported as overdue.</summary>
     public DateTimeOffset? OverdueReportedAtUtc { get; set; }
+
+    /// <summary>
+    /// The drive of the engine that the platform asked for and that is still open, as the
+    /// column carries it.
+    /// </summary>
+    public string? PendingDrive { get; set; }
 }
 
 public sealed class CheckpointEntity

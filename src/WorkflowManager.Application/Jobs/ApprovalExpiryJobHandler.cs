@@ -16,13 +16,14 @@ namespace WorkflowManager.Application.Jobs;
 ///
 /// Every gate is ended on its own: a gate that cannot be expired does not stop the gates
 /// behind it, and the round reports the failures at the end.
+///
+/// Every gate of the batch is ended in a scope of its own: the write of a gate that fails
+/// leaves the state of the store behind it, and the gates behind it are written all the
+/// same.
 /// </remarks>
 public sealed class ApprovalExpiryJobHandler(
     IApprovalRepository approvalRepository,
-    IWorkflowRepository workflowRepository,
-    IWorkflowEngineAdapter engine,
-    IUnitOfWork unitOfWork,
-    DomainEventOutbox outbox,
+    IJobItemScopeFactory itemScopes,
     IClock clock)
     : IPlatformInternalJobHandler
 {
@@ -73,12 +74,30 @@ public sealed class ApprovalExpiryJobHandler(
     /// Ends one gate: the gate is expired, the workflow that waits for it fails, and the
     /// workflow of the engine is stopped.
     /// </summary>
+    /// <remarks>
+    /// The write of the gate happens in a scope of its own. A scope carries the state of
+    /// the store, so a gate whose write fails would leave that state behind it and every
+    /// gate behind it would fail with it. A scope of its own keeps the failure of one gate
+    /// to that gate.
+    ///
+    /// The list of the round is read in the scope of the round and the write of the gate
+    /// in the scope of the gate: the two see different snapshots, and the write of a gate
+    /// that was decided in the meantime is refused by the token of the row.
+    /// </remarks>
     private async Task ExpireAsync(
         ApprovalTask task,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var instance = await workflowRepository.GetInstanceAsync(task.InstanceId, cancellationToken);
+        await using var item = itemScopes.Create();
+
+        var scopedApprovals = item.Resolve<IApprovalRepository>();
+        var scopedWorkflows = item.Resolve<IWorkflowRepository>();
+        var engine = item.Resolve<IWorkflowEngineAdapter>();
+        var outbox = item.Resolve<DomainEventOutbox>();
+        var unitOfWork = item.Resolve<IUnitOfWork>();
+
+        var instance = await scopedWorkflows.GetInstanceAsync(task.InstanceId, cancellationToken);
 
         if (instance is null)
         {
@@ -87,7 +106,7 @@ public sealed class ApprovalExpiryJobHandler(
             // no tenant.
             task.Expire(now, tenantId: string.Empty, correlationId: string.Empty);
 
-            await approvalRepository.SaveAsync(task, cancellationToken);
+            await scopedApprovals.SaveAsync(task, cancellationToken);
             await unitOfWork.CommitAsync(cancellationToken);
 
             return;
@@ -108,8 +127,8 @@ public sealed class ApprovalExpiryJobHandler(
         await outbox.PublishAsync(task, instance.TenantId, instance.CorrelationId, now, cancellationToken);
         await outbox.PublishAsync(instance, instance.TenantId, instance.CorrelationId, now, cancellationToken);
 
-        await approvalRepository.SaveAsync(task, cancellationToken);
-        await workflowRepository.SaveInstanceAsync(instance, cancellationToken);
+        await scopedApprovals.SaveAsync(task, cancellationToken);
+        await scopedWorkflows.SaveInstanceAsync(instance, cancellationToken);
 
         // The expiration and the event are written before the engine is touched. Stopping
         // the workflow of the engine is best effort: a failure there must not undo the

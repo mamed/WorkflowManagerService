@@ -1,8 +1,8 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Auditing;
-using WorkflowManager.Core.Workflows;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Tests;
 
@@ -103,6 +103,58 @@ public class AuthorizationTests
             host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
                 new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
                 CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_role_granted_in_another_tenant_does_not_grant_the_permission()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        // The role is granted to the user in the other tenant.
+        host.Users.UserRoles.Add(
+            UserRole.Create("tenant-2", "user-1", "Workflow.Admin", TestHost.Now));
+
+        // The entry that hands the permission to the role lives in the other tenant too.
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-2",
+            "Workflow.Admin",
+            SubjectType.SystemRole,
+            PermissionKey.WorkflowInstanceStart);
+
+        var definition = AddDefinition(host);
+
+        // The grant of the other tenant says nothing about this one.
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(() =>
+            host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+                new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_role_granted_in_the_tenant_grants_the_permission()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        host.Users.UserRoles.Add(
+            UserRole.Create("tenant-1", "user-1", "Workflow.Admin", TestHost.Now));
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "Workflow.Admin",
+            SubjectType.SystemRole,
+            PermissionKey.WorkflowInstanceStart);
+
+        var definition = AddDefinition(host);
+
+        await host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        Assert.Single(host.Workflows.Instances);
     }
 
     [Fact]

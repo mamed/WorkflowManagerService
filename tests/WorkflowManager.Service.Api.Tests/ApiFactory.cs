@@ -48,7 +48,7 @@ public sealed class ConsoleTestLoggerProvider : ILoggerProvider
 /// <summary>
 /// The API, hosted in memory against the local PostgreSQL.
 /// </summary>
-public sealed class ApiFactory : WebApplicationFactory<Program>
+public class ApiFactory : WebApplicationFactory<Program>
 {
     /// <summary>The key the tests sign their tokens with.</summary>
     public const string SigningKey = "test-signing-key-that-is-long-enough-for-hmac-sha256";
@@ -73,6 +73,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// container with it, so a test can see what the container sees.
     /// </summary>
     public bool ReadyCheckFails { get; init; }
+
+    /// <summary>
+    /// The fault the engine of the host reports, so a test can break the drive of the
+    /// engine and see what the platform does.
+    /// </summary>
+    public EngineFaultSwitch EngineFaults { get; } = new();
 
     private readonly string _connectionString;
 
@@ -121,6 +127,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             // job the platform can run. The jobs of the platform are the host's business.
             services.AddScoped<IWorkflowJobHandler, TestJobHandler>();
 
+            // The engine of the host is wrapped and not replaced: a test that breaks the
+            // drive of the engine still starts the workflow of the engine for real.
+            services.AddSingleton(EngineFaults);
+
+            var engine = services.Last(descriptor => descriptor.ServiceType == typeof(IWorkflowEngineAdapter));
+
+            services.AddScoped<IWorkflowEngineAdapter>(provider => new FaultyEngineAdapter(
+                (IWorkflowEngineAdapter)engine.ImplementationFactory!(provider),
+                provider.GetRequiredService<EngineFaultSwitch>()));
+
             if (ReadyCheckFails)
             {
                 // The readiness of the service is the readiness of its database: a check
@@ -142,12 +158,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         string? tenantId = TenantId,
         string[]? roles = null,
         string[]? scopes = null,
-        string? rolesClaimType = null)
+        string? rolesClaimType = null,
+        string[]? groups = null)
     {
         var client = CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            CreateToken(userId, tenantId, roles, scopes, rolesClaimType));
+            CreateToken(userId, tenantId, roles, scopes, rolesClaimType, groups));
         return client;
     }
 
@@ -163,7 +180,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         string? tenantId = TenantId,
         string[]? roles = null,
         string[]? scopes = null,
-        string? rolesClaimType = null)
+        string? rolesClaimType = null,
+        string[]? groups = null)
     {
         var claims = new List<Claim>();
 
@@ -181,6 +199,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         foreach (var role in roles ?? [])
         {
             claims.Add(new Claim(rolesClaimType ?? "role", role));
+        }
+
+        foreach (var group in groups ?? [])
+        {
+            claims.Add(new Claim("groups", group));
         }
 
         if (scopes is { Length: > 0 })
@@ -210,6 +233,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             aiManager.Reset();
         }
 
+        // The fault of the engine belongs to the test that asked for it.
+        EngineFaults.Reset();
+
         using var connection = new NpgsqlConnection(_connectionString);
         connection.Open();
 
@@ -228,7 +254,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// The rows of a table, for the assertions.
     /// </summary>
     public IReadOnlyList<Dictionary<string, object?>> Query(string sql)
-    {        using var connection = new NpgsqlConnection(_connectionString);
+    {
+        using var connection = new NpgsqlConnection(_connectionString);
         connection.Open();
 
         using var command = connection.CreateCommand();

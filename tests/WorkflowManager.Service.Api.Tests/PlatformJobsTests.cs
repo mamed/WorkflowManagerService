@@ -62,7 +62,13 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         await service.StopAsync(CancellationToken.None);
 
         Assert.Equal(
-            [WorkflowJobNames.OutboxDispatch, WorkflowJobNames.SlaCheck, WorkflowJobNames.ApprovalExpiry],
+            [
+                WorkflowJobNames.OutboxDispatch,
+                WorkflowJobNames.SlaCheck,
+                WorkflowJobNames.ApprovalExpiry,
+                WorkflowJobNames.LogRetention,
+                WorkflowJobNames.EngineSync,
+            ],
             scheduler.ScheduledJobs.ToArray());
     }
 
@@ -81,7 +87,13 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         // The jobs of the platform are scheduled after the failures, and not before.
         Assert.Equal(
-            [WorkflowJobNames.OutboxDispatch, WorkflowJobNames.SlaCheck, WorkflowJobNames.ApprovalExpiry],
+            [
+                WorkflowJobNames.OutboxDispatch,
+                WorkflowJobNames.SlaCheck,
+                WorkflowJobNames.ApprovalExpiry,
+                WorkflowJobNames.LogRetention,
+                WorkflowJobNames.EngineSync,
+            ],
             scheduler.ScheduledJobs.ToArray());
 
         // The pause between two tries grows, so a scheduler that is down is not asked a
@@ -236,7 +248,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
             ScheduledJobs.Add(jobName);
 
-            if (ScheduledJobs.Count == 3)
+            if (ScheduledJobs.Count == 5)
             {
                 _allRegistered.TrySetResult();
             }

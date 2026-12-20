@@ -1,13 +1,13 @@
 using System.Security.Claims;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
-using WorkflowManager.Core.Abstractions;
-using WorkflowManager.Core.Security;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Security;
-using AppSecurity = WorkflowManager.Application.Security;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
 using WorkflowManager.Infrastructure.Security;
 using WorkflowManager.Service.Api.Endpoints;
+using AppSecurity = WorkflowManager.Application.Security;
 
 namespace WorkflowManager.Service.Api.Endpoints;
 

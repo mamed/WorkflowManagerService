@@ -42,10 +42,8 @@ public sealed record ResumeWorkflowResponse(Guid InstanceId, WorkflowStatus Stat
 
 public sealed class ResumeWorkflowHandler(
     IWorkflowRepository repository,
-    IWorkflowEngineAdapter engine,
-    EngineOutcomeReconciler reconciler,
-    IClock clock,
-    IUnitOfWork unitOfWork)
+    EngineDriveCoordinator drives,
+    IClock clock)
     : IRequestHandler<ResumeWorkflowRequest, ResumeWorkflowResponse>
 {
     public async Task<ResumeWorkflowResponse> HandleAsync(
@@ -83,12 +81,14 @@ public sealed class ResumeWorkflowHandler(
         // against another one is refused here, and it never drives a workflow that another
         // request has already moved on.
         await repository.SaveInstanceAsync(instance, cancellationToken);
-        await unitOfWork.FlushAsync(cancellationToken);
 
-        var outcome = await engine.ResumeAsync(instance, request.Signal ?? string.Empty, cancellationToken);
-
-        // The engine decides whether the workflow runs on or ends; the platform follows it.
-        await reconciler.ApplyAsync(instance, outcome, cancellationToken);
+        // The decision of the platform is committed first, and the engine is driven
+        // afterwards: the engine writes its own tables with its own transaction, and a
+        // commit that was refused after the engine ran left the two apart.
+        await drives.DriveAsync(
+            instance,
+            PendingEngineDrive.Resume(request.Signal ?? string.Empty, clock.UtcNow),
+            cancellationToken);
 
         return new ResumeWorkflowResponse(instance.Id, instance.Status);
     }

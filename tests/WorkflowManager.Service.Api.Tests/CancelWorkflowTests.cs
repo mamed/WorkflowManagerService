@@ -126,6 +126,81 @@ public class CancelWorkflowTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("Running", instances[0]["Status"]);
     }
 
+    [PostgresFact]
+    public async Task Cancelling_a_workflow_ends_the_gates_that_wait_for_it()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Start");
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Cancel");
+        await ApiTestData.GrantPermissionAsync("Workflow.Approval.Request");
+        await ApiTestData.GrantPermissionAsync("Workflow.Approval.Decide");
+
+        var instanceId = await StartAnInstanceAsync(client);
+
+        // A gate is raised on the workflow.
+        var raised = await client.PostAsJsonAsync("/api/v1/approvals", new
+        {
+            instanceId,
+            stepKey = "manager-signoff",
+            assignedUserId = "user-1",
+        });
+
+        var raisedBody = await raised.Content.ReadAsStringAsync();
+
+        Assert.True(
+            raised.StatusCode == HttpStatusCode.Created,
+            $"The service answered with {(int)raised.StatusCode}: {raisedBody}");
+
+        var taskId = JsonSerializer.Deserialize<JsonElement>(raisedBody)
+            .GetProperty("approvalTaskId").GetString()!;
+
+        // The gate waits for the workflow.
+        var pending = await client.GetFromJsonAsync<JsonElement>("/api/v1/approvals/pending");
+
+        Assert.Equal(1, pending.GetProperty("totalCount").GetInt32());
+
+        // The workflow is cancelled.
+        var cancelled = await client.PostAsJsonAsync(
+            $"/api/v1/workflow-instances/{instanceId}/cancel",
+            new { reason = "the invoice was paid elsewhere" });
+
+        var cancelledBody = await cancelled.Content.ReadAsStringAsync();
+
+        Assert.True(
+            cancelled.StatusCode == HttpStatusCode.OK,
+            $"The service answered with {(int)cancelled.StatusCode}: {cancelledBody}");
+
+        // The gate is cancelled with it: it is not in the queue of the caller any more.
+        var after = await client.GetFromJsonAsync<JsonElement>("/api/v1/approvals/pending");
+
+        Assert.Equal(0, after.GetProperty("totalCount").GetInt32());
+
+        // And it cannot be decided any more: the workflow it waited for will not run on.
+        var approved = await client.PostAsJsonAsync(
+            $"/api/v1/approvals/{taskId}/approve",
+            new { notes = "signed off" });
+
+        Assert.Equal(HttpStatusCode.Conflict, approved.StatusCode);
+
+        // The row of the gate says so.
+        var tasks = _factory.Query(
+            $"""select "Status" from workflow_mgr.approval_tasks where "Id" = '{taskId}';""");
+
+        Assert.Equal("Cancelled", tasks[0]["Status"]);
+
+        // The end of the gate is reported like every other end: the clients keep a queue
+        // of the gates they may act on, and a gate nobody may act on any more has to
+        // leave it.
+        var messages = _factory.Query(
+            $"""select "MessageType" from workflow_mgr.outbox_messages where "Payload"::text like '%{taskId}%';""");
+
+        Assert.Contains(
+            messages,
+            message => (string)message["MessageType"]! == "ApprovalDecidedEvent");
+    }
+
     /// <summary>
     /// Publishes a definition and starts an instance of it.
     /// </summary>

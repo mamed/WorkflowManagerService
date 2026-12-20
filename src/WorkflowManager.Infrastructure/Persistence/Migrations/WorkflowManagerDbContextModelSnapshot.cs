@@ -271,6 +271,10 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.GroupEntity", b =>
                 {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("GroupId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -284,12 +288,7 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
-                    b.Property<string>("TenantId")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.HasKey("GroupId");
+                    b.HasKey("TenantId", "GroupId");
 
                     b.HasIndex("ParentGroupId");
 
@@ -300,6 +299,10 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.GroupMemberEntity", b =>
                 {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("GroupId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -311,9 +314,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("JoinedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("GroupId", "UserId");
+                    b.HasKey("TenantId", "GroupId", "UserId");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("TenantId", "UserId");
 
                     b.ToTable("group_members", "workflow_mgr");
                 });
@@ -374,6 +377,10 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.UserEntity", b =>
                 {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("UserId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -396,17 +403,12 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("TenantId")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
-                    b.HasKey("UserId");
+                    b.HasKey("TenantId", "UserId");
 
                     b.HasIndex("ExternalSubjectId");
 
@@ -417,6 +419,10 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.UserRoleEntity", b =>
                 {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("UserId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -428,7 +434,7 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("GrantedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("UserId", "RoleId");
+                    b.HasKey("TenantId", "UserId", "RoleId");
 
                     b.ToTable("user_roles", "workflow_mgr");
                 });
@@ -540,6 +546,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("OverdueReportedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("PendingDrive")
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
@@ -598,13 +607,13 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("WorkflowManager.Infrastructure.Persistence.Entities.GroupEntity", null)
                         .WithMany()
-                        .HasForeignKey("GroupId")
+                        .HasForeignKey("TenantId", "GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("WorkflowManager.Infrastructure.Persistence.Entities.UserEntity", null)
                         .WithMany()
-                        .HasForeignKey("UserId")
+                        .HasForeignKey("TenantId", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -613,7 +622,7 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                 {
                     b.HasOne("WorkflowManager.Infrastructure.Persistence.Entities.UserEntity", null)
                         .WithMany()
-                        .HasForeignKey("UserId")
+                        .HasForeignKey("TenantId", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

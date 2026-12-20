@@ -76,6 +76,66 @@ public class JobTenantIsolationTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal((int)BackgroundJobStatus.Scheduled, body.GetProperty("status").GetInt32());
     }
 
+    /// <summary>
+    /// A tenant cancels the job it scheduled, and the job is gone.
+    /// </summary>
+    [PostgresFact]
+    public async Task A_tenant_cancels_its_own_job()
+    {
+        using var owner = _factory.CreateAuthenticatedClient("user-1", "tenant-1");
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage", "tenant-1", "user-1");
+
+        var jobId = await ScheduleAsync(owner, TestJobHandler.Name, "*/15 * * * * *");
+
+        var response = await owner.DeleteAsync($"/api/v1/jobs/{Uri.EscapeDataString(jobId!)}");
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(
+            response.StatusCode == HttpStatusCode.OK,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var answer = JsonSerializer.Deserialize<JsonElement>(body);
+
+        Assert.True(answer.GetProperty("cancelled").GetBoolean());
+        Assert.Equal(jobId, answer.GetProperty("jobId").GetString());
+
+        // The job is gone: the tenant does not see it any more.
+        var status = await owner.GetAsync($"/api/v1/jobs/{Uri.EscapeDataString(jobId!)}");
+
+        var statusBody = JsonSerializer.Deserialize<JsonElement>(await status.Content.ReadAsStringAsync());
+
+        Assert.Equal((int)BackgroundJobStatus.Unknown, statusBody.GetProperty("status").GetInt32());
+    }
+
+    /// <summary>
+    /// The job of another tenant is not cancelled, and the platform does not say that the
+    /// job is there.
+    /// </summary>
+    [PostgresFact]
+    public async Task A_tenant_cannot_cancel_the_job_of_another_tenant()
+    {
+        using var owner = _factory.CreateAuthenticatedClient("user-1", "tenant-1");
+        using var other = _factory.CreateAuthenticatedClient("user-2", "tenant-2");
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage", "tenant-1", "user-1");
+        await ApiTestData.GrantPermissionAsync("Workflow.Job.Manage", "tenant-2", "user-2");
+
+        var jobId = await ScheduleAsync(owner, TestJobHandler.Name, "*/15 * * * * *");
+
+        var response = await other.DeleteAsync($"/api/v1/jobs/{Uri.EscapeDataString(jobId!)}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        // The job of the owner is still there.
+        var status = await owner.GetAsync($"/api/v1/jobs/{Uri.EscapeDataString(jobId!)}");
+
+        var statusBody = JsonSerializer.Deserialize<JsonElement>(await status.Content.ReadAsStringAsync());
+
+        Assert.Equal((int)BackgroundJobStatus.Scheduled, statusBody.GetProperty("status").GetInt32());
+    }
+
     /// <summary>Schedules a recurring job and answers its id.</summary>
     private static async Task<string?> ScheduleAsync(HttpClient client, string jobName, string cronExpression)
     {

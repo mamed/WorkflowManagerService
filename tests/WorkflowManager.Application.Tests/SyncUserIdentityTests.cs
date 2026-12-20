@@ -74,7 +74,7 @@ public class SyncUserIdentityTests
 
         // The group belongs to another tenant: the sync of this tenant does not touch it.
         host.Users.Groups.Add(Group.Create("group-other", "tenant-2", "Other"));
-        host.Users.Memberships.Add(GroupMember.Create("group-other", "user-1", TestHost.Now));
+        host.Users.Memberships.Add(GroupMember.Create("tenant-2", "group-other", "user-1", TestHost.Now));
 
         await SyncAsync(host, groupIds: ["group-1"]);
 
@@ -150,8 +150,85 @@ public class SyncUserIdentityTests
                 CancellationToken.None));
     }
 
+    [Fact]
+    public async Task The_sync_of_another_tenant_does_not_touch_the_roles_of_this_one()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        // The same user id in two tenants, with a role of their own.
+        await SyncAsync(host, tenantId: "tenant-1", roleIds: ["Workflow.Admin"]);
+        await SyncAsync(host, tenantId: "tenant-2", roleIds: ["Workflow.Auditor"]);
+
+        var roles = host.Users.UserRoles;
+
+        Assert.Equal(2, roles.Count);
+
+        // The grant of one tenant says nothing about the other.
+        Assert.Contains(roles, role =>
+            role.TenantId == "tenant-1" && role.RoleId == "Workflow.Admin");
+
+        Assert.Contains(roles, role =>
+            role.TenantId == "tenant-2" && role.RoleId == "Workflow.Auditor");
+    }
+
+    [Fact]
+    public async Task The_sync_of_another_tenant_does_not_take_a_role_away()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        await SyncAsync(host, tenantId: "tenant-1", roleIds: ["Workflow.Admin"]);
+
+        // The other tenant syncs the same user id with no role at all: the role of the
+        // first tenant is still there.
+        await SyncAsync(host, tenantId: "tenant-2", roleIds: []);
+
+        var role = Assert.Single(host.Users.UserRoles, r => r.TenantId == "tenant-1");
+
+        Assert.Equal("Workflow.Admin", role.RoleId);
+    }
+
+    [Fact]
+    public async Task The_sync_of_another_tenant_does_not_touch_the_groups_of_this_one()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        await SyncAsync(host, tenantId: "tenant-1", groupIds: ["admins"]);
+
+        // The same group id in the other tenant is a group of its own.
+        await SyncAsync(host, tenantId: "tenant-2", groupIds: ["admins"]);
+
+        var memberships = host.Users.Memberships;
+
+        Assert.Equal(2, memberships.Count);
+
+        Assert.Contains(memberships, membership =>
+            membership.TenantId == "tenant-1" && membership.GroupId == "admins");
+
+        Assert.Contains(memberships, membership =>
+            membership.TenantId == "tenant-2" && membership.GroupId == "admins");
+    }
+
+    [Fact]
+    public async Task The_user_of_a_tenant_is_the_user_of_that_tenant()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        await SyncAsync(host, tenantId: "tenant-1");
+        await SyncAsync(host, tenantId: "tenant-2");
+
+        // The same user id in two tenants: two rows, one of each.
+        Assert.Equal(2, host.Users.Users.Count);
+        Assert.Contains(host.Users.Users.Keys, key => key.TenantId == "tenant-1");
+        Assert.Contains(host.Users.Users.Keys, key => key.TenantId == "tenant-2");
+    }
+
     private static Task<SyncUserIdentityResponse> SyncAsync(
         TestHost host,
+        string tenantId = "tenant-1",
         IReadOnlyList<string>? groupIds = null,
         IReadOnlyList<string>? roleIds = null) =>
         host.Dispatcher.SendAsync<SyncUserIdentityRequest, SyncUserIdentityResponse>(
@@ -162,7 +239,7 @@ public class SyncUserIdentityTests
                 Username = "fekry",
                 Email = "fekry@example.test",
                 DisplayName = "Fekry",
-                TenantId = "tenant-1",
+                TenantId = tenantId,
                 GroupIds = groupIds ?? [],
                 RoleIds = roleIds ?? [],
             },

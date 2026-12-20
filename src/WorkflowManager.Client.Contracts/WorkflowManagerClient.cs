@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using WorkflowManager.Client.Contracts.AI;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
-using WorkflowManager.Client.Contracts.AI;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Security;
@@ -275,6 +275,20 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         CancellationToken cancellationToken = default) =>
         await SendAsync<GetJobStatusResponse>(
             HttpMethod.Get,
+            $"{ApiRoot}/jobs/{Uri.EscapeDataString(request.JobId)}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// Cancels a background job of the tenant that scheduled it. The job of another
+    /// tenant is not there for the caller, so the request is answered with a
+    /// <c>404</c>.
+    /// </summary>
+    public async Task<CancelJobResponse> CancelJobAsync(
+        CancelJobRequest request,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<CancelJobResponse>(
+            HttpMethod.Delete,
             $"{ApiRoot}/jobs/{Uri.EscapeDataString(request.JobId)}",
             null,
             cancellationToken);

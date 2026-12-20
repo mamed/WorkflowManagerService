@@ -30,6 +30,10 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
         services.TryAddScoped<IWorkflowJobCatalog, WorkflowJobCatalog>();
 
+        // The scope of one item of a batch: a job that writes many items gives every item
+        // a scope of its own, so a write that fails does not stop the items behind it.
+        services.TryAddScoped<IJobItemScopeFactory, JobItemScopeFactory>();
+
         // The rule that says who may schedule a job of the platform: the scheduler of the
         // Infrastructure asks it as well, so the registration is written once and the
         // first one wins.
@@ -43,6 +47,12 @@ public static class ApplicationServiceCollectionExtensions
         // The job that ends the gates that waited for their deadline.
         services.AddScoped<IWorkflowJobHandler, ApprovalExpiryJobHandler>();
         services.AddScoped<EngineOutcomeReconciler>();
+
+        // The job that drives the engine again for the workflows whose drive is still
+        // open, and the coordinator that drives the engine after the decision of the
+        // platform was committed.
+        services.AddScoped<IWorkflowJobHandler, EngineSyncJobHandler>();
+        services.AddScoped<EngineDriveCoordinator>();
 
         // The order in which these are listed is irrelevant: every behavior declares its
         // own Order, and the dispatcher sorts by it.
@@ -83,6 +93,8 @@ public static class ApplicationServiceCollectionExtensions
             ScheduleJobHandler>();
         services.AddScoped<IRequestHandler<GetJobStatusRequest, GetJobStatusResponse>,
             GetJobStatusHandler>();
+        services.AddScoped<IRequestHandler<CancelJobRequest, CancelJobResponse>,
+            CancelJobHandler>();
         services.AddScoped<IRequestHandler<SaveAccessControlListRequest, SaveAccessControlListResponse>,
             SaveAccessControlListHandler>();
         services.AddScoped<IRequestHandler<GetAccessControlScopeChainRequest, GetAccessControlScopeChainResponse>,

@@ -696,6 +696,38 @@ public class WorkflowUseCaseTests
     }
 
     [Fact]
+    public async Task A_key_that_is_already_published_is_a_conflict()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowDefinitionWrite,
+            resourceType: "WorkflowDefinition",
+            resourceId: "invoice-approval");
+
+        AddDefinition(host);
+
+        await Assert.ThrowsAsync<DomainConflictException>(
+            () => host.Dispatcher.SendAsync<CreateWorkflowDefinitionRequest, CreateWorkflowDefinitionResponse>(
+                new CreateWorkflowDefinitionRequest
+                {
+                    Key = "invoice-approval",
+                    Name = "Invoice Approval",
+                    DefinitionPayload = "{}",
+                    TenantId = "tenant-1",
+                },
+                CancellationToken.None));
+
+        // Nothing was published: the key belongs to the definition that is there.
+        Assert.Single(host.Workflows.Definitions);
+    }
+
+    [Fact]
     public async Task Updating_a_definition_publishes_a_new_version_and_deactivates_the_old_one()
     {
         using var host = new TestHost();
@@ -728,5 +760,122 @@ public class WorkflowUseCaseTests
         Assert.Equal("invoice-approval", response.Definition.Key);
         Assert.False(definition.IsActive);
         Assert.Equal(2, host.Workflows.Definitions.Count);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_workflow_ends_the_gates_that_wait_for_it()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var instance = WorkflowInstance.Create(
+            definition,
+            "user-1",
+            "corr-1",
+            null,
+            null,
+            TestHost.Now);
+
+        instance.Start(TestHost.Now);
+
+        var task = ApprovalTask.Request(
+            instance.Id,
+            "signoff",
+            "user-2",
+            null,
+            TestHost.Now,
+            expiresAtUtc: null);
+
+        instance.RequestApproval(task, TestHost.Now);
+
+        host.Workflows.Instances[instance.Id] = instance;
+        host.Approvals.Tasks[task.Id] = task;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowInstanceCancel,
+            resourceId: instance.Id.ToString());
+
+        await host.Dispatcher.SendAsync<CancelWorkflowRequest, CancelWorkflowResponse>(
+            new CancelWorkflowRequest
+            {
+                InstanceId = instance.Id,
+                Reason = "The invoice was withdrawn.",
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        // The workflow is cancelled...
+        Assert.Equal(WorkflowStatus.Cancelled, host.Workflows.Instances[instance.Id].Status);
+
+        // ...and the gate that waited for it is cancelled with it: a gate that waits for
+        // a workflow that will not run on is a gate nobody may act on any more.
+        Assert.Equal(ApprovalStatus.Cancelled, host.Approvals.Tasks[task.Id].Status);
+        Assert.Equal("The invoice was withdrawn.", host.Approvals.Tasks[task.Id].DecisionNotes);
+        // The end of the gate is reported like every other end: the clients keep a queue
+        // of the gates they may act on, and a gate nobody may act on any more has to
+        // leave it.
+        var reported = Assert.Single(
+            host.Outbox.Messages,
+            message => message.MessageType == nameof(ApprovalDecidedEvent));
+
+        Assert.Contains(task.Id.ToString(), reported.Payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_workflow_leaves_the_gates_that_are_already_decided_alone()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        AllowAll(host);
+        var definition = AddDefinition(host);
+
+        var instance = WorkflowInstance.Create(
+            definition,
+            "user-1",
+            "corr-1",
+            null,
+            null,
+            TestHost.Now);
+
+        instance.Start(TestHost.Now);
+
+        var task = ApprovalTask.Request(
+            instance.Id,
+            "signoff",
+            "user-2",
+            null,
+            TestHost.Now,
+            expiresAtUtc: null);
+
+        task.Approve("user-2", "Signed off.", TestHost.Now, "tenant-1", "corr-1");
+
+        host.Workflows.Instances[instance.Id] = instance;
+        host.Approvals.Tasks[task.Id] = task;
+
+        AclTestData.Grant(
+            host.Acls,
+            "tenant-1",
+            "user-1",
+            SubjectType.User,
+            PermissionKey.WorkflowInstanceCancel,
+            resourceId: instance.Id.ToString());
+
+        await host.Dispatcher.SendAsync<CancelWorkflowRequest, CancelWorkflowResponse>(
+            new CancelWorkflowRequest
+            {
+                InstanceId = instance.Id,
+                TenantId = "tenant-1",
+            },
+            CancellationToken.None);
+
+        // The gate was decided before the cancellation: the decision stands.
+        Assert.Equal(ApprovalStatus.Approved, host.Approvals.Tasks[task.Id].Status);
+        Assert.Equal("Signed off.", host.Approvals.Tasks[task.Id].DecisionNotes);
     }
 }

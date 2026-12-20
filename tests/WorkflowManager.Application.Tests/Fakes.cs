@@ -141,6 +141,24 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
         Instances[instance.Id] = instance;
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// The workflows whose drive of the engine is still open.
+    /// </summary>
+    public Task<IReadOnlyList<WorkflowInstance>> ListWithPendingDriveAsync(
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        PendingDriveBatchSize = batchSize;
+
+        return Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
+            .Where(instance => instance.PendingDrive is not null)
+            .Take(batchSize)
+            .ToArray());
+    }
+
+    /// <summary>The batch size the last list of the open drives was read with.</summary>
+    public int PendingDriveBatchSize { get; private set; }
 }
 
 public sealed class FakeCheckpointRepository : ICheckpointRepository
@@ -230,6 +248,14 @@ public sealed class FakeApprovalRepository : IApprovalRepository
         InstanceTenants.TryGetValue(task.InstanceId, out var owner) &&
         string.Equals(owner, tenantId, StringComparison.Ordinal);
 
+    public Task<IReadOnlyList<ApprovalTask>> ListPendingByInstanceAsync(
+        string tenantId,
+        Guid instanceId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ApprovalTask>>(Tasks.Values
+            .Where(task => task.InstanceId == instanceId && task.Status == ApprovalStatus.Pending)
+            .ToArray());
+
     public Task<IReadOnlyList<ApprovalTask>> ListExpiredAsync(
         DateTimeOffset now,
         int batchSize,
@@ -270,6 +296,12 @@ public sealed class FakeAclRepository : IAclRepository
 {
     public List<AccessControlList> Lists { get; } = [];
 
+    /// <summary>
+    /// The lists of the parents of the resource. They come after the lists of the
+    /// resource itself, the way the chain of the repository is ordered.
+    /// </summary>
+    public List<AccessControlList> ParentLists { get; } = [];
+
     public Task<AccessControlList?> GetAsync(Guid aclId, CancellationToken cancellationToken) =>
         Task.FromResult(Lists.FirstOrDefault(list => list.Id == aclId));
 
@@ -308,6 +340,8 @@ public sealed class FakeAclRepository : IAclRepository
             .OrderByDescending(list => list.Scope)
             .ToList();
 
+        chain.AddRange(ParentLists);
+
         chain.AddRange(Lists.Where(list =>
             list.Scope == ResourceScope.Tenant &&
             string.Equals(list.TenantId, tenantId, StringComparison.Ordinal)));
@@ -335,7 +369,11 @@ public sealed class FakeAclRepository : IAclRepository
 
 public sealed class FakeUserGroupRepository : IUserGroupRepository
 {
-    public Dictionary<string, User> Users { get; } = [];
+    /// <summary>
+    /// The users of the platform, keyed by the tenant and the user: the same user id may
+    /// exist in more than one tenant, and the user of another tenant is not this one.
+    /// </summary>
+    public Dictionary<(string TenantId, string UserId), User> Users { get; } = [];
 
     public List<Group> Groups { get; } = [];
 
@@ -343,8 +381,8 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
 
     public List<UserRole> UserRoles { get; } = [];
 
-    public Task<User?> GetUserAsync(string userId, CancellationToken cancellationToken) =>
-        Task.FromResult(Users.GetValueOrDefault(userId));
+    public Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users.GetValueOrDefault((tenantId, userId)));
 
     public Task<IReadOnlyList<Group>> ListGroupsAsync(string tenantId, CancellationToken cancellationToken)
     {
@@ -376,18 +414,21 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
             .Count(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)));
 
     /// <summary>
-    /// A membership carries no tenant of its own: the group it belongs to carries it.
+    /// The memberships of one tenant: the one of another tenant is not read here.
     /// </summary>
     public Task<IReadOnlyList<GroupMember>> ListMembershipsAsync(string tenantId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<GroupMember>>(Memberships
-            .Where(membership => Groups.Any(group =>
-                string.Equals(group.GroupId, membership.GroupId, StringComparison.Ordinal) &&
-                string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)))
+            .Where(membership => string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal))
             .ToArray());
 
-    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(string userId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
-            .Where(role => string.Equals(role.UserId, userId, StringComparison.Ordinal))
+            .Where(role =>
+                string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
+                string.Equals(role.UserId, userId, StringComparison.Ordinal))
             .ToArray());
 
     public Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
@@ -399,7 +440,7 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
 
     public Task SaveUserAsync(User user, CancellationToken cancellationToken)
     {
-        Users[user.UserId] = user;
+        Users[(user.TenantId, user.UserId)] = user;
         return Task.CompletedTask;
     }
 
@@ -424,23 +465,19 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     {
         var wanted = new HashSet<string>(groupIds, StringComparer.Ordinal);
 
-        var ofTenant = Groups
-            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
-            .Select(group => group.GroupId)
-            .ToHashSet(StringComparer.Ordinal);
-
         Memberships.RemoveAll(membership =>
+            string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
-            ofTenant.Contains(membership.GroupId) &&
             !wanted.Contains(membership.GroupId));
 
         foreach (var groupId in wanted)
         {
             if (!Memberships.Any(membership =>
+                    string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
                     string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
                     string.Equals(membership.GroupId, groupId, StringComparison.Ordinal)))
             {
-                Memberships.Add(GroupMember.Create(groupId, userId, joinedAtUtc));
+                Memberships.Add(GroupMember.Create(tenantId, groupId, userId, joinedAtUtc));
             }
         }
 
@@ -448,6 +485,7 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     }
 
     public Task ReplaceUserRolesAsync(
+        string tenantId,
         string userId,
         IReadOnlyCollection<string> roleIds,
         DateTimeOffset grantedAtUtc,
@@ -456,16 +494,18 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
         var wanted = new HashSet<string>(roleIds, StringComparer.Ordinal);
 
         UserRoles.RemoveAll(role =>
+            string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
             !wanted.Contains(role.RoleId));
 
         foreach (var roleId in wanted)
         {
             if (!UserRoles.Any(role =>
+                    string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
                     string.Equals(role.UserId, userId, StringComparison.Ordinal) &&
                     string.Equals(role.RoleId, roleId, StringComparison.Ordinal)))
             {
-                UserRoles.Add(UserRole.Create(userId, roleId, grantedAtUtc));
+                UserRoles.Add(UserRole.Create(tenantId, userId, roleId, grantedAtUtc));
             }
         }
 
@@ -483,6 +523,37 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
     /// <summary>The outcome of a resume. It differs from the outcome of an advance when
     /// the engine faults on one of them and not on the other.</summary>
     public EngineOutcome? ResumeOutcome { get; set; }
+
+    /// <summary>
+    /// The state of the engine's workflow, as the platform reads it.
+    /// </summary>
+    public EngineState? State { get; set; } = new(
+        EngineExecutionStatus.Running,
+        new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+
+    /// <summary>The engine does not run what the platform asks for when this is set.</summary>
+    public bool DriveFails { get; set; }
+
+    /// <summary>
+    /// How many commits the platform had made when it drove the engine.
+    /// </summary>
+    /// <remarks>
+    /// The platform commits its decision first and drives the engine afterwards, so the
+    /// count tells the order of the two apart.
+    /// </remarks>
+    public Func<int>? CommitCount { get; set; }
+
+    /// <summary>The commits the platform had made at every drive of the engine.</summary>
+    public List<int> CommitsAtDrive { get; } = [];
+
+    /// <summary>Records the commits the platform had made when it drove the engine.</summary>
+    private void Note()
+    {
+        if (CommitCount is not null)
+        {
+            CommitsAtDrive.Add(CommitCount());
+        }
+    }
 
     public Task<string> StartAsync(
         WorkflowDefinition definition,
@@ -504,19 +575,37 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
     {
         Calls.Add($"advance:{instance.Id}:{stepKey}");
         Contexts.Add(context);
+        Note();
+
+        if (DriveFails)
+        {
+            throw new InvalidOperationException("The engine refused to run the step.");
+        }
+
+        Move();
+
         return Task.FromResult(Outcome);
     }
 
     public Task<EngineOutcome> ResumeAsync(WorkflowInstance instance, string signal, CancellationToken cancellationToken)
     {
         Calls.Add($"resume:{instance.Id}:{signal}");
+        Note();
+
+        if (DriveFails)
+        {
+            throw new InvalidOperationException("The engine refused to continue the workflow.");
+        }
+
+        Move();
+
         return Task.FromResult(ResumeOutcome ?? Outcome);
     }
 
     /// <summary>The engine cannot stop its workflow when this is set.</summary>
     public bool CancelFails { get; set; }
 
-    public Task CancelAsync(
+    public Task<bool> CancelAsync(
         WorkflowInstance instance,
         string? reason,
         CancellationToken cancellationToken)
@@ -526,8 +615,33 @@ public sealed class FakeWorkflowEngineAdapter : IWorkflowEngineAdapter
         Calls.Add(CancelFails
             ? $"cancel-failed:{instance.Id}:{reason}"
             : $"cancel:{instance.Id}:{reason}");
+        Note();
 
-        return Task.CompletedTask;
+        if (!CancelFails)
+        {
+            Move();
+        }
+
+        return Task.FromResult(!CancelFails);
+    }
+
+    public Task<EngineState?> GetStateAsync(
+        WorkflowInstance instance,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(State);
+
+    /// <summary>
+    /// The engine's workflow was written: its moment moves on, so the platform tells a
+    /// drive that never happened from a drive whose outcome was never written.
+    /// </summary>
+    private void Move()
+    {
+        if (State is null)
+        {
+            return;
+        }
+
+        State = State with { UpdatedAtUtc = State.UpdatedAtUtc?.AddMinutes(1) };
     }
 }
 
@@ -697,8 +811,54 @@ public sealed class FakeOutboxWriter : IOutboxWriter
 /// <summary>
 /// The unit of work of a test does not have to commit anything.
 /// </summary>
+/// <summary>
+/// The state the commit of a round shares.
+/// </summary>
+/// <remarks>
+/// The seed is shared by every scope of the round: the failure belongs to the round and
+/// not to a scope. The scope of a commit keeps the failure of a write that failed: a store
+/// that is left in a broken state fails every write behind it, and that is the failure the
+/// seed lets a test reproduce.
+/// </remarks>
+public sealed class FakeCommitSeed
+{
+    private Exception? _nextFailure;
+    private int _commits;
+    private int _failedCommits;
+
+    /// <summary>The failure the next commit of the round reports.</summary>
+    public void Seed(Exception failure) => _nextFailure = failure;
+
+    /// <summary>The failure of the next commit, if there is one.</summary>
+    public Exception? Take() => Interlocked.Exchange(ref _nextFailure, null);
+
+    /// <summary>The commits of the round that went through.</summary>
+    public int Commits => Volatile.Read(ref _commits);
+
+    /// <summary>The commits of the round that failed.</summary>
+    public int FailedCommits => Volatile.Read(ref _failedCommits);
+
+    /// <summary>Records a commit of the round.</summary>
+    public void Record(bool failed)
+    {
+        if (failed)
+        {
+            Interlocked.Increment(ref _failedCommits);
+        }
+        else
+        {
+            Interlocked.Increment(ref _commits);
+        }
+    }
+}
+
 public sealed class FakeUnitOfWork : IUnitOfWork
 {
+    private readonly FakeCommitSeed _seed;
+    private Exception? _poison;
+
+    public FakeUnitOfWork(FakeCommitSeed? seed = null) => _seed = seed ?? new FakeCommitSeed();
+
     public int Commits { get; private set; }
 
     public int Flushes { get; private set; }
@@ -711,6 +871,21 @@ public sealed class FakeUnitOfWork : IUnitOfWork
     public Task CommitAsync(CancellationToken cancellationToken)
     {
         Commits++;
+
+        // The store of this scope is in a broken state: every write behind the one that
+        // failed fails with it.
+        var failure = _poison ?? _seed.Take();
+
+        if (failure is not null)
+        {
+            _poison = failure;
+            _seed.Record(failed: true);
+
+            throw failure;
+        }
+
+        _seed.Record(failed: false);
+
         return Task.CompletedTask;
     }
 

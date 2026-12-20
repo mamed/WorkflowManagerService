@@ -133,12 +133,38 @@ public sealed class ApprovalTask : AggregateRoot
         string correlationId) =>
         Decide(ApprovalStatus.Rejected, decidedByUserId, notes, decidedAtUtc, tenantId, correlationId);
 
-    public void Cancel(string? reason)
+    /// <summary>
+    /// Ends the gate because the workflow it waits for will not run on.
+    /// </summary>
+    /// <param name="reason">Why the gate ended.</param>
+    /// <param name="cancelledAtUtc">When the gate ended.</param>
+    /// <param name="tenantId">
+    /// The tenant of the workflow the gate belongs to. A gate carries no tenant of its own,
+    /// so the caller passes the one of the workflow - otherwise the event of the decision
+    /// says nothing about who it belongs to.
+    /// </param>
+    /// <param name="correlationId">The correlation of the run the gate belongs to.</param>
+    /// <remarks>
+    /// The end of the gate is reported like every other end: the clients keep a queue of
+    /// the gates they may act on, and a gate nobody may act on any more has to leave it.
+    /// </remarks>
+    public void Cancel(string? reason, DateTimeOffset cancelledAtUtc, string tenantId, string correlationId)
     {
         EnsurePending();
         Status = ApprovalStatus.Cancelled;
         DecisionNotes = reason?.Trim();
-        DecidedAtUtc = null;
+        DecidedAtUtc = cancelledAtUtc;
+
+        Raise(new ApprovalDecidedEvent
+        {
+            OccurredAtUtc = cancelledAtUtc,
+            TenantId = tenantId,
+            CorrelationId = correlationId,
+            InstanceId = InstanceId,
+            ApprovalTaskId = Id,
+            Status = Status,
+            DecidedByUserId = string.Empty,
+        });
     }
 
     /// <summary>
