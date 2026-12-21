@@ -104,32 +104,41 @@ public sealed class SensitiveDataRedactionPolicy : IDestructuringPolicy
             return false;
         }
 
-        switch (value)
+        _depth++;
+
+        try
         {
-            case IDictionary dictionary:
-                result = RedactDictionary(dictionary, propertyValueFactory);
-                return true;
+            switch (value)
+            {
+                case IDictionary dictionary:
+                    result = RedactDictionary(dictionary, propertyValueFactory);
+                    return true;
 
-            case IEnumerable enumerable:
-                // A list of values: every value of it is masked on its own.
-                result = RedactSequence(enumerable, propertyValueFactory);
-                return true;
+                case IEnumerable enumerable:
+                    // A list of values: every value of it is masked on its own.
+                    result = RedactSequence(enumerable, propertyValueFactory);
+                    return true;
 
-            default:
-                if (value.GetType().IsValueType)
-                {
-                    return false;
-                }
+                default:
+                    if (value.GetType().IsValueType)
+                    {
+                        return false;
+                    }
 
-                var properties = RedactObject(value, propertyValueFactory);
+                    var properties = RedactObject(value, propertyValueFactory);
 
-                if (properties is null)
-                {
-                    return false;
-                }
+                    if (properties is null)
+                    {
+                        return false;
+                    }
 
-                result = properties;
-                return true;
+                    result = properties;
+                    return true;
+            }
+        }
+        finally
+        {
+            _depth--;
         }
     }
 
@@ -186,37 +195,28 @@ public sealed class SensitiveDataRedactionPolicy : IDestructuringPolicy
 
         var entries = new List<LogEventProperty>();
 
-        _depth++;
-
-        try
+        foreach (var property in properties)
         {
-            foreach (var property in properties)
+            object? propertyValue;
+
+            try
             {
-                object? propertyValue;
-
-                try
-                {
-                    propertyValue = property.GetValue(value);
-                }
-                catch (Exception)
-                {
-                    // A property that throws is not worth a log line: the payload is
-                    // masked as a whole.
-                    propertyValue = LogRedaction.Masked;
-                }
-
-                var masked = LogRedaction.IsSensitive(property.Name)
-                    ? LogRedaction.Masked
-                    : propertyValue;
-
-                entries.Add(new LogEventProperty(
-                    property.Name,
-                    propertyValueFactory.CreatePropertyValue(masked, true)));
+                propertyValue = property.GetValue(value);
             }
-        }
-        finally
-        {
-            _depth--;
+            catch (Exception)
+            {
+                // A property that throws is not worth a log line: the payload is
+                // masked as a whole.
+                propertyValue = LogRedaction.Masked;
+            }
+
+            var masked = LogRedaction.IsSensitive(property.Name)
+                ? LogRedaction.Masked
+                : propertyValue;
+
+            entries.Add(new LogEventProperty(
+                property.Name,
+                propertyValueFactory.CreatePropertyValue(masked, true)));
         }
 
         return new StructureValue(entries);
@@ -264,9 +264,15 @@ public sealed class SensitivePropertyEnricher : ILogEventEnricher
 
             DictionaryValue dictionary => new DictionaryValue(
                 dictionary.Elements
-                    .Select(element => new KeyValuePair<ScalarValue, LogEventPropertyValue>(
-                        element.Key,
-                        Mask(element.Value)))
+                    .Select(element =>
+                    {
+                        var key = element.Key.Value?.ToString() ?? string.Empty;
+                        var maskedValue = LogRedaction.IsSensitive(key)
+                            ? new ScalarValue(LogRedaction.Masked)
+                            : Mask(element.Value);
+
+                        return new KeyValuePair<ScalarValue, LogEventPropertyValue>(element.Key, maskedValue);
+                    })
                     .ToArray()),
 
             SequenceValue sequence => new SequenceValue(

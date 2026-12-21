@@ -97,6 +97,23 @@ public class LogRetentionJobTests
         Assert.Equal("the table is not there", failure.Message);
     }
 
+    [Fact]
+    public async Task A_window_above_the_maximum_is_clamped()
+    {
+        var store = new FakeDiagnosticLogStore();
+
+        var handler = new LogRetentionJobHandler(
+            store,
+            new FakeClock(Now),
+            NullLogger<LogRetentionJobHandler>.Instance);
+
+        await handler.ExecuteAsync(
+            new Dictionary<string, string?> { ["retentionDays"] = "999999999" },
+            CancellationToken.None);
+
+        Assert.Equal(Now.AddDays(-LogRetentionJobHandler.MaxRetentionDays).UtcDateTime, store.Cutoff);
+    }
+
     /// <summary>
     /// The store of the logs, with the cutoff it was asked for.
     /// </summary>

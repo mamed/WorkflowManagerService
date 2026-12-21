@@ -98,20 +98,7 @@ public static class WorkflowDefinitionEndpoints
 
             return Results.Ok(new PagedResult<WorkflowDefinitionDto>
             {
-                Items = response.Items
-                    .Select(definition => new WorkflowDefinitionDto
-                    {
-                        Id = definition.Id,
-                        Key = definition.Key,
-                        Version = definition.Version,
-                        Name = definition.Name,
-                        Description = definition.Description,
-                        IsActive = definition.IsActive,
-                        ServiceLevelMinutes = definition.ServiceLevelMinutes,
-                        TenantId = definition.TenantId,
-                        CreatedAtUtc = definition.CreatedAtUtc,
-                    })
-                    .ToArray(),
+                Items = response.Items.Select(ToDto).ToArray(),
                 PageNumber = response.PageNumber,
                 PageSize = response.PageSize,
                 TotalCount = response.TotalCount,

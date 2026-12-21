@@ -152,12 +152,13 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         CancellationToken cancellationToken)
     {
         // The workflows whose drive of the engine is still open: the platform committed
-        // its decision and the engine did not do what it was asked for. The oldest drive
-        // comes first: a workflow that waits the longest is the one that waits the most.
+        // its decision and the engine did not do what it was asked for. Ordered by the
+        // drive's request time so the oldest drive is always processed first.
         var entities = await context.WorkflowInstances
             .AsNoTracking()
             .Where(instance => instance.PendingDrive != null)
-            .OrderBy(instance => instance.CreatedAtUtc)
+            .OrderBy(instance => instance.PendingDriveRequestedAtUtc)
+            .ThenBy(instance => instance.Id)
             .Take(batchSize)
             .ToListAsync(cancellationToken);
 

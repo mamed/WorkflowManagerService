@@ -104,6 +104,22 @@ public sealed class WorkflowInstance : AggregateRoot
     {
         ArgumentNullException.ThrowIfNull(drive);
 
+        if (PendingDrive is not null && drive.Action != EngineDriveAction.Stop)
+        {
+            throw new WorkflowTransitionException(
+                $"Workflow instance {Id} already has an open {PendingDrive.Action} drive and cannot record {drive.Action}.");
+        }
+
+        PendingDrive = drive;
+    }
+
+    /// <summary>
+    /// Refreshes the open drive of the engine when the reconciliation job retries it.
+    /// </summary>
+    public void RefreshPendingDrive(PendingEngineDrive drive)
+    {
+        ArgumentNullException.ThrowIfNull(drive);
+
         PendingDrive = drive;
     }
 

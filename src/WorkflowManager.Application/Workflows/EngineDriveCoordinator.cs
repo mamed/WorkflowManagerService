@@ -40,9 +40,16 @@ public sealed class EngineDriveCoordinator(
     /// platform committed, and the workflow of the engine catches up.
     /// </remarks>
     /// <returns>Whether the engine did what the platform asked for.</returns>
-    public async Task<bool> DriveAsync(
+    public Task<bool> DriveAsync(
         WorkflowInstance instance,
         PendingEngineDrive drive,
+        CancellationToken cancellationToken) =>
+        DriveCoreAsync(instance, drive, isRepair: false, cancellationToken);
+
+    private async Task<bool> DriveCoreAsync(
+        WorkflowInstance instance,
+        PendingEngineDrive drive,
+        bool isRepair,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(instance);
@@ -54,7 +61,14 @@ public sealed class EngineDriveCoordinator(
 
         var pending = drive.WithEngineState(state?.UpdatedAtUtc);
 
-        instance.RecordPendingDrive(pending);
+        if (isRepair)
+        {
+            instance.RefreshPendingDrive(pending);
+        }
+        else
+        {
+            instance.RecordPendingDrive(pending);
+        }
 
         // The row is written before the engine is driven: a request that lost the race
         // against another one is refused here, and it never drives a workflow that another
@@ -176,7 +190,7 @@ public sealed class EngineDriveCoordinator(
         }
 
         // The engine did not do what the platform asked for: it is driven again.
-        return await DriveAsync(instance, drive, cancellationToken);
+        return await DriveCoreAsync(instance, drive, isRepair: true, cancellationToken);
     }
 
     /// <summary>

@@ -72,6 +72,12 @@ public sealed class WorkflowInstanceEntity
     /// column carries it.
     /// </summary>
     public string? PendingDrive { get; set; }
+
+    /// <summary>
+    /// When the open drive was requested, indexed for oldest-drive-first polling without
+    /// scanning the JSONB column.
+    /// </summary>
+    public DateTimeOffset? PendingDriveRequestedAtUtc { get; set; }
 }
 
 public sealed class CheckpointEntity
