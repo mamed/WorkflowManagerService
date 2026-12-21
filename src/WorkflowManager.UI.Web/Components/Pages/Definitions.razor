@@ -139,7 +139,7 @@
     {
         try
         {
-            var page = await Client.ListDefinitionsAsync(string.Empty);
+            var page = await Client.ListDefinitionsAsync();
             _definitions = page.Items;
         }
         catch (Exception failure)

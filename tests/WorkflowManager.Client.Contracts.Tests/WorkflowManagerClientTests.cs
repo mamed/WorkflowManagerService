@@ -143,10 +143,10 @@ public class WorkflowManagerClientTests
 
         var client = CreateClient(HttpStatusCode.OK, body, out var handler);
 
-        await client.ListDefinitionsAsync("tenant 1", new PageRequest { PageNumber = 2, PageSize = 25 });
+        await client.ListDefinitionsAsync(new PageRequest { PageNumber = 2, PageSize = 25 });
 
         var uri = handler.Request!.RequestUri!.AbsoluteUri;
-        Assert.Contains("tenantId=tenant%201", uri, StringComparison.Ordinal);
+        Assert.DoesNotContain("tenantId=", uri, StringComparison.Ordinal);
         Assert.Contains("pageNumber=2", uri, StringComparison.Ordinal);
         Assert.Contains("pageSize=25", uri, StringComparison.Ordinal);
     }
@@ -234,11 +234,11 @@ public class WorkflowManagerClientTests
 
         var client = CreateClient(HttpStatusCode.OK, body, out var handler);
 
-        // A url that already carries a query continues it.
-        await client.ListDefinitionsAsync("tenant-1", new PageRequest { PageNumber = 2, PageSize = 10 });
+        // A url that does not carry a query starts one.
+        await client.ListDefinitionsAsync(new PageRequest { PageNumber = 2, PageSize = 10 });
 
         Assert.Equal(
-            "https://workflow.example.test/api/v1/workflow-definitions?tenantId=tenant-1&pageNumber=2&pageSize=10",
+            "https://workflow.example.test/api/v1/workflow-definitions?pageNumber=2&pageSize=10",
             handler.Request!.RequestUri!.AbsoluteUri);
 
         await client.ListByCorrelationAsync("corr-1", new PageRequest { PageNumber = 3, PageSize = 20 });

@@ -56,6 +56,7 @@ internal static class WorkflowMappings
             OverdueReportedAtUtc = instance.OverdueReportedAtUtc,
             RowVersion = instance.RowVersion,
             PendingDrive = instance.PendingDrive.ToColumn(),
+            PendingDriveRequestedAtUtc = instance.PendingDrive?.RequestedAtUtc,
         };
 
     public static WorkflowInstance ToDomain(this WorkflowInstanceEntity entity) =>

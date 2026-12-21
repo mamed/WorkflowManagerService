@@ -56,6 +56,16 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             cancellationToken);
 
     public async Task<PagedResult<WorkflowDefinitionDto>> ListDefinitionsAsync(
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<PagedResult<WorkflowDefinitionDto>>(
+            HttpMethod.Get,
+            $"{ApiRoot}/workflow-definitions{BuildPageQuery(page)}",
+            null,
+            cancellationToken);
+
+    [Obsolete("Use ListDefinitionsAsync(PageRequest?, CancellationToken); the server derives the tenant from the bearer token.")]
+    public async Task<PagedResult<WorkflowDefinitionDto>> ListDefinitionsAsync(
         string tenantId,
         PageRequest? page = null,
         CancellationToken cancellationToken = default) =>

@@ -14,24 +14,46 @@ namespace WorkflowManager.Infrastructure.Observability;
 /// </remarks>
 public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connection) : IDiagnosticLogStore
 {
+    /// <summary>How many expired rows are removed per batch.</summary>
+    public const int DefaultBatchSize = 5000;
+
     public async Task<int> RemoveOlderThanAsync(DateTime cutoffUtc, CancellationToken cancellationToken)
     {
         await using var database = new NpgsqlConnection(connection.ConnectionString);
 
         await database.OpenAsync(cancellationToken);
 
-        await using var command = database.CreateCommand();
+        var totalRemoved = 0;
 
-        // The moment of the event is the column the sink writes, and it is the one the
-        // retention is measured by: a log that is too old to keep is one that was written
-        // before the cutoff.
-        command.CommandText = $"""
-            DELETE FROM {DiagnosticLogTable.QualifiedName}
-            WHERE "timestamp" < @cutoff;
-            """;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
 
-        command.Parameters.AddWithValue("cutoff", cutoffUtc);
+            await using var command = database.CreateCommand();
 
-        return await command.ExecuteNonQueryAsync(cancellationToken);
+            // Delete in bounded batches using ctid (the table has no primary key) so large
+            // backlogs do not hold long-lived row locks or spike WAL growth.
+            command.CommandText = $"""
+                DELETE FROM {DiagnosticLogTable.QualifiedName}
+                WHERE ctid IN (
+                    SELECT ctid FROM {DiagnosticLogTable.QualifiedName}
+                    WHERE "timestamp" < @cutoff
+                    LIMIT @batchSize
+                );
+                """;
+
+            command.Parameters.AddWithValue("cutoff", cutoffUtc);
+            command.Parameters.AddWithValue("batchSize", DefaultBatchSize);
+
+            var removed = await command.ExecuteNonQueryAsync(cancellationToken);
+            totalRemoved += removed;
+
+            if (removed < DefaultBatchSize)
+            {
+                break;
+            }
+        }
+
+        return totalRemoved;
     }
 }

@@ -94,4 +94,38 @@ public class PendingEngineDriveTests
 
         Assert.Equal(drive, instance.PendingDrive);
     }
+
+    [Fact]
+    public void A_conflicting_drive_cannot_silently_overwrite_an_open_drive()
+    {
+        var instance = RunningInstance();
+        instance.RecordPendingDrive(PendingEngineDrive.Resume("approved", Now));
+
+        Assert.Throws<WorkflowTransitionException>(() =>
+            instance.RecordPendingDrive(PendingEngineDrive.AdvanceTo("next", new Dictionary<string, string?>(), Now)));
+    }
+
+    [Fact]
+    public void A_stop_drive_may_supersede_an_open_drive()
+    {
+        var instance = RunningInstance();
+        instance.RecordPendingDrive(PendingEngineDrive.Resume("approved", Now));
+
+        instance.RecordPendingDrive(PendingEngineDrive.Stop("cancelled", Now.AddSeconds(5)));
+
+        Assert.Equal(EngineDriveAction.Stop, instance.PendingDrive!.Action);
+    }
+
+    [Fact]
+    public void Refreshing_an_open_drive_replaces_it_for_retry()
+    {
+        var instance = RunningInstance();
+        var original = PendingEngineDrive.Resume("approved", Now);
+        instance.RecordPendingDrive(original);
+
+        var refreshed = original.WithEngineState(Now.AddMinutes(-1));
+        instance.RefreshPendingDrive(refreshed);
+
+        Assert.Equal(refreshed, instance.PendingDrive);
+    }
 }

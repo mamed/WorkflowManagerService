@@ -262,10 +262,10 @@ public class ApprovalExpiryJobTests
         Assert.Single(failure.InnerExceptions);
         Assert.IsType<WorkflowConcurrencyException>(failure.InnerExceptions[0]);
 
-        // ...and the gate behind it is expired all the same: the write of one gate does
-        // not leave the store behind it in a broken state.
+        // ...and the gate behind it is expired all the same: EngineDriveCoordinator commits
+        // once with the open drive before cancelling the engine, and once after clearing it.
         Assert.Equal(1, host.Seed.FailedCommits);
-        Assert.Equal(1, host.Seed.Commits);
+        Assert.Equal(2, host.Seed.Commits);
 
         Assert.Equal(ApprovalStatus.Expired, host.Approvals.Tasks[second.Task.Id].Status);
         Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[second.Instance.Id].Status);
@@ -287,6 +287,41 @@ public class ApprovalExpiryJobTests
             CancellationToken.None);
 
         Assert.Equal(ApprovalExpiryJobHandler.MaxBatchSize, host.Approvals.LastBatchSize);
+    }
+
+    [Fact]
+    public async Task A_cancel_failure_leaves_the_stop_drive_open_without_failing_the_round()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        var definition = WorkflowDefinition.Create(
+            "invoice-approval",
+            1,
+            "Invoice Approval",
+            "Two-step approval",
+            "{}",
+            "tenant-1",
+            Now);
+
+        host.Workflows.Definitions[definition.Id] = definition;
+        var (instance, task) = Gate(definition, "cancel-fails");
+        host.Workflows.Instances[instance.Id] = instance;
+        host.Approvals.Tasks[task.Id] = task;
+
+        host.Engine.CancelFails = true;
+
+        var handler = new ApprovalExpiryJobHandler(
+            host.Approvals,
+            host.Get<IJobItemScopeFactory>(),
+            new LateClock());
+
+        await handler.ExecuteAsync(new Dictionary<string, string?>(), CancellationToken.None);
+
+        Assert.Equal(ApprovalStatus.Expired, host.Approvals.Tasks[task.Id].Status);
+        Assert.Equal(WorkflowStatus.Failed, host.Workflows.Instances[instance.Id].Status);
+        var drive = Assert.IsType<PendingEngineDrive>(host.Workflows.Instances[instance.Id].PendingDrive);
+        Assert.Equal(EngineDriveAction.Stop, drive.Action);
     }
 
     private static (WorkflowInstance Instance, ApprovalTask Task) Gate(

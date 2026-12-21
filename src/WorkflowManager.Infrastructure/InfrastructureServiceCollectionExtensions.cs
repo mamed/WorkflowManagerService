@@ -73,10 +73,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowJobHandler, LogRetentionJobHandler>();
         services.AddScoped<DiagnosticLogTableProvisioner>();
 
-        // The engine adapter is built when it is used, not when the container is built:
-        // the Elsa services it needs come from the Elsa host, which is not wired yet (see
-        // the note in AGENTS.md). A host without Elsa still starts, and only the engine
-        // backed endpoints report the missing host.
+        // The engine adapter is resolved lazily from DI because the Elsa host services
+        // are registered by Service.Api via AddWorkflowManagerEngine. A host that omits
+        // Elsa still starts, and only engine-backed endpoints report the missing services.
         services.AddScoped<IWorkflowEngineAdapter>(provider => CreateEngineAdapter(provider));
 
         services.AddSingleton<OidcIdentityMapper>();

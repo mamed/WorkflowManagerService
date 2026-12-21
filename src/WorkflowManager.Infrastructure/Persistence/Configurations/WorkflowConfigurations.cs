@@ -44,6 +44,9 @@ public sealed class WorkflowInstanceEntityConfiguration : IEntityTypeConfigurati
         // The drive of the engine that is still open: the job that drives the engine
         // again looks for the workflows that carry one.
         builder.Property(instance => instance.PendingDrive).HasColumnType("jsonb");
+        builder.Property(instance => instance.PendingDriveRequestedAtUtc);
+        builder.HasIndex(instance => new { instance.PendingDriveRequestedAtUtc, instance.Id })
+            .HasFilter("\"PendingDrive\" IS NOT NULL");
 
         // The check of the service level looks for the workflows that are due and have not
         // been reported yet.

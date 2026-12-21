@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Workflows;
@@ -93,7 +94,7 @@ public sealed class ApprovalExpiryJobHandler(
 
         var scopedApprovals = item.Resolve<IApprovalRepository>();
         var scopedWorkflows = item.Resolve<IWorkflowRepository>();
-        var engine = item.Resolve<IWorkflowEngineAdapter>();
+        var drives = item.Resolve<EngineDriveCoordinator>();
         var outbox = item.Resolve<DomainEventOutbox>();
         var unitOfWork = item.Resolve<IUnitOfWork>();
 
@@ -130,13 +131,13 @@ public sealed class ApprovalExpiryJobHandler(
         await scopedApprovals.SaveAsync(task, cancellationToken);
         await scopedWorkflows.SaveInstanceAsync(instance, cancellationToken);
 
-        // The expiration and the event are written before the engine is touched. Stopping
-        // the workflow of the engine is best effort: a failure there must not undo the
-        // expiration of the gate, and the workflow of the engine waits for a step that
-        // will never come.
-        await unitOfWork.CommitAsync(cancellationToken);
-
-        await engine.CancelAsync(instance, reason, cancellationToken);
+        // The expiration, the event and the open drive are written before the engine is
+        // touched: a cancellation that fails leaves the drive open for engine.sync instead
+        // of orphaning the workflow in the engine.
+        await drives.DriveAsync(
+            instance,
+            PendingEngineDrive.Stop(reason, now),
+            cancellationToken);
     }
 
     private static int ReadBatchSize(IReadOnlyDictionary<string, string?> payload)

@@ -91,7 +91,7 @@
     {
         try
         {
-            var definitions = await Client.ListDefinitionsAsync(string.Empty);
+            var definitions = await Client.ListDefinitionsAsync();
             _definitionCount = definitions.TotalCount;
         }
         catch (Exception)

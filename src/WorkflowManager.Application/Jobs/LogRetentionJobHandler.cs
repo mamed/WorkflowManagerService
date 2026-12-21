@@ -25,6 +25,9 @@ public sealed class LogRetentionJobHandler(
     /// <summary>The shortest window a deployment may ask for.</summary>
     public const int MinimumRetentionDays = 1;
 
+    /// <summary>The longest window a deployment may ask for (ten years).</summary>
+    public const int MaxRetentionDays = 3650;
+
     public string JobName => WorkflowJobNames.LogRetention;
 
     public async Task ExecuteAsync(
@@ -56,7 +59,7 @@ public sealed class LogRetentionJobHandler(
         if (payload.TryGetValue("retentionDays", out var value)
             && int.TryParse(value, out var days))
         {
-            return Math.Max(days, MinimumRetentionDays);
+            return Math.Clamp(days, MinimumRetentionDays, MaxRetentionDays);
         }
 
         return DefaultRetentionDays;

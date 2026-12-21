@@ -156,4 +156,45 @@ public class LogRedactionTests
 
         Assert.Equal("fekry", redacted["UserName"]);
     }
+
+    [Fact]
+    public void A_dictionary_value_in_the_enricher_masks_sensitive_keys()
+    {
+        var enricher = new SensitivePropertyEnricher();
+        var dict = new DictionaryValue(
+        [
+            new KeyValuePair<ScalarValue, LogEventPropertyValue>(new ScalarValue("UserName"), new ScalarValue("fekry")),
+            new KeyValuePair<ScalarValue, LogEventPropertyValue>(new ScalarValue("ApiKey"), new ScalarValue("super-secret")),
+        ]);
+
+        var logEvent = new LogEvent(
+            DateTimeOffset.UtcNow,
+            LogEventLevel.Information,
+            exception: null,
+            new MessageTemplate([]),
+            [new LogEventProperty("Payload", dict)]);
+
+        enricher.Enrich(logEvent, null!);
+
+        var rendered = logEvent.Properties["Payload"].ToString();
+        Assert.DoesNotContain("super-secret", rendered, StringComparison.Ordinal);
+        Assert.Contains(LogRedaction.Masked, rendered, StringComparison.Ordinal);
+        Assert.Contains("fekry", rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_cyclic_dictionary_does_not_overflow_the_stack()
+    {
+        var sink = new CollectingSink();
+        var logger = PlatformLogger(sink);
+
+        var cyclic = new Dictionary<string, object>(StringComparer.Ordinal);
+        cyclic["Self"] = cyclic;
+        cyclic["Password"] = "hunter2";
+
+        logger.Information("{@Payload}", cyclic);
+
+        var rendered = Assert.Single(sink.Events).Properties["Payload"].ToString();
+        Assert.DoesNotContain("hunter2", rendered, StringComparison.Ordinal);
+    }
 }

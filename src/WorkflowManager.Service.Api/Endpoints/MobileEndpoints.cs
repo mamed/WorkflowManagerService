@@ -2,6 +2,7 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Mobile;
 using WorkflowManager.Client.Contracts.Workflows;
+using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Service.Api.Endpoints;
 using AppApprovals = WorkflowManager.Application.Approvals;
 using AppWorkflows = WorkflowManager.Application.Workflows;
@@ -26,6 +27,7 @@ public static class MobileEndpoints
         group.MapGet("/approvals", async (
             IRequestDispatcher dispatcher,
             IActorContext actor,
+            IClock clock,
             CancellationToken cancellationToken,
             int pageNumber = 1,
             int pageSize = 50) =>
@@ -40,7 +42,7 @@ public static class MobileEndpoints
                     },
                     cancellationToken);
 
-            var now = DateTimeOffset.UtcNow;
+            var now = clock.UtcNow;
 
             var approvals = response.Items
                 .Select(approval => new MobileApprovalDto
