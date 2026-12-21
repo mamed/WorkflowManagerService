@@ -28,9 +28,8 @@ internal static class PendingDriveJson
     /// The drive the column carries, or nothing when the column is empty.
     /// </summary>
     /// <remarks>
-    /// A column that cannot be read is a column of another shape: the drive is then
-    /// nothing, and the workflow waits for the step that is coming - the job drives the
-    /// engine again, and the engine has an opinion about the state of the workflow.
+    /// A column that cannot be parsed is not silently treated as empty: returning
+    /// <c>null</c> would hide the pending drive from <c>engine.sync</c> forever.
     /// </remarks>
     public static PendingEngineDrive? FromColumn(this string? column)
     {
@@ -43,9 +42,11 @@ internal static class PendingDriveJson
         {
             return JsonSerializer.Deserialize<PendingEngineDrive>(column, Options);
         }
-        catch (JsonException)
+        catch (JsonException failure)
         {
-            return null;
+            throw new InvalidOperationException(
+                "The persisted PendingDrive JSON could not be deserialized.",
+                failure);
         }
     }
 }

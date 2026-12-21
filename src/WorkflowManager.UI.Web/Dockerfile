@@ -30,4 +30,7 @@ RUN rm -f /app/appsettings.Development.json
 # The service runs as an unprivileged user that owns nothing of the image.
 USER 1000
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["dotnet", "--version"]
+
 ENTRYPOINT ["dotnet", "WorkflowManager.UI.Web.dll"]

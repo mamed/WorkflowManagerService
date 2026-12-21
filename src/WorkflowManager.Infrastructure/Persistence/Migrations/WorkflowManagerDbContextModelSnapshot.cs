@@ -549,6 +549,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<string>("PendingDrive")
                         .HasColumnType("jsonb");
 
+                    b.Property<DateTimeOffset?>("PendingDriveRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");
@@ -570,6 +573,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.HasIndex("DueAtUtc", "OverdueReportedAtUtc");
 
                     b.HasIndex("ExternalEntityType", "ExternalEntityId");
+
+                    b.HasIndex("PendingDriveRequestedAtUtc", "Id")
+                        .HasFilter("\"PendingDrive\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "Status");
 

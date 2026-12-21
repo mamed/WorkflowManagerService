@@ -82,6 +82,7 @@ else
 
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddHealthChecks();
 
 // The portal runs behind a proxy that ends TLS. The proxy says which scheme and which
 // host the client used, and the portal believes it: without it the challenge of the
@@ -117,7 +118,12 @@ if (!app.Environment.IsDevelopment())
 app.UseForwardedHeaders();
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
-app.UseHttpsRedirection();
+
+if (app.Configuration.GetValue("HttpsRedirection:Enabled", !app.Environment.IsDevelopment()))
+{
+    app.UseHttpsRedirection();
+}
+
 app.UseStaticFiles();
 app.UseAntiforgery();
 
@@ -136,6 +142,11 @@ if (hasIdentityProvider)
         new AuthenticationProperties { RedirectUri = "/" },
         [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
 }
+
+app.MapHealthChecks("/health", new()
+{
+    Predicate = _ => false,
+});
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

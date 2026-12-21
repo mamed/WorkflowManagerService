@@ -39,6 +39,7 @@ services:
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:-}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:8081}
+      ForwardedHeaders__KnownProxies__0: ${FORWARDED_KNOWN_PROXY:-}
       # The collector the traces and the metrics go to. Without it they are collected and
       # dropped.
       Observability__OtlpEndpoint: ${OBSERVABILITY_OTLP_ENDPOINT:-}
