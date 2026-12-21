@@ -15,16 +15,16 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 
 | Task ID | Task Type | Milestone | Linked Findings & Recommendations | Prerequisites | Protects | Size | Status |
 |---|---|---|---|---|---|---|---|
-| `T-001` | Baseline Enablement | Milestone 1 | N/A — Phase 0 `NOT RUN` / `INCOMPLETE` gates | None | N/A | S | Planned |
-| `T-002` | Implementation | Milestone 1 | `[F-001, R-001]` | None | N/A | S | Planned |
-| `T-003` | Implementation | Milestone 2 | `[F-004, F-005, R-003]` | None | N/A | S | Planned |
-| `T-004` | Implementation | Milestone 2 | `[F-002, F-003, R-002]` | `T-002` | N/A | S | Planned |
-| `T-005` | Implementation | Milestone 2 | `[F-008, R-005]` | None | N/A | S | Planned |
-| `T-006` | Verification | Milestone 2 | `F-011` (`Recommendation: N/A — evidence gathering only`) | `T-001` | N/A | S | Planned |
-| `T-007` | Implementation | Milestone 4 | `[F-006, R-004]` | `T-001, T-004` | N/A | M | Planned |
-| `T-008` | Implementation | Milestone 4 | `[F-007, R-005]` | `T-001` | N/A | S | Planned |
-| `T-009` | Implementation | Milestone 4 | `[F-009, R-006]` | `T-001` | N/A | S | Planned |
-| `T-010` | Implementation | Milestone 4 | `[F-010, R-007]` | None | N/A | S | Planned |
+| `T-001` | Baseline Enablement | Milestone 1 | N/A — Phase 0 `NOT RUN` / `INCOMPLETE` gates | None | N/A | S | Validated |
+| `T-002` | Implementation | Milestone 1 | `[F-001, R-001]` | None | N/A | S | Validated |
+| `T-003` | Implementation | Milestone 2 | `[F-004, F-005, R-003]` | None | N/A | S | Validated |
+| `T-004` | Implementation | Milestone 2 | `[F-002, F-003, R-002]` | `T-002` | N/A | S | Validated |
+| `T-005` | Implementation | Milestone 2 | `[F-008, R-005]` | None | N/A | S | Validated |
+| `T-006` | Verification | Milestone 2 | `F-011` (`Recommendation: N/A — evidence gathering only`) | `T-001` | N/A | S | Deferred |
+| `T-007` | Implementation | Milestone 4 | `[F-006, R-004]` | `T-001, T-004` | N/A | M | Validated |
+| `T-008` | Implementation | Milestone 4 | `[F-007, R-005]` | `T-001` | N/A | S | Validated |
+| `T-009` | Implementation | Milestone 4 | `[F-009, R-006]` | `T-001` | N/A | S | Validated |
+| `T-010` | Implementation | Milestone 4 | `[F-010, R-007]` | None | N/A | S | Validated |
 
 ---
 
