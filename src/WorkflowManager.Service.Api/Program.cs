@@ -14,9 +14,21 @@ if (HealthProbe.IsRequested(args))
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddWorkflowManagerApi(builder.Configuration, builder.Environment);
+// The run that brings the schema up is a mode of the program: it is the container that
+// may create, and the runtime that serves the requests finds the schema already there.
+var migrateOnly = MigrationRun.IsRequested(args, builder.Configuration);
+
+builder.Services.AddWorkflowManagerApi(builder.Configuration, builder.Environment, migrateOnly);
 
 var app = builder.Build();
+
+// The run that brings the schema up stops when it is done: it serves no request.
+if (migrateOnly)
+{
+    await MigrationRun.RunAsync(app, CancellationToken.None);
+
+    return 0;
+}
 
 // The catalogue of the background jobs is checked before the host serves a request: two
 // handlers that claim the same name would leave the one of the platform to chance, and

@@ -83,12 +83,15 @@ public sealed record AdvanceWorkflowStepResponse(
     WorkflowStatus Status,
     AiEvaluationResult? AiEvaluation = null);
 
+/// <summary>
+/// Moves a running instance to its next step.
+/// </summary>
 public sealed class AdvanceWorkflowStepHandler(
     IWorkflowRepository repository,
     EngineDriveCoordinator drives,
-    IAiManagerClient aiManager,
+    IAiManagerClient? aiManager,
     DomainEventOutbox outbox,
-    AiManagerInvocationOutbox aiInvocations,
+    AiManagerInvocationOutbox? aiInvocations,
     IClock clock)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
 {
@@ -126,6 +129,19 @@ public sealed class AdvanceWorkflowStepHandler(
 
         if (request.AiEvaluation is { } instruction)
         {
+            // A deployment that has no AI Manager has no client to ask. The request is
+            // refused with the field that was wrong, like every other refusal of a
+            // request: a step that asks for an answer cannot be run without it.
+            if (aiManager is null || aiInvocations is null)
+            {
+                throw new ValidationException(
+                    [
+                        new ValidationFailure(
+                            nameof(AdvanceWorkflowStepRequest.AiEvaluation),
+                            "The AI Manager is not available in this deployment."),
+                    ]);
+            }
+
             evaluation = await aiManager.EvaluateAsync(
                 new AiEvaluationRequest
                 {
@@ -155,6 +171,16 @@ public sealed class AdvanceWorkflowStepHandler(
         {
             // The platform asked the AI Manager: the call is recorded in the outbox, so
             // the tenant can read which model answered and how the call went.
+            if (aiInvocations is null)
+            {
+                // The evaluation only happens in a deployment that has an AI Manager, and
+                // such a deployment registers the record of the calls with it. A record
+                // that is missing here is a fault of the deployment, not of the request.
+                throw new InvalidOperationException(
+                    "The record of the calls of the AI Manager is not registered, but the " +
+                    "platform asked the AI Manager for an evaluation.");
+            }
+
             await aiInvocations.RecordAsync(
                 instance,
                 request.StepKey,
