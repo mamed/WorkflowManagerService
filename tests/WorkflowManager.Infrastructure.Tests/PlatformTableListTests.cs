@@ -56,8 +56,35 @@ public class PlatformTableListTests
         Assert.Contains("audit_events", Published());
     }
 
+    [Fact]
+    public void Every_table_the_platform_stores_for_the_cms_is_there()
+    {
+        // The tables of the CMS are stored by the platform, and they are named apart: a
+        // name of the platform may not be taken, and the tables of the CMS are not the
+        // tables of the platform.
+        var cmsTables = PublishedCmsTables();
+
+        Assert.NotEmpty(cmsTables);
+
+        foreach (var table in cmsTables)
+        {
+            Assert.Contains(table, Published());
+        }
+    }
+
     /// <summary>The tables of the published list, as they are written in it.</summary>
     private static string[] Published()
+    {
+        return Read("tables");
+    }
+
+    /// <summary>The tables the platform stores on behalf of the CMS.</summary>
+    private static string[] PublishedCmsTables()
+    {
+        return Read("cmsTables");
+    }
+
+    private static string[] Read(string property)
     {
         var path = Path.Combine(AppContext.BaseDirectory, PublishedFile);
 
@@ -66,7 +93,7 @@ public class PlatformTableListTests
         using var document = JsonDocument.Parse(File.ReadAllText(path));
 
         return document.RootElement
-            .GetProperty("tables")
+            .GetProperty(property)
             .EnumerateArray()
             .Select(table => table.GetString() ?? string.Empty)
             .ToArray();
