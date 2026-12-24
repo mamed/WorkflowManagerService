@@ -9,7 +9,13 @@ public sealed class AuditEventEntityConfiguration : IEntityTypeConfiguration<Aud
     public void Configure(EntityTypeBuilder<AuditEventEntity> builder)
     {
         builder.ToTable("audit_events");
-        builder.HasKey(auditEvent => auditEvent.EventId);
+
+        // The key of the audit trail is the event and the moment it happened: a table
+        // that is split into one partition per month needs the moment in its key, and a
+        // record that is appended is never identified by anything else.
+        builder.HasKey(auditEvent => new { auditEvent.EventId, auditEvent.TimestampUtc });
+        builder.Property(auditEvent => auditEvent.EventId).ValueGeneratedNever();
+        builder.Property(auditEvent => auditEvent.TimestampUtc).ValueGeneratedNever();
         builder.Property(auditEvent => auditEvent.TenantId).HasMaxLength(128).IsRequired();
         builder.Property(auditEvent => auditEvent.CorrelationId).HasMaxLength(128);
         builder.Property(auditEvent => auditEvent.ActorUserId).HasMaxLength(128);

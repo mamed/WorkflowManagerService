@@ -1,0 +1,19 @@
+{
+  "schema": "workflow_mgr",
+  "comment": "The tables of Platform 1. The services that write into the same database check their own table names against this list: a table of Platform 1 may not be reused. The list is written by hand and a test of the platform keeps it in step with the model.",
+  "tables": [
+    "aces",
+    "acls",
+    "approval_tasks",
+    "audit_events",
+    "checkpoints",
+    "group_members",
+    "groups",
+    "logs",
+    "outbox_messages",
+    "user_roles",
+    "users",
+    "workflow_definitions",
+    "workflow_instances"
+  ]
+}

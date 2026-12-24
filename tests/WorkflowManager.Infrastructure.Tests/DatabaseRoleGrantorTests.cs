@@ -21,6 +21,10 @@ public class DatabaseRoleGrantorTests : IAsyncLifetime
     {
         TestDatabase.EnsureReady();
 
+        // The trail of the platform is emptied before each test, so a test does not
+        // count the records of another one.
+        PostgresDatabase.ResetPlatformTables();
+
         return Task.CompletedTask;
     }
 
@@ -134,6 +138,125 @@ public class DatabaseRoleGrantorTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_runtime_role_may_append_a_record_of_the_trail_and_read_it()
+    {
+        await DropRolesAsync();
+        await CreateRoleAsync(RuntimeRole);
+
+        try
+        {
+            await GrantAsync(new DatabaseRoleGrants(RuntimeRole, null));
+
+            // The runtime writes the records of the trail: it is the role the service
+            // runs with, and every request leaves a record.
+            await using (var connection = await OpenAsync(RuntimeRole))
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    INSERT INTO "workflow_mgr"."audit_events" (
+                        "EventId", "TimestampUtc", "TenantId", "CorrelationId", "ActorUserId",
+                        "Action", "ResourceType", "ResourceId", "Outcome", "Metadata")
+                    VALUES (
+                        '44444444-4444-4444-4444-444444444444', now(), 'tenant-1', 'corr-1', 'user-1',
+                        'Workflow.Instance.Start', 'WorkflowInstance', 'instance-1', 'Succeeded', '{}');
+                    """;
+
+                await command.ExecuteNonQueryAsync();
+            }
+
+            // And it reads them back.
+            await using (var connection = await OpenAsync(RuntimeRole))
+            {
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT count(*) FROM "workflow_mgr"."audit_events"
+                    WHERE "EventId" = '44444444-4444-4444-4444-444444444444';
+                    """;
+
+                Assert.Equal(1, Convert.ToInt32(await command.ExecuteScalarAsync() ?? 0));
+            }
+        }
+        finally
+        {
+            await DropRolesAsync();
+        }
+    }
+
+    [PostgresFact]
+    public async Task The_runtime_role_may_not_change_a_record_of_the_trail()
+    {
+        await DropRolesAsync();
+        await CreateRoleAsync(RuntimeRole);
+
+        try
+        {
+            await GrantAsync(new DatabaseRoleGrants(RuntimeRole, null));
+
+            // The trail is appended and never changed: the runtime may not change a
+            // record, and it may not remove one either.
+            foreach (var statement in new[]
+            {
+                """UPDATE "workflow_mgr"."audit_events" SET "Action" = 'Changed';""",
+                """DELETE FROM "workflow_mgr"."audit_events";""",
+                """TRUNCATE "workflow_mgr"."audit_events";""",
+            })
+            {
+                await using var connection = await OpenAsync(RuntimeRole);
+                await using var command = connection.CreateCommand();
+                command.CommandText = statement;
+
+                var failure = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+
+                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, failure.SqlState);
+            }
+        }
+        finally
+        {
+            await DropRolesAsync();
+        }
+    }
+
+    [PostgresFact]
+    public async Task The_runtime_role_may_not_change_a_record_through_its_partition()
+    {
+        await DropRolesAsync();
+        await CreateRoleAsync(RuntimeRole);
+
+        try
+        {
+            await GrantAsync(new DatabaseRoleGrants(RuntimeRole, null));
+
+            // A partition of the trail is a table of its own, and it may not be a way
+            // around the rule of the trail.
+            var partitions = await NamesAsync("""
+                SELECT c.relname
+                FROM pg_class c
+                JOIN pg_inherits i ON i.inhrelid = c.oid
+                JOIN pg_class parent ON parent.oid = i.inhparent
+                WHERE parent.relname = 'audit_events' AND c.relispartition
+                ORDER BY c.relname;
+                """);
+
+            Assert.NotEmpty(partitions);
+
+            foreach (var partition in partitions)
+            {
+                await using var connection = await OpenAsync(RuntimeRole);
+                await using var command = connection.CreateCommand();
+                command.CommandText = $"""DELETE FROM "workflow_mgr"."{partition}";""";
+
+                var failure = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+
+                Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, failure.SqlState);
+            }
+        }
+        finally
+        {
+            await DropRolesAsync();
+        }
+    }
+
+    [PostgresFact]
     public async Task A_deployment_that_names_no_role_grants_nothing()
     {
         var grantor = new DatabaseRoleGrantor(
@@ -186,7 +309,13 @@ public class DatabaseRoleGrantorTests : IAsyncLifetime
     private static async Task CreateRoleAsync(string role) =>
         await ExecuteAsync($"""CREATE ROLE "{role}" LOGIN PASSWORD '{RolePassword}';""");
 
-    private static async Task DropRolesAsync() =>
+    private static async Task DropRolesAsync()
+    {
+        // A connection that was opened with a role that is dropped stays in the pool,
+        // and the next test that opens one with a role of the same name gets a
+        // connection of a role that is not there any more.
+        NpgsqlConnection.ClearAllPools();
+
         await ExecuteAsync($$"""
             DO $$
             BEGIN
@@ -203,6 +332,7 @@ public class DatabaseRoleGrantorTests : IAsyncLifetime
             END
             $$;
             """);
+    }
 
     private static async Task ExecuteAsync(string sql)
     {
@@ -213,5 +343,25 @@ public class DatabaseRoleGrantorTests : IAsyncLifetime
         command.CommandText = sql;
 
         await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<IReadOnlyList<string>> NamesAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(PostgresDatabase.ConnectionString);
+        await connection.OpenAsync();
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        await using var reader = await command.ExecuteReaderAsync();
+
+        var names = new List<string>();
+
+        while (await reader.ReadAsync())
+        {
+            names.Add(reader.GetString(0));
+        }
+
+        return names;
     }
 }

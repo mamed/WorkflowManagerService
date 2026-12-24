@@ -79,6 +79,13 @@ public static class MigrationRun
         var provisioner = scope.ServiceProvider.GetRequiredService<WorkflowManager.Infrastructure.Observability.DiagnosticLogTableProvisioner>();
         await provisioner.EnsureTableAsync(cancellationToken);
 
+        // The partitions of the audit trail are brought up to date here as well: the run
+        // that owns the schema is the one that may create them, and a month that has no
+        // partition would collect its records where they cannot be moved afterwards.
+        var clock = scope.ServiceProvider.GetRequiredService<WorkflowManager.Core.Abstractions.IClock>();
+        var partitions = scope.ServiceProvider.GetRequiredService<WorkflowManager.Infrastructure.Persistence.AuditPartitionEnsurer>();
+        await partitions.EnsureAsync(DateOnly.FromDateTime(clock.UtcNow.UtcDateTime), cancellationToken);
+
         // The rights of the roles of a deployment that splits its database are handed
         // over here: the run that owns the schema is the one that may grant them.
         var grantor = scope.ServiceProvider.GetRequiredService<WorkflowManager.Infrastructure.Persistence.DatabaseRoleGrantor>();
