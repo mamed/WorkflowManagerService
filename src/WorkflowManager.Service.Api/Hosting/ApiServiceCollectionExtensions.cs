@@ -50,7 +50,8 @@ public static class ApiServiceCollectionExtensions
     public static IServiceCollection AddWorkflowManagerApi(
         this IServiceCollection services,
         IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment,
+        bool migrateOnly = false)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -70,7 +71,9 @@ public static class ApiServiceCollectionExtensions
 
         // The run that brings the schema up serves no request: it needs no identity
         // provider, and it is the one run that may create the tables of the scheduler.
-        var migrateOnly = MigrationRun.IsOnly(configuration);
+        // The deployment may ask for the run with its configuration, and the program asks
+        // for it with its argument.
+        migrateOnly = migrateOnly || MigrationRun.IsOnly(configuration);
 
         if (!aiManagerEnabled)
         {
