@@ -72,6 +72,13 @@ public static class InfrastructureServiceCollectionExtensions
             provider.GetRequiredService<DatabaseRoleGrants>(),
             provider.GetRequiredService<ILogger<DatabaseRoleGrantor>>()));
 
+        // The partitions of the audit trail are brought up by the run that owns the
+        // schema: the runtime of a deployment that splits its database may not create
+        // anything.
+        services.AddScoped(provider => new AuditPartitionEnsurer(
+            connectionString,
+            provider.GetRequiredService<ILogger<AuditPartitionEnsurer>>()));
+
         // The factory gives the audit writer its own context, so an audit record survives a
         // request that was rolled back. The scoped context is the transaction of the request.
         services.AddDbContextFactory<WorkflowManagerDbContext>(options => options.UseNpgsql(connectionString));

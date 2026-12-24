@@ -165,6 +165,36 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task A_record_of_the_trail_carries_its_id_and_its_moment()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+        await ApiTestData.GrantPermissionAsync("Workflow.Audit.Read");
+
+        await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            key = "invoice-approval",
+            name = "Invoice approval",
+            description = "An approval of an invoice.",
+            definitionPayload = ApiTestData.Payload,
+            tenantId = ApiFactory.TenantId,
+        });
+
+        var response = await client.GetAsync("/api/v1/audit?pageSize=10");
+        var page = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
+
+        var record = page.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("action").GetString() == "Workflow.Definition.Create");
+
+        // The trail is split into one partition per month, and the key of a record is
+        // the record and the moment of it. The moment and the id of a record are still
+        // served, so a caller that points at a record finds it.
+        Assert.True(Guid.TryParse(record.GetProperty("eventId").GetString(), out _));
+        Assert.True(record.GetProperty("timestampUtc").GetDateTime() > DateTime.UtcNow.AddHours(-1));
+    }
+
+    [PostgresFact]
     public async Task A_caller_without_the_permission_cannot_read_the_trail()
     {
         using var client = _factory.CreateAuthenticatedClient();

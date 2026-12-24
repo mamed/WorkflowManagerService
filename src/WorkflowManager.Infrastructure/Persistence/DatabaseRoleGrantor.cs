@@ -92,6 +92,43 @@ public sealed class DatabaseRoleGrantor(
                     """, cancellationToken);
             }
 
+            // The audit trail is appended and never changed: the runtime writes a record
+            // and reads it, and it may neither change nor remove one. The partitions of
+            // the trail are revoked as well, because a table that may be reached
+            // directly may not be a way around the rule.
+            await ExecuteAsync(connection, $"""
+                DO $$
+                DECLARE
+                    partition_name text;
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1
+                        FROM pg_class c
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+                        WHERE n.nspname = 'workflow_mgr' AND c.relname = 'audit_events') THEN
+
+                        EXECUTE format(
+                            'REVOKE UPDATE, DELETE, TRUNCATE ON TABLE %I.%I FROM %I',
+                            'workflow_mgr', 'audit_events', '{role}');
+
+                        FOR partition_name IN
+                            SELECT c.relname
+                            FROM pg_class c
+                            JOIN pg_inherits i ON i.inhrelid = c.oid
+                            JOIN pg_class parent ON parent.oid = i.inhparent
+                            JOIN pg_namespace n ON n.oid = c.relnamespace
+                            WHERE parent.relname = 'audit_events'
+                              AND n.nspname = 'workflow_mgr'
+                        LOOP
+                            EXECUTE format(
+                                'REVOKE UPDATE, DELETE, TRUNCATE ON TABLE %I.%I FROM %I',
+                                'workflow_mgr', partition_name, '{role}');
+                        END LOOP;
+                    END IF;
+                END
+                $$;
+                """, cancellationToken);
+
             logger.LogInformation(
                 "The role {Role} of the runtime may read and write the data of the platform.",
                 role);
