@@ -335,6 +335,34 @@ In the `cms` profile:
   next test that opens one with a role of the same name gets a connection of a role that
   is not there any more (`invalid role OID`). The tests that drop a role clear the pools.
 
+## The directory of the HR/AD projection
+
+- **The projection is read-only for a caller.** Two routes serve it —
+  `GET /api/v1/directory/users` and `GET /api/v1/directory/org-units` — and no route
+  writes into it. The platform refreshes it itself, when the identity of a person comes
+  in.
+- **The tables are the tables of the CMS** (`directory_users`, `directory_org_units` in
+  the schema `workflow_mgr`): the platform stores them and serves them, and the names of
+  the tables of the CMS are written down in the CMS itself (`CmsTableNames`). The list
+  of the tables of the platform holds them, so the check of the names stays true.
+- **The projection is refreshed by the sync of the identity**
+  (`POST /api/v1/users-groups/sync`): the claims the platform reads are `org_unit_id`,
+  `org_unit_name`, `org_unit_name_ar`, `parent_org_unit_id`, `manager_of` and
+  `job_title`. A token without them fills the projection as far as the provider fills it
+  in — a person without a unit is a person the platform does not know the unit of.
+- **The wire shape of these routes is the one of the CMS** (`snake_case`:
+  `display_name`, `org_unit_id`, `manager_of`, `page_number`, `total_count`,
+  `has_more`), while the API of the platform is `camelCase`: the payloads of the CMS
+  carry `[JsonPropertyName]` and the parameters carry `[FromQuery(Name = …)]`.
+- **A parameter of a query without a default is required.** ASP.NET refuses a request
+  that leaves a `bool` or an `int` out, and the answer is a failure of the request — the
+  parameters of the directory carry the defaults of the contract (`page_number` 1,
+  `page_size` 50, `include_inactive` false).
+- **The manager of a person is optional.** Its absence is the fact that blocks the
+  operation that sends a correspondence to the manager of its recipient, and it is not
+  an error of the projection: the route answers the page either way.
+- The permission of the directory is `Workflow.Directory.Read`.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.

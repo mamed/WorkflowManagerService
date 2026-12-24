@@ -39,6 +39,32 @@ public sealed class OidcIdentityMapper
     public const string RoleClaim = "role";
 
     /// <summary>
+    /// The claim that carries the organisational unit the user belongs to.
+    /// </summary>
+    /// <remarks>
+    /// The projection of the directory is built from what the identity provider tells
+    /// about a person, and this is the claim that carries the unit. A token without it
+    /// leaves the person in the directory without a unit: the projection is filled in as
+    /// far as the provider fills it in.
+    /// </remarks>
+    public const string OrgUnitIdClaim = "org_unit_id";
+
+    /// <summary>The claim that carries the name of that unit.</summary>
+    public const string OrgUnitNameClaim = "org_unit_name";
+
+    /// <summary>The claim that carries the Arabic name of that unit.</summary>
+    public const string OrgUnitNameArClaim = "org_unit_name_ar";
+
+    /// <summary>The claim that carries the unit that the unit of the user reports to.</summary>
+    public const string ParentOrgUnitIdClaim = "parent_org_unit_id";
+
+    /// <summary>The claim that carries the manager of the user.</summary>
+    public const string ManagerOfClaim = "manager_of";
+
+    /// <summary>The claim that carries the job title of the user.</summary>
+    public const string JobTitleClaim = "job_title";
+
+    /// <summary>
     /// Builds the platform user of a token. The external subject id is the provider's
     /// subject claim, so the same user keeps its identity across providers.
     /// </summary>
@@ -85,6 +111,56 @@ public sealed class OidcIdentityMapper
 
         return ValuesOf(principal, RolesClaim, RoleClaim, ClaimTypes.Role);
     }
+
+    /// <summary>
+    /// The organisational unit the token says the user belongs to.
+    /// </summary>
+    /// <remarks>
+    /// A claim that does not hold a unit is no unit: the projection of the directory is
+    /// filled in as far as the provider fills it in, and a person without a unit is a
+    /// person the platform does not know the unit of.
+    /// </remarks>
+    public Guid? MapOrgUnitId(ClaimsPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+
+        var value = FirstValueOf(principal, OrgUnitIdClaim);
+
+        return Guid.TryParse(value, out var orgUnitId) ? orgUnitId : null;
+    }
+
+    /// <summary>The unit the unit of the user reports to, when the token says it.</summary>
+    public Guid? MapParentOrgUnitId(ClaimsPrincipal principal)
+    {
+        ArgumentNullException.ThrowIfNull(principal);
+
+        var value = FirstValueOf(principal, ParentOrgUnitIdClaim);
+
+        return Guid.TryParse(value, out var parentId) ? parentId : null;
+    }
+
+    /// <summary>The name of the unit of the user, when the token says it.</summary>
+    public string? MapOrgUnitName(ClaimsPrincipal principal) =>
+        FirstValueOf(principal, OrgUnitNameClaim);
+
+    /// <summary>The Arabic name of the unit of the user, when the token says it.</summary>
+    public string? MapOrgUnitNameAr(ClaimsPrincipal principal) =>
+        FirstValueOf(principal, OrgUnitNameArClaim);
+
+    /// <summary>
+    /// The manager of the user, when the token says it.
+    /// </summary>
+    /// <remarks>
+    /// The manager is optional. Its absence is the fact that blocks the operation that
+    /// sends a correspondence to the manager of its recipient, and it is not a fault of
+    /// the token.
+    /// </remarks>
+    public string? MapManagerOf(ClaimsPrincipal principal) =>
+        FirstValueOf(principal, ManagerOfClaim);
+
+    /// <summary>The job title of the user, when the token says it.</summary>
+    public string? MapJobTitle(ClaimsPrincipal principal) =>
+        FirstValueOf(principal, JobTitleClaim);
 
     /// <summary>
     /// The value of the first of the claims that carries one.

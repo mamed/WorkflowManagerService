@@ -52,6 +52,9 @@ public sealed class IntegrationTestHost : IDisposable
         services.AddScoped<DatabaseMigrator>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAuditReader, AuditReader>();
+        services.AddScoped<IDirectoryReader, DirectoryReader>();
+        services.AddScoped<IDirectoryWriter, DirectoryWriter>();
+        services.AddSingleton<IClock>(new TestClock(new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero)));
 
         _provider = services.BuildServiceProvider();
         Scope = _provider.CreateScope();

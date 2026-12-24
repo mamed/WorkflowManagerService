@@ -18,6 +18,8 @@ public static class PostgresDatabase
         workflow_mgr.workflow_definitions,
         workflow_mgr.workflow_instances,
         workflow_mgr.checkpoints,
+        workflow_mgr.directory_users,
+        workflow_mgr.directory_org_units,
         workflow_mgr.approval_tasks,
         workflow_mgr.acls,
         workflow_mgr.aces,

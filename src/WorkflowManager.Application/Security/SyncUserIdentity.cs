@@ -1,5 +1,6 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Directory;
 using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Application.Security;
@@ -30,6 +31,24 @@ public sealed record SyncUserIdentityRequest : IRequest<SyncUserIdentityResponse
     public IReadOnlyList<string> GroupIds { get; init; } = [];
 
     public IReadOnlyList<string> RoleIds { get; init; } = [];
+
+    /// <summary>The organisational unit the caller belongs to, when the provider says it.</summary>
+    public Guid? OrgUnitId { get; init; }
+
+    /// <summary>The name of that unit, when the provider says it.</summary>
+    public string? OrgUnitName { get; init; }
+
+    /// <summary>The Arabic name of that unit, when the provider says it.</summary>
+    public string? OrgUnitNameAr { get; init; }
+
+    /// <summary>The unit that the unit of the caller reports to, when the provider says it.</summary>
+    public Guid? ParentOrgUnitId { get; init; }
+
+    /// <summary>The manager of the caller, when the provider says it.</summary>
+    public string? ManagerOf { get; init; }
+
+    /// <summary>The job title of the caller, when the provider says it.</summary>
+    public string? JobTitle { get; init; }
 
     /// <inheritdoc />
     public string Action => "Identity.Sync";
@@ -70,6 +89,7 @@ public sealed record SyncUserIdentityResponse(string UserId, int GroupCount, int
 
 public sealed class SyncUserIdentityHandler(
     IUserGroupRepository userGroupRepository,
+    IDirectoryWriter directoryWriter,
     IClock clock)
     : IRequestHandler<SyncUserIdentityRequest, SyncUserIdentityResponse>
 {
@@ -86,6 +106,33 @@ public sealed class SyncUserIdentityHandler(
             request.TenantId);
 
         await userGroupRepository.SaveUserAsync(user, cancellationToken);
+
+        // The projection of the directory is refreshed with what the provider told about
+        // the caller: the platform knows the people of the tenant by what it sees of
+        // them, and the projection is read-only for everybody else.
+        await directoryWriter.RefreshUserAsync(
+            DirectoryUser.Create(
+                request.TenantId,
+                request.UserId,
+                request.DisplayName,
+                request.Email,
+                request.OrgUnitId,
+                request.OrgUnitName,
+                request.ManagerOf,
+                request.JobTitle),
+            cancellationToken);
+
+        if (request.OrgUnitId is { } orgUnitId && !string.IsNullOrWhiteSpace(request.OrgUnitName))
+        {
+            await directoryWriter.RefreshOrgUnitAsync(
+                DirectoryOrgUnit.Create(
+                    request.TenantId,
+                    orgUnitId,
+                    request.OrgUnitName,
+                    request.ParentOrgUnitId,
+                    request.OrgUnitNameAr),
+                cancellationToken);
+        }
 
         // The groups of the tenant are read once: the list of them says which group of
         // the request belongs to another platform and has to be created here.
