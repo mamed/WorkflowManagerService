@@ -130,8 +130,38 @@ public class LogRedactionTests
     }
 
     [Fact]
-    public void The_names_are_matched_without_regard_to_case()
+    public void The_payloads_that_the_specification_forbids_are_masked()
     {
+        // Annex E of the specification of the CMS: the prompts, the bodies, the
+        // subjects, the notes, the recipients, the emails, the file names, the text of
+        // an OCR, the PINs, the output and the reason of a proposal, and the free-form
+        // metadata must not reach the telemetry.
+        var source = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["Prompt"] = "the prompt",
+            ["Body"] = "the body",
+            ["Subject"] = "the subject",
+            ["Note"] = "the note",
+            ["Recipients"] = "the recipients",
+            ["Email"] = "citizen@example.gov",
+            ["FileName"] = "the-letter.pdf",
+            ["OcrText"] = "the text of the page",
+            ["Pin"] = "4711",
+            ["Proposal.Output"] = "the answer",
+            ["Proposal.Rationale"] = "the reason",
+            ["Metadata"] = "anything at all",
+        };
+
+        var redacted = (IDictionary<string, object>)LogRedaction.Transform(source);
+
+        foreach (var name in source.Keys)
+        {
+            Assert.Equal(LogRedaction.Masked, redacted[name]);
+        }
+    }
+
+    [Fact]
+    public void The_names_are_matched_without_regard_to_case()    {
         var source = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["accesstoken"] = "abc",

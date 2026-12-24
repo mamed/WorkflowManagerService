@@ -8,6 +8,14 @@ namespace WorkflowManager.Infrastructure.Observability;
 /// Masks the values that must never reach a log: a password, a token, a connection string.
 /// The names are matched without regard to case, so <c>AccessToken</c> is masked as well.
 /// </summary>
+/// <remarks>
+/// The list holds the names of the credentials and the names of the payloads that the
+/// specification of the CMS forbids in the telemetry (Annex E — "Telemetry Scrub
+/// Allowlist"): prompts, bodies, subjects, notes, recipients, emails, file names, OCR
+/// text, PINs, <c>proposal.output</c>, <c>proposal.rationale</c> and free-form
+/// metadata. The platform stores the tables of the CMS and serves them, so the data of
+/// a correspondence passes through it, and its lines must not carry it.
+/// </remarks>
 public static class LogRedaction
 {
     private const string Mask = "***";
@@ -29,6 +37,31 @@ public static class LogRedaction
         "client_secret",
         "bearer",
         "signingkey",
+        // The names of the payloads that the specification forbids in the telemetry.
+        "prompt",
+        "prompts",
+        "body",
+        "bodies",
+        "request_body",
+        "response_body",
+        "subject",
+        "subjects",
+        "note",
+        "notes",
+        "recipient",
+        "recipients",
+        "email",
+        "emails",
+        "file_name",
+        "file_names",
+        "filename",
+        "ocr_text",
+        "ocrtext",
+        "pin",
+        "pins",
+        "proposal.output",
+        "proposal.rationale",
+        "metadata",
     };
 
     /// <summary>
