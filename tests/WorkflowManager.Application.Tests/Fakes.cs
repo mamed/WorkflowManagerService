@@ -1,5 +1,6 @@
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Auditing;
+using WorkflowManager.Core.Directory;
 using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -778,6 +779,61 @@ public sealed class FakeAuditWriter : IAuditWriter
         Events.Add(auditEvent);
         return Task.CompletedTask;
     }
+}
+
+/// <summary>
+/// The projection of the directory, in memory: what the platform refreshed and what a
+/// caller may read.
+/// </summary>
+public sealed class FakeDirectoryWriter : IDirectoryWriter
+{
+    public List<DirectoryUser> Users { get; } = [];
+
+    public List<DirectoryOrgUnit> OrgUnits { get; } = [];
+
+    public Task RefreshUserAsync(DirectoryUser user, CancellationToken cancellationToken)
+    {
+        Users.RemoveAll(stored => stored.Id == user.Id && stored.TenantId == user.TenantId);
+        Users.Add(user);
+
+        return Task.CompletedTask;
+    }
+
+    public Task RefreshOrgUnitAsync(DirectoryOrgUnit orgUnit, CancellationToken cancellationToken)
+    {
+        OrgUnits.RemoveAll(stored => stored.Id == orgUnit.Id && stored.TenantId == orgUnit.TenantId);
+        OrgUnits.Add(orgUnit);
+
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeDirectoryReader(FakeDirectoryWriter writer) : IDirectoryReader
+{
+    public Task<IReadOnlyList<DirectoryUser>> ListUsersAsync(
+        DirectoryUserQuery query,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DirectoryUser>>(
+            writer.Users
+                .Where(user => user.TenantId == query.TenantId)
+                .Where(user => query.IncludeInactive || user.IsActive)
+                .ToArray());
+
+    public Task<int> CountUsersAsync(DirectoryUserQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult(writer.Users.Count(user => user.TenantId == query.TenantId));
+
+    public Task<IReadOnlyList<DirectoryOrgUnit>> ListOrgUnitsAsync(
+        DirectoryOrgUnitQuery query,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<DirectoryOrgUnit>>(
+            writer.OrgUnits
+                .Where(unit => unit.TenantId == query.TenantId)
+                .ToArray());
+
+    public Task<int> CountOrgUnitsAsync(DirectoryOrgUnitQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult(writer.OrgUnits.Count(unit => unit.TenantId == query.TenantId));
 }
 
 public sealed class FakeAiManagerClient : IAiManagerClient

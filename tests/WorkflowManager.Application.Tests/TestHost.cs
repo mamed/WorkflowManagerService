@@ -38,6 +38,12 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
 
+        // The projection of the directory: the writer refreshes it and the reader reads
+        // it, both of them in memory.
+        services.AddSingleton<FakeDirectoryWriter>();
+        services.AddSingleton<IDirectoryWriter>(provider => provider.GetRequiredService<FakeDirectoryWriter>());
+        services.AddSingleton<IDirectoryReader, FakeDirectoryReader>();
+
         // A deployment that has no AI Manager has no client for it: the platform must not
         // call out to a service it was not given.
         if (aiManagerEnabled)
@@ -105,6 +111,9 @@ public sealed class TestHost : IDisposable
     public FakeAiManagerClient AiManager => (FakeAiManagerClient)Get<IAiManagerClient>();
 
     public FakeOutboxWriter Outbox => (FakeOutboxWriter)Get<IOutboxWriter>();
+
+    /// <summary>The projection of the directory, as the platform refreshed it.</summary>
+    public FakeDirectoryWriter Directory => Get<FakeDirectoryWriter>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

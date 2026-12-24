@@ -43,6 +43,12 @@ public static class UserGroupEndpoints
                     TenantId = actor.TenantOf(),
                     GroupIds = mapper.MapGroupIds(context.User),
                     RoleIds = mapper.MapRoleIds(context.User),
+                    OrgUnitId = mapper.MapOrgUnitId(context.User),
+                    OrgUnitName = mapper.MapOrgUnitName(context.User),
+                    OrgUnitNameAr = mapper.MapOrgUnitNameAr(context.User),
+                    ParentOrgUnitId = mapper.MapParentOrgUnitId(context.User),
+                    ManagerOf = mapper.MapManagerOf(context.User),
+                    JobTitle = mapper.MapJobTitle(context.User),
                 },
                 cancellationToken);
 

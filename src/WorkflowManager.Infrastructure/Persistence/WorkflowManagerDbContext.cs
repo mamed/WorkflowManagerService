@@ -37,6 +37,10 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     public DbSet<OutboxMessageEntity> OutboxMessages => Set<OutboxMessageEntity>();
 
+    public DbSet<DirectoryUserEntity> DirectoryUsers => Set<DirectoryUserEntity>();
+
+    public DbSet<DirectoryOrgUnitEntity> DirectoryOrgUnits => Set<DirectoryOrgUnitEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

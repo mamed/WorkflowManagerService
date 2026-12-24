@@ -95,6 +95,11 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAuditReader, AuditReader>();
+
+        // The projection of the HR/AD directory: it is read on its own connection and
+        // written in the transaction of the request that carries the refresh.
+        services.AddScoped<IDirectoryReader, DirectoryReader>();
+        services.AddScoped<IDirectoryWriter, DirectoryWriter>();
         services.AddScoped<IAiInvocationReader, AiInvocationReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();
