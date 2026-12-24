@@ -18,14 +18,32 @@ namespace WorkflowManager.Application;
 /// </summary>
 public static class ApplicationServiceCollectionExtensions
 {
-    public static IServiceCollection AddWorkflowManagerApplication(this IServiceCollection services)
+    /// <summary>
+    /// Registers the Application layer. The host only has to call this; the pipeline, the
+    /// handlers and the authorization service are wired here.
+    /// </summary>
+    /// <param name="aiManagerEnabled">
+    /// Whether the deployment has an AI Manager at all. A deployment that has none - the
+    /// platform of the Correspondence Management System, which asks the AI Manager for
+    /// itself over its own signed contract - registers neither the client of the AI
+    /// Manager nor the record of its calls, and a request that asks for an evaluation is
+    /// refused instead of being answered by a client that is not there.
+    /// </param>
+    public static IServiceCollection AddWorkflowManagerApplication(
+        this IServiceCollection services,
+        bool aiManagerEnabled = true)
     {
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddScoped<IRequestDispatcher, RequestDispatcher>();
         services.AddScoped<IActorContext, ActorContext>();
         services.AddScoped<DomainEventOutbox>();
-        services.AddScoped<AiManagerInvocationOutbox>();
+
+        if (aiManagerEnabled)
+        {
+            services.AddScoped<AiManagerInvocationOutbox>();
+        }
+
         services.AddScoped<RequestCompensation>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
         services.TryAddScoped<IWorkflowJobCatalog, WorkflowJobCatalog>();
@@ -71,8 +89,18 @@ public static class ApplicationServiceCollectionExtensions
             UpdateWorkflowDefinitionHandler>();
         services.AddScoped<IRequestHandler<StartWorkflowRequest, StartWorkflowResponse>,
             StartWorkflowHandler>();
-        services.AddScoped<IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>,
-            AdvanceWorkflowStepHandler>();
+        // The step that asks the AI Manager for an evaluation takes the client and the
+        // record of the calls as they are: a deployment that has no AI Manager has
+        // neither of them, and the handler refuses the request that asks for an
+        // evaluation instead of failing on a dependency that is not there.
+        services.AddScoped<IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>>(
+            provider => new AdvanceWorkflowStepHandler(
+                provider.GetRequiredService<IWorkflowRepository>(),
+                provider.GetRequiredService<EngineDriveCoordinator>(),
+                provider.GetService<IAiManagerClient>(),
+                provider.GetRequiredService<DomainEventOutbox>(),
+                provider.GetService<AiManagerInvocationOutbox>(),
+                provider.GetRequiredService<IClock>()));
         services.AddScoped<IRequestHandler<RecordCheckpointRequest, RecordCheckpointResponse>,
             RecordCheckpointHandler>();
         services.AddScoped<IRequestHandler<ResumeWorkflowRequest, ResumeWorkflowResponse>,

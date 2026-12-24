@@ -14,9 +14,25 @@ if (HealthProbe.IsRequested(args))
 
 var builder = WebApplication.CreateBuilder(args);
 
+// The run that brings the schema up is a mode of the program: it is the container that
+// may create, and the runtime that serves the requests finds the schema already there.
+if (MigrationRun.IsRequested(args, builder.Configuration))
+{
+    builder.Configuration[MigrationRun.ConfigurationKey] = "true";
+    builder.Configuration["Jobs:PrepareSchemaIfNecessary"] = "true";
+}
+
 builder.Services.AddWorkflowManagerApi(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
+
+// The run that brings the schema up stops when it is done: it serves no request.
+if (MigrationRun.IsRequested(args, app.Configuration))
+{
+    await MigrationRun.RunAsync(app, CancellationToken.None);
+
+    return 0;
+}
 
 // The catalogue of the background jobs is checked before the host serves a request: two
 // handlers that claim the same name would leave the one of the platform to chance, and

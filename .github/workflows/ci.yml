@@ -43,10 +43,34 @@ jobs:
       - name: Prepare the schema of the platform
         env:
           PGPASSWORD: ci-only-password
+          # The passwords of the roles the deployment splits its database into. The script
+          # refuses to run without them, and it creates the roles once.
+          WM_RUNTIME_PASSWORD: ci-only-runtime-password
+          WM_LOGS_PASSWORD: ci-only-logs-password
         run: |
           psql "host=localhost port=5432 user=workflow_manager dbname=workflow_manager" \
             --set ON_ERROR_STOP=1 \
             --file docker/postgres/init/01-create-workflow-mgr-schema.sql
+          psql "host=localhost port=5432 user=workflow_manager dbname=workflow_manager" \
+            --set ON_ERROR_STOP=1 \
+            --file docker/postgres/init/02-create-runtime-roles.sql
+
+      - name: The roles of the deployment are there
+        env:
+          PGPASSWORD: ci-only-password
+        run: |
+          psql "host=localhost port=5432 user=workflow_manager dbname=workflow_manager" \
+            --set ON_ERROR_STOP=1 \
+            --tuples-only --no-align \
+            --command "select rolname from pg_roles where rolname in ('workflow_manager_runtime', 'workflow_manager_logs') order by rolname;"
+          roles=$(psql "host=localhost port=5432 user=workflow_manager dbname=workflow_manager" \
+            --set ON_ERROR_STOP=1 \
+            --tuples-only --no-align \
+            --command "select count(*) from pg_roles where rolname in ('workflow_manager_runtime', 'workflow_manager_logs');")
+          if [ "$roles" != "2" ]; then
+            echo "The roles of the deployment are not there."
+            exit 1
+          fi
 
       - name: Restore
         run: dotnet restore

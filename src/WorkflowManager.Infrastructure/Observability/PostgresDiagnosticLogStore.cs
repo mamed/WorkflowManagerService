@@ -7,10 +7,9 @@ namespace WorkflowManager.Infrastructure.Observability;
 /// The store of the diagnostic logs, over PostgreSQL.
 /// </summary>
 /// <remarks>
-/// The store writes to the table of the logs with the connection of the logs, not with the
-/// connection of the platform: a deployment may keep the trail of the platform in a
-/// database of its own, and the logs of a deployment that does not live in the database of
-/// the platform live in neither.
+/// The store removes the logs that are too old to keep, and it does it with the
+/// connection of the maintenance: removing a log is a write of the platform and not of
+/// the sink, and the role of the sink may only write into the logs and read them.
 /// </remarks>
 public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connection) : IDiagnosticLogStore
 {
@@ -19,7 +18,7 @@ public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connectio
 
     public async Task<int> RemoveOlderThanAsync(DateTime cutoffUtc, CancellationToken cancellationToken)
     {
-        await using var database = new NpgsqlConnection(connection.ConnectionString);
+        await using var database = new NpgsqlConnection(connection.MaintenanceConnectionString);
 
         await database.OpenAsync(cancellationToken);
 
