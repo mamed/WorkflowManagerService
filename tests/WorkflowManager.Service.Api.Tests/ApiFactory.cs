@@ -192,12 +192,14 @@ public class ApiFactory : WebApplicationFactory<Program>
         string[]? roles = null,
         string[]? scopes = null,
         string? rolesClaimType = null,
-        string[]? groups = null)
+        string[]? groups = null,
+        IReadOnlyDictionary<string, string>? claims = null)
     {
         var client = CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
-            CreateToken(userId, tenantId, roles, scopes, rolesClaimType, groups));
+            CreateToken(userId, tenantId, roles, scopes, rolesClaimType, groups, claims));
+
         return client;
     }
 
@@ -208,13 +210,18 @@ public class ApiFactory : WebApplicationFactory<Program>
     /// The claim the roles are written in. An identity provider writes them as "role" or
     /// as "roles", and the host has to read both.
     /// </param>
+    /// <param name="claims">
+    /// The claims of the directory: the unit of the user, the manager of the user and the
+    /// rest of what the identity provider tells about a person.
+    /// </param>
     public static string CreateToken(
         string? userId = "user-1",
         string? tenantId = TenantId,
         string[]? roles = null,
         string[]? scopes = null,
         string? rolesClaimType = null,
-        string[]? groups = null)
+        string[]? groups = null,
+        IReadOnlyDictionary<string, string>? extraClaims = null)
     {
         var claims = new List<Claim>();
 
@@ -237,6 +244,11 @@ public class ApiFactory : WebApplicationFactory<Program>
         foreach (var group in groups ?? [])
         {
             claims.Add(new Claim("groups", group));
+        }
+
+        foreach (var claim in extraClaims ?? new Dictionary<string, string>())
+        {
+            claims.Add(new Claim(claim.Key, claim.Value));
         }
 
         if (scopes is { Length: > 0 })
@@ -284,6 +296,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                      workflow_mgr.checkpoints, workflow_mgr.approval_tasks, workflow_mgr.acls,
                      workflow_mgr.aces, workflow_mgr.users, workflow_mgr.groups,
                      workflow_mgr.group_members, workflow_mgr.user_roles,
+                     workflow_mgr.directory_users, workflow_mgr.directory_org_units,
                      workflow_mgr.outbox_messages CASCADE;
             """);
 

@@ -284,6 +284,7 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowAclManage,
             PermissionKeys.WorkflowJobManage,
             PermissionKeys.WorkflowAuditRead,
+            PermissionKeys.WorkflowDirectoryRead,
         };
 
         Assert.Equal(
