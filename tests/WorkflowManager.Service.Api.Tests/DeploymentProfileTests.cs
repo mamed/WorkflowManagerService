@@ -137,6 +137,19 @@ public class DeploymentProfileTests
         Assert.NotEqual(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public void A_run_that_brings_the_schema_up_needs_no_identity_provider()
+    {
+        var services = new ServiceCollection();
+        var configuration = Configuration(("ConnectionStrings:WorkflowManager", ConnectionString));
+
+        // The run serves no request, so it needs no identity provider: a deployment that
+        // brings its schema up does not have to name one to do it.
+        services.AddWorkflowManagerApi(configuration, new TestHostEnvironment(Environments.Production), migrateOnly: true);
+
+        Assert.NotEmpty(services);
+    }
+
     private static IConfiguration Configuration(params (string Key, string? Value)[] settings) =>
         new ConfigurationBuilder()
             .AddInMemoryCollection(settings.ToDictionary(

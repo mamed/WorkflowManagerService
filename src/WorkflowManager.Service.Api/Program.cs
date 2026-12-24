@@ -16,18 +16,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 // The run that brings the schema up is a mode of the program: it is the container that
 // may create, and the runtime that serves the requests finds the schema already there.
-if (MigrationRun.IsRequested(args, builder.Configuration))
-{
-    builder.Configuration[MigrationRun.ConfigurationKey] = "true";
-    builder.Configuration["Jobs:PrepareSchemaIfNecessary"] = "true";
-}
+var migrateOnly = MigrationRun.IsRequested(args, builder.Configuration);
 
-builder.Services.AddWorkflowManagerApi(builder.Configuration, builder.Environment);
+builder.Services.AddWorkflowManagerApi(builder.Configuration, builder.Environment, migrateOnly);
 
 var app = builder.Build();
 
 // The run that brings the schema up stops when it is done: it serves no request.
-if (MigrationRun.IsRequested(args, app.Configuration))
+if (migrateOnly)
 {
     await MigrationRun.RunAsync(app, CancellationToken.None);
 
