@@ -182,6 +182,7 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The engine resolves an activity's type through its activity registry, and the registry is filled when the host starts** (a startup task describes the registered activity types). A container that is built but never started has an empty registry, and every activity of a payload becomes a `NotFoundActivity` — a placeholder, not an error, so a wrong payload fails quietly. The platform cannot tell an unknown activity type from a known one: that case is still quiet.
 - **The engine does not register the activities of its own core assembly by default.** The module of the platform registers them (`AddActivitiesFrom<TMarker>()`, the marker type choosing the assembly that is scanned); without that, the flowchart of a payload cannot be read. `EngineWorkflowTests` proves both the read and the run.
 - **The engine's tables live in the schema `Elsa`** — that is the engine's own default (`ElsaDbContextBase.ElsaSchema`) — while the tables of the platform live in `workflow_mgr`, so the two never collide. The engine's migrations are applied by the `DatabaseMigrator` beside the platform's.
+- **The list of the tables of the platform is published** (`docs/platform-tables.json`): the services that write into the same database check their own table names against it, because a table of Platform 1 may not be reused — the table of the audit trail is the one exception, and it is extended in place. A test of the platform keeps the list in step with the model, so the list can never name fewer tables than there are.
 - **The engine's single-node tasks lock in a file, and the lock decides whether they run at all.** Elsa's own default puts the lock in `<working directory>/App_Data/locks`, and the image of the API runs as a user that may not write into `/app` — the lock then fails and the task that fills the activity registry **never runs**, which makes every published definition fail quietly. The platform points the lock at the temporary directory instead (`EngineServiceCollectionExtensions.LockDirectory`); `EngineLockTests` reproduces the failure with a working directory that cannot be written to.
 - **Elsa's own migration creates the schema `Elsa`** (`CREATE SCHEMA "Elsa"`), so nothing has to create it before the migrations run.
 - The API's own configuration lives in `appsettings.json` (no secrets) and `appsettings.Development.json` (local values); a deployment sets the connection string and the OIDC authority through the environment.
@@ -301,6 +302,38 @@ In the `cms` profile:
   without them, and it revokes `CREATE` on the schema `public` from `PUBLIC`.
 - The stack of `docker-compose.yml` runs the three of them: `postgres` (the owner), the
   `migrate` run (the owner) and the `api` (the runtime role and the role of the sink).
+
+## The audit trail is appended and never changed
+
+- **The trail is split into one partition per month.** The table `workflow_mgr.audit_events`
+  is partitioned by a `RANGE` on `"TimestampUtc"`, and the key of a record is the record
+  **and** the moment of it (`(EventId, TimestampUtc)`) — a partitioned table needs the
+  partition key in its key. The migration `20261224174319_RebuildAuditEventsPartitioned`
+  rebuilds the table, carries the records over, and leaves the ten columns of Platform 1
+  as they were.
+- **Nothing changes a record.** A `BEFORE UPDATE OR DELETE` row trigger and a
+  `BEFORE TRUNCATE` statement trigger refuse it, and the role of the runtime has only
+  `INSERT` and `SELECT` on the trail and on every partition of it. The trail is the
+  record of what happened: a trail that can be changed is not a trail.
+- **PostgreSQL copies a trigger that fires per row to a partition and does not copy the
+  one that fires per statement.** The trigger that refuses the emptying of the table is
+  therefore given to **every partition** by name — otherwise a partition could be
+  emptied while the table around it could not. The same is true of the row trigger of a
+  partition that is created later: it is copied, and the one that is not, is given.
+- **The partitions are created by the run of the migrator** (`AuditPartitionEnsurer`),
+  because the runtime of a deployment that splits its database may not create anything.
+  The window is three months back and twelve months forward; the rest of the calendar
+  lands in the partition that takes what no month takes (`audit_events_default`).
+- **A record of the default partition is never moved into the partition of its month**:
+  the trail is appended, and a record that was written may not be changed — not even by
+  the platform itself. The window is wide enough for the months that come, and a
+  deployment that brings the schema up is the one that keeps the partitions in step with
+  the calendar.
+- **A test empties the trail by deleting its rows with the triggers off**, and not by
+  truncating it: the trigger of a partition fires on a truncation of the table as well.
+- **A connection that was opened with a role that is dropped stays in the pool**: the
+  next test that opens one with a role of the same name gets a connection of a role that
+  is not there any more (`invalid role OID`). The tests that drop a role clear the pools.
 
 ## Containerization and release readiness
 

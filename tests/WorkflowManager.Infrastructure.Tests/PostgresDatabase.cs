@@ -25,7 +25,6 @@ public static class PostgresDatabase
         workflow_mgr.groups,
         workflow_mgr.group_members,
         workflow_mgr.user_roles,
-        workflow_mgr.audit_events,
         workflow_mgr.outbox_messages
         """;
 
@@ -86,8 +85,23 @@ public static class PostgresDatabase
         using var connection = new NpgsqlConnection(ConnectionString);
         connection.Open();
 
+        // The audit trail is appended and never changed: its triggers refuse a change
+        // of a record and the emptying of the table. A test empties it all the same,
+        // and it says so by turning the triggers off for the moment.
+        Execute(connection, """ALTER TABLE "workflow_mgr"."audit_events" DISABLE TRIGGER ALL;""");
+
+        Execute(connection, """DELETE FROM "workflow_mgr"."audit_events";""");
+
+        Execute(connection, $"TRUNCATE {PlatformTables} CASCADE;");
+
+        Execute(connection, """ALTER TABLE "workflow_mgr"."audit_events" ENABLE TRIGGER ALL;""");
+    }
+
+    private static void Execute(NpgsqlConnection connection, string statement)
+    {
         using var command = connection.CreateCommand();
-        command.CommandText = $"TRUNCATE {PlatformTables} CASCADE;";
+        command.CommandText = statement;
+
         command.ExecuteNonQuery();
     }
 

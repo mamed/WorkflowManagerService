@@ -25,6 +25,15 @@
     <ProjectReference Include="..\..\src\WorkflowManager.Infrastructure\WorkflowManager.Infrastructure.csproj" />
   </ItemGroup>
 
+  <!--
+    The list of the tables of the platform is published for the services that write into
+    the same database. It is copied next to the test binaries, so the test reads the same
+    bytes in the IDE and in the pipeline.
+  -->
+  <ItemGroup>
+    <None Include="..\..\docs\platform-tables.json" Link="platform-tables.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>

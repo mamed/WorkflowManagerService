@@ -180,8 +180,10 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.AuditEventEntity", b =>
                 {
                     b.Property<Guid>("EventId")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("TimestampUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Action")
                         .IsRequired()
@@ -221,10 +223,7 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
-                    b.Property<DateTimeOffset>("TimestampUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("EventId");
+                    b.HasKey("EventId", "TimestampUtc");
 
                     b.HasIndex("CorrelationId");
 
