@@ -20,26 +20,57 @@ namespace WorkflowManager.Infrastructure;
 /// </summary>
 public static class InfrastructureServiceCollectionExtensions
 {
+    /// <summary>
+    /// Registers the persistence and the adapters of the infrastructure.
+    /// </summary>
+    /// <param name="aiManager">
+    /// How the platform talks to the AI Manager, or <c>null</c> when the deployment has no
+    /// AI Manager at all. A deployment without one registers neither the client nor the
+    /// port: the platform must not call out to a service it was not given.
+    /// </param>
+    /// <param name="logMaintenanceConnectionString">
+    /// The connection that removes the logs that are too old to keep, when the deployment
+    /// names one. It needs a role that may delete, and the role of the sink may only
+    /// write into the logs and read them.
+    /// </param>
+    /// <param name="roles">
+    /// The roles of a deployment that splits its database. The run of the migrator grants
+    /// them their rights; a deployment that names no role is left as it is.
+    /// </param>
     public static IServiceCollection AddWorkflowManagerInfrastructure(
         this IServiceCollection services,
         string connectionString,
         AiManagerOptions? aiManager = null,
-        string? logConnectionString = null)
+        string? logConnectionString = null,
+        string? logMaintenanceConnectionString = null,
+        DatabaseRoleGrants? roles = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ArgumentNullException.ThrowIfNull(services);
 
-        var aiManagerOptions = aiManager ?? new AiManagerOptions();
-
-        ArgumentException.ThrowIfNullOrWhiteSpace(aiManagerOptions.BaseAddress);
+        if (aiManager is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(aiManager.BaseAddress);
+        }
 
         // The trail of the platform may live in a database of its own. The store of the
         // logs and the job that brings their table up both talk to that database, and a
         // deployment that does not name one keeps the logs next to the data of the
         // platform.
-        var diagnosticLogs = DiagnosticLogConnection.Resolve(connectionString, logConnectionString);
+        var diagnosticLogs = DiagnosticLogConnection.Resolve(
+            connectionString,
+            logConnectionString,
+            logMaintenanceConnectionString);
 
         services.AddSingleton(diagnosticLogs);
+
+        // The rights of the roles of a deployment that splits its database are handed
+        // over by the run of the migrator, which is the run that owns the schema.
+        services.AddSingleton(roles ?? DatabaseRoleGrants.None);
+        services.AddScoped(provider => new DatabaseRoleGrantor(
+            connectionString,
+            provider.GetRequiredService<DatabaseRoleGrants>(),
+            provider.GetRequiredService<ILogger<DatabaseRoleGrantor>>()));
 
         // The factory gives the audit writer its own context, so an audit record survives a
         // request that was rolled back. The scoped context is the transaction of the request.
@@ -79,24 +110,31 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowEngineAdapter>(provider => CreateEngineAdapter(provider));
 
         services.AddSingleton<OidcIdentityMapper>();
-        services.AddHttpClient<AiManagerClient>(client =>
+
+        // The client of the AI Manager is registered only in a deployment that has one:
+        // the legacy contract of the platform is a second path out of the platform, and a
+        // deployment that asks the AI Manager for itself must not have it.
+        if (aiManager is not null)
         {
-            client.BaseAddress = new Uri(aiManagerOptions.BaseAddress);
-            client.Timeout = TimeSpan.FromSeconds(Math.Max(1, aiManagerOptions.TimeoutSeconds));
-
-            // The credentials of the AI Manager belong to the deployment, not to the code.
-            if (!string.IsNullOrWhiteSpace(aiManagerOptions.ApiKey))
+            services.AddHttpClient<AiManagerClient>(client =>
             {
-                client.DefaultRequestHeaders.Add("X-Api-Key", aiManagerOptions.ApiKey);
-            }
+                client.BaseAddress = new Uri(aiManager.BaseAddress);
+                client.Timeout = TimeSpan.FromSeconds(Math.Max(1, aiManager.TimeoutSeconds));
 
-            if (!string.IsNullOrWhiteSpace(aiManagerOptions.BearerToken))
-            {
-                client.DefaultRequestHeaders.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", aiManagerOptions.BearerToken);
-            }
-        });
-        services.AddScoped<IAiManagerClient>(provider => provider.GetRequiredService<AiManagerClient>());
+                // The credentials of the AI Manager belong to the deployment, not to the code.
+                if (!string.IsNullOrWhiteSpace(aiManager.ApiKey))
+                {
+                    client.DefaultRequestHeaders.Add("X-Api-Key", aiManager.ApiKey);
+                }
+
+                if (!string.IsNullOrWhiteSpace(aiManager.BearerToken))
+                {
+                    client.DefaultRequestHeaders.Authorization =
+                        new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", aiManager.BearerToken);
+                }
+            });
+            services.AddScoped<IAiManagerClient>(provider => provider.GetRequiredService<AiManagerClient>());
+        }
 
         return services;
     }

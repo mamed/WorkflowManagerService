@@ -16,11 +16,11 @@ public sealed class TestHost : IDisposable
 
     private readonly ServiceProvider _provider;
 
-    public TestHost(Action<IServiceCollection>? configure = null)
+    public TestHost(Action<IServiceCollection>? configure = null, bool aiManagerEnabled = true)
     {
         var services = new ServiceCollection();
 
-        services.AddWorkflowManagerApplication();
+        services.AddWorkflowManagerApplication(aiManagerEnabled);
 
         // The pipeline reports a failure it cannot hand to the caller, so the container
         // needs a logger.
@@ -34,10 +34,16 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IUserGroupRepository, FakeUserGroupRepository>();
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
         services.AddSingleton<IWorkflowPayloadValidator, FakeWorkflowPayloadValidator>();
-        services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
+
+        // A deployment that has no AI Manager has no client for it: the platform must not
+        // call out to a service it was not given.
+        if (aiManagerEnabled)
+        {
+            services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
+        }
 
         // The unit of work belongs to a scope: the state of the store is the state of the
         // scope, and a write that fails leaves that state behind it.

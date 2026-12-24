@@ -80,6 +80,18 @@ public class ApiFactory : WebApplicationFactory<Program>
     /// </summary>
     public EngineFaultSwitch EngineFaults { get; } = new();
 
+    /// <summary>
+    /// The shape of the deployment the host runs in. A test that names one gets the host
+    /// of that shape; a test that names none gets the platform on its own.
+    /// </summary>
+    public string? DeploymentProfile { get; init; }
+
+    /// <summary>
+    /// Whether the host answers for the AI Manager. A deployment that has no AI Manager
+    /// has no client for it, and a test of that deployment says so.
+    /// </summary>
+    public bool RegistersFakeAiManager { get; init; } = true;
+
     private readonly string _connectionString;
 
     public ApiFactory()
@@ -105,6 +117,11 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Authentication:RequireHttpsMetadata", "false");
         builder.UseSetting("Cors:AllowedOrigins:0", "https://portal.example.test");
         builder.UseSetting("RateLimiting:PermitLimit", PermitLimit.ToString());
+
+        if (!string.IsNullOrWhiteSpace(DeploymentProfile))
+        {
+            builder.UseSetting("Deployment:Profile", DeploymentProfile);
+        }
 
         // The workers of the scheduler ask the storage for work often, and the scheduler
         // moves the jobs whose time has come into the queue often, so a test does not wait
@@ -134,7 +151,10 @@ public class ApiFactory : WebApplicationFactory<Program>
         // The tests do not talk to an AI Manager: the host answers for it.
         builder.ConfigureServices(services =>
         {
-            services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
+            if (RegistersFakeAiManager)
+            {
+                services.AddSingleton<IAiManagerClient, FakeAiManagerClient>();
+            }
 
             // The job of an upper system: the tenants may schedule it, like any other
             // job the platform can run. The jobs of the platform are the host's business.

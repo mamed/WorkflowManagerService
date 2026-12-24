@@ -20,6 +20,7 @@ using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
 using WorkflowManager.Infrastructure.Integrations;
 using WorkflowManager.Infrastructure.Observability;
+using WorkflowManager.Infrastructure.Persistence;
 using WorkflowManager.Service.Api.Health;
 using WorkflowManager.Service.Api.Hubs;
 using WorkflowManager.Service.Api.Publishing;
@@ -35,6 +36,11 @@ public static class ApiServiceCollectionExtensions
     /// The policy that guards the administration endpoints of a tenant.
     /// </summary>
     public const string AdministratorPolicy = "WorkflowAdministrator";
+
+    /// <summary>
+    /// The section of the configuration that names the AI Manager.
+    /// </summary>
+    public const string AiManagerSectionName = "AiManager";
 
     /// <summary>
     /// The claim that carries the roles of the caller.
@@ -54,13 +60,51 @@ public static class ApiServiceCollectionExtensions
             ?? throw new InvalidOperationException(
                 "The connection string 'WorkflowManager' is not configured.");
 
+        // The shape of the deployment decides three things: whether the platform has an AI
+        // Manager at all, whether the dashboard of the scheduler is a route of the
+        // deployment, and whether the runtime may bring the schema up. The deployment says
+        // which shape it is, and the host reads it once.
+        var profile = DeploymentProfileReader.Read(configuration);
+
+        var aiManagerEnabled = profile == DeploymentProfile.Platform;
+
+        // The run that brings the schema up serves no request: it needs no identity
+        // provider, and it is the one run that may create the tables of the scheduler.
+        var migrateOnly = MigrationRun.IsOnly(configuration);
+
+        if (!aiManagerEnabled)
+        {
+            // A deployment that has no AI Manager must not name one: a key of the AI
+            // Manager in the configuration of the deployment is a path out of the
+            // platform that nobody decided on, and a typo in the name of the profile
+            // would leave it there.
+            EnsureNoAiManagerIsNamed(configuration);
+
+            // The runtime of this deployment may not create anything: the schema is
+            // brought up by a run of the migrator, with a role that may.
+            if (!migrateOnly && configuration.GetValue("Database:ApplyMigrations", false))
+            {
+                throw new InvalidOperationException(
+                    "The runtime of this deployment may not bring the schema up: set " +
+                    "'Database:ApplyMigrations' to false and let the migrator run " +
+                    "against the schema before the service starts.");
+            }
+        }
+
         // The trail of the platform may live in a database of its own: the sink, the store
         // of the logs and the job that brings their table up all talk to that database.
         // A deployment that does not name one keeps the logs next to the data of the
         // platform - an empty name is no name.
-        var logConnectionString = DiagnosticLogConnection
-            .Resolve(connectionString, configuration.GetConnectionString("WorkflowManagerLogs"))
-            .ConnectionString;
+        var diagnosticLogs = DiagnosticLogConnection.Resolve(
+            connectionString,
+            configuration.GetConnectionString("WorkflowManagerLogs"),
+            configuration.GetConnectionString("WorkflowManagerLogsMaintenance"));
+
+        var logConnectionString = diagnosticLogs.ConnectionString;
+
+        // The connection that removes the old logs: it needs a role that may delete, and
+        // that is the role of the platform and not the role of the sink.
+        var logMaintenanceConnectionString = diagnosticLogs.MaintenanceConnectionString;
 
         // The rate limit is read once, when the host starts, and not per request: a limit
         // that is not a number of permits is a mistake of the deployment, and the host
@@ -81,13 +125,17 @@ public static class ApiServiceCollectionExtensions
         // The authentication of a deployment is the identity provider. A symmetric key is
         // a development convenience, and a deployment that carries one would accept every
         // token signed with it: the host refuses to start instead.
+        // The symmetric key is only for development, and a run that brings the schema up
+        // serves no request at all: it needs no identity provider.
         if (!string.IsNullOrWhiteSpace(signingKey) && !environment.IsDevelopment())
         {
             throw new InvalidOperationException(
                 "The symmetric signing key is only for development. A deployment authenticates through the authority of its identity provider.");
         }
 
-        if (string.IsNullOrWhiteSpace(authority) && string.IsNullOrWhiteSpace(signingKey))
+        if (!migrateOnly &&
+            string.IsNullOrWhiteSpace(authority) &&
+            string.IsNullOrWhiteSpace(signingKey))
         {
             throw new InvalidOperationException(
                 "The authentication of the platform is not configured: set 'Authentication:Authority'.");
@@ -96,9 +144,16 @@ public static class ApiServiceCollectionExtensions
         // The host owns the scheduler's storage, so the dashboard, the worker and the
         // adapter all use the same one. The workers ask the storage for work every few
         // seconds: how often is a decision of the deployment.
+        //
+        // The schema of the scheduler is prepared by the deployment that is allowed to
+        // create it: a runtime that may not create anything finds the tables of the
+        // scheduler already there, and the run of the migrator is the one that put them
+        // there.
         var storageOptions = new PostgreSqlStorageOptions
         {
-            PrepareSchemaIfNecessary = true,
+            PrepareSchemaIfNecessary = configuration.GetValue(
+                "Jobs:PrepareSchemaIfNecessary",
+                profile == DeploymentProfile.Platform || migrateOnly),
             QueuePollInterval = configuration.GetValue("Jobs:QueuePollInterval", TimeSpan.FromSeconds(15)),
         };
 
@@ -106,11 +161,13 @@ public static class ApiServiceCollectionExtensions
             new NpgsqlConnectionFactory(connectionString, storageOptions),
             storageOptions);
 
-        services.AddWorkflowManagerApplication();
+        services.AddWorkflowManagerApplication(aiManagerEnabled);
         services.AddWorkflowManagerInfrastructure(
             connectionString,
-            ReadAiManagerOptions(configuration),
-            logConnectionString);
+            aiManagerEnabled ? ReadAiManagerOptions(configuration) : null,
+            logConnectionString,
+            logMaintenanceConnectionString,
+            ReadDatabaseRoles(configuration));
 
         // The engine host: Elsa's own services, with its own schema and tables.
         services.AddWorkflowManagerEngine(connectionString);
@@ -260,6 +317,28 @@ public static class ApiServiceCollectionExtensions
     }
 
     /// <summary>
+    /// The roles of a deployment that splits its database: the role the platform runs
+    /// with, and the role the sink of the logs writes with.
+    /// </summary>
+    /// <remarks>
+    /// The deployment creates the roles; the run of the migrator grants them their
+    /// rights. A deployment that names no role is not split, and nobody is granted
+    /// anything by the platform.
+    /// </remarks>
+    private static DatabaseRoleGrants ReadDatabaseRoles(IConfiguration configuration)
+    {
+        var runtimeRole = configuration["Database:RuntimeRole"];
+        var logsRole = configuration["Database:LogsRole"];
+
+        if (string.IsNullOrWhiteSpace(runtimeRole) && string.IsNullOrWhiteSpace(logsRole))
+        {
+            return DatabaseRoleGrants.None;
+        }
+
+        return new DatabaseRoleGrants(runtimeRole, logsRole);
+    }
+
+    /// <summary>
     /// Whether the caller holds the administrator role of a tenant.
     /// </summary>
     private static bool HasAdministratorRole(System.Security.Claims.ClaimsPrincipal user) =>
@@ -270,6 +349,33 @@ public static class ApiServiceCollectionExtensions
     /// <summary>
     /// The collector the traces and the metrics go to.
     /// </summary>
+    /// <summary>
+    /// Refuses a deployment that has no AI Manager and names one anyway.
+    /// </summary>
+    /// <remarks>
+    /// The keys are read as they are written: a key of the section that carries no value
+    /// is not a name, and a deployment that keeps the place of a key empty is free of it.
+    /// </remarks>
+    private static void EnsureNoAiManagerIsNamed(IConfiguration configuration)
+    {
+        var section = configuration.GetSection("AiManager");
+
+        var named = section.GetChildren()
+            .Where(child => !string.IsNullOrWhiteSpace(child.Value))
+            .Select(child => $"{AiManagerSectionName}:{child.Key}")
+            .ToArray();
+
+        if (named.Length == 0)
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "The deployment has no AI Manager, but it names one: " + string.Join(", ", named) +
+            ". A deployment of the Correspondence Management System asks the AI Manager for " +
+            "itself, and the platform must not hold a second path to it.");
+    }
+
     /// <summary>
     /// How the platform talks to the AI Manager: the address, the time it may take and
     /// the key it is called with come from the configuration of the deployment.

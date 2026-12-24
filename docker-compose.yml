@@ -10,6 +10,11 @@ services:
       # No default: a missing password must fail loudly rather than start a database with a
       # guessable credential. Copy .env.example to .env.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      # The passwords of the roles the deployment splits its database into. The roles are
+      # created by the script of the initialisation of the database, and the passwords
+      # come from the environment of the container that creates them.
+      WM_RUNTIME_PASSWORD: ${DATABASE_RUNTIME_PASSWORD:?DATABASE_RUNTIME_PASSWORD must be set in .env}
+      WM_LOGS_PASSWORD: ${DATABASE_LOGS_PASSWORD:?DATABASE_LOGS_PASSWORD must be set in .env}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
@@ -23,6 +28,27 @@ services:
       retries: 12
     restart: unless-stopped
 
+  migrate:
+    build:
+      context: .
+      dockerfile: src/WorkflowManager.Service.Api/Dockerfile
+    container_name: workflow-manager-migrate
+    # The run that brings the schema up: it uses the role that may create, and it stops
+    # when it is done. The service below creates nothing.
+    command: ["--migrate"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__WorkflowManager: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
+      ConnectionStrings__WorkflowManagerLogs: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
+      # The names of the roles the deployment splits its database into. The run grants them
+      # their rights: it is the run that owns the schema.
+      Database__RuntimeRole: ${DATABASE_RUNTIME_ROLE:-workflow_manager_runtime}
+      Database__LogsRole: ${DATABASE_LOGS_ROLE:-workflow_manager_logs}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   api:
     build:
       context: .
@@ -31,8 +57,10 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__WorkflowManager: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
-      ConnectionStrings__WorkflowManagerLogs: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
+      # The runtime of the platform creates nothing: it reads and writes the data with the
+      # role of the runtime, and it writes the logs with the role of the sink.
+      ConnectionStrings__WorkflowManager: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${DATABASE_RUNTIME_ROLE:-workflow_manager_runtime};Password=${DATABASE_RUNTIME_PASSWORD:?DATABASE_RUNTIME_PASSWORD must be set in .env}"
+      ConnectionStrings__WorkflowManagerLogs: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${DATABASE_LOGS_ROLE:-workflow_manager_logs};Password=${DATABASE_LOGS_PASSWORD:?DATABASE_LOGS_PASSWORD must be set in .env}"
       # The secrets come from the environment, never from the image. A deployment
       # authenticates through the authority of its identity provider; the symmetric key of
       # a local stack belongs to the development overlay.
@@ -52,13 +80,20 @@ services:
       AiManager__TimeoutSeconds: ${AIMANAGER_TIMEOUTSECONDS:-30}
       AiManager__ApiKey: ${AIMANAGER_APIKEY:-}
       AiManager__BearerToken: ${AIMANAGER_BEARERTOKEN:-}
-      # The stack starts with an empty database, so the schema is brought up to date first.
-      Database__ApplyMigrations: "true"
+      # The schema was brought up by the run of the migrator, and the runtime of the
+      # platform creates nothing: not a table of the platform, and not the tables of the
+      # scheduler either.
+      Database__ApplyMigrations: "false"
+      Jobs__PrepareSchemaIfNecessary: "false"
     ports:
       - "${API_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
+      # The service starts after the schema is there: a request that arrives before the
+      # schema is up would be answered with a failure that says nothing about the reason.
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   ui:

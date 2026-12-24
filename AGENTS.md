@@ -56,6 +56,7 @@ Layer map: `Core` = domain + ports · `Application` = use cases + policies · `I
 - `cp .env.example .env`, then `docker compose up -d postgres`. The `workflow_mgr` schema is created by `docker/postgres/init/01-create-workflow-mgr-schema.sql`.
 - Init scripts run **only on a fresh volume** — use `docker compose down -v` to re-trigger them.
 - `POSTGRES_PASSWORD` deliberately has no default: compose fails fast when `.env` is missing rather than starting with a guessable credential.
+- The roles of the split (`docker/postgres/init/02-create-runtime-roles.sql`) are created by the same initialisation, with the passwords of `.env` (`WM_RUNTIME_PASSWORD`, `WM_LOGS_PASSWORD`). **A volume that was created before the split has no roles**: the stack needs a fresh volume (`docker compose down -v`) or the roles have to be created by hand, and a password that was changed is changed by the deployment itself (`ALTER ROLE`).
 
 ## Domain semantics that are easy to get wrong
 
@@ -254,6 +255,52 @@ The API's redirect to HTTPS is **production only**: in development it would brea
 - The mobile surface is `/api/v1/mobile`: the executive queue, the one-tap decision and the status snapshot. The group tree and the definition publisher stay on the desktop. The access control lists can be read and written through the API (`/api/v1/acl` ✓), and the desktop console **edits** the list of a scope: the chain is read, an entry is added or taken away, and the list is saved.
 - **The one-tap decision reports the state of the workflow, not a guess.** The decision answers with the instance's own status, so a phone that decides a gate that ended the workflow is told so at once; the old answer was a hard-coded *running*, and the snapshot said *running* for a workflow that was over. `MobileSurfaceTests` proves the whole surface against the real host: the queue holds the gate, the decision ends the workflow, and the snapshot agrees with the decision.
 - The flow, the claims and the events are written down in `docs/mobile-integration.md`.
+
+## The shape of the deployment (`Deployment:Profile`)
+
+The platform runs in more than one shape, and the deployment says which one it is
+(`Deployment:Profile`, `platform` by default, `cms` for the platform of the
+Correspondence Management System). The host reads it once, at the start.
+
+In the `cms` profile:
+
+- **The AI Manager of the platform is gone.** `IAiManagerClient`, the client itself and
+  the record of its calls (`AiManagerInvocationOutbox`) are not registered, and
+  `GET /api/v1/ai-invocations` is not a route. The CMS asks the AI Manager for itself,
+  over its own signed contract, and the legacy path out of the platform (`POST
+  api/v1/evaluations` with a key of its own) must not exist. The host **refuses to
+  start** when the configuration names an AI Manager anyway.
+- **A step that asks for an evaluation is refused** with the field `AiEvaluation`: the
+  handler takes the client and the record as they are (`IAiManagerClient?`,
+  `AiManagerInvocationOutbox?`) and refuses the request instead of failing on a
+  dependency that is not there.
+- **The dashboard of the scheduler is not a route**, and `/hangfire` answers *not found*.
+- **The runtime creates nothing**: `Database:ApplyMigrations` must be `false` (the host
+  refuses to start otherwise), the tables of the scheduler are not prepared at runtime
+  (`Jobs:PrepareSchemaIfNecessary`), and the schema is brought up by the run of the
+  migrator.
+
+## The database of a deployment is split in two
+
+- **The owner of the database is the role of the migrator.** It brings the schema up and
+  it hands the rights over to the roles of the deployment.
+- **The run of the migrator** (`dotnet WorkflowManager.Service.Api.dll --migrate`, or
+  `Migrate:Only=true`) applies the migrations of the platform, the migrations of the
+  engine, brings the table of the diagnostic logs up and **grants the roles their
+  rights**. It serves no request, so it needs no identity provider.
+- **The role of the runtime** (`Database:RuntimeRole`) reads and writes the data of the
+  platform and creates nothing. **The role of the sink of the logs**
+  (`Database:LogsRole`) writes into the table of the logs and reads it, and nothing else:
+  it may not read the data of the platform, and it may not remove a log — that is the
+  work of the platform, which does it with the connection of the maintenance
+  (`ConnectionStrings:WorkflowManagerLogsMaintenance`, the connection of the platform by
+  default).
+- **The roles are created by the initialisation of the database**
+  (`docker/postgres/init/02-create-runtime-roles.sql`) with the passwords of the
+  environment (`WM_RUNTIME_PASSWORD`, `WM_LOGS_PASSWORD`). The script refuses to run
+  without them, and it revokes `CREATE` on the schema `public` from `PUBLIC`.
+- The stack of `docker-compose.yml` runs the three of them: `postgres` (the owner), the
+  `migrate` run (the owner) and the `api` (the runtime role and the role of the sink).
 
 ## Containerization and release readiness
 

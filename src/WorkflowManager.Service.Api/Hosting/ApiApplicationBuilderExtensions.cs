@@ -16,6 +16,11 @@ public static class ApiApplicationBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        // The shape of the deployment decides which routes exist: the invocations of the
+        // AI Manager and the dashboard of the scheduler are not routes of a deployment
+        // that has no AI Manager and no dashboard.
+        var profile = DeploymentProfileReader.Read(app.Configuration);
+
         // The headers of the proxy are read before anything else: the redirect to HTTPS
         // and the limit of the tenant have to know whether the caller speaks TLS.
         app.UseForwardedHeaders();
@@ -53,21 +58,35 @@ public static class ApiApplicationBuilderExtensions
         app.MapApprovalEndpoints();
         app.MapAclEndpoints();
         app.MapAuditEndpoints();
-        app.MapAiInvocationEndpoints();
         app.MapJobEndpoints();
         app.MapUserGroupEndpoints();
         app.MapMobileEndpoints();
+
+        // The invocations of the AI Manager are the record of the calls the platform made
+        // to the AI Manager. A deployment that has no AI Manager makes no such call, and
+        // the route is not there: a route that answers an empty list says the platform
+        // never asks the AI Manager, and that is not true of every deployment.
+        if (profile == DeploymentProfile.Platform)
+        {
+            app.MapAiInvocationEndpoints();
+        }
 
         app.MapHub<WorkflowHub>(WorkflowHubContract.Path)
             .RequireRateLimiting("api");
 
         // The scheduler's dashboard shows the jobs of every tenant, so it is guarded by a
-        // privilege of the platform and not by the role of a tenant.
-        app.MapHangfireDashboardWithAuthorizationPolicy(
-            PlatformOperatorPolicy.Name,
-            "/hangfire",
-            new DashboardOptions { DashboardTitle = "Workflow Manager — background jobs" },
-            app.Services.GetRequiredService<JobStorage>());
+        // privilege of the platform and not by the role of a tenant. It is also a route
+        // that is not there in a deployment that does not have it: the dashboard of the
+        // platform is no route of the Correspondence Management System.
+        if (profile == DeploymentProfile.Platform &&
+            app.Configuration.GetValue("Jobs:DashboardEnabled", true))
+        {
+            app.MapHangfireDashboardWithAuthorizationPolicy(
+                PlatformOperatorPolicy.Name,
+                "/hangfire",
+                new DashboardOptions { DashboardTitle = "Workflow Manager — background jobs" },
+                app.Services.GetRequiredService<JobStorage>());
+        }
 
         app.MapHealthChecks("/health", new()
         {
