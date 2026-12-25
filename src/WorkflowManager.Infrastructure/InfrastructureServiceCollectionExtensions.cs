@@ -122,6 +122,9 @@ public static class InfrastructureServiceCollectionExtensions
         // The links between the correspondences of the CMS.
         services.AddScoped<ICorrespondenceLinkRepository, CorrespondenceLinkRepository>();
         services.AddScoped<ICorrespondenceMembershipRepository, CorrespondenceMembershipRepository>();
+
+        // The delegations of the officers of the CMS.
+        services.AddScoped<IDelegationRepository, DelegationRepository>();
         services.AddScoped<IAiInvocationReader, AiInvocationReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();

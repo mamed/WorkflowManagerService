@@ -62,6 +62,9 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The outbox of the mail of the CMS.</summary>
     public DbSet<EmailOutboxEntity> EmailOutboxs => Set<EmailOutboxEntity>();
 
+    /// <summary>The delegations of the officers of the CMS.</summary>
+    public DbSet<DelegationEntity> Delegations => Set<DelegationEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

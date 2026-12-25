@@ -436,6 +436,8 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowCorrespondenceDismissCc,
             PermissionKeys.WorkflowCorrespondenceFollowUp,
             PermissionKeys.WorkflowCorrespondenceSign,
+            PermissionKeys.WorkflowDelegationManage,
+            PermissionKeys.WorkflowDelegationRead,
         };
 
         Assert.Equal(

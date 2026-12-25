@@ -130,7 +130,7 @@ public sealed record TransferCorrespondenceResponse(CorrespondenceView Correspon
 public sealed class TransferCorrespondenceHandler(
     ICorrespondenceRepository correspondences,
     ITransferRepository transfers,
-    IDirectoryReader directory,
+    TransferTargetResolver targets,
     IClock clock)
     : IRequestHandler<TransferCorrespondenceRequest, TransferCorrespondenceResponse>
 {
@@ -151,7 +151,12 @@ public sealed class TransferCorrespondenceHandler(
                 $"The correspondence '{request.CorrespondenceId}' is not there.");
         }
 
-        var target = await TheTargetAsync(request, correspondence, cancellationToken);
+        var target = await targets.ResolveAsync(
+            request.Kind,
+            request.ToUserId,
+            correspondence,
+            request.TenantId,
+            cancellationToken);
 
         Transfer transfer;
 
@@ -189,66 +194,6 @@ public sealed class TransferCorrespondenceHandler(
             TransferView.Of(transfer));
     }
 
-    /// <summary>
-    /// The officer the item goes to, according to the kind of the transfer.
-    /// </summary>
-    private async Task<string> TheTargetAsync(
-        TransferCorrespondenceRequest request,
-        Correspondence correspondence,
-        CancellationToken cancellationToken)
-    {
-        switch (request.Kind)
-        {
-            case TransferKind.ToManager:
-            {
-                var holder = await directory.FindUserAsync(
-                    request.TenantId,
-                    correspondence.HolderUserId,
-                    cancellationToken);
-
-                if (holder is null || string.IsNullOrWhiteSpace(holder.ManagerOf))
-                {
-                    // The directory knows no manager of the holder: the item cannot go
-                    // anywhere, and the request says so instead of choosing a recipient
-                    // silently.
-                    throw new RoutingRefusedException(
-                        nameof(request.ToUserId),
-                        "The directory knows no manager of the officer who holds the correspondence.");
-                }
-
-                return holder.ManagerOf;
-            }
-
-            case TransferKind.SendBack:
-            {
-                var last = await transfers.LastAsync(
-                    request.CorrespondenceId,
-                    request.TenantId,
-                    cancellationToken);
-
-                if (last is null || !string.Equals(last.ToUserId, correspondence.HolderUserId, StringComparison.Ordinal))
-                {
-                    // There is no transfer to send back: the item was never routed, or it
-                    // came to its holder in another way.
-                    throw new RoutingRefusedException(
-                        nameof(request.ToUserId),
-                        "There is no transfer to send back.");
-                }
-
-                return last.FromUserId;
-            }
-
-            case TransferKind.DirectSend when correspondence.RequiresSignature:
-                // An item that leaves the organisation is signed before it goes, and a
-                // direct send skips the signature: the request is refused.
-                throw new RoutingRefusedException(
-                    nameof(request.Kind),
-                    "A correspondence that leaves the organisation is signed before it is sent.");
-
-            default:
-                return request.ToUserId?.Trim() ?? string.Empty;
-        }
-    }
 }
 
 /// <summary>The transfer, as the contract of the CMS carries it.</summary>

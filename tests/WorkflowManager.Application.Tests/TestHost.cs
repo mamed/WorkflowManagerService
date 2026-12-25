@@ -65,6 +65,9 @@ public sealed class TestHost : IDisposable
         // The links between the correspondences: they are kept in memory.
         services.AddSingleton<ICorrespondenceLinkRepository, FakeCorrespondenceLinkRepository>();
 
+        // The delegations of the officers of the CMS: they are kept in memory.
+        services.AddSingleton<IDelegationRepository, FakeDelegationRepository>();
+
         // The allocation of the reference numbers: the allocator of the platform is
         // replaced by one that keeps the numbers in memory.
         services.AddSingleton<FakeReferenceNumberAllocator>();
@@ -166,6 +169,9 @@ public sealed class TestHost : IDisposable
     /// <summary>The memberships of the callers in the boxes that need one of their own.</summary>
     public FakeCorrespondenceMembershipRepository Memberships =>
         (FakeCorrespondenceMembershipRepository)Get<ICorrespondenceMembershipRepository>();
+
+    /// <summary>The delegations of the officers of the CMS.</summary>
+    public FakeDelegationRepository Delegations => (FakeDelegationRepository)Get<IDelegationRepository>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

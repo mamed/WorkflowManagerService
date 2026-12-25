@@ -5,6 +5,7 @@ using WorkflowManager.Application.Attachments;
 using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
 using WorkflowManager.Application.Correspondences;
+using WorkflowManager.Application.Delegations;
 using WorkflowManager.Application.Directory;
 using WorkflowManager.Application.Email;
 using WorkflowManager.Application.Jobs;
@@ -217,6 +218,25 @@ public static class ApplicationServiceCollectionExtensions
 
         services.AddScoped<IRequestHandler<SetCorrespondenceFollowUpRequest, SetCorrespondenceFollowUpResponse>,
             SetCorrespondenceFollowUpHandler>();
+
+        // The delegations of the officers of the CMS: the delegation itself, the tab of
+        // the delegate, and the routing the delegate makes in the name of the officer
+        // who delegated to him.
+        services.AddScoped<IRequestHandler<CreateDelegationRequest, CreateDelegationResponse>,
+            CreateDelegationHandler>();
+        services.AddScoped<IRequestHandler<ListDelegationsRequest, ListDelegationsResponse>,
+            ListDelegationsHandler>();
+        services.AddScoped<IRequestHandler<ReadDelegationRequest, ReadDelegationResponse>,
+            ReadDelegationHandler>();
+        services.AddScoped<IRequestHandler<RevokeDelegationRequest, RevokeDelegationResponse>,
+            RevokeDelegationHandler>();
+        services.AddScoped<IRequestHandler<ListDelegatedBoxRequest, ListDelegatedBoxResponse>,
+            ListDelegatedBoxHandler>();
+        services.AddScoped<IRequestHandler<TransferOnBehalfRequest, TransferOnBehalfResponse>,
+            TransferOnBehalfHandler>();
+
+        // The officer an item goes to is resolved the same way whoever asks for it.
+        services.AddScoped<TransferTargetResolver>();
 
         return services;
     }
