@@ -426,12 +426,52 @@ In the `cms` profile:
 - **The record of the request carries no subject and no body**: the subject and the body
   are the data of the caller, and Annex E forbids them in the trail. The record says the
   kind of the item and its level, and nothing else.
-- **What is not done yet**: the transfers, the links, the delegation and the dispatch are
-  the rest of `M1-T8` and of the tasks after it. The routes of the platform that the frozen contract of the CMS declares are
+- **What is not done yet**: the links, the delegation and the dispatch are the rest of
+  `M1-T8` and of the tasks after it. The routes of the platform that the frozen contract of the CMS declares are
   the ones of Annex D; the routes of the correspondences are an **amendment that the
   owner of the plan owes** — the frozen contract of the boundary between the BFF and the
   platform names the reference numbers, the directory, the links, the OCR jobs, the OCR
   index, the AI runs and the audit trail, and not the correspondences themselves.
+
+## The transfers of a correspondence
+
+- **The routing is a table of the CMS** (`transfers` in the schema `workflow_mgr`): the
+  platform stores it and serves it, and it is named apart in the published list of the
+  tables (`cmsTables`).
+- **The route is one write** (`POST /api/v1/correspondences/{id}/transfers`): the body
+  names the kind of the transfer and the officer the item goes to, and the answer is the
+  transfer as it was written.
+- **The five kinds are the ones of the plan of `M2-T1`**: `send` (the item goes to the
+  officer that is named), `to_manager` (the item goes to the manager of the officer who
+  holds it), `send_back` (the item goes to the officer it came from),
+  `advanced_transfer` (the item goes to another officer of another department, with a
+  reason) and `direct_send` (the item goes straight to its addressee).
+- **The send to the manager asks the directory**: the reader of the directory grew a
+  `FindUserAsync` for it, and the manager of a person is the `ManagerOf` of its row.
+- **The send back asks the table of the transfers**: the item goes to the `from_user_id`
+  of the last transfer of the item, and there is nothing to send back when the item was
+  never routed.
+- **A draft is not routed**: the aggregate refuses it, and the refusal is a `409`.
+- **An item that leaves the organisation is signed before it is sent**: the routing of
+  an outgoing item, a circular item or a decree is refused until it is signed, and a
+  `direct_send` skips the signature, so it is refused for such an item.
+- **A refused routing answers `422`** and not the `400` of a payload that cannot be
+  read: the payload was fine, and it is the state of the item — or the directory, or
+  the table of the transfers — that forbids the routing. The `RoutingRefusedException`
+  carries the field of the request that the refusal names, and the boundary answers
+  with the code `ValidationFailed`.
+- **The permission is a new key** — `Workflow.Correspondence.Transfer` — in the domain
+  and in the contract of the clients, and the two catalogues are pinned to each other by
+  a test.
+- **The reason of the officer stays with the transfer** and not in the trail: Annex E
+  forbids the text of the caller in the record of the request, so the record says the
+  kind of the transfer and nothing else.
+- **The wire shape of this route is the one of the CMS** (`snake_case`), like the routes
+  of the correspondences themselves, so the backend-for-frontend relays them without
+  rewriting them.
+- **The route is not in the frozen contract** of the boundary between the BFF and the
+  platform: it is an **amendment the owner of the plan owes**, like the routes of the
+  correspondences themselves.
 
 ## The boxes of the caller
 
@@ -522,7 +562,7 @@ In the `cms` profile:
 
 All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, gate, decide, run — is proved through the API (`WorkflowLifecycleTests`) and through the mobile surface (`MobileSurfaceTests`).
 
-**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back and the boxes of the caller); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
+**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back, the routing of an item and the boxes of the caller); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
 
 **What is still open:** nothing is known to be broken. The two items that were open — the workflow of the engine orphaned by a request that did not go through, and the outbox not tracking the invocations of the AI Manager — are closed.
 

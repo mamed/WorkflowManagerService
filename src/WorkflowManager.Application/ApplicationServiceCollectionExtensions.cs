@@ -8,6 +8,7 @@ using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Directory;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Notes;
+using WorkflowManager.Application.Transfers;
 using WorkflowManager.Application.ReferenceNumbers;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
@@ -179,6 +180,8 @@ public static class ApplicationServiceCollectionExtensions
             AddNoteHandler>();
         services.AddScoped<IRequestHandler<ListNotesRequest, ListNotesResponse>,
             ListNotesHandler>();
+        services.AddScoped<IRequestHandler<TransferCorrespondenceRequest, TransferCorrespondenceResponse>,
+            TransferCorrespondenceHandler>();
 
         return services;
     }

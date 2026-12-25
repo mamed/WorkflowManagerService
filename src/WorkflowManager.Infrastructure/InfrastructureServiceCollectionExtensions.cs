@@ -110,6 +110,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ICorrespondenceRepository, CorrespondenceRepository>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
         services.AddScoped<INoteRepository, NoteRepository>();
+        services.AddScoped<ITransferRepository, TransferRepository>();
         services.AddScoped<IAiInvocationReader, AiInvocationReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();
