@@ -168,6 +168,7 @@ public static class ApiServiceCollectionExtensions
         services.AddWorkflowManagerInfrastructure(
             connectionString,
             aiManagerEnabled ? ReadAiManagerOptions(configuration) : null,
+            ReadSmtpOptions(configuration),
             logConnectionString,
             logMaintenanceConnectionString,
             ReadDatabaseRoles(configuration));
@@ -391,6 +392,35 @@ public static class ApiServiceCollectionExtensions
             ApiKey = configuration["AiManager:ApiKey"],
             BearerToken = configuration["AiManager:BearerToken"],
         };
+
+    /// <summary>
+    /// The relay the mail of the CMS is carried out to, or <c>null</c> when the
+    /// deployment names no relay.
+    /// </summary>
+    /// <remarks>
+    /// A deployment without a relay registers no transport: the outbox then holds its
+    /// messages instead of marking them as carried out and losing them.
+    /// </remarks>
+    private static SmtpOptions? ReadSmtpOptions(IConfiguration configuration)
+    {
+        var host = configuration["Smtp:Host"];
+
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return null;
+        }
+
+        return new SmtpOptions
+        {
+            Host = host,
+            Port = configuration.GetValue("Smtp:Port", 25),
+            EnableSsl = configuration.GetValue("Smtp:EnableSsl", false),
+            From = configuration["Smtp:From"] ?? "noreply@localhost",
+            UserName = configuration["Smtp:UserName"],
+            Password = configuration["Smtp:Password"],
+            TimeoutSeconds = configuration.GetValue("Smtp:TimeoutSeconds", 30),
+        };
+    }
 
     private static ObservabilityOptions ReadObservabilityOptions(IConfiguration configuration)
     {

@@ -59,6 +59,9 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The memberships of the callers in the boxes that need one of their own.</summary>
     public DbSet<CorrespondenceMembershipEntity> CorrespondenceMemberships => Set<CorrespondenceMembershipEntity>();
 
+    /// <summary>The outbox of the mail of the CMS.</summary>
+    public DbSet<EmailOutboxEntity> EmailOutboxs => Set<EmailOutboxEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

@@ -6,6 +6,7 @@ using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
 using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Directory;
+using WorkflowManager.Application.Email;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Notes;
 using WorkflowManager.Application.Transfers;
@@ -53,6 +54,10 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<RequestCompensation>();
         services.AddScoped<IWorkflowJobDispatcher, WorkflowJobDispatcher>();
         services.TryAddScoped<IWorkflowJobCatalog, WorkflowJobCatalog>();
+
+        // The outbox of the mail of the CMS: the service that queues a mail in the
+        // transaction of the request that asks for it.
+        services.AddScoped<EnqueueEmailService>();
 
         // The scope of one item of a batch: a job that writes many items gives every item
         // a scope of its own, so a write that fails does not stop the items behind it.

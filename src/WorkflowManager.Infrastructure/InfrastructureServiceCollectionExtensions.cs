@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using WorkflowManager.Application.Email;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Infrastructure.Engines.Elsa;
@@ -28,6 +29,11 @@ public static class InfrastructureServiceCollectionExtensions
     /// AI Manager at all. A deployment without one registers neither the client nor the
     /// port: the platform must not call out to a service it was not given.
     /// </param>
+    /// <param name="smtp">
+    /// The relay the mail of the CMS is carried out to, or <c>null</c> when the
+    /// deployment has no relay. A deployment without one registers no transport, and the
+    /// outbox holds its messages instead of losing them.
+    /// </param>
     /// <param name="logMaintenanceConnectionString">
     /// The connection that removes the logs that are too old to keep, when the deployment
     /// names one. It needs a role that may delete, and the role of the sink may only
@@ -41,6 +47,7 @@ public static class InfrastructureServiceCollectionExtensions
         this IServiceCollection services,
         string connectionString,
         AiManagerOptions? aiManager = null,
+        SmtpOptions? smtp = null,
         string? logConnectionString = null,
         string? logMaintenanceConnectionString = null,
         DatabaseRoleGrants? roles = null)
@@ -121,6 +128,21 @@ public static class InfrastructureServiceCollectionExtensions
 
         // The job of the platform that carries the events out to the clients.
         services.AddScoped<IWorkflowJobHandler, OutboxDispatchJobHandler>();
+
+        // The outbox of the mail of the CMS: the table is a table of the CMS, and the
+        // store of it is the port the round of the mail claims its rows through.
+        services.AddScoped<IEmailOutboxStore, EmailOutboxRepository>();
+        services.AddScoped<EmailOutboxDispatcher>();
+        services.AddScoped<IWorkflowJobHandler, EmailOutboxDispatchJobHandler>();
+
+        // The relay of the mail is registered only in a deployment that has one: without
+        // a relay there is nowhere to carry the messages out, and the outbox then holds
+        // them instead of marking them as carried out and losing them.
+        if (smtp is not null)
+        {
+            services.AddSingleton(smtp);
+            services.AddScoped<IEmailTransport, SmtpEmailTransport>();
+        }
 
         // The table of the diagnostic logs belongs to the platform: the sink only writes
         // into it, and the platform brings it up and keeps it from growing for ever.
