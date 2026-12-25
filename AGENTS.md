@@ -790,6 +790,48 @@ In the `cms` profile:
   (the amendment A-7 of the CMS), and the delegated routing cannot be called until the
   identity provider lands (`M1-T4`), because the BFF cannot know the caller yet.
 
+## The jobs of the OCR and the runs of the AI of the CMS
+
+- **The tables are tables of the CMS** (`ocr_jobs`, `ocr_pages`, `ocr_search_index` and
+  `ai_runs` in the schema `workflow_mgr`): the platform stores them and serves them, and
+  they are named apart in the published list of the tables (`cmsTables`).
+- **The routes are the ones of the frozen contract**: the contract of the boundary
+  between the BFF and the platform names the jobs, the pages, the index and the runs, so
+  `POST /api/v1/ocr-jobs`, `GET /api/v1/ocr-jobs`,
+  `GET`/`PATCH /api/v1/ocr-jobs/{id}`, `PUT /api/v1/ocr-jobs/{id}/pages`,
+  `POST /api/v1/ocr-index`, `POST /api/v1/ai-runs` and `GET /api/v1/ai-runs/{run_id}`
+  are served under the names the contract gives them.
+- **Two routes are not in the contract** and are written down as an amendment for the
+  owner of the plan: `GET /api/v1/ocr-jobs` (the list of the jobs of a tenant — the
+  contract of the web client declares it and the contract of the boundary does not) and
+  `POST /api/v1/ocr-jobs:sweep` (the sweep that closes the jobs that are stalled).
+- **The state machine of a job** is the one of the specification: `queued → processing →
+  completed | failed`, and the two last states are **terminal** — nothing leaves them.
+  A job that ends below the gate of the quality is still `completed`: it carries
+  `quality_ok = false` and **no code of failure**, because a readable page with a low
+  confidence is a result and not a failure.
+- **The gate of the quality is the rule of the platform**: the mean confidence of the
+  pages has to reach `0.70`, and the gate is applied where the pages are stored — the
+  caller does not decide whether the text is good enough.
+- **The pages are an upsert** on `(ocr_job_id, page_no)`: the same job may be relayed
+  again, and the pages are then replaced rather than duplicated.
+- **The sweep closes the jobs of every tenant**: a job that is still waiting or still
+  working after **five minutes** is a job nobody will ever read — the service of the
+  OCR holds no durable state — and it is closed with `OCR_UNAVAILABLE`. The sweep is the
+  work of one pod of the deployment at a time: the backend-for-frontend takes the lease
+  of its leader election and calls the route.
+- **The index holds the clean text** and the classification of the row beside it: the
+  rows of a `Secret` or of a `Restricted` page are **refused and counted** (`skipped_count`)
+  and they are left out of the shared index (§4.5). The searchable vector of the text is
+  computed by the store of the index and not by the model — the search of `M4-T4` is what
+  reads it.
+- **The classification of a run of the AI is recorded explicitly**, and not derived at
+  read time: the row is the evidence of what was sent to the model (§4.5).
+- **The permissions are three new keys** — `Workflow.Correspondence.Ocr`,
+  `Workflow.Correspondence.OcrSweep` and `Workflow.Correspondence.AiRun` — in the
+  domain and in the contract of the clients, and the two catalogues are pinned to each
+  other by a test. The sweep has a key of its own because it crosses the tenants.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.
@@ -822,7 +864,7 @@ In the `cms` profile:
 
 All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, gate, decide, run — is proved through the API (`WorkflowLifecycleTests`) and through the mobile surface (`MobileSurfaceTests`).
 
-**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back, the routing of an item, the links between two items and the boxes of the caller); it carries the mail of the CMS out to the relay (the outbox of the CMS, with its claim, its lease, its backoff and its dead letter); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
+**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back, the routing of an item, the links between two items and the boxes of the caller); it carries the mail of the CMS out to the relay (the outbox of the CMS, with its claim, its lease, its backoff and its dead letter); it stores the jobs of the OCR of the CMS with the pages they read, the index of their clean text and the rows of the runs of the AI, and it closes the jobs that are stalled; a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
 
 **What is still open:** nothing is known to be broken. The two items that were open — the workflow of the engine orphaned by a request that did not go through, and the outbox not tracking the invocations of the AI Manager — are closed.
 
