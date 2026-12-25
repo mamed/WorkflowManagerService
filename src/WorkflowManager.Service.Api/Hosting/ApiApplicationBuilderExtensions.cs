@@ -67,6 +67,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapAttachmentEndpoints();
         app.MapNoteEndpoints();
         app.MapTransferEndpoints();
+        app.MapSignEndpoints();
         app.MapCorrespondenceLinkEndpoints();
         app.MapMobileEndpoints();
 

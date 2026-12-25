@@ -61,9 +61,56 @@ public sealed class AuditBehavior<TRequest, TResponse>(
         // The work is done and the transaction is committed. A record that cannot be
         // written now must not turn a committed request into a failure: the caller has
         // been answered already, and the failure of the record is reported.
+        //
+        // A write that changed more than one thing left more than one record behind, and
+        // the records of the response are written **first**: they are the steps that came
+        // before the record of the request — the signature of an item that was signed on
+        // the way comes before its sending.
+        await WriteCarriedRecordsAsync(response, auditable, cancellationToken);
+
         await WriteSucceededAsync(auditable, cancellationToken);
 
         return response;
+    }
+
+    /// <summary>
+    /// Writes the records the response carries, besides the record of the request.
+    /// </summary>
+    /// <remarks>
+    /// A record that cannot be written is reported and does not fail the request: the
+    /// work is committed and the caller has been answered already.
+    /// </remarks>
+    private async Task WriteCarriedRecordsAsync(
+        TResponse response,
+        IAuditableRequest auditable,
+        CancellationToken cancellationToken)
+    {
+        if (response is not ICarriesAuditRecords carried)
+        {
+            return;
+        }
+
+        foreach (var record in carried.AdditionalAuditRecords)
+        {
+            try
+            {
+                await WriteEventAsync(
+                    record.Action,
+                    auditable.ResourceType,
+                    auditable.ResourceId,
+                    record.Details,
+                    AuditOutcome.Succeeded,
+                    null,
+                    cancellationToken);
+            }
+            catch (Exception auditFailure)
+            {
+                logger.LogError(
+                    auditFailure,
+                    "The audit record of the action {Action} could not be written after the commit.",
+                    record.Action);
+            }
+        }
     }
 
     /// <summary>
@@ -117,12 +164,32 @@ public sealed class AuditBehavior<TRequest, TResponse>(
         IAuditableRequest auditable,
         AuditOutcome outcome,
         string? reason,
+        CancellationToken cancellationToken) =>
+        WriteEventAsync(
+            auditable.Action,
+            auditable.ResourceType,
+            auditable.ResourceId,
+            auditable.AuditDetails(),
+            outcome,
+            reason,
+            cancellationToken);
+
+    /// <summary>
+    /// Writes one record of the trail.
+    /// </summary>
+    private Task WriteEventAsync(
+        string action,
+        string resourceType,
+        string resourceId,
+        IReadOnlyDictionary<string, string> details,
+        AuditOutcome outcome,
+        string? reason,
         CancellationToken cancellationToken)
     {
         // The record says what was changed, and why the request did not go through.
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        foreach (var detail in auditable.AuditDetails())
+        foreach (var detail in details)
         {
             metadata[detail.Key] = detail.Value;
         }
@@ -143,9 +210,9 @@ public sealed class AuditBehavior<TRequest, TResponse>(
             AuditEvent.Create(
                 tenantId: tenantId,
                 correlationId: actorContext.CorrelationId,
-                action: auditable.Action,
-                resourceType: auditable.ResourceType,
-                resourceId: auditable.ResourceId,
+                action: action,
+                resourceType: resourceType,
+                resourceId: resourceId,
                 outcome: outcome,
                 timestampUtc: clock.UtcNow,
                 actorUserId: actorContext.UserId,
