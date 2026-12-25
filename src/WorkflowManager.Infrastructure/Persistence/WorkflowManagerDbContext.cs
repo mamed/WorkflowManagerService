@@ -53,6 +53,9 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     public DbSet<TransferEntity> Transfers => Set<TransferEntity>();
 
+    /// <summary>The links between the correspondences of the CMS.</summary>
+    public DbSet<CorrespondenceLinkEntity> CorrespondenceLinks => Set<CorrespondenceLinkEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

@@ -60,6 +60,9 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     /// </remarks>
     public static readonly PermissionKey WorkflowCorrespondenceTransfer = Create("Workflow.Correspondence.Transfer");
 
+    /// <summary>The permission to link two correspondences to each other.</summary>
+    public static readonly PermissionKey WorkflowCorrespondenceLink = Create("Workflow.Correspondence.Link");
+
     /// <summary>
     /// Every permission the platform knows.
     /// </summary>
@@ -91,6 +94,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceAttach,
         WorkflowCorrespondenceNote,
         WorkflowCorrespondenceTransfer,
+        WorkflowCorrespondenceLink,
     ];
 
     public bool Equals(PermissionKey? other) =>

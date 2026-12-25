@@ -83,9 +83,10 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                         .ToArray(),
                 });
 
-            case RoutingRefusedException refused:
-                // The routing of the item was refused by a rule of the routing, and not
-                // by a payload that cannot be read.
+            case RuleRefusedException refused:
+                // The request was refused by a rule of the domain - the routing of an
+                // item, the links between two items - and not by a payload that cannot
+                // be read.
                 return (StatusCodes.Status422UnprocessableEntity, new ApiError
                 {
                     Code = "ValidationFailed",

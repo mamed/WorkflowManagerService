@@ -37,6 +37,27 @@ public sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
                 correspondence.DraftPlaceholder == draftPlaceholder &&
                 string.Equals(correspondence.TenantId, tenantId, StringComparison.Ordinal)));
 
+    public Task<IReadOnlyDictionary<Guid, CorrespondenceClassification>> ClassificationsAsync(
+        IReadOnlyCollection<Guid> ids,
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var levels = new Dictionary<Guid, CorrespondenceClassification>();
+
+        foreach (var id in ids)
+        {
+            var correspondence = Correspondences.TryGetValue(id, out var found) ? found : null;
+
+            if (correspondence is not null &&
+                string.Equals(correspondence.TenantId, tenantId, StringComparison.Ordinal))
+            {
+                levels[id] = correspondence.Classification;
+            }
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<Guid, CorrespondenceClassification>>(levels);
+    }
+
     public Task AddAsync(Correspondence correspondence, CancellationToken cancellationToken)
     {
         Correspondences[correspondence.Id] = correspondence;

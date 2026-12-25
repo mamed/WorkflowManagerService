@@ -90,7 +90,31 @@ public sealed class ValidationException : Exception
 /// M2-T1 names the <c>422</c> for the send back that has no transfer to send back, and
 /// the matrix of the errors allows the code of the validation with that status.
 /// </remarks>
-public sealed class RoutingRefusedException(string field, string message) : Exception(message)
+public sealed class RoutingRefusedException(string field, string message) : RuleRefusedException(field, message)
+{
+}
+
+/// <summary>
+/// A link between two items was refused by a rule of the links.
+/// </summary>
+/// <remarks>
+/// The answer is a <c>422</c> and not the <c>400</c> of a payload that cannot be read:
+/// the payload was fine, and it is the rule of the links of Annex A - the item may not
+/// point at itself, and it may not answer itself through a chain of replies - that
+/// forbids the link.
+/// </remarks>
+public sealed class LinkRefusedException(string field, string message) : RuleRefusedException(field, message)
+{
+}
+
+/// <summary>
+/// A request was refused by a rule of the domain and not by a payload that cannot be read.
+/// </summary>
+/// <remarks>
+/// The field of the request is named by the refusal, so the caller learns what to change
+/// and nothing about the internals of the platform.
+/// </remarks>
+public abstract class RuleRefusedException(string field, string message) : Exception(message)
 {
     /// <summary>The field of the request that the refusal names.</summary>
     public string Field { get; } = field;

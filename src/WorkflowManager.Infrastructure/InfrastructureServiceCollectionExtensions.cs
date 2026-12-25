@@ -111,6 +111,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
         services.AddScoped<INoteRepository, NoteRepository>();
         services.AddScoped<ITransferRepository, TransferRepository>();
+
+        // The links between the correspondences of the CMS.
+        services.AddScoped<ICorrespondenceLinkRepository, CorrespondenceLinkRepository>();
         services.AddScoped<IAiInvocationReader, AiInvocationReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();
