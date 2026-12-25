@@ -1,0 +1,72 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Correspondences;
+
+/// <summary>
+/// Reads one correspondence of the tenant.
+/// </summary>
+public sealed record GetCorrespondenceRequest
+    : IRequest<GetCorrespondenceResponse>, IValidatableRequest, IAuthorizableRequest
+{
+    /// <summary>The tenant the correspondence belongs to. It comes from the token.</summary>
+    public string TenantId { get; init; } = string.Empty;
+
+    /// <summary>The correspondence being read.</summary>
+    public Guid CorrespondenceId { get; init; }
+
+    public string Action => "correspondence.read";
+
+    public string ResourceType => "Correspondence";
+
+    public string ResourceId => CorrespondenceId.ToString();
+
+    public string RequiredPermission => PermissionKey.WorkflowCorrespondenceRead.Value;
+
+    public ResourceScope Scope => ResourceScope.Tenant;
+
+    public IEnumerable<ValidationFailure> Validate()
+    {
+        if (string.IsNullOrWhiteSpace(TenantId))
+        {
+            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
+        }
+
+        if (CorrespondenceId == Guid.Empty)
+        {
+            yield return new ValidationFailure(nameof(CorrespondenceId), "The correspondence is required.");
+        }
+    }
+}
+
+/// <summary>The correspondence that was read.</summary>
+public sealed record GetCorrespondenceResponse(CorrespondenceView Correspondence);
+
+/// <summary>
+/// Reads one correspondence of the tenant.
+/// </summary>
+public sealed class GetCorrespondenceHandler(ICorrespondenceRepository repository)
+    : IRequestHandler<GetCorrespondenceRequest, GetCorrespondenceResponse>
+{
+    public async Task<GetCorrespondenceResponse> HandleAsync(
+        GetCorrespondenceRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var correspondence = await repository.FindAsync(
+            request.CorrespondenceId,
+            request.TenantId,
+            cancellationToken);
+
+        if (correspondence is null)
+        {
+            throw new ResourceNotFoundException(
+                $"The correspondence '{request.CorrespondenceId}' is not there.");
+        }
+
+        return new GetCorrespondenceResponse(CorrespondenceView.Of(correspondence));
+    }
+}

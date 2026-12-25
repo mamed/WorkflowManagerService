@@ -44,6 +44,9 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IDirectoryWriter>(provider => provider.GetRequiredService<FakeDirectoryWriter>());
         services.AddSingleton<IDirectoryReader, FakeDirectoryReader>();
 
+        // The correspondences of the CMS: the aggregate is kept in memory.
+        services.AddSingleton<ICorrespondenceRepository, FakeCorrespondenceRepository>();
+
         // The allocation of the reference numbers: the allocator of the platform is
         // replaced by one that keeps the numbers in memory.
         services.AddSingleton<FakeReferenceNumberAllocator>();
@@ -123,6 +126,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The allocator of the reference numbers.</summary>
     public FakeReferenceNumberAllocator ReferenceNumbers => Get<FakeReferenceNumberAllocator>();
+
+    /// <summary>The correspondences of the CMS.</summary>
+    public FakeCorrespondenceRepository Correspondences => (FakeCorrespondenceRepository)Get<ICorrespondenceRepository>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

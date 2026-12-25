@@ -104,6 +104,10 @@ public static class InfrastructureServiceCollectionExtensions
         // The allocation of the reference numbers: the sequence of the CMS and the claims
         // of the drafts are written in the transaction of the request that asks.
         services.AddScoped<IReferenceNumberAllocator, ReferenceNumberAllocator>();
+
+        // The correspondences of the CMS: the aggregate of the system is written in the
+        // transaction of the request that changes it.
+        services.AddScoped<ICorrespondenceRepository, CorrespondenceRepository>();
         services.AddScoped<IAiInvocationReader, AiInvocationReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();

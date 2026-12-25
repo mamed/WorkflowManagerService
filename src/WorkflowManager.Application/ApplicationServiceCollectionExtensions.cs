@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using WorkflowManager.Application.Approvals;
 using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
+using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Directory;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.ReferenceNumbers;
@@ -155,6 +156,15 @@ public static class ApplicationServiceCollectionExtensions
             ListDirectoryOrgUnitsHandler>();
         services.AddScoped<IRequestHandler<AllocateReferenceNumberRequest, AllocateReferenceNumberResponse>,
             AllocateReferenceNumberHandler>();
+
+        // The correspondences of the CMS: the draft is created here, and the submit is
+        // what takes the number of the sequence.
+        services.AddScoped<IRequestHandler<CreateCorrespondenceRequest, CreateCorrespondenceResponse>,
+            CreateCorrespondenceHandler>();
+        services.AddScoped<IRequestHandler<SubmitCorrespondenceRequest, SubmitCorrespondenceResponse>,
+            SubmitCorrespondenceHandler>();
+        services.AddScoped<IRequestHandler<GetCorrespondenceRequest, GetCorrespondenceResponse>,
+            GetCorrespondenceHandler>();
 
         return services;
     }
