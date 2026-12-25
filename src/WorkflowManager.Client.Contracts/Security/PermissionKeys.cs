@@ -45,6 +45,15 @@ public static class PermissionKeys
     /// <summary>The permission to sign an item, and to send it in the same write.</summary>
     public const string WorkflowCorrespondenceSign = "Workflow.Correspondence.Sign";
 
+    /// <summary>The permission to ask for the OCR of an attachment, and to read what it read.</summary>
+    public const string WorkflowCorrespondenceOcr = "Workflow.Correspondence.Ocr";
+
+    /// <summary>The permission to close the jobs of the OCR that are stalled.</summary>
+    public const string WorkflowCorrespondenceOcrSweep = "Workflow.Correspondence.OcrSweep";
+
+    /// <summary>The permission to record the runs of the AI, and to read them.</summary>
+    public const string WorkflowCorrespondenceAiRun = "Workflow.Correspondence.AiRun";
+
     /// <summary>The permission to give a delegation, and to revoke one.</summary>
     public const string WorkflowDelegationManage = "Workflow.Delegation.Manage";
 
@@ -87,6 +96,9 @@ public static class PermissionKeys
         WorkflowCorrespondenceDismissCc,
         WorkflowCorrespondenceFollowUp,
         WorkflowCorrespondenceSign,
+        WorkflowCorrespondenceOcr,
+        WorkflowCorrespondenceOcrSweep,
+        WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,
     ];

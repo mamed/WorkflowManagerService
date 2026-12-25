@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using WorkflowManager.Application.Ai;
 using WorkflowManager.Application.Approvals;
 using WorkflowManager.Application.Attachments;
 using WorkflowManager.Application.Auditing;
@@ -10,10 +11,11 @@ using WorkflowManager.Application.Directory;
 using WorkflowManager.Application.Email;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Notes;
-using WorkflowManager.Application.Transfers;
+using WorkflowManager.Application.Ocr;
 using WorkflowManager.Application.ReferenceNumbers;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
+using WorkflowManager.Application.Transfers;
 using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Jobs;
@@ -234,6 +236,31 @@ public static class ApplicationServiceCollectionExtensions
             ListDelegatedBoxHandler>();
         services.AddScoped<IRequestHandler<TransferOnBehalfRequest, TransferOnBehalfResponse>,
             TransferOnBehalfHandler>();
+
+        // The jobs of the OCR of the CMS: the row that survives the service of the OCR,
+        // the pages it read, and the index of their text.
+        services.AddScoped<IRequestHandler<CreateOcrJobRequest, CreateOcrJobResponse>,
+            CreateOcrJobHandler>();
+        services.AddScoped<IRequestHandler<GetOcrJobRequest, GetOcrJobResponse>,
+            GetOcrJobHandler>();
+        services.AddScoped<IRequestHandler<ListOcrJobsRequest, ListOcrJobsResponse>,
+            ListOcrJobsHandler>();
+        services.AddScoped<IRequestHandler<UpdateOcrJobRequest, UpdateOcrJobResponse>,
+            UpdateOcrJobHandler>();
+        services.AddScoped<IRequestHandler<PutOcrJobPagesRequest, PutOcrJobPagesResponse>,
+            PutOcrJobPagesHandler>();
+        services.AddScoped<IRequestHandler<IngestOcrIndexRequest, IngestOcrIndexResponse>,
+            IngestOcrIndexHandler>();
+        services.AddScoped<IRequestHandler<SweepOcrJobsRequest, SweepOcrJobsResponse>,
+            SweepOcrJobsHandler>();
+
+        // The links between the runs of the AI and the items they were made for.
+        services.AddScoped<IRequestHandler<CreateAiRunRequest, CreateAiRunResponse>,
+            CreateAiRunHandler>();
+        services.AddScoped<IRequestHandler<GetAiRunRequest, GetAiRunResponse>,
+            GetAiRunHandler>();
+        services.AddScoped<IRequestHandler<ListAiRunsRequest, ListAiRunsResponse>,
+            ListAiRunsHandler>();
 
         // The officer an item goes to is resolved the same way whoever asks for it.
         services.AddScoped<TransferTargetResolver>();

@@ -100,6 +100,36 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceSign = Create("Workflow.Correspondence.Sign");
 
     /// <summary>
+    /// The permission to ask for the OCR of an attachment, and to read what it read.
+    /// </summary>
+    /// <remarks>
+    /// The OCR of an attachment is a reading of a document, so it is a permission of its
+    /// own: the key that writes the jobs and the pages of the OCR is not the key that
+    /// reads an item, and the clearance of a <c>Secret</c> or of a <c>Restricted</c> item
+    /// is a second question on top of it (§4.5).
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceOcr = Create("Workflow.Correspondence.Ocr");
+
+    /// <summary>
+    /// The permission to close the jobs of the OCR that are stalled.
+    /// </summary>
+    /// <remarks>
+    /// The sweep closes the jobs of every tenant of the platform, so it is a privilege of
+    /// the deployment and not of a tenant: it has a key of its own and not the key that
+    /// reads the OCR of an item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceOcrSweep = Create("Workflow.Correspondence.OcrSweep");
+
+    /// <summary>
+    /// The permission to record the runs of the AI, and to read them.
+    /// </summary>
+    /// <remarks>
+    /// A run of the AI is a reading of an item and a call of the model, so it is a
+    /// permission of its own and not the permission of the drawer that shows it.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceAiRun = Create("Workflow.Correspondence.AiRun");
+
+    /// <summary>
     /// The permission to give a delegation, and to revoke one.
     /// </summary>
     /// <remarks>
@@ -153,6 +183,9 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceDismissCc,
         WorkflowCorrespondenceFollowUp,
         WorkflowCorrespondenceSign,
+        WorkflowCorrespondenceOcr,
+        WorkflowCorrespondenceOcrSweep,
+        WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,
     ];
