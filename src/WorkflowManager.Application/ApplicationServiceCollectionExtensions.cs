@@ -1,11 +1,13 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using WorkflowManager.Application.Approvals;
+using WorkflowManager.Application.Attachments;
 using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
 using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Directory;
 using WorkflowManager.Application.Jobs;
+using WorkflowManager.Application.Notes;
 using WorkflowManager.Application.ReferenceNumbers;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
@@ -169,6 +171,14 @@ public static class ApplicationServiceCollectionExtensions
             ListBoxesHandler>();
         services.AddScoped<IRequestHandler<ListBoxCorrespondencesRequest, ListBoxCorrespondencesResponse>,
             ListBoxCorrespondencesHandler>();
+        services.AddScoped<IRequestHandler<RegisterAttachmentRequest, RegisterAttachmentResponse>,
+            RegisterAttachmentHandler>();
+        services.AddScoped<IRequestHandler<ListAttachmentsRequest, ListAttachmentsResponse>,
+            ListAttachmentsHandler>();
+        services.AddScoped<IRequestHandler<AddNoteRequest, AddNoteResponse>,
+            AddNoteHandler>();
+        services.AddScoped<IRequestHandler<ListNotesRequest, ListNotesResponse>,
+            ListNotesHandler>();
 
         return services;
     }

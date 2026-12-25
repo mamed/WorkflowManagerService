@@ -2,11 +2,13 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using WorkflowManager.Client.Contracts.AI;
+using WorkflowManager.Client.Contracts.Attachments;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Correspondences;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
+using WorkflowManager.Client.Contracts.Notes;
 using WorkflowManager.Client.Contracts.ReferenceNumbers;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Client.Contracts.Workflows;
@@ -382,6 +384,80 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         await SendAsync<CorrespondencePageDto>(
             HttpMethod.Get,
             $"{ApiRoot}/boxes/{Uri.EscapeDataString(boxId)}/correspondences?include_restricted={includeRestricted.ToString().ToLowerInvariant()}&page_number={pageNumber}&page_size={pageSize}",
+            null,
+            cancellationToken);
+
+    // ---------------------------------------------------------------- attachments
+
+    /// <summary>
+    /// Registers an attachment of a correspondence.
+    /// </summary>
+    /// <remarks>
+    /// The clean object has already been written by the caller of this client: the size
+    /// and the magic bytes were checked and the antivirus answered that the object is
+    /// clean. The platform records the metadata of it and the key under which the object
+    /// lies. The key of idempotency is required.
+    /// </remarks>
+    public async Task<AttachmentDto> RegisterAttachmentAsync(
+        Guid correspondenceId,
+        RegisterAttachmentRequest request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<AttachmentDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/correspondences/{correspondenceId}/attachments",
+            request,
+            cancellationToken,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Idempotency-Key"] = idempotencyKey,
+            });
+
+    /// <summary>
+    /// Reads the attachments of a correspondence.
+    /// </summary>
+    public async Task<AttachmentListDto> ListAttachmentsAsync(
+        Guid correspondenceId,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<AttachmentListDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/correspondences/{correspondenceId}/attachments",
+            null,
+            cancellationToken);
+
+    // ---------------------------------------------------------------- notes
+
+    /// <summary>
+    /// Writes a note about a correspondence.
+    /// </summary>
+    /// <remarks>
+    /// The key of idempotency is required: the contract of the CMS asks for it on every
+    /// write, and a write without one is refused before it touches anything.
+    /// </remarks>
+    public async Task<NoteDto> AddNoteAsync(
+        Guid correspondenceId,
+        AddNoteRequest request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<NoteDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/correspondences/{correspondenceId}/notes",
+            request,
+            cancellationToken,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Idempotency-Key"] = idempotencyKey,
+            });
+
+    /// <summary>
+    /// Reads the notes of a correspondence.
+    /// </summary>
+    public async Task<NoteListDto> ListNotesAsync(
+        Guid correspondenceId,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<NoteListDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/correspondences/{correspondenceId}/notes",
             null,
             cancellationToken);
 
