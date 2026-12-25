@@ -247,6 +247,29 @@ public sealed class Correspondence
     public bool IsDraft => State is CorrespondenceState.Draft;
 
     /// <summary>
+    /// Whether the item is in the given box of its holder.
+    /// </summary>
+    /// <remarks>
+    /// The box of an item follows its state, and the hidden box follows the flag: an item
+    /// that is hidden leaves the other boxes of its holder and appears in the hidden one,
+    /// and its state does not change (Annex A).
+    /// </remarks>
+    public bool BelongsTo(CorrespondenceBox box) =>
+        box switch
+        {
+            CorrespondenceBox.Drafts => !IsHidden && State is CorrespondenceState.Draft,
+            CorrespondenceBox.Inbox => !IsHidden && State is
+                CorrespondenceState.PendingSignature or
+                CorrespondenceState.InProgress or
+                CorrespondenceState.Signed,
+            CorrespondenceBox.Sent => !IsHidden && State is
+                CorrespondenceState.Sent or
+                CorrespondenceState.Dispatched,
+            CorrespondenceBox.Archive => State is CorrespondenceState.Archived,
+            _ => false,
+        };
+
+    /// <summary>
     /// Submits the draft: the number of the sequence is taken here and never before.
     /// </summary>
     /// <exception cref="DomainConflictException">

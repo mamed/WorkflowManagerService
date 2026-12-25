@@ -165,6 +165,10 @@ public static class ApplicationServiceCollectionExtensions
             SubmitCorrespondenceHandler>();
         services.AddScoped<IRequestHandler<GetCorrespondenceRequest, GetCorrespondenceResponse>,
             GetCorrespondenceHandler>();
+        services.AddScoped<IRequestHandler<ListBoxesRequest, ListBoxesResponse>,
+            ListBoxesHandler>();
+        services.AddScoped<IRequestHandler<ListBoxCorrespondencesRequest, ListBoxCorrespondencesResponse>,
+            ListBoxCorrespondencesHandler>();
 
         return services;
     }

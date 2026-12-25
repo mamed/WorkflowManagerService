@@ -52,4 +52,35 @@ public sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
 
         return Task.CompletedTask;
     }
+
+    public Task<int> CountInBoxAsync(
+        CorrespondenceBoxFilter filter,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(ItemsOf(filter).Count());
+
+    public Task<CorrespondenceBoxPage> PageInBoxAsync(
+        CorrespondenceBoxFilter filter,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        var items = ItemsOf(filter)
+            .OrderByDescending(correspondence => correspondence.CreatedAtUtc)
+            .ThenByDescending(correspondence => correspondence.Id)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
+            .ToArray();
+
+        return Task.FromResult(new CorrespondenceBoxPage(items, ItemsOf(filter).Count()));
+    }
+
+    /// <summary>
+    /// The items of the box of the caller, as the store computes them.
+    /// </summary>
+    private IEnumerable<Correspondence> ItemsOf(CorrespondenceBoxFilter filter) =>
+        Correspondences.Values
+            .Where(correspondence =>
+                string.Equals(correspondence.TenantId, filter.TenantId, StringComparison.Ordinal) &&
+                string.Equals(correspondence.HolderUserId, filter.HolderUserId, StringComparison.Ordinal) &&
+                correspondence.BelongsTo(filter.Box) &&
+                filter.Allows(correspondence.Classification));
 }

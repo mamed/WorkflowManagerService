@@ -350,6 +350,41 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
                 ["Idempotency-Key"] = idempotencyKey,
             });
 
+    // ---------------------------------------------------------------- boxes
+
+    /// <summary>
+    /// The boxes of the caller, with the number of items each of them holds.
+    /// </summary>
+    /// <remarks>
+    /// The count of a box never changes with the level of the items in it: the items of a
+    /// level the caller may not see are not counted.
+    /// </remarks>
+    public async Task<BoxListDto> ListBoxesAsync(CancellationToken cancellationToken = default) =>
+        await SendAsync<BoxListDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/boxes",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// A page of the items of one box of the caller, newest first.
+    /// </summary>
+    /// <remarks>
+    /// The items of a level the caller may not see are not in the page, unless the caller
+    /// is cleared and asks for them on this call: the request is audited either way.
+    /// </remarks>
+    public async Task<CorrespondencePageDto> ListBoxCorrespondencesAsync(
+        string boxId,
+        bool includeRestricted = false,
+        int pageNumber = 1,
+        int pageSize = 50,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<CorrespondencePageDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/boxes/{Uri.EscapeDataString(boxId)}/correspondences?include_restricted={includeRestricted.ToString().ToLowerInvariant()}&page_number={pageNumber}&page_size={pageSize}",
+            null,
+            cancellationToken);
+
     // ---------------------------------------------------------------- jobs
 
     public async Task<ScheduleJobResponse> ScheduleJobAsync(
