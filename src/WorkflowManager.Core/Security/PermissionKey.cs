@@ -73,6 +73,24 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceRecall = Create("Workflow.Correspondence.Recall");
 
     /// <summary>
+    /// The permission to leave an item the caller was copied on.
+    /// </summary>
+    /// <remarks>
+    /// The dismissal removes the caller from the CCed box of the item, so it is a
+    /// permission of its own and not the permission of the holder of the item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceDismissCc = Create("Workflow.Correspondence.DismissCc");
+
+    /// <summary>
+    /// The permission to watch an item.
+    /// </summary>
+    /// <remarks>
+    /// The Follow Up box holds the items the caller watches, so putting an item in it is
+    /// a permission of its own.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceFollowUp = Create("Workflow.Correspondence.FollowUp");
+
+    /// <summary>
     /// Every permission the platform knows.
     /// </summary>
     /// <remarks>
@@ -105,6 +123,8 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceTransfer,
         WorkflowCorrespondenceLink,
         WorkflowCorrespondenceRecall,
+        WorkflowCorrespondenceDismissCc,
+        WorkflowCorrespondenceFollowUp,
     ];
 
     public bool Equals(PermissionKey? other) =>

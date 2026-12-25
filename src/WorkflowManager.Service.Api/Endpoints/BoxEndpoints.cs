@@ -9,7 +9,8 @@ using WorkflowManager.Service.Api.Endpoints;
 namespace WorkflowManager.Service.Api.Endpoints;
 
 /// <summary>
-/// The boxes of the caller: the inbox, the drafts, the sent and the archive.
+/// The boxes of the caller: the inbox, the drafts, the sent, the archive, the CCed and
+/// the Follow Up.
 /// </summary>
 /// <remarks>
 /// The wire shape of these routes is the one of the CMS (<c>snake_case</c>), because these
@@ -17,11 +18,10 @@ namespace WorkflowManager.Service.Api.Endpoints;
 /// the ones of the contract of the web client, so the backend-for-frontend relays them
 /// without rewriting them.
 /// <para>
-/// The boxes that need a membership of their own - the CCed box and the Follow Up box -
-/// and the hidden box are not served yet: the membership of the CC, the flag of the
-/// follow up and the scheduler that gives the hidden items back are rows and a job that
-/// do not exist, and a box that is served empty while the items are elsewhere is a box
-/// that lies.
+/// The two boxes that need a membership of their own — the CCed box and the Follow Up
+/// box — are served from the memberships of the caller. The hidden box is not served yet:
+/// the flag and the scheduler that gives the hidden items back are a row and a job that
+/// do not exist yet.
 /// </para>
 /// </remarks>
 public static class BoxEndpoints
