@@ -113,6 +113,96 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Takes the item back, if the row still holds what the command expects.
+    /// </summary>
+    /// <remarks>
+    /// The row is written in one statement, and the statement carries the guards of the
+    /// recall: the version, the state, the holder and the absence of a first view. A
+    /// recall that lost the race against a read changes no row.
+    /// </remarks>
+    public async Task<bool> TryRecallAsync(
+        CorrespondenceRecallCommand command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var affected = await context.Correspondences
+            .Where(correspondence =>
+                correspondence.Id == command.Id &&
+                correspondence.TenantId == command.TenantId &&
+                correspondence.Version == command.ExpectedVersion &&
+                correspondence.State == command.ExpectedState &&
+                correspondence.HolderUserId == command.ExpectedHolderUserId &&
+                correspondence.FirstViewAtUtc == null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(correspondence => correspondence.State, command.NewState)
+                    .SetProperty(correspondence => correspondence.HolderUserId, command.NewHolderUserId)
+                    .SetProperty(correspondence => correspondence.UpdatedAtUtc, command.AtUtc)
+                    .SetProperty(correspondence => correspondence.Version, command.NewVersion),
+                cancellationToken);
+
+        if (affected == 1)
+        {
+            // The row was written by the statement above, and the row this store holds is
+            // the one it had before: it is dropped, so that nothing writes it again.
+            Forget(command.Id);
+        }
+
+        return affected == 1;
+    }
+
+    /// <summary>
+    /// Records the opening of the item by its holder, if it was not opened yet.
+    /// </summary>
+    /// <remarks>
+    /// The row is written in one statement, and the statement carries the guards of the
+    /// opening: the holder and the absence of a first view. The version of the item is
+    /// not touched: the opening of an item is not a change of the item.
+    /// </remarks>
+    public async Task<bool> TryMarkFirstViewAsync(
+        Guid id,
+        string tenantId,
+        string readerUserId,
+        DateTimeOffset atUtc,
+        CancellationToken cancellationToken)
+    {
+        var affected = await context.Correspondences
+            .Where(correspondence =>
+                correspondence.Id == id &&
+                correspondence.TenantId == tenantId &&
+                correspondence.HolderUserId == readerUserId &&
+                correspondence.FirstViewAtUtc == null &&
+                correspondence.State != CorrespondenceStates.Draft)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(correspondence => correspondence.FirstViewAtUtc, atUtc),
+                cancellationToken);
+
+        if (affected == 1)
+        {
+            // The row was written by the statement above, and the row this store holds is
+            // the one it had before: it is dropped, so that nothing writes it again.
+            Forget(id);
+        }
+
+        return affected == 1;
+    }
+
+    /// <summary>
+    /// Drops the row this store holds: the row was written by a statement of its own, and
+    /// the row this store holds is the one it had before that statement.
+    /// </summary>
+    private void Forget(Guid id)
+    {
+        if (!_tracked.Remove(id, out var entity))
+        {
+            return;
+        }
+
+        context.Entry(entity).State = EntityState.Detached;
+    }
+
     public async Task<int> CountInBoxAsync(
         CorrespondenceBoxFilter filter,
         CancellationToken cancellationToken)

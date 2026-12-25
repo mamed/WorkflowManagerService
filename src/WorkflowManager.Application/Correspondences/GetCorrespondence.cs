@@ -17,6 +17,9 @@ public sealed record GetCorrespondenceRequest
     /// <summary>The correspondence being read.</summary>
     public Guid CorrespondenceId { get; init; }
 
+    /// <summary>The caller who reads the item.</summary>
+    public string UserId { get; init; } = string.Empty;
+
     public string Action => "correspondence.read";
 
     public string ResourceType => "Correspondence";
@@ -47,7 +50,7 @@ public sealed record GetCorrespondenceResponse(CorrespondenceView Correspondence
 /// <summary>
 /// Reads one correspondence of the tenant.
 /// </summary>
-public sealed class GetCorrespondenceHandler(ICorrespondenceRepository repository)
+public sealed class GetCorrespondenceHandler(ICorrespondenceRepository repository, IClock clock)
     : IRequestHandler<GetCorrespondenceRequest, GetCorrespondenceResponse>
 {
     public async Task<GetCorrespondenceResponse> HandleAsync(
@@ -65,6 +68,25 @@ public sealed class GetCorrespondenceHandler(ICorrespondenceRepository repositor
         {
             throw new ResourceNotFoundException(
                 $"The correspondence '{request.CorrespondenceId}' is not there.");
+        }
+
+        // The opening of the item is recorded here: the item that the officer holds is
+        // opened for the first time, and the recall of an item nobody has read yet
+        // depends on it. The write is conditional, so the opening of an item and the
+        // recall of the same item cannot both happen.
+        if (correspondence.CanBeFirstViewedBy(request.UserId))
+        {
+            var opened = await repository.TryMarkFirstViewAsync(
+                correspondence.Id,
+                request.TenantId,
+                request.UserId,
+                clock.UtcNow,
+                cancellationToken);
+
+            if (opened)
+            {
+                correspondence.MarkFirstView(clock.UtcNow);
+            }
         }
 
         return new GetCorrespondenceResponse(CorrespondenceView.Of(correspondence));

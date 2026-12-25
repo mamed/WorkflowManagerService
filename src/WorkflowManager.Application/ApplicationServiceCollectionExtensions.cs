@@ -182,6 +182,8 @@ public static class ApplicationServiceCollectionExtensions
             ListNotesHandler>();
         services.AddScoped<IRequestHandler<TransferCorrespondenceRequest, TransferCorrespondenceResponse>,
             TransferCorrespondenceHandler>();
+        services.AddScoped<IRequestHandler<RecallCorrespondenceRequest, RecallCorrespondenceResponse>,
+            RecallCorrespondenceHandler>();
 
         // The links between the correspondences of the CMS.
         services.AddScoped<IRequestHandler<CreateCorrespondenceLinkRequest, CreateCorrespondenceLinkResponse>,

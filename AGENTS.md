@@ -433,6 +433,36 @@ In the `cms` profile:
   platform names the reference numbers, the directory, the links, the OCR jobs, the OCR
   index, the AI runs and the audit trail, and not the correspondences themselves.
 
+## The recall of a correspondence
+
+- **The recall is race-safe** (`POST /api/v1/correspondences/{id}/recall`): an item may
+  only be taken back while nobody has read it yet (`first_view_at IS NULL`). The row is
+  written in **one statement** that carries the guards — the version, the state, the
+  holder and the absence of a first view — so a read that wins the race and a recall
+  that wins it cannot both happen. The one that arrives second changes no row and is
+  refused with a `422` (the payload was fine; it is the state of the item that forbids
+  the recall).
+- **The opening of an item is recorded on the read** (`GET /api/v1/correspondences/{id}`):
+  the item is opened for the first time by the officer who holds it. The officer who
+  **created** the item does not open it for the first time — he reads his own item
+  before he sends it, and that does not stop a later recall — and neither does an
+  officer who does not hold it.
+- **The opening does not change the version of the item**: the opening of an item is not
+  a change of the item, and the tag the caller sends back in `If-Match` must not break
+  because the item was opened.
+- **Only the officer who sent the item may take it back**: the item goes back to him, as
+  a draft. The officer who sent it is the officer the last transfer came from, or the
+  officer who created the item when it was never transferred. The officer who holds the
+  item may not take it back.
+- **The number of the item is not taken a second time**: it was taken once, on the
+  submit, and it never changes afterwards — and the placeholder of the draft is what
+  makes the submit of a recalled item yield the same number.
+- **The permission is a key of its own** — `Workflow.Correspondence.Recall` — in the
+  domain and in the contract of the clients: the recall takes the item away from the
+  officer it was routed to, so it is not the permission of the holder of the item.
+- **The record of the request carries no subject and no body**, like every other record
+  of a correspondence.
+
 ## The transfers of a correspondence
 
 - **The routing is a table of the CMS** (`transfers` in the schema `workflow_mgr`): the
