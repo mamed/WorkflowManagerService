@@ -177,6 +177,66 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.ToTable("approval_tasks", "workflow_mgr");
                 });
 
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.AttachmentEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("CorrespondenceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("UploadedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("Id", "TenantId");
+
+                    b.HasIndex("TenantId", "CorrespondenceId");
+
+                    b.ToTable("attachments", "workflow_mgr");
+                });
+
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.AuditEventEntity", b =>
                 {
                     b.Property<Guid>("EventId")
@@ -502,6 +562,42 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "UserId");
 
                     b.ToTable("group_members", "workflow_mgr");
+                });
+
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.NoteEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("AuthorUserId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Classification")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("CorrespondenceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id", "TenantId");
+
+                    b.HasIndex("TenantId", "CorrespondenceId");
+
+                    b.ToTable("notes", "workflow_mgr");
                 });
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.OutboxMessageEntity", b =>

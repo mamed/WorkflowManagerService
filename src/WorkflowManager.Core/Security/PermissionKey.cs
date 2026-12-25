@@ -45,6 +45,12 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     /// </remarks>
     public static readonly PermissionKey WorkflowCorrespondenceReadRestricted = Create("Workflow.Correspondence.ReadRestricted");
 
+    /// <summary>The permission to register an attachment of an item.</summary>
+    public static readonly PermissionKey WorkflowCorrespondenceAttach = Create("Workflow.Correspondence.Attach");
+
+    /// <summary>The permission to write a note about an item.</summary>
+    public static readonly PermissionKey WorkflowCorrespondenceNote = Create("Workflow.Correspondence.Note");
+
     /// <summary>
     /// Every permission the platform knows.
     /// </summary>
@@ -73,6 +79,8 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceRead,
         WorkflowCorrespondenceSubmit,
         WorkflowCorrespondenceReadRestricted,
+        WorkflowCorrespondenceAttach,
+        WorkflowCorrespondenceNote,
     ];
 
     public bool Equals(PermissionKey? other) =>
