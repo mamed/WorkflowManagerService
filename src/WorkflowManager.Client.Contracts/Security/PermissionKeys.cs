@@ -28,6 +28,9 @@ public static class PermissionKeys
     public const string WorkflowCorrespondenceNote = "Workflow.Correspondence.Note";
     public const string WorkflowCorrespondenceTransfer = "Workflow.Correspondence.Transfer";
 
+    /// <summary>The permission to link two correspondences to each other.</summary>
+    public const string WorkflowCorrespondenceLink = "Workflow.Correspondence.Link";
+
     /// <summary>
     /// Every permission the platform knows, in the order a surface offers them.
     /// </summary>
@@ -59,6 +62,7 @@ public static class PermissionKeys
         WorkflowCorrespondenceAttach,
         WorkflowCorrespondenceNote,
         WorkflowCorrespondenceTransfer,
+        WorkflowCorrespondenceLink,
     ];
 }
 

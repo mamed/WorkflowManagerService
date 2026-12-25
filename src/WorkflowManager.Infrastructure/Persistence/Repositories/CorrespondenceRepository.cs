@@ -54,6 +54,35 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
         return entity?.ToDomain();
     }
 
+    public async Task<IReadOnlyDictionary<Guid, CorrespondenceClassification>> ClassificationsAsync(
+        IReadOnlyCollection<Guid> ids,
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, CorrespondenceClassification>();
+        }
+
+        var entities = await context.Correspondences
+            .AsNoTracking()
+            .Where(correspondence => ids.Contains(correspondence.Id) && correspondence.TenantId == tenantId)
+            .Select(correspondence => new { correspondence.Id, correspondence.Classification })
+            .ToListAsync(cancellationToken);
+
+        var levels = new Dictionary<Guid, CorrespondenceClassification>();
+
+        foreach (var entity in entities)
+        {
+            if (CorrespondenceClassifications.TryParse(entity.Classification, out var level))
+            {
+                levels[entity.Id] = level;
+            }
+        }
+
+        return levels;
+    }
+
     public async Task AddAsync(Correspondence correspondence, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(correspondence);

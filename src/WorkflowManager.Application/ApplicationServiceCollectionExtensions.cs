@@ -183,6 +183,16 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestHandler<TransferCorrespondenceRequest, TransferCorrespondenceResponse>,
             TransferCorrespondenceHandler>();
 
+        // The links between the correspondences of the CMS.
+        services.AddScoped<IRequestHandler<CreateCorrespondenceLinkRequest, CreateCorrespondenceLinkResponse>,
+            CreateCorrespondenceLinkHandler>();
+
+        services.AddScoped<IRequestHandler<ListCorrespondenceLinksRequest, ListCorrespondenceLinksResponse>,
+            ListCorrespondenceLinksHandler>();
+
+        services.AddScoped<IRequestHandler<RemoveCorrespondenceLinkRequest, RemoveCorrespondenceLinkResponse>,
+            RemoveCorrespondenceLinkHandler>();
+
         return services;
     }
 }
