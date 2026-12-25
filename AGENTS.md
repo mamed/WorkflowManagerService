@@ -555,12 +555,46 @@ In the `cms` profile:
 - **The hidden box is not served yet**: it belongs to the stage that owns the flag and
   the scheduler that gives the hidden items back (`M4-T2`). The flag is honoured from the
   first day all the same - a hidden item is in no box of its holder.
-- **The CCed box and the Follow Up box are not served yet**: they need a membership of
-  their own, and a box that is served empty while the items are elsewhere is a box that
-  lies.
+- **The CCed box and the Follow Up box are served now** (the second piece of `M2-T2`):
+  they need a membership of their own, and the membership is the row that says that the
+  item is in the box of the caller. See "The two boxes that need a membership" below.
 - **The routes are not in the frozen contract** of the boundary between the BFF and the
   platform: they are an **amendment the owner of the plan owes**, like the routes of the
   correspondences themselves.
+
+## The two boxes that need a membership
+
+- **The two boxes are the `cced` and the `follow_up`** (the second piece of `M2-T2`): they
+  do not follow from the state of the item and from the user who holds it, so they follow
+  from the **memberships** of the caller - the rows that say that the item is in the box
+  of the caller.
+- **The membership is one table of the CMS** (`correspondence_memberships` in the schema
+  `workflow_mgr`, named apart in the published list of the tables as a table of the CMS):
+  the row carries the tenant, the item, the officer and the kind of the membership (`cc`
+  or `follow_up`), and the pair (item, officer, kind) is written once.
+- **The frozen model of Annex B names no table of the membership**: the boxes of the
+  first stage that need a membership need a row of their own, and the row is a table the
+  platform stores for the CMS. The gap is written down in the ledger of the CMS (D-22),
+  and the owner of the plan still owes the amendment.
+- **The holder of an item may watch it** (`POST /api/v1/correspondences/{id}/follow-up`):
+  the rule of Annex A is "any holder", and the state of the item does not change - the
+  item is in the Follow Up box of the caller, and it stays there after it leaves his
+  hands. Watching the same item twice writes one membership.
+- **The caller may leave an item he was copied on**
+  (`POST /api/v1/correspondences/{id}/dismiss-cc`): the guard of Annex A is "CC membership
+  exists", so a caller who was never copied on the item has nothing to leave, and the
+  refusal is a `422`. The membership is **removed and not flagged**: the movement log is
+  the record of what happened.
+- **Nothing copies an officer on an item yet**: the frozen model names no action that
+  creates a CC membership - the kinds of a transfer are `send`, `to_manager`,
+  `send_back` and `advanced_transfer`, and none of them names a copy. So the CCed box is
+  served empty, and it is empty **honestly**: no CC membership exists. The gap is
+  recorded in the CMS, and it is the work of the owner of the plan.
+- **The permissions are keys of their own** — `Workflow.Correspondence.DismissCc` and
+  `Workflow.Correspondence.FollowUp` — in the domain and in the contract of the clients,
+  and the two catalogues are pinned to each other by a test.
+- **The hidden box is still not served**: it belongs to the stage that owns the flag and
+  the scheduler that gives the hidden items back (`M4-T2`).
 
 ## The attachments and the notes of a correspondence
 

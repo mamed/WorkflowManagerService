@@ -56,6 +56,9 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The links between the correspondences of the CMS.</summary>
     public DbSet<CorrespondenceLinkEntity> CorrespondenceLinks => Set<CorrespondenceLinkEntity>();
 
+    /// <summary>The memberships of the callers in the boxes that need one of their own.</summary>
+    public DbSet<CorrespondenceMembershipEntity> CorrespondenceMemberships => Set<CorrespondenceMembershipEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

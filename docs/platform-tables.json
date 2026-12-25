@@ -4,6 +4,7 @@
   "cmsTables": [
     "attachments",
     "correspondence_links",
+    "correspondence_memberships",
     "correspondences",
     "directory_org_units",
     "directory_users",
@@ -20,6 +21,7 @@
     "audit_events",
     "checkpoints",
     "correspondence_links",
+    "correspondence_memberships",
     "correspondences",
     "directory_org_units",
     "directory_users",

@@ -433,6 +433,8 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowCorrespondenceTransfer,
             PermissionKeys.WorkflowCorrespondenceLink,
             PermissionKeys.WorkflowCorrespondenceRecall,
+            PermissionKeys.WorkflowCorrespondenceDismissCc,
+            PermissionKeys.WorkflowCorrespondenceFollowUp,
         };
 
         Assert.Equal(

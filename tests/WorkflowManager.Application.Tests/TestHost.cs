@@ -44,8 +44,15 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IDirectoryWriter>(provider => provider.GetRequiredService<FakeDirectoryWriter>());
         services.AddSingleton<IDirectoryReader, FakeDirectoryReader>();
 
-        // The correspondences of the CMS: the aggregate is kept in memory.
-        services.AddSingleton<ICorrespondenceRepository, FakeCorrespondenceRepository>();
+        // The correspondences of the CMS: the aggregate is kept in memory. The
+        // memberships of the callers are kept in memory as well, because the two boxes
+        // that need one of their own are computed from them.
+        services.AddSingleton<FakeCorrespondenceMembershipRepository>();
+        services.AddSingleton<ICorrespondenceMembershipRepository>(
+            provider => provider.GetRequiredService<FakeCorrespondenceMembershipRepository>());
+        services.AddSingleton<ICorrespondenceRepository>(provider =>
+            new FakeCorrespondenceRepository(
+                provider.GetRequiredService<FakeCorrespondenceMembershipRepository>()));
 
         // The attachments and the notes of the correspondences: they are kept in memory.
         services.AddSingleton<IAttachmentRepository, FakeAttachmentRepository>();
@@ -151,6 +158,10 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The links between the correspondences of the CMS.</summary>
     public FakeCorrespondenceLinkRepository Links => (FakeCorrespondenceLinkRepository)Get<ICorrespondenceLinkRepository>();
+
+    /// <summary>The memberships of the callers in the boxes that need one of their own.</summary>
+    public FakeCorrespondenceMembershipRepository Memberships =>
+        (FakeCorrespondenceMembershipRepository)Get<ICorrespondenceMembershipRepository>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

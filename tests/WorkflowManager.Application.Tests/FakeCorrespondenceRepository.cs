@@ -9,6 +9,15 @@ namespace WorkflowManager.Application.Tests;
 /// </summary>
 public sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
 {
+    /// <summary>
+    /// The memberships of the callers: the two boxes that need a membership of their own
+    /// hold the items of those memberships, so the store has to know them.
+    /// </summary>
+    private readonly FakeCorrespondenceMembershipRepository? _memberships;
+
+    public FakeCorrespondenceRepository(FakeCorrespondenceMembershipRepository? memberships = null) =>
+        _memberships = memberships;
+
     public Dictionary<Guid, Correspondence> Correspondences { get; } = [];
 
     /// <summary>The writes the store was asked for, so a test can see that they happened.</summary>
@@ -166,11 +175,39 @@ public sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
     /// <summary>
     /// The items of the box of the caller, as the store computes them.
     /// </summary>
-    private IEnumerable<Correspondence> ItemsOf(CorrespondenceBoxFilter filter) =>
-        Correspondences.Values
+    /// <remarks>
+    /// The two boxes that need a membership of their own do not follow from the holder:
+    /// they hold the items of the memberships of the caller, and the store reads them
+    /// from the memberships.
+    /// </remarks>
+    private IEnumerable<Correspondence> ItemsOf(CorrespondenceBoxFilter filter)
+    {
+        if (filter.Box is CorrespondenceBox.Cced or CorrespondenceBox.FollowUp)
+        {
+            var membershipType = filter.Box == CorrespondenceBox.Cced
+                ? CorrespondenceMembershipType.Cc
+                : CorrespondenceMembershipType.FollowUp;
+
+            var items = _memberships?.Memberships.Values
+                .Where(membership =>
+                    membership.MembershipType == membershipType &&
+                    string.Equals(membership.TenantId, filter.TenantId, StringComparison.Ordinal) &&
+                    string.Equals(membership.UserId, filter.HolderUserId, StringComparison.Ordinal))
+                .Select(membership => membership.CorrespondenceId)
+                .ToHashSet() ?? [];
+
+            return Correspondences.Values
+                .Where(correspondence =>
+                    string.Equals(correspondence.TenantId, filter.TenantId, StringComparison.Ordinal) &&
+                    items.Contains(correspondence.Id) &&
+                    filter.Allows(correspondence.Classification));
+        }
+
+        return Correspondences.Values
             .Where(correspondence =>
                 string.Equals(correspondence.TenantId, filter.TenantId, StringComparison.Ordinal) &&
                 string.Equals(correspondence.HolderUserId, filter.HolderUserId, StringComparison.Ordinal) &&
                 correspondence.BelongsTo(filter.Box) &&
                 filter.Allows(correspondence.Classification));
+    }
 }

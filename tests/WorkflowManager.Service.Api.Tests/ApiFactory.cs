@@ -300,6 +300,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                      workflow_mgr.ref_number_sequences, workflow_mgr.ref_number_allocations,
                      workflow_mgr.correspondences, workflow_mgr.attachments, workflow_mgr.notes,
                      workflow_mgr.transfers, workflow_mgr.correspondence_links,
+                     workflow_mgr.correspondence_memberships,
                      workflow_mgr.outbox_messages CASCADE;
             """);
 
@@ -340,6 +341,21 @@ public class ApiFactory : WebApplicationFactory<Program>
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// Runs a statement against the database of the test, for the rows that no action of
+    /// the platform writes yet.
+    /// </summary>
+    public void Execute(string sql)
+    {
+        using var connection = new NpgsqlConnection(_connectionString);
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        command.ExecuteNonQuery();
     }
 
     /// <summary>
