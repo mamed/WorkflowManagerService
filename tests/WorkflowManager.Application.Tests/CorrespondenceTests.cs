@@ -150,6 +150,24 @@ public class CorrespondenceTests
     }
 
     [Fact]
+    public async Task The_record_of_the_creation_points_at_the_item_it_created()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var created = await CreateAsync(host);
+
+        var record = Assert.Single(host.Audit.Events);
+
+        // The trail of an item is read by the identity of the item: a record of the
+        // creation that names no item is in the trail of no item.
+        Assert.Equal("Correspondence", record.ResourceType);
+        Assert.Equal(created.Correspondence.Id.ToString(), record.ResourceId);
+    }
+
+    [Fact]
     public async Task A_caller_without_the_permission_cannot_create_a_draft()
     {
         using var host = new TestHost();

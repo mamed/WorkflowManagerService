@@ -24,4 +24,24 @@ public interface IAuditReader
     /// How many records the tenant has.
     /// </summary>
     Task<int> CountAsync(string tenantId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// One page of the history of a resource, newest first.
+    /// </summary>
+    /// <remarks>
+    /// The history of a resource is the steps it went through: the records the filter
+    /// names, of the outcome the filter names. The trail of the tenant is the other
+    /// reading of the same table, and it keeps the records that were refused.
+    /// </remarks>
+    Task<IReadOnlyList<AuditEvent>> ListForResourceAsync(
+        ResourceAuditFilter filter,
+        PageRequest page,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many records the history of a resource holds.
+    /// </summary>
+    Task<int> CountForResourceAsync(
+        ResourceAuditFilter filter,
+        CancellationToken cancellationToken);
 }
