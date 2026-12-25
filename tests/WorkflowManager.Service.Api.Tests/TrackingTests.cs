@@ -135,6 +135,31 @@ public class TrackingTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_page_of_the_steps_is_asked_for_with_the_names_of_the_wire_of_the_cms()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await GrantAsync();
+
+        var correspondenceId = await CreateAsync(client);
+
+        var response = await client.GetAsync(
+            $"/api/v1/correspondences/{correspondenceId}/tracking?page_number=2&page_size=5");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(
+            response.StatusCode == HttpStatusCode.OK,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var events = JsonSerializer.Deserialize<JsonElement>(body).GetProperty("events");
+
+        // The route is a route of the CMS, so its query carries the names of the wire
+        // of the CMS and not the names of the wire of the platform.
+        Assert.Equal(2, events.GetProperty("page_number").GetInt32());
+        Assert.Equal(5, events.GetProperty("page_size").GetInt32());
+    }
+
+    [PostgresFact]
     public async Task The_item_that_is_not_there_is_a_not_found()
     {
         using var client = _factory.CreateAuthenticatedClient();

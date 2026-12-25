@@ -36,8 +36,8 @@ public static class TrackingEndpoints
             IActorContext actor,
             Guid correspondenceId,
             CancellationToken cancellationToken,
-            int pageNumber = 1,
-            int pageSize = 50) =>
+            [FromQuery(Name = "page_number")] int pageNumber = 1,
+            [FromQuery(Name = "page_size")] int pageSize = 50) =>
         {
             var response = await dispatcher
                 .SendAsync<GetCorrespondenceTrackingRequest, GetCorrespondenceTrackingResponse>(
