@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using WorkflowManager.Client.Contracts.Approvals;
+using WorkflowManager.Client.Contracts.Attachments;
 using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Correspondences;
@@ -361,6 +362,48 @@ public class WorkflowManagerClientTests
             handler.Request.RequestUri!.AbsoluteUri);
     }
 
+    /// <summary>
+    /// An attachment is registered with a key of idempotency, and the key travels in the
+    /// header the contract names.
+    /// </summary>
+    [Fact]
+    public async Task Registering_an_attachment_carries_the_key_of_the_write()
+    {
+        var body = JsonSerializer.Serialize(
+            new AttachmentDto(
+                Guid.Parse("55555555-5555-5555-5555-555555555555"),
+                "scan",
+                "letter.pdf",
+                "application/pdf",
+                2048,
+                new string('a', 64),
+                "Normal",
+                "av-clean/normal/letter.pdf",
+                new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero)),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.Created, body, out var handler);
+
+        var attachment = await client.RegisterAttachmentAsync(
+            Guid.Parse("66666666-6666-6666-6666-666666666666"),
+            new RegisterAttachmentRequest(
+                "scan",
+                "letter.pdf",
+                "application/pdf",
+                2048,
+                new string('a', 64),
+                "Normal",
+                "av-clean/normal/letter.pdf"),
+            "a-key-of-the-write");
+
+        Assert.Equal("letter.pdf", attachment.FileName);
+        Assert.Equal(HttpMethod.Post, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/correspondences/66666666-6666-6666-6666-666666666666/attachments",
+            handler.Request.RequestUri!.AbsoluteUri);
+        Assert.Equal("a-key-of-the-write", handler.Request.Headers.GetValues("Idempotency-Key").Single());
+    }
+
     [Fact]
     public void The_catalogue_of_the_permissions_holds_every_key_of_the_platform()
     {
@@ -385,6 +428,8 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowCorrespondenceRead,
             PermissionKeys.WorkflowCorrespondenceSubmit,
             PermissionKeys.WorkflowCorrespondenceReadRestricted,
+            PermissionKeys.WorkflowCorrespondenceAttach,
+            PermissionKeys.WorkflowCorrespondenceNote,
         };
 
         Assert.Equal(

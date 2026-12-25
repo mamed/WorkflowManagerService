@@ -47,6 +47,10 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     public DbSet<CorrespondenceEntity> Correspondences => Set<CorrespondenceEntity>();
 
+    public DbSet<AttachmentEntity> Attachments => Set<AttachmentEntity>();
+
+    public DbSet<NoteEntity> Notes => Set<NoteEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

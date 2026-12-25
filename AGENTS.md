@@ -426,8 +426,8 @@ In the `cms` profile:
 - **The record of the request carries no subject and no body**: the subject and the body
   are the data of the caller, and Annex E forbids them in the trail. The record says the
   kind of the item and its level, and nothing else.
-- **What is not done yet**: the transfers, the links, the attachments, the notes and the
-  delegation are the rest of `M1-T8` and of the tasks after it. The routes of the platform that the frozen contract of the CMS declares are
+- **What is not done yet**: the transfers, the links, the delegation and the dispatch are
+  the rest of `M1-T8` and of the tasks after it. The routes of the platform that the frozen contract of the CMS declares are
   the ones of Annex D; the routes of the correspondences are an **amendment that the
   owner of the plan owes** — the frozen contract of the boundary between the BFF and the
   platform names the reference numbers, the directory, the links, the OCR jobs, the OCR
@@ -461,6 +461,34 @@ In the `cms` profile:
 - **The routes are not in the frozen contract** of the boundary between the BFF and the
   platform: they are an **amendment the owner of the plan owes**, like the routes of the
   correspondences themselves.
+
+## The attachments and the notes of a correspondence
+
+- **The tables are tables of the CMS** (`attachments` and `notes` in the schema
+  `workflow_mgr`): the platform stores them and serves them, and they are named apart in
+  the published list of the tables (`cmsTables`).
+- **The clean object is written by the backend-for-frontend**: the size and the magic
+  bytes were checked, the object was in the quarantine of the antivirus and the antivirus
+  answered that it is clean. The platform records the **metadata** of the attachment and
+  the key under which the object lies — the row never carries the bytes.
+- **The level of an attachment never goes down** (§4.5): the effective level is the
+  higher of the level of the item and the level that was asked for, and the same holds
+  for a note.
+- **The key of the object has to lie under the prefix of the effective level**
+  (`av-clean/normal/`, `av-clean/secret/`, `av-clean/restricted/`): an object written
+  under the wrong prefix would be found by a caller who may not see the item it belongs
+  to, so the registration of it is refused. The rule lives in the Core of the platform
+  (`AttachmentStoragePrefixes`), and the backend-for-frontend carries its own copy of it
+  — the two services share no runtime library — and the platform checks the key it is
+  given, so a copy that drifted is caught at the boundary.
+- **The name of the file and the body of a note are forbidden in the trail** (Annex E):
+  the record of the request carries the kind, the level and the size, and nothing else.
+- **The permissions are two new keys** — `Workflow.Correspondence.Attach` and
+  `Workflow.Correspondence.Note` — in the domain and in the contract of the clients, and
+  the two catalogues are pinned to each other by a test.
+- **What is not done yet**: the upload itself, the quarantine and the write of the object
+  belong to the backend-for-frontend, and the frozen contract of the web client has no
+  path that uploads an enclosure (the amendment A-2 of the CMS).
 
 ## Containerization and release readiness
 

@@ -47,6 +47,10 @@ public sealed class TestHost : IDisposable
         // The correspondences of the CMS: the aggregate is kept in memory.
         services.AddSingleton<ICorrespondenceRepository, FakeCorrespondenceRepository>();
 
+        // The attachments and the notes of the correspondences: they are kept in memory.
+        services.AddSingleton<IAttachmentRepository, FakeAttachmentRepository>();
+        services.AddSingleton<INoteRepository, FakeNoteRepository>();
+
         // The allocation of the reference numbers: the allocator of the platform is
         // replaced by one that keeps the numbers in memory.
         services.AddSingleton<FakeReferenceNumberAllocator>();
@@ -129,6 +133,12 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The correspondences of the CMS.</summary>
     public FakeCorrespondenceRepository Correspondences => (FakeCorrespondenceRepository)Get<ICorrespondenceRepository>();
+
+    /// <summary>The attachments of the correspondences of the CMS.</summary>
+    public FakeAttachmentRepository Attachments => (FakeAttachmentRepository)Get<IAttachmentRepository>();
+
+    /// <summary>The notes of the correspondences of the CMS.</summary>
+    public FakeNoteRepository Notes => (FakeNoteRepository)Get<INoteRepository>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 
