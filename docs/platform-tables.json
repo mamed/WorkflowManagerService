@@ -2,6 +2,7 @@
   "schema": "workflow_mgr",
   "comment": "The tables of Platform 1. The services that write into the same database check their own table names against this list: a table of Platform 1 may not be reused. The tables of the CMS are listed apart: the platform stores them and serves them, and they are not the tables of Platform 1. The list is written by hand and a test of the platform keeps it in step with the model.",
   "cmsTables": [
+    "ai_runs",
     "attachments",
     "correspondence_links",
     "correspondence_memberships",
@@ -11,6 +12,9 @@
     "directory_users",
     "email_outbox",
     "notes",
+    "ocr_jobs",
+    "ocr_pages",
+    "ocr_search_index",
     "ref_number_allocations",
     "ref_number_sequences",
     "transfers"
@@ -18,6 +22,7 @@
   "tables": [
     "aces",
     "acls",
+    "ai_runs",
     "approval_tasks",
     "attachments",
     "audit_events",
@@ -33,6 +38,9 @@
     "groups",
     "logs",
     "notes",
+    "ocr_jobs",
+    "ocr_pages",
+    "ocr_search_index",
     "outbox_messages",
     "ref_number_allocations",
     "ref_number_sequences",

@@ -65,6 +65,18 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The delegations of the officers of the CMS.</summary>
     public DbSet<DelegationEntity> Delegations => Set<DelegationEntity>();
 
+    /// <summary>The jobs of the OCR of the CMS.</summary>
+    public DbSet<OcrJobEntity> OcrJobs => Set<OcrJobEntity>();
+
+    /// <summary>The pages that were read from an attachment of the CMS.</summary>
+    public DbSet<OcrPageEntity> OcrPages => Set<OcrPageEntity>();
+
+    /// <summary>The index of the clean text of the OCR of the CMS.</summary>
+    public DbSet<OcrIndexEntryEntity> OcrIndexEntries => Set<OcrIndexEntryEntity>();
+
+    /// <summary>The links between the runs of the AI and the items they were made for.</summary>
+    public DbSet<AiRunEntity> AiRuns => Set<AiRunEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
