@@ -821,6 +821,13 @@ public sealed class FakeDirectoryReader(FakeDirectoryWriter writer) : IDirectory
                 .Where(user => query.IncludeInactive || user.IsActive)
                 .ToArray());
 
+    public Task<DirectoryUser?> FindUserAsync(
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(writer.Users.FirstOrDefault(user =>
+            user.TenantId == tenantId && user.Id == userId));
+
     public Task<int> CountUsersAsync(DirectoryUserQuery query, CancellationToken cancellationToken) =>
         Task.FromResult(writer.Users.Count(user => user.TenantId == query.TenantId));
 

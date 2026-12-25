@@ -83,6 +83,17 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                         .ToArray(),
                 });
 
+            case RoutingRefusedException refused:
+                // The routing of the item was refused by a rule of the routing, and not
+                // by a payload that cannot be read.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = refused.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail(refused.Field, refused.Message)],
+                });
+
             case PlatformInternalJobException platformJob:
                 // The job of the platform belongs to the host: the tenant that asked for
                 // it may not schedule it. The refusal names the field that was wrong,

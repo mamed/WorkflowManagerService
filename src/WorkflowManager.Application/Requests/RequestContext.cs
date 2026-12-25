@@ -80,6 +80,22 @@ public sealed class ValidationException : Exception
     public IReadOnlyList<ValidationFailure> Failures { get; }
 }
 
+/// <summary>
+/// The routing of an item was refused by a rule of the routing.
+/// </summary>
+/// <remarks>
+/// The answer is a <c>422</c> and not the <c>400</c> of a payload that cannot be read:
+/// the payload of the request was fine, and it is the state of the item — or the
+/// directory, or the table of the transfers — that forbids the routing. The plan of
+/// M2-T1 names the <c>422</c> for the send back that has no transfer to send back, and
+/// the matrix of the errors allows the code of the validation with that status.
+/// </remarks>
+public sealed class RoutingRefusedException(string field, string message) : Exception(message)
+{
+    /// <summary>The field of the request that the refusal names.</summary>
+    public string Field { get; } = field;
+}
+
 public sealed class AuthorizationDeniedException : Exception
 {
     public AuthorizationDeniedException(string permission, string resourceType, string resourceId)

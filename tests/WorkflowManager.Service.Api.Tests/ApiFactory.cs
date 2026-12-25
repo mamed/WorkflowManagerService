@@ -299,6 +299,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                      workflow_mgr.directory_users, workflow_mgr.directory_org_units,
                      workflow_mgr.ref_number_sequences, workflow_mgr.ref_number_allocations,
                      workflow_mgr.correspondences, workflow_mgr.attachments, workflow_mgr.notes,
+                     workflow_mgr.transfers,
                      workflow_mgr.outbox_messages CASCADE;
             """);
 
