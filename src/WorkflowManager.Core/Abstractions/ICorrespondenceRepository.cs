@@ -31,6 +31,19 @@ public interface ICorrespondenceRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The levels of the items of the tenant, by their identity.
+    /// </summary>
+    /// <remarks>
+    /// The level of a link is computed at read time as the higher of the level of the two
+    /// items it joins (§4.5), and the items of a page of links are read in one query
+    /// instead of one query each.
+    /// </remarks>
+    Task<IReadOnlyDictionary<Guid, CorrespondenceClassification>> ClassificationsAsync(
+        IReadOnlyCollection<Guid> ids,
+        string tenantId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// Writes the item. The unit of work commits it.
     /// </summary>
     Task AddAsync(Correspondence correspondence, CancellationToken cancellationToken);

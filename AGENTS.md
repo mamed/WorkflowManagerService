@@ -473,6 +473,36 @@ In the `cms` profile:
   platform: it is an **amendment the owner of the plan owes**, like the routes of the
   correspondences themselves.
 
+## The links between two correspondences
+
+- **The links are a table of the CMS** (`correspondence_links` in the schema
+  `workflow_mgr`): the platform stores it and serves it, and it is named apart in the
+  published list of the tables (`cmsTables`).
+- **The routes are the ones of the frozen contract**: the contract of the boundary
+  between the BFF and the platform names the links, so
+  `POST /api/v1/correspondences/{id}/links`, `GET /api/v1/correspondences/{id}/links`
+  and `DELETE /api/v1/correspondences/{id}/links` are served under the names the
+  contract gives them, and no amendment is owed for them.
+- **The three kinds** are the ones of Annex B: `related`, `reply_to` and `forward_of`.
+- **The link of two items of the same matter is symmetric**: the pair is stored in a
+  **canonical order** (the smaller identifier first), so the same pair is stored once
+  whichever side created it, and the row is shown from either side — the list matches
+  the row on the item **or** on the item it points at.
+- **The kinds of the answers keep the order the caller gave**, and a **chain of answers
+  may not close on itself**: an item that answers another one, and the other one answers
+  it in turn, is refused with a `422`.
+- **An item may not point at itself**, and the target must be **visible** to the caller:
+  the refusal does not say whether the item exists.
+- **The protection of a link is computed at read time** as the higher of the levels of
+  the two items (§4.5): it is never a stored value, so raising the protection of one
+  side raises the protection of the link.
+- **The link is removed and not flagged**: the movement log is the record of what
+  happened, and it carries the removal (`correspondence.linked` and
+  `correspondence.unlinked`).
+- **The permission** is a new key — `Workflow.Correspondence.Link` — in the domain and
+  in the contract of the clients, and the two catalogues are pinned to each other by a
+  test.
+
 ## The boxes of the caller
 
 - **A box belongs to a caller and not to a table**: the boxes are computed from the item
@@ -562,7 +592,7 @@ In the `cms` profile:
 
 All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, gate, decide, run — is proved through the API (`WorkflowLifecycleTests`) and through the mobile surface (`MobileSurfaceTests`).
 
-**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back, the routing of an item and the boxes of the caller); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
+**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back, the routing of an item, the links between two items and the boxes of the caller); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
 
 **What is still open:** nothing is known to be broken. The two items that were open — the workflow of the engine orphaned by a request that did not go through, and the outbox not tracking the invocations of the AI Manager — are closed.
 
