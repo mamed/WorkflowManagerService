@@ -35,6 +35,24 @@ public sealed class DirectoryReader(IDbContextFactory<WorkflowManagerDbContext> 
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
 
+    public async Task<DirectoryUser?> FindUserAsync(
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+
+        var entity = await context.DirectoryUsers
+            .AsNoTracking()
+            .Where(user => user.TenantId == tenantId && user.UserId == userId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return entity?.ToDomain();
+    }
+
     public async Task<int> CountUsersAsync(DirectoryUserQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);

@@ -51,6 +51,8 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     public DbSet<NoteEntity> Notes => Set<NoteEntity>();
 
+    public DbSet<TransferEntity> Transfers => Set<TransferEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

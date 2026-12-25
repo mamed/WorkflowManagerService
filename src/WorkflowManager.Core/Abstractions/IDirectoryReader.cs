@@ -19,6 +19,19 @@ public interface IDirectoryReader
         PageRequest page,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The user of the tenant with this identifier, and nothing when the directory does
+    /// not hold them.
+    /// </summary>
+    /// <remarks>
+    /// The routing needs one person and not a page of them: the manager of the officer
+    /// who holds an item is read by the identifier of that officer.
+    /// </remarks>
+    Task<DirectoryUser?> FindUserAsync(
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken);
+
     /// <summary>How many users of the tenant match the query.</summary>
     Task<int> CountUsersAsync(DirectoryUserQuery query, CancellationToken cancellationToken);
 

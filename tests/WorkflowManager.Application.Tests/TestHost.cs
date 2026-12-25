@@ -51,6 +51,9 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IAttachmentRepository, FakeAttachmentRepository>();
         services.AddSingleton<INoteRepository, FakeNoteRepository>();
 
+        // The transfers of the correspondences: they are kept in memory.
+        services.AddSingleton<ITransferRepository, FakeTransferRepository>();
+
         // The allocation of the reference numbers: the allocator of the platform is
         // replaced by one that keeps the numbers in memory.
         services.AddSingleton<FakeReferenceNumberAllocator>();
@@ -139,6 +142,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The notes of the correspondences of the CMS.</summary>
     public FakeNoteRepository Notes => (FakeNoteRepository)Get<INoteRepository>();
+
+    /// <summary>The transfers of the correspondences of the CMS.</summary>
+    public FakeTransferRepository Transfers => (FakeTransferRepository)Get<ITransferRepository>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

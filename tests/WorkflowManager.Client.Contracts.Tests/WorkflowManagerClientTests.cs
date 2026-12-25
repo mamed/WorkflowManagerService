@@ -430,6 +430,7 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowCorrespondenceReadRestricted,
             PermissionKeys.WorkflowCorrespondenceAttach,
             PermissionKeys.WorkflowCorrespondenceNote,
+            PermissionKeys.WorkflowCorrespondenceTransfer,
         };
 
         Assert.Equal(

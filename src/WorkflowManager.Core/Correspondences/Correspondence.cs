@@ -70,7 +70,7 @@ public sealed class Correspondence
     public string TenantId { get; }
 
     /// <summary>The user who holds the item now.</summary>
-    public string HolderUserId { get; }
+    public string HolderUserId { get; private set; }
 
     /// <summary>The user who created the item.</summary>
     public string CreatedByUserId { get; }
@@ -291,6 +291,55 @@ public sealed class Correspondence
         RefNumber = refNumber;
         State = RequiresSignature ? CorrespondenceState.PendingSignature : CorrespondenceState.InProgress;
         UpdatedAtUtc = submittedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
+    /// Routes the item to another officer: the holder changes, and the item is worked on
+    /// by its new holder.
+    /// </summary>
+    /// <remarks>
+    /// The rules of the routing are the rules of the aggregate: a draft is submitted
+    /// before it is routed, and an item that is closed or that left the organisation is
+    /// not routed anymore. The level of the item never goes down because of a transfer
+    /// (§4.5): the item goes to another officer of the same authority, and the officer
+    /// who receives it may not see less of it than the officer who sent it.
+    /// </remarks>
+    /// <param name="toUserId">The officer the item goes to.</param>
+    /// <param name="changedAtUtc">When the item was routed.</param>
+    /// <exception cref="DomainConflictException">
+    /// The item may not be routed: it is a draft, it is closed, it left the
+    /// organisation, or it is already with that officer.
+    /// </exception>
+    public void TransferTo(string toUserId, DateTimeOffset changedAtUtc)
+    {
+        if (string.IsNullOrWhiteSpace(toUserId))
+        {
+            throw new ArgumentException("The item cannot be routed to nobody.", nameof(toUserId));
+        }
+
+        if (IsDraft)
+        {
+            throw new DomainConflictException(
+                "The correspondence is a draft and cannot be routed: it has to be submitted first.");
+        }
+
+        if (State is CorrespondenceState.Archived or CorrespondenceState.Dispatched)
+        {
+            throw new DomainConflictException(
+                $"The correspondence is in the state '{State.ToWire()}' and cannot be routed anymore.");
+        }
+
+        var target = toUserId.Trim();
+
+        if (string.Equals(HolderUserId, target, StringComparison.Ordinal))
+        {
+            throw new DomainConflictException("The correspondence is already with that officer.");
+        }
+
+        HolderUserId = target;
+        State = CorrespondenceState.InProgress;
+        UpdatedAtUtc = changedAtUtc;
         Version++;
     }
 
