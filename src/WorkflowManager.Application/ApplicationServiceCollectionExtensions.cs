@@ -190,6 +190,10 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestHandler<RecallCorrespondenceRequest, RecallCorrespondenceResponse>,
             RecallCorrespondenceHandler>();
 
+        // The tracking of a correspondence: the transfers, the steps and the signature.
+        services.AddScoped<IRequestHandler<GetCorrespondenceTrackingRequest, GetCorrespondenceTrackingResponse>,
+            GetCorrespondenceTrackingHandler>();
+
         // The signature of a correspondence: the PIN sign, and the sign and send in one
         // write.
         services.AddScoped<IRequestHandler<SignCorrespondenceRequest, SignCorrespondenceResponse>,

@@ -548,6 +548,50 @@ In the `cms` profile:
   because the PIN is his — and the BFF cannot know the caller while the identity
   provider has not landed (M1-T4).
 
+## The tracking and the signing history of a correspondence
+
+- **The tracking of an item is the work of the platform** (D-8, D-15): the trail is the
+  table of the CMS (`audit_events`), and the platform stores it and serves it. The
+  backend-for-frontend relays. One route carries it —
+  `GET /api/v1/correspondences/{id}/tracking` — and it answers with three things: the
+  **transfers** that carried the item (oldest first), the **steps** it went through
+  (newest first, in a page) and the **signing history** (the signature, and it is not
+  paged).
+- **The history of an item is not the trail of the tenant**: the trail records every
+  request, and a record of a read is a record too. The steps of an item are an
+  **allowlist** of the actions that are steps (`CorrespondenceHistory.Steps`), so an
+  item that was read twenty times did not go through twenty steps, and an action that
+  nobody thought of is not a step either.
+- **A refused attempt is not a step of the item**: the history carries the records that
+  succeeded, and a refusal is a matter of the trail of the tenant (which keeps it, and
+  is read under `Workflow.Audit.Read`).
+- **The signature is the signature**: the signing history is the record of
+  `correspondence.signed` alone. The sending that came with it is a step of the item and
+  not a second signature — an item is signed once (D-26).
+- **The transfers are the spine of the item**: they are read from the table of the
+  transfers (not from the trail), so the reason of the officer comes with them — and the
+  reason stays with the transfer and not in the trail (Annex E).
+- **The permission is the one of the item** — `Workflow.Correspondence.Read` — and not a
+  new key: the history of an item says who did what to it, and a caller that may read
+  the item may read what was done to it. The trail of the tenant keeps its own
+  permission.
+- **The read leaves a record of its own** (`correspondence.tracked`), and that record is
+  **not** a step of the item — so the tracking of an item does not grow every time
+  somebody looks at it.
+- **The record of the creation points at the item it created**: the request of the
+  creation carries the identity of the item, because a record that names no item is in
+  the trail of no item. The trail of an item starts at its creation.
+- **The records of the notes and of the attachments are not steps of the item**: they
+  are addressed to the note and to the attachment, and those are read on their own
+  routes. The record of a link is on the side that created it.
+- **The wire shape of the route is the one of the CMS** (`snake_case`), like the routes
+  of the correspondences themselves.
+- **The route is not in the frozen contract** of the boundary between the BFF and the
+  platform: it is an **amendment the owner of the plan owes**, like the routes of the
+  correspondences themselves.
+- **What is not done yet**: the relay of the backend-for-frontend, and the amendment
+  for the web client.
+
 ## The links between two correspondences
 
 - **The links are a table of the CMS** (`correspondence_links` in the schema
