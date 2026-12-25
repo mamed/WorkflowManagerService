@@ -102,6 +102,24 @@ public static class OcrJobEndpoints
             return Results.Ok(ToDto(response.Job));
         });
 
+        group.MapGet("/ocr-jobs/{ocrJobId:guid}/pages", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            Guid ocrJobId,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<ListOcrJobPagesRequest, ListOcrJobPagesResponse>(
+                new ListOcrJobPagesRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    UserId = actor.UserOf(),
+                    OcrJobId = ocrJobId,
+                },
+                cancellationToken);
+
+            return Results.Ok(response.Pages.Select(ToDto).ToArray());
+        });
+
         group.MapPatch("/ocr-jobs/{ocrJobId:guid}", async (
             IRequestDispatcher dispatcher,
             IActorContext actor,
@@ -267,6 +285,16 @@ public static class OcrJobEndpoints
     private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
         (long)pageNumber * pageSize < totalCount;
 
+    /// <summary>The page, as the contract of the CMS carries it.</summary>
+    private static OcrPageDto ToDto(OcrPageView page) =>
+        new(
+            page.OcrJobId,
+            page.PageNo,
+            page.Text,
+            page.Confidence,
+            page.Language,
+            page.Classification);
+
     /// <summary>The job, as the contract of the CMS carries it.</summary>
     private static OcrJobDto ToDto(OcrJobView job) =>
         new(
@@ -331,6 +359,15 @@ public sealed record OcrJobDto(
     [property: JsonPropertyName("error_code")] string? ErrorCode,
     [property: JsonPropertyName("created_at_utc")] DateTimeOffset CreatedAtUtc,
     [property: JsonPropertyName("updated_at_utc")] DateTimeOffset UpdatedAtUtc);
+
+/// <summary>One page that was read, as the contract of the CMS carries it.</summary>
+public sealed record OcrPageDto(
+    [property: JsonPropertyName("ocr_job_id")] Guid OcrJobId,
+    [property: JsonPropertyName("page_no")] int PageNo,
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("confidence")] double Confidence,
+    [property: JsonPropertyName("language")] string Language,
+    [property: JsonPropertyName("classification")] string Classification);
 
 /// <summary>One page of the jobs of the OCR, as the contract carries it.</summary>
 public sealed record OcrJobPageDto(

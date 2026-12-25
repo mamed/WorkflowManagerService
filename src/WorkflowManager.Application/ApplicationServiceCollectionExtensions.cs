@@ -249,6 +249,8 @@ public static class ApplicationServiceCollectionExtensions
             UpdateOcrJobHandler>();
         services.AddScoped<IRequestHandler<PutOcrJobPagesRequest, PutOcrJobPagesResponse>,
             PutOcrJobPagesHandler>();
+        services.AddScoped<IRequestHandler<ListOcrJobPagesRequest, ListOcrJobPagesResponse>,
+            ListOcrJobPagesHandler>();
         services.AddScoped<IRequestHandler<IngestOcrIndexRequest, IngestOcrIndexResponse>,
             IngestOcrIndexHandler>();
         services.AddScoped<IRequestHandler<SweepOcrJobsRequest, SweepOcrJobsResponse>,
