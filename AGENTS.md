@@ -394,6 +394,46 @@ In the `cms` profile:
   is a second number for a correspondence that carries one: the reference of a
   correspondence is allocated once and never changes.
 
+## The correspondences of the CMS
+
+- **The platform owns the aggregate** (Annex A of the CMS): the table `correspondences`
+  lives in the schema `workflow_mgr` and is one of the **tables of the CMS that the
+  platform stores** — it is named apart in the published list of the tables
+  (`cmsTables`), so a name of the platform is never taken by a table of the CMS.
+- **The draft carries a placeholder, never a number**
+  (`POST /api/v1/correspondences`): the placeholder is not of the sequence, so a draft
+  never burns a number of the sequence, and the number is taken on submit and never
+  before. The reference of a draft is the placeholder, and it is never rendered as a
+  `DGS/...` reference.
+- **The submit takes the number and moves the item** (`POST
+  /api/v1/correspondences/{id}/submit`): the item leaves for `PendingSignature` when it
+  leaves the organisation (outgoing, circular, decree) and for `InProgress` when it does
+  not (incoming). A submit of an item that is not a draft is refused (`409`), and the
+  number of the sequence is not touched a second time.
+- **The level of the item never goes down**: the effective level is the higher of the
+  level the item carries and the level that was asked for, so a downgrade sent by a
+  client is ignored (§4.5).
+- **The key of idempotency is required** (`Idempotency-Key`) and a write without one is
+  refused with a `400` before it touches anything (D11). The replay store of D11 itself
+  lives in the CMS and is not built.
+- **The permissions are three new keys** — `Workflow.Correspondence.Create`,
+  `Workflow.Correspondence.Read` and `Workflow.Correspondence.Submit` — in the domain and
+  in the contract of the clients, and the two catalogues are pinned to each other by a
+  test.
+- **The wire shape of these routes is the one of the CMS** (`snake_case`), and the names
+  of the payloads are the ones of the contract of the web client, so the
+  backend-for-frontend relays them without rewriting them.
+- **The record of the request carries no subject and no body**: the subject and the body
+  are the data of the caller, and Annex E forbids them in the trail. The record says the
+  kind of the item and its level, and nothing else.
+- **What is not done yet**: the boxes of the caller, the transfers, the links, the
+  attachments, the notes and the delegation are the rest of `M1-T8` and of the tasks
+  after it. The routes of the platform that the frozen contract of the CMS declares are
+  the ones of Annex D; the routes of the correspondences are an **amendment that the
+  owner of the plan owes** — the frozen contract of the boundary between the BFF and the
+  platform names the reference numbers, the directory, the links, the OCR jobs, the OCR
+  index, the AI runs and the audit trail, and not the correspondences themselves.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.
@@ -426,7 +466,7 @@ In the `cms` profile:
 
 All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, gate, decide, run — is proved through the API (`WorkflowLifecycleTests`) and through the mobile surface (`MobileSurfaceTests`).
 
-**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
+**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, and the item that is read back); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
 
 **What is still open:** nothing is known to be broken. The two items that were open — the workflow of the engine orphaned by a request that did not go through, and the outbox not tracking the invocations of the AI Manager — are closed.
 

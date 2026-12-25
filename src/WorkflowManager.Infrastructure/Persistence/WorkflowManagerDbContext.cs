@@ -45,6 +45,8 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     public DbSet<ReferenceNumberAllocationEntity> ReferenceNumberAllocations => Set<ReferenceNumberAllocationEntity>();
 
+    public DbSet<CorrespondenceEntity> Correspondences => Set<CorrespondenceEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

@@ -62,6 +62,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapUserGroupEndpoints();
         app.MapDirectoryEndpoints();
         app.MapReferenceNumberEndpoints();
+        app.MapCorrespondenceEndpoints();
         app.MapMobileEndpoints();
 
         // The invocations of the AI Manager are the record of the calls the platform made

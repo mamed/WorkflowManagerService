@@ -4,6 +4,7 @@ using System.Text.Json;
 using WorkflowManager.Client.Contracts.AI;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
+using WorkflowManager.Client.Contracts.Correspondences;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.ReferenceNumbers;
@@ -287,6 +288,61 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         await SendAsync<ReferenceNumberAllocationDto>(
             HttpMethod.Post,
             $"{ApiRoot}/ref-numbers:allocate",
+            request,
+            cancellationToken,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Idempotency-Key"] = idempotencyKey,
+            });
+
+    // ---------------------------------------------------------------- correspondences
+
+    /// <summary>
+    /// Creates the draft of a correspondence.
+    /// </summary>
+    /// <remarks>
+    /// The draft carries a placeholder instead of a reference number: the number of the
+    /// sequence is taken on submit and never before. The key of idempotency is required:
+    /// the contract of the CMS asks for it on every write, and a write without one is
+    /// refused before it touches anything.
+    /// </remarks>
+    public async Task<CorrespondenceDto> CreateCorrespondenceAsync(
+        CreateCorrespondenceRequest request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<CorrespondenceDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/correspondences",
+            request,
+            cancellationToken,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Idempotency-Key"] = idempotencyKey,
+            });
+
+    /// <summary>
+    /// Reads one correspondence of the tenant.
+    /// </summary>
+    public async Task<CorrespondenceDto> GetCorrespondenceAsync(
+        Guid correspondenceId,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<CorrespondenceDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/correspondences/{correspondenceId}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// Submits a draft: the reference number is taken here and never before.
+    /// </summary>
+    public async Task<CorrespondenceDto> SubmitCorrespondenceAsync(
+        Guid correspondenceId,
+        SubmitCorrespondenceRequest? request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<CorrespondenceDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/correspondences/{correspondenceId}/submit",
             request,
             cancellationToken,
             new Dictionary<string, string>(StringComparer.Ordinal)
