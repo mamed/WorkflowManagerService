@@ -246,13 +246,21 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
     /// hides it: an item that is hidden is in the hidden box and in no other one. The
     /// level of the item is the default-deny of §4.5: an item of a level the caller did
     /// not ask for is not in the list, whatever the state of it.
+    /// <para>
+    /// The two boxes that need a membership of their own — the CCed box and the Follow Up
+    /// box — do not follow from the holder: they hold the items of the memberships of the
+    /// caller. The flag that hides an item is the flag of its **holder**, so it is honoured
+    /// in the boxes of the holder and not in the box of an officer who watches the item.
+    /// </para>
     /// </remarks>
     private IQueryable<CorrespondenceEntity> Query(CorrespondenceBoxFilter filter)
     {
-        var query = context.Correspondences
-            .Where(correspondence =>
-                correspondence.TenantId == filter.TenantId &&
-                correspondence.HolderUserId == filter.HolderUserId);
+        var query = filter.Box is CorrespondenceBox.Cced or CorrespondenceBox.FollowUp
+            ? MembershipQuery(filter)
+            : context.Correspondences
+                .Where(correspondence =>
+                    correspondence.TenantId == filter.TenantId &&
+                    correspondence.HolderUserId == filter.HolderUserId);
 
         query = filter.Box switch
         {
@@ -269,6 +277,8 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
                  correspondence.State == CorrespondenceStates.Dispatched)),
             CorrespondenceBox.Archive => query.Where(correspondence =>
                 correspondence.State == CorrespondenceStates.Archived),
+            CorrespondenceBox.Cced => query,
+            CorrespondenceBox.FollowUp => query,
             _ => throw new ArgumentOutOfRangeException(
                 nameof(filter),
                 filter.Box,
@@ -284,5 +294,27 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
         query = query.Where(correspondence => levels.Contains(correspondence.Classification));
 
         return query;
+    }
+
+    /// <summary>
+    /// The items of the caller that a membership of his own puts in a box of his own.
+    /// </summary>
+    private IQueryable<CorrespondenceEntity> MembershipQuery(CorrespondenceBoxFilter filter)
+    {
+        var membershipType = filter.Box == CorrespondenceBox.Cced
+            ? CorrespondenceMembershipType.Cc
+            : CorrespondenceMembershipType.FollowUp;
+
+        var items = context.CorrespondenceMemberships
+            .Where(membership =>
+                membership.TenantId == filter.TenantId &&
+                membership.UserId == filter.HolderUserId &&
+                membership.MembershipType == membershipType.ToWire())
+            .Select(membership => membership.CorrespondenceId);
+
+        return context.Correspondences
+            .Where(correspondence =>
+                correspondence.TenantId == filter.TenantId &&
+                items.Contains(correspondence.Id));
     }
 }

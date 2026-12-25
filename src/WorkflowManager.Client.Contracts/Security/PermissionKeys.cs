@@ -36,6 +36,12 @@ public static class PermissionKeys
     /// </summary>
     public const string WorkflowCorrespondenceRecall = "Workflow.Correspondence.Recall";
 
+    /// <summary>The permission to leave an item the caller was copied on.</summary>
+    public const string WorkflowCorrespondenceDismissCc = "Workflow.Correspondence.DismissCc";
+
+    /// <summary>The permission to watch an item.</summary>
+    public const string WorkflowCorrespondenceFollowUp = "Workflow.Correspondence.FollowUp";
+
     /// <summary>
     /// Every permission the platform knows, in the order a surface offers them.
     /// </summary>
@@ -69,6 +75,8 @@ public static class PermissionKeys
         WorkflowCorrespondenceTransfer,
         WorkflowCorrespondenceLink,
         WorkflowCorrespondenceRecall,
+        WorkflowCorrespondenceDismissCc,
+        WorkflowCorrespondenceFollowUp,
     ];
 }
 

@@ -6,10 +6,9 @@ namespace WorkflowManager.Core.Correspondences;
 /// </summary>
 /// <remarks>
 /// The boxes are the ones the plan of the frozen specification gives to the first stage
-/// (M1-T8): the inbox, the drafts, the sent and the archive. The two boxes that need a
-/// membership of their own - the CCed box and the Follow Up box - are not here: the
-/// membership of the CC and the flag of the follow up are rows that do not exist yet, and
-/// a box that is served empty while the items are elsewhere is a box that lies.
+/// (M1-T8): the inbox, the drafts, the sent and the archive, and - with the membership
+/// rows of the caller - the two boxes that need a membership of their own, the CCed box
+/// and the Follow Up box.
 /// <para>
 /// The hidden box belongs to the stage that owns the flag and the scheduler that gives
 /// the items back (M4-T2), and it is not served here. An item that is hidden is in no
@@ -30,6 +29,12 @@ public enum CorrespondenceBox
 
     /// <summary>The items the caller archived. Nothing is ever deleted.</summary>
     Archive,
+
+    /// <summary>The items the caller was copied on.</summary>
+    Cced,
+
+    /// <summary>The items the caller watches.</summary>
+    FollowUp,
 }
 
 /// <summary>The names of the boxes, as the contract of the CMS carries them.</summary>
@@ -46,6 +51,12 @@ public static class CorrespondenceBoxes
 
     /// <summary>The name of the box of the archived items.</summary>
     public const string Archive = "archive";
+
+    /// <summary>The name of the box of the items the caller was copied on.</summary>
+    public const string Cced = "cced";
+
+    /// <summary>The name of the box of the items the caller watches.</summary>
+    public const string FollowUp = "follow_up";
 
     /// <summary>The name of the box of the items the caller works on, in the language of the caller.</summary>
     public const string InboxName = "Inbox";
@@ -71,6 +82,18 @@ public static class CorrespondenceBoxes
     /// <summary>The name of the box of the archived items, in Arabic.</summary>
     public const string ArchiveNameAr = "الأرشيف";
 
+    /// <summary>The name of the box of the items the caller was copied on, in the language of the caller.</summary>
+    public const string CcedName = "CCed";
+
+    /// <summary>The name of the box of the items the caller watches, in the language of the caller.</summary>
+    public const string FollowUpName = "Follow Up";
+
+    /// <summary>The name of the box of the items the caller was copied on, in Arabic.</summary>
+    public const string CcedNameAr = "نسخة";
+
+    /// <summary>The name of the box of the items the caller watches, in Arabic.</summary>
+    public const string FollowUpNameAr = "للتابعة";
+
     /// <summary>
     /// Every box the platform serves, in the order the client shows them.
     /// </summary>
@@ -80,6 +103,8 @@ public static class CorrespondenceBoxes
         CorrespondenceBox.Drafts,
         CorrespondenceBox.Sent,
         CorrespondenceBox.Archive,
+        CorrespondenceBox.Cced,
+        CorrespondenceBox.FollowUp,
     ];
 
     /// <summary>The name of the box, as the contract carries it.</summary>
@@ -90,6 +115,8 @@ public static class CorrespondenceBoxes
             CorrespondenceBox.Drafts => Drafts,
             CorrespondenceBox.Sent => Sent,
             CorrespondenceBox.Archive => Archive,
+            CorrespondenceBox.Cced => Cced,
+            CorrespondenceBox.FollowUp => FollowUp,
             _ => throw new ArgumentOutOfRangeException(nameof(box), box, "The box is not known."),
         };
 
@@ -103,6 +130,8 @@ public static class CorrespondenceBoxes
             CorrespondenceBox.Drafts => DraftsName,
             CorrespondenceBox.Sent => SentName,
             CorrespondenceBox.Archive => ArchiveName,
+            CorrespondenceBox.Cced => CcedName,
+            CorrespondenceBox.FollowUp => FollowUpName,
             _ => throw new ArgumentOutOfRangeException(nameof(box), box, "The box is not known."),
         };
 
@@ -116,6 +145,8 @@ public static class CorrespondenceBoxes
             CorrespondenceBox.Drafts => DraftsNameAr,
             CorrespondenceBox.Sent => SentNameAr,
             CorrespondenceBox.Archive => ArchiveNameAr,
+            CorrespondenceBox.Cced => CcedNameAr,
+            CorrespondenceBox.FollowUp => FollowUpNameAr,
             _ => throw new ArgumentOutOfRangeException(nameof(box), box, "The box is not known."),
         };
 
@@ -137,6 +168,12 @@ public static class CorrespondenceBoxes
                 return true;
             case Archive:
                 box = CorrespondenceBox.Archive;
+                return true;
+            case Cced:
+                box = CorrespondenceBox.Cced;
+                return true;
+            case FollowUp:
+                box = CorrespondenceBox.FollowUp;
                 return true;
             default:
                 box = default;

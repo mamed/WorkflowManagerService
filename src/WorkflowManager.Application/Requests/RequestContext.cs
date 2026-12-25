@@ -120,6 +120,17 @@ public sealed class RecallRefusedException(string field, string message) : RuleR
 }
 
 /// <summary>
+/// A membership of a caller in a box of his own was refused by a rule of the domain.
+/// </summary>
+/// <remarks>
+/// The refusal names the field of the request that the rule names: the caller was never
+/// copied on the item, or he is not the holder of it.
+/// </remarks>
+public sealed class MembershipRefusedException(string field, string message) : RuleRefusedException(field, message)
+{
+}
+
+/// <summary>
 /// A request was refused by a rule of the domain and not by a payload that cannot be read.
 /// </summary>
 /// <remarks>
