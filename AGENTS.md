@@ -426,13 +426,41 @@ In the `cms` profile:
 - **The record of the request carries no subject and no body**: the subject and the body
   are the data of the caller, and Annex E forbids them in the trail. The record says the
   kind of the item and its level, and nothing else.
-- **What is not done yet**: the boxes of the caller, the transfers, the links, the
-  attachments, the notes and the delegation are the rest of `M1-T8` and of the tasks
-  after it. The routes of the platform that the frozen contract of the CMS declares are
+- **What is not done yet**: the transfers, the links, the attachments, the notes and the
+  delegation are the rest of `M1-T8` and of the tasks after it. The routes of the platform that the frozen contract of the CMS declares are
   the ones of Annex D; the routes of the correspondences are an **amendment that the
   owner of the plan owes** — the frozen contract of the boundary between the BFF and the
   platform names the reference numbers, the directory, the links, the OCR jobs, the OCR
   index, the AI runs and the audit trail, and not the correspondences themselves.
+
+## The boxes of the caller
+
+- **A box belongs to a caller and not to a table**: the boxes are computed from the item
+  and from the user who holds it, so the items of another tenant and the items of another
+  holder are in no box of the caller.
+- **The four boxes of the first stage** (`GET /api/v1/boxes`): `inbox`, `drafts`, `sent`
+  and `archive`. The box of an item follows its state - a draft is in the drafts, an item
+  that is worked on is in the inbox, an item that was sent is in the sent, an archived
+  item is in the archive - and the items are the newest first.
+- **The count never changes with the level of an item** (§4.5): the count of a box is the
+  count of the caller, and an item of a level the caller may not see is not counted and
+  is not in the list.
+- **The level is a default-deny**: a `Secret` or a `Restricted` item is only in the list
+  when the caller is cleared **and** asks for it on that call with `include_restricted`.
+  The clearance is a permission of the platform - `Workflow.Correspondence.ReadRestricted` -
+  so it is granted and revoked like any other one, and a caller that does not hold it is
+  refused with a `403` that does not say whether such an item exists. The ask is audited:
+  the record says which box was read and whether the ask was made, and nothing about the
+  items themselves.
+- **The hidden box is not served yet**: it belongs to the stage that owns the flag and
+  the scheduler that gives the hidden items back (`M4-T2`). The flag is honoured from the
+  first day all the same - a hidden item is in no box of its holder.
+- **The CCed box and the Follow Up box are not served yet**: they need a membership of
+  their own, and a box that is served empty while the items are elsewhere is a box that
+  lies.
+- **The routes are not in the frozen contract** of the boundary between the BFF and the
+  platform: they are an **amendment the owner of the plan owes**, like the routes of the
+  correspondences themselves.
 
 ## Containerization and release readiness
 
@@ -466,7 +494,7 @@ In the `cms` profile:
 
 All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, gate, decide, run — is proved through the API (`WorkflowLifecycleTests`) and through the mobile surface (`MobileSurfaceTests`).
 
-**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, and the item that is read back); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
+**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back and the boxes of the caller); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
 
 **What is still open:** nothing is known to be broken. The two items that were open — the workflow of the engine orphaned by a request that did not go through, and the outbox not tracking the invocations of the AI Manager — are closed.
 

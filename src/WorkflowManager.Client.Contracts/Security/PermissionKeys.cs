@@ -23,6 +23,7 @@ public static class PermissionKeys
     public const string WorkflowCorrespondenceCreate = "Workflow.Correspondence.Create";
     public const string WorkflowCorrespondenceRead = "Workflow.Correspondence.Read";
     public const string WorkflowCorrespondenceSubmit = "Workflow.Correspondence.Submit";
+    public const string WorkflowCorrespondenceReadRestricted = "Workflow.Correspondence.ReadRestricted";
 
     /// <summary>
     /// Every permission the platform knows, in the order a surface offers them.
@@ -51,6 +52,7 @@ public static class PermissionKeys
         WorkflowCorrespondenceCreate,
         WorkflowCorrespondenceRead,
         WorkflowCorrespondenceSubmit,
+        WorkflowCorrespondenceReadRestricted,
     ];
 }
 

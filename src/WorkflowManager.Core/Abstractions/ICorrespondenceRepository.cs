@@ -43,4 +43,22 @@ public interface ICorrespondenceRepository
     /// the row when the unit of work commits.
     /// </remarks>
     Task SaveAsync(Correspondence correspondence, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The number of items the box of the caller holds.
+    /// </summary>
+    /// <remarks>
+    /// The count is the count of the caller: an item of a level the caller may not see is
+    /// not counted, and a hidden item is counted in the hidden box only.
+    /// </remarks>
+    Task<int> CountInBoxAsync(CorrespondenceBoxFilter filter, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A page of the items of the box of the caller, newest first, and the number of items
+    /// the box holds.
+    /// </summary>
+    Task<CorrespondenceBoxPage> PageInBoxAsync(
+        CorrespondenceBoxFilter filter,
+        PageRequest page,
+        CancellationToken cancellationToken);
 }
