@@ -152,6 +152,34 @@ public class OcrJobTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_pages_of_a_job_are_read_back()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await GrantAsync();
+
+        var (correspondenceId, attachmentId) = await ItemWithAttachmentAsync(client);
+
+        var jobId = await OpenJobAsync(client, correspondenceId, attachmentId);
+
+        await PutPagesAsync(client, jobId, 0.90, 0.80);
+
+        var response = await client.GetAsync($"/api/v1/ocr-jobs/{jobId}/pages");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(
+            response.StatusCode == HttpStatusCode.OK,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var pages = JsonSerializer.Deserialize<JsonElement>(body);
+
+        Assert.Equal(2, pages.GetArrayLength());
+        Assert.Equal(1, pages[0].GetProperty("page_no").GetInt32());
+        Assert.Equal("the text of the page 1", pages[0].GetProperty("text").GetString());
+        Assert.Equal("Normal", pages[0].GetProperty("classification").GetString());
+    }
+
+    [PostgresFact]
     public async Task A_job_that_is_over_stays_over()
     {
         using var client = _factory.CreateAuthenticatedClient();

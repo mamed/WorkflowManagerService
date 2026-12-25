@@ -801,10 +801,12 @@ In the `cms` profile:
   `GET`/`PATCH /api/v1/ocr-jobs/{id}`, `PUT /api/v1/ocr-jobs/{id}/pages`,
   `POST /api/v1/ocr-index`, `POST /api/v1/ai-runs` and `GET /api/v1/ai-runs/{run_id}`
   are served under the names the contract gives them.
-- **Two routes are not in the contract** and are written down as an amendment for the
+- **Three routes are not in the contract** and are written down as an amendment for the
   owner of the plan: `GET /api/v1/ocr-jobs` (the list of the jobs of a tenant — the
-  contract of the web client declares it and the contract of the boundary does not) and
-  `POST /api/v1/ocr-jobs:sweep` (the sweep that closes the jobs that are stalled).
+  contract of the web client declares it and the contract of the boundary does not),
+  `GET /api/v1/ocr-jobs/{id}/pages` (the pages of a job — the contract names the pages
+  that are written and not the pages that are read) and `POST /api/v1/ocr-jobs:sweep`
+  (the sweep that closes the jobs that are stalled).
 - **The state machine of a job** is the one of the specification: `queued → processing →
   completed | failed`, and the two last states are **terminal** — nothing leaves them.
   A job that ends below the gate of the quality is still `completed`: it carries
