@@ -91,6 +91,15 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceFollowUp = Create("Workflow.Correspondence.FollowUp");
 
     /// <summary>
+    /// The permission to sign an item, and to send it in the same write.
+    /// </summary>
+    /// <remarks>
+    /// The signature is the act of the officer who holds the item, and it is a permission
+    /// of its own: it says that the caller may put his signature on an item of the CMS.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceSign = Create("Workflow.Correspondence.Sign");
+
+    /// <summary>
     /// Every permission the platform knows.
     /// </summary>
     /// <remarks>
@@ -125,6 +134,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceRecall,
         WorkflowCorrespondenceDismissCc,
         WorkflowCorrespondenceFollowUp,
+        WorkflowCorrespondenceSign,
     ];
 
     public bool Equals(PermissionKey? other) =>
