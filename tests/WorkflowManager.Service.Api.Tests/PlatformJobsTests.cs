@@ -83,6 +83,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(
             [
                 WorkflowJobNames.OutboxDispatch,
+                WorkflowJobNames.EmailOutboxDispatch,
                 WorkflowJobNames.SlaCheck,
                 WorkflowJobNames.ApprovalExpiry,
                 WorkflowJobNames.LogRetention,
@@ -108,6 +109,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(
             [
                 WorkflowJobNames.OutboxDispatch,
+                WorkflowJobNames.EmailOutboxDispatch,
                 WorkflowJobNames.SlaCheck,
                 WorkflowJobNames.ApprovalExpiry,
                 WorkflowJobNames.LogRetention,
@@ -140,6 +142,29 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
             HangfireBackgroundJobScheduler.RecurringJobId(
                 BackgroundJobTenants.Platform,
                 WorkflowJobNames.OutboxDispatch,
+                "*/30 * * * * *"),
+            jobId);
+    }
+
+    [PostgresFact]
+    public async Task The_round_of_the_mail_of_the_cms_carries_the_lease_it_holds()
+    {
+        using var scope = _factory.Services.CreateScope();
+
+        var jobs = scope.ServiceProvider.GetRequiredService<PlatformJobs>();
+
+        var jobId = await jobs.ScheduleEmailOutboxDispatchAsync(
+            "*/30 * * * * *",
+            50,
+            300,
+            CancellationToken.None);
+
+        // The round says how long it holds a message: the lease is what a worker that
+        // dies leaves behind.
+        Assert.Equal(
+            HangfireBackgroundJobScheduler.RecurringJobId(
+                BackgroundJobTenants.Platform,
+                WorkflowJobNames.EmailOutboxDispatch,
                 "*/30 * * * * *"),
             jobId);
     }

@@ -19,9 +19,14 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
     /// <summary>How many messages one round carries out.</summary>
     public const int DefaultOutboxDispatchBatchSize = 100;
 
+    /// <summary>How often the mail of the CMS is carried out to the relay, in cron.</summary>
+    public const string DefaultEmailOutboxDispatchCron = "*/30 * * * * *";
+
+    /// <summary>How many messages one round of the mail carries out.</summary>
+    public const int DefaultEmailOutboxDispatchBatchSize = 100;
+
     /// <summary>How often the service level of the workflows is checked, in cron.</summary>
     public const string DefaultSlaCheckCron = "*/30 * * * * *";
-
     /// <summary>How many workflows one round of the check looks at.</summary>
     public const int DefaultSlaCheckBatchSize = 100;
 
@@ -63,6 +68,38 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
         return await scheduler.ScheduleRecurringAsync(
             BackgroundJobTenants.Platform,
             WorkflowJobNames.OutboxDispatch,
+            cronExpression,
+            payload,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Schedules the round that carries the mail of the CMS out to the relay.
+    /// </summary>
+    /// <remarks>
+    /// The round says how many messages it carries out and how long it holds each of
+    /// them: the lease is what a worker that dies leaves behind, and the message is
+    /// carried out again when it is over.
+    /// </remarks>
+    public async Task<string> ScheduleEmailOutboxDispatchAsync(
+        string cronExpression,
+        int batchSize,
+        int leaseSeconds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cronExpression);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(leaseSeconds);
+
+        var payload = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["batchSize"] = batchSize.ToString(CultureInfo.InvariantCulture),
+            ["leaseSeconds"] = leaseSeconds.ToString(CultureInfo.InvariantCulture),
+        };
+
+        return await scheduler.ScheduleRecurringAsync(
+            BackgroundJobTenants.Platform,
+            WorkflowJobNames.EmailOutboxDispatch,
             cronExpression,
             payload,
             cancellationToken);

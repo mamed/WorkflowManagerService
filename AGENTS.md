@@ -596,6 +596,38 @@ In the `cms` profile:
 - **The hidden box is still not served**: it belongs to the stage that owns the flag and
   the scheduler that gives the hidden items back (`M4-T2`).
 
+## The outbox of the mail of the CMS
+
+- **The table is a table of the CMS** (`email_outbox` in the schema `workflow_mgr`, named
+  apart in the published list of the tables as a table of the CMS). The name is the one
+  of the frozen specification (D3): `email_outbox` and **never** `outbox_messages`,
+  which belongs to the outbox of the platform itself - the collision rule of the frozen
+  specification, and the two outboxes are two different things.
+- **The states are the ones of the frozen specification**: `queued -> sending -> sent |
+  failed`, a failed message is tried again (`failed -> sending`) or given up on (`failed
+  -> dead_letter`), and `sent` and `dead_letter` are the two states nothing comes out of.
+- **The claim is one statement**, and it takes the rows with `FOR UPDATE SKIP LOCKED`:
+  two workers that run at the same time never carry the same message out, and a worker
+  that finds the row locked does not wait for it. On the claim the row becomes
+  `sending`, its number of tries grows by one, and it holds a **lease**.
+- **The lease is the recovery**: a worker that dies leaves the lease of its message
+  behind, and the message is carried out again when the lease is over. The delivery is
+  therefore **at least once**, and the identity of the mail is the key of the write that
+  queued it - it travels as the `Message-ID` of the mail, so a receiver can tell two
+  carries of the same mail apart.
+- **The pause before the next try grows**: one minute after the first failure, two
+  after the second, and so on, up to an hour.
+- **The dead letter is the fifth try**: a message that failed for good, or that reached
+  five tries, is given up on and waits in the dead letter for a human.
+- **The relay is named by the deployment** (`Smtp:Host` and its neighbours). A
+  deployment without a relay registers **no transport**, and the outbox then holds its
+  messages instead of marking them as carried out and losing them.
+- **The round is a job of the platform** (`email-outbox.dispatch`, every 30 seconds by
+  default, a batch of 100 messages and a lease of 5 minutes).
+- **What is not done yet**: **which** mails are written and **to whom** is the work of
+  the dispatch (`M4-T1`), and the frozen contract of the boundary declares no route for
+  the outbox - it is a table of the CMS, and the CMS names it in `CmsTableNames`.
+
 ## The attachments and the notes of a correspondence
 
 - **The tables are tables of the CMS** (`attachments` and `notes` in the schema
@@ -656,7 +688,7 @@ In the `cms` profile:
 
 All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, gate, decide, run — is proved through the API (`WorkflowLifecycleTests`) and through the mobile surface (`MobileSurfaceTests`).
 
-**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back, the routing of an item, the links between two items and the boxes of the caller); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
+**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it, and the correspondences themselves — the draft, the submit that takes the number, the item that is read back, the routing of an item, the links between two items and the boxes of the caller); it carries the mail of the CMS out to the relay (the outbox of the CMS, with its claim, its lease, its backoff and its dead letter); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
 
 **What is still open:** nothing is known to be broken. The two items that were open — the workflow of the engine orphaned by a request that did not go through, and the outbox not tracking the invocations of the AI Manager — are closed.
 
