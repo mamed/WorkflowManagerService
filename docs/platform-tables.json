@@ -3,7 +3,9 @@
   "comment": "The tables of Platform 1. The services that write into the same database check their own table names against this list: a table of Platform 1 may not be reused. The tables of the CMS are listed apart: the platform stores them and serves them, and they are not the tables of Platform 1. The list is written by hand and a test of the platform keeps it in step with the model.",
   "cmsTables": [
     "directory_org_units",
-    "directory_users"
+    "directory_users",
+    "ref_number_allocations",
+    "ref_number_sequences"
   ],
   "tables": [
     "aces",
@@ -17,6 +19,8 @@
     "groups",
     "logs",
     "outbox_messages",
+    "ref_number_allocations",
+    "ref_number_sequences",
     "user_roles",
     "users",
     "workflow_definitions",

@@ -28,6 +28,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowJobManage = Create("Workflow.Job.Manage");
     public static readonly PermissionKey WorkflowAuditRead = Create("Workflow.Audit.Read");
     public static readonly PermissionKey WorkflowDirectoryRead = Create("Workflow.Directory.Read");
+    public static readonly PermissionKey WorkflowReferenceNumberAllocate = Create("Workflow.ReferenceNumber.Allocate");
 
     /// <summary>
     /// Every permission the platform knows.
@@ -52,6 +53,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowJobManage,
         WorkflowAuditRead,
         WorkflowDirectoryRead,
+        WorkflowReferenceNumberAllocate,
     ];
 
     public bool Equals(PermissionKey? other) =>

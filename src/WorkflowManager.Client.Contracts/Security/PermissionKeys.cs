@@ -19,6 +19,7 @@ public static class PermissionKeys
     public const string WorkflowJobManage = "Workflow.Job.Manage";
     public const string WorkflowAuditRead = "Workflow.Audit.Read";
     public const string WorkflowDirectoryRead = "Workflow.Directory.Read";
+    public const string WorkflowReferenceNumberAllocate = "Workflow.ReferenceNumber.Allocate";
 
     /// <summary>
     /// Every permission the platform knows, in the order a surface offers them.
@@ -43,6 +44,7 @@ public static class PermissionKeys
         WorkflowJobManage,
         WorkflowAuditRead,
         WorkflowDirectoryRead,
+        WorkflowReferenceNumberAllocate,
     ];
 }
 

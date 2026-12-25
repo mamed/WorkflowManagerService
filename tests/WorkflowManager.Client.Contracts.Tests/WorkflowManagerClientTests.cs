@@ -4,6 +4,7 @@ using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
+using WorkflowManager.Client.Contracts.ReferenceNumbers;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Client.Contracts.Workflows;
 
@@ -40,6 +41,38 @@ public class WorkflowManagerClientTests
         Assert.Equal(HttpMethod.Post, handler.Request!.Method);
         Assert.Equal("https://workflow.example.test/api/v1/workflow-instances", handler.Request.RequestUri!.AbsoluteUri);
         Assert.Contains("11111111-1111-1111-1111-111111111111", handler.RequestBody!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The reference number of a correspondence is allocated with a key of idempotency,
+    /// and the key travels in the header the contract names.
+    /// </summary>
+    [Fact]
+    public async Task Allocating_a_reference_number_carries_the_key_of_the_write()
+    {
+        var body = JsonSerializer.Serialize(
+            new ReferenceNumberAllocationDto(
+                Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                "DGS/000001",
+                Guid.Parse("33333333-3333-3333-3333-333333333333"),
+                "correspondence",
+                new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero)),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.Created, body, out var handler);
+
+        var response = await client.AllocateReferenceNumberAsync(
+            new AllocateReferenceNumberRequest(
+                Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                Guid.Parse("33333333-3333-3333-3333-333333333333")),
+            "a-key-of-the-write");
+
+        Assert.Equal("DGS/000001", response.RefNumber);
+        Assert.Equal(HttpMethod.Post, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/ref-numbers:allocate",
+            handler.Request.RequestUri!.AbsoluteUri);
+        Assert.Equal("a-key-of-the-write", handler.Request.Headers.GetValues("Idempotency-Key").Single());
     }
 
     /// <summary>
@@ -285,6 +318,7 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowJobManage,
             PermissionKeys.WorkflowAuditRead,
             PermissionKeys.WorkflowDirectoryRead,
+            PermissionKeys.WorkflowReferenceNumberAllocate,
         };
 
         Assert.Equal(

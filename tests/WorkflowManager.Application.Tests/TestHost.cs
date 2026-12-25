@@ -44,6 +44,12 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IDirectoryWriter>(provider => provider.GetRequiredService<FakeDirectoryWriter>());
         services.AddSingleton<IDirectoryReader, FakeDirectoryReader>();
 
+        // The allocation of the reference numbers: the allocator of the platform is
+        // replaced by one that keeps the numbers in memory.
+        services.AddSingleton<FakeReferenceNumberAllocator>();
+        services.AddSingleton<IReferenceNumberAllocator>(
+            provider => provider.GetRequiredService<FakeReferenceNumberAllocator>());
+
         // A deployment that has no AI Manager has no client for it: the platform must not
         // call out to a service it was not given.
         if (aiManagerEnabled)
@@ -114,6 +120,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The projection of the directory, as the platform refreshed it.</summary>
     public FakeDirectoryWriter Directory => Get<FakeDirectoryWriter>();
+
+    /// <summary>The allocator of the reference numbers.</summary>
+    public FakeReferenceNumberAllocator ReferenceNumbers => Get<FakeReferenceNumberAllocator>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

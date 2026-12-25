@@ -6,6 +6,7 @@ using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Jobs;
+using WorkflowManager.Client.Contracts.ReferenceNumbers;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Client.Contracts.Workflows;
 
@@ -269,6 +270,30 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             null,
             cancellationToken);
 
+    // ---------------------------------------------------------------- reference numbers
+
+    /// <summary>
+    /// Allocates the final reference number of a correspondence.
+    /// </summary>
+    /// <remarks>
+    /// The number is allocated once, on submit, and it never changes afterwards. The key
+    /// of idempotency is required: the contract of the CMS asks for it on every write,
+    /// and a write without one is refused before it touches anything.
+    /// </remarks>
+    public async Task<ReferenceNumberAllocationDto> AllocateReferenceNumberAsync(
+        AllocateReferenceNumberRequest request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<ReferenceNumberAllocationDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/ref-numbers:allocate",
+            request,
+            cancellationToken,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Idempotency-Key"] = idempotencyKey,
+            });
+
     // ---------------------------------------------------------------- jobs
 
     public async Task<ScheduleJobResponse> ScheduleJobAsync(
@@ -309,12 +334,21 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
         HttpMethod method,
         string path,
         object? body,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? headers = null)
     {
         using var request = new HttpRequestMessage(method, path);
         if (body is not null)
         {
             request.Content = JsonContent.Create(body, options: SerializerOptions);
+        }
+
+        if (headers is not null)
+        {
+            foreach (var header in headers)
+            {
+                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
         }
 
         using var response = await httpClient.SendAsync(request, cancellationToken);
