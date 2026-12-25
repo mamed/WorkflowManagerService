@@ -34,6 +34,18 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceSubmit = Create("Workflow.Correspondence.Submit");
 
     /// <summary>
+    /// The clearance of a caller over the items of a level they may not see by default.
+    /// </summary>
+    /// <remarks>
+    /// The rule of the total order (§4.5): a <c>Secret</c> or a <c>Restricted</c> item is
+    /// excluded from the lists, and it is only read when the caller is cleared and asks
+    /// for it on the call. The clearance is a permission of the platform, so it is granted
+    /// and revoked like any other one, and a caller that does not hold it is refused
+    /// without being told whether such an item exists.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceReadRestricted = Create("Workflow.Correspondence.ReadRestricted");
+
+    /// <summary>
     /// Every permission the platform knows.
     /// </summary>
     /// <remarks>
@@ -60,6 +72,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceCreate,
         WorkflowCorrespondenceRead,
         WorkflowCorrespondenceSubmit,
+        WorkflowCorrespondenceReadRestricted,
     ];
 
     public bool Equals(PermissionKey? other) =>

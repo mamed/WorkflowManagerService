@@ -3,6 +3,7 @@ using System.Text.Json;
 using WorkflowManager.Client.Contracts.Approvals;
 using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Client.Contracts.Correspondences;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.ReferenceNumbers;
 using WorkflowManager.Client.Contracts.Security;
@@ -299,6 +300,67 @@ public class WorkflowManagerClientTests
         Assert.Equal("Workflow.Audit.Read", PermissionKeys.WorkflowAuditRead);
     }
 
+    /// <summary>
+    /// The boxes of the caller are read on their own route.
+    /// </summary>
+    [Fact]
+    public async Task The_boxes_are_read_on_their_own_route()
+    {
+        var body = JsonSerializer.Serialize(
+            new BoxListDto([new BoxDto("inbox", "Inbox", "الوارد", 3)]),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var boxes = await client.ListBoxesAsync();
+
+        Assert.Equal(3, boxes.Boxes.Single().Count);
+        Assert.Equal("inbox", boxes.Boxes.Single().Id);
+        Assert.Equal(HttpMethod.Get, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/boxes",
+            handler.Request.RequestUri!.AbsoluteUri);
+    }
+
+    /// <summary>
+    /// The ask for the items of a level the caller may not see travels in the query, and
+    /// the box is in the path.
+    /// </summary>
+    [Fact]
+    public async Task A_page_of_a_box_is_read_with_the_ask_in_the_query()
+    {
+        var body = JsonSerializer.Serialize(
+            new CorrespondencePageDto(
+                [
+                    new CorrespondenceDto(
+                        Guid.Parse("44444444-4444-4444-4444-444444444444"),
+                        "DGS/000001",
+                        "the subject of the item",
+                        "PendingSignature",
+                        "Normal",
+                        "the name of the correspondent",
+                        "user-1",
+                        new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero),
+                        new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero),
+                        "1"),
+                ],
+                1,
+                50,
+                1,
+                false),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var page = await client.ListBoxCorrespondencesAsync("drafts", includeRestricted: true);
+
+        Assert.Equal("DGS/000001", page.Items.Single().ReferenceNumber);
+        Assert.Equal(HttpMethod.Get, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/boxes/drafts/correspondences?include_restricted=true&page_number=1&page_size=50",
+            handler.Request.RequestUri!.AbsoluteUri);
+    }
+
     [Fact]
     public void The_catalogue_of_the_permissions_holds_every_key_of_the_platform()
     {
@@ -322,6 +384,7 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowCorrespondenceCreate,
             PermissionKeys.WorkflowCorrespondenceRead,
             PermissionKeys.WorkflowCorrespondenceSubmit,
+            PermissionKeys.WorkflowCorrespondenceReadRestricted,
         };
 
         Assert.Equal(
