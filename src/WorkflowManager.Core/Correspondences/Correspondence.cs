@@ -1,0 +1,291 @@
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Core.Correspondences;
+
+/// <summary>
+/// A correspondence of the CMS: the central aggregate of the system.
+/// </summary>
+/// <remarks>
+/// The item carries a placeholder instead of a reference number while it is a draft: the
+/// number of the sequence of the CMS is taken once, on submit, and it never changes
+/// afterwards. The level of the item never goes down either: the effective level is the
+/// maximum of the level the item carries and the level that was asked for.
+/// <para>
+/// The rules of the aggregate are the rules of Annex A: a draft is submitted, and nothing
+/// else moves the item from <see cref="CorrespondenceState.Draft"/>.
+/// </para>
+/// </remarks>
+public sealed class Correspondence
+{
+    private Correspondence(
+        Guid id,
+        string tenantId,
+        string holderUserId,
+        string createdByUserId,
+        CorrespondenceType type,
+        CorrespondenceState state,
+        CorrespondenceClassification classification,
+        string subject,
+        string? body,
+        string? correspondentName,
+        Guid? correspondentId,
+        Guid? templateId,
+        DateTimeOffset? dueAtUtc,
+        Guid draftPlaceholder,
+        string? refNumber,
+        bool isHidden,
+        DateTimeOffset? hiddenUntilUtc,
+        DateTimeOffset? firstViewAtUtc,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset updatedAtUtc,
+        int version)
+    {
+        Id = id;
+        TenantId = tenantId;
+        HolderUserId = holderUserId;
+        CreatedByUserId = createdByUserId;
+        Type = type;
+        State = state;
+        Classification = classification;
+        Subject = subject;
+        Body = body;
+        CorrespondentName = correspondentName;
+        CorrespondentId = correspondentId;
+        TemplateId = templateId;
+        DueAtUtc = dueAtUtc;
+        DraftPlaceholder = draftPlaceholder;
+        RefNumber = refNumber;
+        IsHidden = isHidden;
+        HiddenUntilUtc = hiddenUntilUtc;
+        FirstViewAtUtc = firstViewAtUtc;
+        CreatedAtUtc = createdAtUtc;
+        UpdatedAtUtc = updatedAtUtc;
+        Version = version;
+    }
+
+    /// <summary>The identity of the item.</summary>
+    public Guid Id { get; }
+
+    /// <summary>The tenant the item belongs to. It comes from the token of the caller.</summary>
+    public string TenantId { get; }
+
+    /// <summary>The user who holds the item now.</summary>
+    public string HolderUserId { get; }
+
+    /// <summary>The user who created the item.</summary>
+    public string CreatedByUserId { get; }
+
+    /// <summary>The kind of the item.</summary>
+    public CorrespondenceType Type { get; }
+
+    /// <summary>The state of the item in the lifecycle of Annex A.</summary>
+    public CorrespondenceState State { get; private set; }
+
+    /// <summary>The effective level of the item.</summary>
+    public CorrespondenceClassification Classification { get; private set; }
+
+    /// <summary>The subject of the item.</summary>
+    public string Subject { get; private set; }
+
+    /// <summary>The body of the item.</summary>
+    public string? Body { get; private set; }
+
+    /// <summary>The name of the correspondent, as it was given.</summary>
+    public string? CorrespondentName { get; private set; }
+
+    /// <summary>The identity of the correspondent, when it is known.</summary>
+    public Guid? CorrespondentId { get; private set; }
+
+    /// <summary>The approved template the item started from.</summary>
+    public Guid? TemplateId { get; private set; }
+
+    /// <summary>
+    /// The deadline of the item. It is stored at the registration and it is never derived
+    /// at read time.
+    /// </summary>
+    public DateTimeOffset? DueAtUtc { get; private set; }
+
+    /// <summary>
+    /// The placeholder of the draft: a value that is not of the sequence and never burns
+    /// one.
+    /// </summary>
+    public Guid DraftPlaceholder { get; }
+
+    /// <summary>
+    /// The reference number of the item. It is empty while the item is a draft, and it
+    /// never changes once it is there.
+    /// </summary>
+    public string? RefNumber { get; private set; }
+
+    /// <summary>Whether the item is hidden from the boxes of its holder.</summary>
+    public bool IsHidden { get; private set; }
+
+    /// <summary>When the hidden item comes back, if it is hidden.</summary>
+    public DateTimeOffset? HiddenUntilUtc { get; private set; }
+
+    /// <summary>When the holder opened the item for the first time.</summary>
+    public DateTimeOffset? FirstViewAtUtc { get; private set; }
+
+    /// <summary>When the item was created.</summary>
+    public DateTimeOffset CreatedAtUtc { get; }
+
+    /// <summary>When the item was changed for the last time.</summary>
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+
+    /// <summary>
+    /// The version of the item. It is the tag the caller sends back in <c>If-Match</c>.
+    /// </summary>
+    public int Version { get; private set; }
+
+    /// <summary>
+    /// Whether the item leaves the organisation and is therefore signed before it goes.
+    /// </summary>
+    /// <remarks>
+    /// An incoming item is worked on by the organisation and is sent without a signature;
+    /// the other kinds leave it, and a decree is a signed document by nature.
+    /// </remarks>
+    public bool RequiresSignature =>
+        Type is CorrespondenceType.Outgoing or CorrespondenceType.Circular or CorrespondenceType.Decree;
+
+    /// <summary>
+    /// Creates the draft of an item.
+    /// </summary>
+    public static Correspondence Create(
+        Guid id,
+        string tenantId,
+        string holderUserId,
+        string createdByUserId,
+        CorrespondenceType type,
+        string subject,
+        string? body,
+        CorrespondenceClassification classification,
+        string? correspondentName,
+        Guid? correspondentId,
+        Guid? templateId,
+        DateTimeOffset? dueAtUtc,
+        DateTimeOffset createdAtUtc) =>
+        new(
+            id,
+            tenantId,
+            holderUserId,
+            createdByUserId,
+            type,
+            CorrespondenceState.Draft,
+            classification,
+            subject,
+            body,
+            correspondentName,
+            correspondentId,
+            templateId,
+            dueAtUtc,
+            // The placeholder is not of the sequence: a draft never burns a number, and
+            // the same placeholder always yields the same number when it is submitted.
+            Guid.NewGuid(),
+            refNumber: null,
+            isHidden: false,
+            hiddenUntilUtc: null,
+            firstViewAtUtc: null,
+            createdAtUtc,
+            createdAtUtc,
+            version: 1);
+
+    /// <summary>
+    /// Reads an item back out of the row it was written on.
+    /// </summary>
+    /// <remarks>
+    /// The factory is not a way to create an item: it is the way to read one, and it
+    /// keeps the state of the row, so a read item carries the state it was written with.
+    /// </remarks>
+    public static Correspondence Restore(
+        Guid id,
+        string tenantId,
+        string holderUserId,
+        string createdByUserId,
+        CorrespondenceType type,
+        CorrespondenceState state,
+        CorrespondenceClassification classification,
+        string subject,
+        string? body,
+        string? correspondentName,
+        Guid? correspondentId,
+        Guid? templateId,
+        DateTimeOffset? dueAtUtc,
+        Guid draftPlaceholder,
+        string? refNumber,
+        bool isHidden,
+        DateTimeOffset? hiddenUntilUtc,
+        DateTimeOffset? firstViewAtUtc,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset updatedAtUtc,
+        int version) =>
+        new(
+            id,
+            tenantId,
+            holderUserId,
+            createdByUserId,
+            type,
+            state,
+            classification,
+            subject,
+            body,
+            correspondentName,
+            correspondentId,
+            templateId,
+            dueAtUtc,
+            draftPlaceholder,
+            refNumber,
+            isHidden,
+            hiddenUntilUtc,
+            firstViewAtUtc,
+            createdAtUtc,
+            updatedAtUtc,
+            version);
+
+    /// <summary>
+    /// Whether the item is a draft and may therefore be submitted.
+    /// </summary>
+    public bool IsDraft => State is CorrespondenceState.Draft;
+
+    /// <summary>
+    /// Submits the draft: the number of the sequence is taken here and never before.
+    /// </summary>
+    /// <exception cref="DomainConflictException">
+    /// The item is not a draft anymore, or it carries a number already.
+    /// </exception>
+    public void Submit(string refNumber, DateTimeOffset submittedAtUtc)
+    {
+        if (State is not CorrespondenceState.Draft)
+        {
+            throw new DomainConflictException(
+                $"The correspondence is in the state '{State.ToWire()}' and cannot be submitted.");
+        }
+
+        if (string.IsNullOrWhiteSpace(refNumber))
+        {
+            throw new DomainConflictException("The correspondence cannot be submitted without a reference number.");
+        }
+
+        RefNumber = refNumber;
+        State = RequiresSignature ? CorrespondenceState.PendingSignature : CorrespondenceState.InProgress;
+        UpdatedAtUtc = submittedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
+    /// Applies the level that was asked for. A level that is lower than the one the item
+    /// carries is ignored.
+    /// </summary>
+    public void ApplyRequestedClassification(CorrespondenceClassification requested, DateTimeOffset changedAtUtc)
+    {
+        var effective = Classification.Effective(requested);
+
+        if (effective == Classification)
+        {
+            return;
+        }
+
+        Classification = effective;
+        UpdatedAtUtc = changedAtUtc;
+        Version++;
+    }
+}

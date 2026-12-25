@@ -319,6 +319,9 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowAuditRead,
             PermissionKeys.WorkflowDirectoryRead,
             PermissionKeys.WorkflowReferenceNumberAllocate,
+            PermissionKeys.WorkflowCorrespondenceCreate,
+            PermissionKeys.WorkflowCorrespondenceRead,
+            PermissionKeys.WorkflowCorrespondenceSubmit,
         };
 
         Assert.Equal(
