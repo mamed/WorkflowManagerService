@@ -45,6 +45,12 @@ public static class PermissionKeys
     /// <summary>The permission to sign an item, and to send it in the same write.</summary>
     public const string WorkflowCorrespondenceSign = "Workflow.Correspondence.Sign";
 
+    /// <summary>The permission to give a delegation, and to revoke one.</summary>
+    public const string WorkflowDelegationManage = "Workflow.Delegation.Manage";
+
+    /// <summary>The permission to read the delegations of the caller.</summary>
+    public const string WorkflowDelegationRead = "Workflow.Delegation.Read";
+
     /// <summary>
     /// Every permission the platform knows, in the order a surface offers them.
     /// </summary>
@@ -81,6 +87,8 @@ public static class PermissionKeys
         WorkflowCorrespondenceDismissCc,
         WorkflowCorrespondenceFollowUp,
         WorkflowCorrespondenceSign,
+        WorkflowDelegationManage,
+        WorkflowDelegationRead,
     ];
 }
 

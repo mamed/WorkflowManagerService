@@ -747,6 +747,49 @@ In the `cms` profile:
   belong to the backend-for-frontend, and the frozen contract of the web client has no
   path that uploads an enclosure (the amendment A-2 of the CMS).
 
+## The delegation of an officer
+
+- **The delegation is a capability, not an ownership** (`M2-T4`): the item stays with
+  the officer who holds it, and a delegation never moves an item by itself. The delegated
+  routing is refused when the item is not with the delegating user.
+- **The table is a table of the CMS** (`delegations` in the schema `workflow_mgr`, named
+  apart in the published list of the tables as a table of the CMS): the row carries the
+  tenant, the delegator, the delegate, the window of the delegation and the moment it
+  was revoked. The pair (delegator, delegate) is **not** unique — the same officer may
+  be given two delegations over two windows, and the history is kept.
+- **The state of a delegation is computed at read time** (`DelegationEvaluator`): `active`
+  and `refusal_reason` are not stored columns, so a delegation whose window has closed
+  says so without a job having to write it. The revocation is **immediate**: the moment
+  of the revocation is enough, whatever the window says.
+- **No self-delegation and no re-delegation**: a delegation to oneself is refused, and a
+  delegate may not delegate again in the name of the officer who delegated to him — the
+  delegation lends, it does not grant. Both refusals are a `422`.
+- **The evaluation is deny-overrides**: two decisions are asked for, the one of the
+  delegating user and the one of the delegate, and **one refusal refuses** the delegated
+  routing. A delegation never widens the rights of the delegate.
+- **The delegations are read in both directions**: the list of the caller holds the
+  delegations he gave and the delegations he received, in one paged list.
+- **The delegated tab is the box of the delegating user**: the delegate reads the box of
+  the officer who delegated to him, and the answer carries `is_delegated_view` and the
+  delegator — the indicator is a **view** and not an authorization grant.
+- **The permissions are two new keys** — `Workflow.Delegation.Manage` (give and revoke)
+  and `Workflow.Delegation.Read` (read) — in the domain and in the contract of the
+  clients, and the two catalogues are pinned to each other by a test. Only the delegator
+  may revoke, and only the delegator or the delegate may read a delegation.
+- **The routes of the platform** (the wire names of the CMS, `snake_case`):
+  `GET`/`POST /api/v1/delegations`, `GET`/`DELETE /api/v1/delegations/{id}`,
+  `GET /api/v1/delegations/{id}/box?box=&include_restricted=&page_number=&page_size=`
+  and `POST /api/v1/delegations/{id}/correspondences/{correspondenceId}/transfers`.
+- **The routing has one resolver** (`TransferTargetResolver`): the officer who holds an
+  item and the delegate who acts in his name go through the same rules — the send to the
+  manager asks the directory, the send back asks the table of the transfers.
+- **The trail of the delegated routing** carries the kind of the transfer, the officer
+  the item goes to and the delegation it went through — the reason of the delegate is
+  his own text, and it stays with the transfer and not in the trail (Annex E).
+- **What is not done yet**: the relay of the backend-for-frontend is the work of the CMS
+  (the amendment A-7 of the CMS), and the delegated routing cannot be called until the
+  identity provider lands (`M1-T4`), because the BFF cannot know the caller yet.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.
