@@ -100,6 +100,24 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceSign = Create("Workflow.Correspondence.Sign");
 
     /// <summary>
+    /// The permission to give a delegation, and to revoke one.
+    /// </summary>
+    /// <remarks>
+    /// The delegation lends the rights of the delegating user to another one, so it is a
+    /// permission of its own and not the permission of the holder of an item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowDelegationManage = Create("Workflow.Delegation.Manage");
+
+    /// <summary>
+    /// The permission to read the delegations of the caller.
+    /// </summary>
+    /// <remarks>
+    /// The delegations are read in both directions, so the reading is a permission of the
+    /// caller and not of the delegating user.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowDelegationRead = Create("Workflow.Delegation.Read");
+
+    /// <summary>
     /// Every permission the platform knows.
     /// </summary>
     /// <remarks>
@@ -135,6 +153,8 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceDismissCc,
         WorkflowCorrespondenceFollowUp,
         WorkflowCorrespondenceSign,
+        WorkflowDelegationManage,
+        WorkflowDelegationRead,
     ];
 
     public bool Equals(PermissionKey? other) =>

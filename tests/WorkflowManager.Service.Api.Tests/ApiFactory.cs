@@ -300,7 +300,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                      workflow_mgr.ref_number_sequences, workflow_mgr.ref_number_allocations,
                      workflow_mgr.correspondences, workflow_mgr.attachments, workflow_mgr.notes,
                      workflow_mgr.transfers, workflow_mgr.correspondence_links,
-                     workflow_mgr.correspondence_memberships,
+                     workflow_mgr.correspondence_memberships, workflow_mgr.delegations,
                      workflow_mgr.outbox_messages CASCADE;
             """);
 
