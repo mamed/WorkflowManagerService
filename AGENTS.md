@@ -585,7 +585,9 @@ In the `cms` profile:
   are addressed to the note and to the attachment, and those are read on their own
   routes. The record of a link is on the side that created it.
 - **The wire shape of the route is the one of the CMS** (`snake_case`), like the routes
-  of the correspondences themselves.
+  of the correspondences themselves: the query of the page of the steps is
+  `page_number` and `page_size`, and not the camelCase of the routes that Platform 1
+  reused as they are.
 - **The route is not in the frozen contract** of the boundary between the BFF and the
   platform: it is an **amendment the owner of the plan owes**, like the routes of the
   correspondences themselves.
