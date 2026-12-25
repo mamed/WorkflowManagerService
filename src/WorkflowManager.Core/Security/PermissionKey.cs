@@ -64,6 +64,15 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceLink = Create("Workflow.Correspondence.Link");
 
     /// <summary>
+    /// The permission to take an item back that nobody has read yet.
+    /// </summary>
+    /// <remarks>
+    /// The recall takes the item away from the officer it was routed to, so it is a
+    /// permission of its own and not the permission of the holder of the item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceRecall = Create("Workflow.Correspondence.Recall");
+
+    /// <summary>
     /// Every permission the platform knows.
     /// </summary>
     /// <remarks>
@@ -95,6 +104,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceNote,
         WorkflowCorrespondenceTransfer,
         WorkflowCorrespondenceLink,
+        WorkflowCorrespondenceRecall,
     ];
 
     public bool Equals(PermissionKey? other) =>

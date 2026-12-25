@@ -14,6 +14,12 @@ public sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
     /// <summary>The writes the store was asked for, so a test can see that they happened.</summary>
     public int Writes { get; private set; }
 
+    /// <summary>
+    /// A hook the test uses to change the item between the moment the handler reads it
+    /// and the moment the store writes it: that is the race the recall has to refuse.
+    /// </summary>
+    public Action? BeforeRecall { get; set; }
+
     public Task<Correspondence?> FindAsync(Guid id, string tenantId, CancellationToken cancellationToken)
     {
         if (!Correspondences.TryGetValue(id, out var correspondence))
@@ -72,6 +78,69 @@ public sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
         Writes++;
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Takes the item back, if the row still holds what the command expects.
+    /// </summary>
+    /// <remarks>
+    /// The guards are the ones of the store: the row of another tenant is not this one,
+    /// the row must still carry the version, the state and the holder of the command,
+    /// and it must not have been read yet.
+    /// </remarks>
+    public Task<bool> TryRecallAsync(
+        CorrespondenceRecallCommand command,
+        CancellationToken cancellationToken)
+    {
+        if (!Correspondences.TryGetValue(command.Id, out var correspondence))
+        {
+            return Task.FromResult(false);
+        }
+
+        // The item may change between the moment the handler read it and the moment the
+        // store writes it: the guards below have to see it.
+        BeforeRecall?.Invoke();
+
+        if (!string.Equals(correspondence.TenantId, command.TenantId, StringComparison.Ordinal) ||
+            correspondence.Version != command.ExpectedVersion ||
+            !string.Equals(correspondence.State.ToWire(), command.ExpectedState, StringComparison.Ordinal) ||
+            !string.Equals(correspondence.HolderUserId, command.ExpectedHolderUserId, StringComparison.Ordinal) ||
+            correspondence.FirstViewAtUtc is not null)
+        {
+            return Task.FromResult(false);
+        }
+
+        correspondence.ApplyRecall(command);
+
+        return Task.FromResult(true);
+    }
+
+    /// <summary>
+    /// Records the opening of the item by its holder, if it was not opened yet.
+    /// </summary>
+    public Task<bool> TryMarkFirstViewAsync(
+        Guid id,
+        string tenantId,
+        string readerUserId,
+        DateTimeOffset atUtc,
+        CancellationToken cancellationToken)
+    {
+        if (!Correspondences.TryGetValue(id, out var correspondence))
+        {
+            return Task.FromResult(false);
+        }
+
+        if (!string.Equals(correspondence.TenantId, tenantId, StringComparison.Ordinal) ||
+            !string.Equals(correspondence.HolderUserId, readerUserId, StringComparison.Ordinal) ||
+            correspondence.FirstViewAtUtc is not null ||
+            correspondence.IsDraft)
+        {
+            return Task.FromResult(false);
+        }
+
+        correspondence.MarkFirstView(atUtc);
+
+        return Task.FromResult(true);
     }
 
     public Task<int> CountInBoxAsync(

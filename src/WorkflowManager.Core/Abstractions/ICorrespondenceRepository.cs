@@ -58,6 +58,33 @@ public interface ICorrespondenceRepository
     Task SaveAsync(Correspondence correspondence, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Takes the item back, if the row still holds what the command expects.
+    /// </summary>
+    /// <remarks>
+    /// The row is written in one statement and only when it still holds the version, the
+    /// state, the holder and the absence of a first view that the command expects: a
+    /// recall that lost the race against a read changes no row and says so.
+    /// </remarks>
+    /// <returns>Whether the item was taken back.</returns>
+    Task<bool> TryRecallAsync(CorrespondenceRecallCommand command, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records the opening of the item by its holder, if it was not opened yet.
+    /// </summary>
+    /// <remarks>
+    /// The row is written in one statement and only when the item is still with the
+    /// reader and was not opened yet, so the opening of an item and the recall of the
+    /// same item cannot both happen.
+    /// </remarks>
+    /// <returns>Whether the opening was recorded.</returns>
+    Task<bool> TryMarkFirstViewAsync(
+        Guid id,
+        string tenantId,
+        string readerUserId,
+        DateTimeOffset atUtc,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The number of items the box of the caller holds.
     /// </summary>
     /// <remarks>
