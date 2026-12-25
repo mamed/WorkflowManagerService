@@ -503,6 +503,51 @@ In the `cms` profile:
   platform: it is an **amendment the owner of the plan owes**, like the routes of the
   correspondences themselves.
 
+## The signature of a correspondence
+
+- **The signature is the work of the platform** (Annex A of the CMS): the state machine
+  belongs to the platform, and the backend-for-frontend relays. Two routes carry it —
+  `POST /api/v1/correspondences/{id}/sign` (the PIN sign) and
+  `POST /api/v1/correspondences/{id}/sign-and-send` (the sign and the sending in one
+  write).
+- **The rules of the aggregate** (`Correspondence.Sign` and `Correspondence.SignAndSend`):
+  the sign leaves `PendingSignature` or `InProgress` for `Signed`, and the sign and send
+  leaves `PendingSignature`, `InProgress` or `Signed` for `Sent`. **Only the officer
+  who holds the item signs it** — the signature is his — and a refusal changes no row.
+- **The item that is not signed yet is signed on the way**: the sign and send of an
+  unsigned item goes straight to `Sent`, and the trail carries the signature **before**
+  the sending. The item that is signed already is sent without a new signature, so **an
+  item is signed once**.
+- **A write that changed more than one thing leaves more than one record**: the answer
+  of the write carries the records that are besides its own (`ICarriesAuditRecords`),
+  and the behaviour of the trail writes them **after** the commit and **before** the
+  record of the request — a record that says something that was rolled back is a record
+  that lies.
+- **The PIN is not the work of the platform**: it is the factor of the caller, and the
+  backend-for-frontend owns it (D-24) — the hash of the PIN, the wrong answers and the
+  lock are its own state, and the PIN never leaves it. The route of the platform is
+  reached by the backend-for-frontend alone, and it is called only after the PIN was
+  answered; the deployment keeps everybody else out (the allow-list of the hops of
+  M1-T3).
+- **The double submit signs once**: the item is in `Sent` after the first write, and the
+  second write finds an item that may not be sent anymore — it changes no row, and the
+  trail carries one sending. The answer is a `409` (the write is a conflict), and the
+  **replay store of D11** — the one that would answer the second attempt with the
+  stored answer — is still not built.
+- **The permission is a new key** — `Workflow.Correspondence.Sign` — in the domain and in
+  the contract of the clients, and the two catalogues are pinned to each other by a test.
+- **The key of idempotency is required** (`Idempotency-Key`), like on every other write.
+- **The record of the request carries no subject, no body and no PIN**: Annex E forbids
+  the text of the caller in the trail, and the PIN never reaches this service.
+- **The wire shape of these routes is the one of the CMS** (`snake_case`), like the routes
+  of the correspondences themselves.
+- **The routes are not in the frozen contract** of the boundary between the BFF and the
+  platform: they are an **amendment the owner of the plan owes**, like the routes of the
+  correspondences themselves.
+- **What is not done yet**: the relay of the backend-for-frontend. It needs the caller,
+  because the PIN is his — and the BFF cannot know the caller while the identity
+  provider has not landed (M1-T4).
+
 ## The links between two correspondences
 
 - **The links are a table of the CMS** (`correspondence_links` in the schema

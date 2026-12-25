@@ -344,6 +344,85 @@ public sealed class Correspondence
     }
 
     /// <summary>
+    /// Signs the item: the officer who holds it puts his signature on it.
+    /// </summary>
+    /// <remarks>
+    /// The rule of Annex A: the item waits for a signature in <c>PendingSignature</c> and
+    /// is worked on in <c>InProgress</c>, and the signature takes it to <c>Signed</c>.
+    /// Only the officer who holds the item signs it — the signature is his, and the item
+    /// is with him.
+    /// <para>
+    /// The **PIN** is not the rule of this method: it is the factor of the caller, and the
+    /// backend-for-frontend owns it (D-24). The route of the platform is reached by the
+    /// backend-for-frontend alone, and it is called only after the PIN was answered.
+    /// </para>
+    /// </remarks>
+    /// <param name="signedByUserId">The officer who signs the item.</param>
+    /// <param name="signedAtUtc">When the item was signed.</param>
+    /// <exception cref="DomainConflictException">
+    /// The item may not be signed: it is not waiting for a signature anymore, it is
+    /// already signed or sent, or the caller does not hold it.
+    /// </exception>
+    public void Sign(string signedByUserId, DateTimeOffset signedAtUtc)
+    {
+        if (State is not (CorrespondenceState.PendingSignature or CorrespondenceState.InProgress))
+        {
+            throw new DomainConflictException(
+                $"The correspondence is in the state '{State.ToWire()}' and cannot be signed.");
+        }
+
+        if (!string.Equals(HolderUserId, signedByUserId, StringComparison.Ordinal))
+        {
+            throw new DomainConflictException(
+                "Only the officer who holds the correspondence may sign it.");
+        }
+
+        State = CorrespondenceState.Signed;
+        UpdatedAtUtc = signedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
+    /// Signs the item and sends it in one write: the item goes straight to
+    /// <c>Sent</c>.
+    /// </summary>
+    /// <remarks>
+    /// The rule of Annex A: <c>Sign &amp; Send</c> leaves for <c>Sent</c> from
+    /// <c>PendingSignature</c>, from <c>InProgress</c> and from <c>Signed</c>. An item
+    /// that is not signed yet is **signed on the way** — the trail carries the signature
+    /// and the sending, in that order — and an item that is signed already is sent
+    /// without a new signature.
+    /// <para>
+    /// The double submit sends **once**: the item is in <c>Sent</c> after the first
+    /// write, and a second write finds an item that may not be sent anymore.
+    /// </para>
+    /// </remarks>
+    /// <param name="signedByUserId">The officer who signs and sends the item.</param>
+    /// <param name="sentAtUtc">When the item was sent.</param>
+    /// <exception cref="DomainConflictException">
+    /// The item may not be sent: it is a draft, it left the organisation, it is archived,
+    /// or the caller does not hold it.
+    /// </exception>
+    public void SignAndSend(string signedByUserId, DateTimeOffset sentAtUtc)
+    {
+        if (State is not (CorrespondenceState.PendingSignature or CorrespondenceState.InProgress or CorrespondenceState.Signed))
+        {
+            throw new DomainConflictException(
+                $"The correspondence is in the state '{State.ToWire()}' and cannot be sent.");
+        }
+
+        if (!string.Equals(HolderUserId, signedByUserId, StringComparison.Ordinal))
+        {
+            throw new DomainConflictException(
+                "Only the officer who holds the correspondence may sign and send it.");
+        }
+
+        State = CorrespondenceState.Sent;
+        UpdatedAtUtc = sentAtUtc;
+        Version++;
+    }
+
+    /// <summary>
     /// Whether the item may be taken back: it is active, and nobody has read it yet.
     /// </summary>
     /// <remarks>

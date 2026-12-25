@@ -190,6 +190,13 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestHandler<RecallCorrespondenceRequest, RecallCorrespondenceResponse>,
             RecallCorrespondenceHandler>();
 
+        // The signature of a correspondence: the PIN sign, and the sign and send in one
+        // write.
+        services.AddScoped<IRequestHandler<SignCorrespondenceRequest, SignCorrespondenceResponse>,
+            SignCorrespondenceHandler>();
+        services.AddScoped<IRequestHandler<SignAndSendCorrespondenceRequest, SignAndSendCorrespondenceResponse>,
+            SignAndSendCorrespondenceHandler>();
+
         // The links between the correspondences of the CMS.
         services.AddScoped<IRequestHandler<CreateCorrespondenceLinkRequest, CreateCorrespondenceLinkResponse>,
             CreateCorrespondenceLinkHandler>();

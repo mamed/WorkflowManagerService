@@ -42,6 +42,33 @@ public interface IAuditableRequest
 }
 
 /// <summary>
+/// A response that carries records of its own, besides the record of the request.
+/// </summary>
+/// <remarks>
+/// One write can change more than one thing, and the trail of the platform says each of
+/// them: the signing and the sending of an item are two records, and so is a change that
+/// touches two resources. The records of the response are written **after** the commit
+/// of the request, like the record of the request itself — a record that says something
+/// that was rolled back is a record that lies.
+/// </remarks>
+public interface ICarriesAuditRecords
+{
+    /// <summary>
+    /// The records the write wrote besides its own, in the order they happened.
+    /// </summary>
+    IReadOnlyList<AuditRecord> AdditionalAuditRecords { get; }
+}
+
+/// <summary>
+/// One record of the trail that a write wrote besides the record of the request.
+/// </summary>
+/// <param name="Action">The name of the action, as the trail carries it.</param>
+/// <param name="Details">What the record says about the change, in a form that is safe to keep.</param>
+public sealed record AuditRecord(
+    string Action,
+    IReadOnlyDictionary<string, string> Details);
+
+/// <summary>
 /// A request that requires a permission before it may run.
 /// </summary>
 public interface IAuthorizableRequest : IAuditableRequest
