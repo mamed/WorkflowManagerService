@@ -19,6 +19,16 @@ public sealed record CreateCorrespondenceRequest
     /// <summary>The tenant the correspondence belongs to. It comes from the token.</summary>
     public string TenantId { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The identity of the item that is created.
+    /// </summary>
+    /// <remarks>
+    /// The request carries the identity and not the handler, because the record of the
+    /// creation has to point at the item it created: the trail of an item is read by
+    /// the identity of the item, and a record that names no item is in no trail.
+    /// </remarks>
+    public Guid Id { get; init; } = Guid.NewGuid();
+
     /// <summary>The user who holds the draft: the caller who creates it.</summary>
     public string HolderUserId { get; init; } = string.Empty;
 
@@ -56,8 +66,8 @@ public sealed record CreateCorrespondenceRequest
 
     public string ResourceType => "Correspondence";
 
-    /// <summary>The identity of the item is not known before the request ran.</summary>
-    public string ResourceId => "correspondence";
+    /// <summary>The item the request creates, and the record of the creation points at it.</summary>
+    public string ResourceId => Id.ToString();
 
     public string RequiredPermission => PermissionKey.WorkflowCorrespondenceCreate.Value;
 
@@ -145,7 +155,7 @@ public sealed class CreateCorrespondenceHandler(
         ArgumentNullException.ThrowIfNull(request);
 
         var correspondence = Correspondence.Create(
-            Guid.NewGuid(),
+            request.Id,
             request.TenantId,
             request.HolderUserId,
             request.HolderUserId,

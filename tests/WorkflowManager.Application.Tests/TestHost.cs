@@ -36,6 +36,7 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IWorkflowPayloadValidator, FakeWorkflowPayloadValidator>();
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
+        services.AddSingleton<IAuditReader, FakeAuditReader>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
 
         // The projection of the directory: the writer refreshes it and the reader reads
@@ -112,6 +113,9 @@ public sealed class TestHost : IDisposable
     }
 
     public FakeAuditWriter Audit => (FakeAuditWriter)Get<IAuditWriter>();
+
+    /// <summary>The trail the reader of the host serves.</summary>
+    public FakeAuditReader Trail => (FakeAuditReader)Get<IAuditReader>();
 
     public FakeWorkflowRepository Workflows => (FakeWorkflowRepository)Get<IWorkflowRepository>();
 
