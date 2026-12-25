@@ -16,6 +16,15 @@ public static class WorkflowJobNames
     public const string OutboxDispatch = "outbox.dispatch";
 
     /// <summary>
+    /// The job that carries the mail of the CMS out to the relay.
+    /// </summary>
+    /// <remarks>
+    /// The outbox of the mail is a table of the CMS, and it is not the outbox of the
+    /// platform: it has its own table, its own states and its own rule of the retry.
+    /// </remarks>
+    public const string EmailOutboxDispatch = "email-outbox.dispatch";
+
+    /// <summary>
     /// The job that checks the service level of the workflows and reports the ones that
     /// are late.
     /// </summary>
