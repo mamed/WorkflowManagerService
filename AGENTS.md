@@ -363,6 +363,37 @@ In the `cms` profile:
   an error of the projection: the route answers the page either way.
 - The permission of the directory is `Workflow.Directory.Read`.
 
+## The reference numbers of the correspondences
+
+- **The number is allocated once, on submit** (`POST /api/v1/ref-numbers:allocate`): a
+  draft carries a non-sequence UUID placeholder that never burned a number of the
+  sequence, and this request turns it into the final `DGS/...` reference. The same
+  placeholder always yields the same number, so a submit that is retried cannot burn a
+  second one.
+- **The tables are the tables of the CMS** (`ref_number_sequences`,
+  `ref_number_allocations` in the schema `workflow_mgr`): the sequence lives in the
+  schema of the CMS and not in the BFF, so two submissions that arrive at the same time
+  cannot interleave into one sequence.
+- **The allocation is three steps in one transaction**: the placeholder is claimed, the
+  sequence hands out the next number, and the number is written on the claim. The row of
+  the sequence is locked by the update until the transaction of the request ends, so two
+  requests are given two different numbers.
+- **A repeated submit burns no number**: the claim is found before the sequence is
+  touched at all.
+- **The key of idempotency is required** (`Idempotency-Key`): a write without one is
+  refused with a `400` before it touches anything (D11). The replay store of D11 itself
+  lives in the CMS and is not built; the placeholder is what makes this allocation
+  idempotent.
+- **The wire shape of this route is the one of the CMS** (`snake_case`:
+  `correspondence_id`, `draft_placeholder`, `ref_number`, `sequence_name`,
+  `allocated_at_utc`).
+- **The permission of the allocation is `Workflow.ReferenceNumber.Allocate`** — a new
+  key, in the domain and in the contract of the clients, and the two catalogues are
+  pinned to each other by a test.
+- **A placeholder that belongs to another correspondence is a conflict (`409`)**, and so
+  is a second number for a correspondence that carries one: the reference of a
+  correspondence is allocated once and never changes.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.
@@ -395,7 +426,7 @@ In the `cms` profile:
 
 All eight phases of the execution plan are implemented, and the engine works end to end: the host is wired, a definition's payload is read by the engine, and the whole life of a workflow — publish, start, gate, decide, run — is proved through the API (`WorkflowLifecycleTests`) and through the mobile surface (`MobileSurfaceTests`).
 
-**What the platform can do now, beyond the plan:** a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
+**What the platform can do now, beyond the plan:** it serves the tables of the Correspondence Management System (the projection of the HR/AD directory, the sequence of the reference numbers and the allocations made from it); a definition the engine cannot read is refused when it is published; a step of a workflow can ask the AI Manager for an evaluation; a workflow can be cancelled; every state change of a workflow is reported to the clients; the audit trail says what was changed and can be read through the API; the access control lists are edited in the console; the jobs of the scheduler run in a scope of their own.
 
 **What is still open:** nothing is known to be broken. The two items that were open — the workflow of the engine orphaned by a request that did not go through, and the outbox not tracking the invocations of the AI Manager — are closed.
 

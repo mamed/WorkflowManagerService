@@ -100,6 +100,10 @@ public static class InfrastructureServiceCollectionExtensions
         // written in the transaction of the request that carries the refresh.
         services.AddScoped<IDirectoryReader, DirectoryReader>();
         services.AddScoped<IDirectoryWriter, DirectoryWriter>();
+
+        // The allocation of the reference numbers: the sequence of the CMS and the claims
+        // of the drafts are written in the transaction of the request that asks.
+        services.AddScoped<IReferenceNumberAllocator, ReferenceNumberAllocator>();
         services.AddScoped<IAiInvocationReader, AiInvocationReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<OutboxDispatcher>();

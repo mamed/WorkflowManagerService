@@ -2,6 +2,7 @@ using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Auditing;
 using WorkflowManager.Core.Directory;
 using WorkflowManager.Core.Jobs;
+using WorkflowManager.Core.ReferenceNumbers;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
 
@@ -973,4 +974,55 @@ public sealed class FakeUpperSystemJobHandler : IWorkflowJobHandler
         IReadOnlyDictionary<string, string?> payload,
         CancellationToken cancellationToken) =>
         Task.CompletedTask;
+}
+
+/// <summary>
+/// The allocator of the reference numbers, in memory: the same placeholder always yields
+/// the same number, and a placeholder that belongs to another correspondence is a
+/// conflict.
+/// </summary>
+public sealed class FakeReferenceNumberAllocator : IReferenceNumberAllocator
+{
+    private readonly Dictionary<(string TenantId, Guid Placeholder), ReferenceNumberAllocation> _allocations = [];
+
+    private long _nextValue;
+
+    public List<ReferenceNumberAllocationCommand> Commands { get; } = [];
+
+    public Task<ReferenceNumberAllocation> AllocateAsync(
+        ReferenceNumberAllocationCommand command,
+        CancellationToken cancellationToken)
+    {
+        Commands.Add(command);
+
+        var key = (command.TenantId, command.DraftPlaceholder);
+
+        if (_allocations.TryGetValue(key, out var stored))
+        {
+            if (stored.CorrespondenceId != command.CorrespondenceId)
+            {
+                throw new ReferenceNumberConflictException(
+                    "The placeholder of the draft is already spent by another correspondence.");
+            }
+
+            return Task.FromResult(stored);
+        }
+
+        var allocation = new ReferenceNumberAllocation
+        {
+            TenantId = command.TenantId,
+            CorrespondenceId = command.CorrespondenceId,
+            DraftPlaceholder = command.DraftPlaceholder,
+            RefNumber = ReferenceNumberFormat.Render(
+                ReferenceNumberFormat.DefaultPrefix,
+                ++_nextValue,
+                ReferenceNumberFormat.DefaultWidth),
+            SequenceName = command.SequenceName,
+            AllocatedAtUtc = new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+        };
+
+        _allocations[key] = allocation;
+
+        return Task.FromResult(allocation);
+    }
 }

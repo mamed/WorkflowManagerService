@@ -5,6 +5,7 @@ using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
 using WorkflowManager.Application.Directory;
 using WorkflowManager.Application.Jobs;
+using WorkflowManager.Application.ReferenceNumbers;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
 using WorkflowManager.Application.Workflows;
@@ -152,6 +153,8 @@ public static class ApplicationServiceCollectionExtensions
             ListDirectoryUsersHandler>();
         services.AddScoped<IRequestHandler<ListDirectoryOrgUnitsRequest, ListDirectoryOrgUnitsResponse>,
             ListDirectoryOrgUnitsHandler>();
+        services.AddScoped<IRequestHandler<AllocateReferenceNumberRequest, AllocateReferenceNumberResponse>,
+            AllocateReferenceNumberHandler>();
 
         return services;
     }
