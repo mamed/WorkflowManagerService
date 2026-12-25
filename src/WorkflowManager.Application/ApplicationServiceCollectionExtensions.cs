@@ -195,6 +195,13 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestHandler<RemoveCorrespondenceLinkRequest, RemoveCorrespondenceLinkResponse>,
             RemoveCorrespondenceLinkHandler>();
 
+        // The two boxes of the caller that need a membership of their own.
+        services.AddScoped<IRequestHandler<DismissCorrespondenceCcRequest, DismissCorrespondenceCcResponse>,
+            DismissCorrespondenceCcHandler>();
+
+        services.AddScoped<IRequestHandler<SetCorrespondenceFollowUpRequest, SetCorrespondenceFollowUpResponse>,
+            SetCorrespondenceFollowUpHandler>();
+
         return services;
     }
 }

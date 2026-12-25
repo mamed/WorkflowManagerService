@@ -124,6 +124,46 @@ public static class CorrespondenceEndpoints
 
             return Results.Ok(ToDto(response.Correspondence));
         });
+
+        group.MapPost("/{correspondenceId:guid}/dismiss-cc", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            HttpContext http,
+            Guid correspondenceId,
+            CancellationToken cancellationToken) =>
+        {
+            await dispatcher.SendAsync<DismissCorrespondenceCcRequest, DismissCorrespondenceCcResponse>(
+                new DismissCorrespondenceCcRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    CorrespondenceId = correspondenceId,
+                    UserId = actor.UserOf(),
+                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                },
+                cancellationToken);
+
+            return Results.NoContent();
+        });
+
+        group.MapPost("/{correspondenceId:guid}/follow-up", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            HttpContext http,
+            Guid correspondenceId,
+            CancellationToken cancellationToken) =>
+        {
+            await dispatcher.SendAsync<SetCorrespondenceFollowUpRequest, SetCorrespondenceFollowUpResponse>(
+                new SetCorrespondenceFollowUpRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    CorrespondenceId = correspondenceId,
+                    UserId = actor.UserOf(),
+                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                },
+                cancellationToken);
+
+            return Results.NoContent();
+        });
     }
 
     /// <summary>

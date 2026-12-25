@@ -462,6 +462,41 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.ToTable("correspondence_links", "workflow_mgr");
                 });
 
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.CorrespondenceMembershipEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid>("CorrespondenceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MembershipType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("Id", "TenantId");
+
+                    b.HasIndex("TenantId", "UserId", "MembershipType");
+
+                    b.HasIndex("TenantId", "CorrespondenceId", "UserId", "MembershipType")
+                        .IsUnique();
+
+                    b.ToTable("correspondence_memberships", "workflow_mgr");
+                });
+
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.DirectoryOrgUnitEntity", b =>
                 {
                     b.Property<Guid>("OrgUnitId")
