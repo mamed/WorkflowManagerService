@@ -32,6 +32,11 @@ public static class PermissionKeys
     public const string WorkflowCorrespondenceLink = "Workflow.Correspondence.Link";
 
     /// <summary>
+    /// The permission to take an item back that nobody has read yet.
+    /// </summary>
+    public const string WorkflowCorrespondenceRecall = "Workflow.Correspondence.Recall";
+
+    /// <summary>
     /// Every permission the platform knows, in the order a surface offers them.
     /// </summary>
     /// <remarks>
@@ -63,6 +68,7 @@ public static class PermissionKeys
         WorkflowCorrespondenceNote,
         WorkflowCorrespondenceTransfer,
         WorkflowCorrespondenceLink,
+        WorkflowCorrespondenceRecall,
     ];
 }
 

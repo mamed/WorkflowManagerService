@@ -344,6 +344,112 @@ public sealed class Correspondence
     }
 
     /// <summary>
+    /// Whether the item may be taken back: it is active, and nobody has read it yet.
+    /// </summary>
+    /// <remarks>
+    /// The rule of Annex A: the recall is refused as soon as the item has been opened
+    /// once, and a draft or an archived item is not active at all.
+    /// </remarks>
+    public bool IsRecallable =>
+        State is CorrespondenceState.PendingSignature
+            or CorrespondenceState.InProgress
+            or CorrespondenceState.Signed
+            or CorrespondenceState.Sent
+            or CorrespondenceState.Dispatched
+        && FirstViewAtUtc is null;
+
+    /// <summary>
+    /// Whether the caller may open the item for the first time.
+    /// </summary>
+    /// <remarks>
+    /// The first view is the opening of the item by the officer who holds it, and it is
+    /// not the officer who created it: an officer reading his own item before he sends
+    /// it does not stop a later recall, and only the officer the item was routed to can
+    /// be the one who saw it.
+    /// </remarks>
+    public bool CanBeFirstViewedBy(string userId) =>
+        !string.IsNullOrWhiteSpace(userId)
+        && FirstViewAtUtc is null
+        && State is not CorrespondenceState.Draft
+        && string.Equals(HolderUserId, userId, StringComparison.Ordinal)
+        && !string.Equals(CreatedByUserId, userId, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Prepares the recall of the item: it says what the row must still hold for the
+    /// recall to be allowed, and what it will hold afterwards.
+    /// </summary>
+    /// <remarks>
+    /// The item is not moved here. It is moved when the store has written the row, so a
+    /// recall that loses the race against a read leaves the item exactly as it was.
+    /// </remarks>
+    /// <param name="toUserId">The officer the item goes back to.</param>
+    /// <param name="recalledAtUtc">When the item was taken back.</param>
+    /// <exception cref="DomainConflictException">
+    /// The item may not be recalled: it is a draft, it is archived, or it has been read.
+    /// </exception>
+    public CorrespondenceRecallCommand PrepareRecall(string toUserId, DateTimeOffset recalledAtUtc)
+    {
+        if (string.IsNullOrWhiteSpace(toUserId))
+        {
+            throw new ArgumentException("The correspondence cannot be recalled to nobody.", nameof(toUserId));
+        }
+
+        if (!IsRecallable)
+        {
+            throw new DomainConflictException(
+                $"The correspondence is in the state '{State.ToWire()}' and cannot be recalled.");
+        }
+
+        return new CorrespondenceRecallCommand(
+            Id,
+            TenantId,
+            Version,
+            State.ToWire(),
+            HolderUserId,
+            CorrespondenceState.Draft.ToWire(),
+            toUserId.Trim(),
+            recalledAtUtc,
+            Version + 1);
+    }
+
+    /// <summary>
+    /// Moves the item to what the recall command carries.
+    /// </summary>
+    /// <remarks>
+    /// The number of the item is not touched: it was taken once, on the submit, and it
+    /// never changes afterwards — and the placeholder of the draft is what makes the
+    /// submit of the recalled item yield the same number, so no second number of the
+    /// sequence is burned.
+    /// </remarks>
+    public void ApplyRecall(CorrespondenceRecallCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        State = CorrespondenceState.Draft;
+        HolderUserId = command.NewHolderUserId;
+        UpdatedAtUtc = command.AtUtc;
+        Version = command.NewVersion;
+    }
+
+    /// <summary>
+    /// Records the opening of the item by its holder.
+    /// </summary>
+    /// <remarks>
+    /// The version of the item is not touched: the opening of an item is not a change of
+    /// the item, and the tag the caller sends back must not break because the item was
+    /// opened.
+    /// </remarks>
+    public void MarkFirstView(DateTimeOffset viewedAtUtc)
+    {
+        if (FirstViewAtUtc is not null)
+        {
+            return;
+        }
+
+        FirstViewAtUtc = viewedAtUtc;
+    }
+
+    /// <summary>
     /// Applies the level that was asked for. A level that is lower than the one the item
     /// carries is ignored.
     /// </summary>

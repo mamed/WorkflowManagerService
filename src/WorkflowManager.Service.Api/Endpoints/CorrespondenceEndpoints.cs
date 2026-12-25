@@ -73,6 +73,27 @@ public static class CorrespondenceEndpoints
                 {
                     TenantId = actor.TenantOf(),
                     CorrespondenceId = correspondenceId,
+                    UserId = actor.UserOf(),
+                },
+                cancellationToken);
+
+            return Results.Ok(ToDto(response.Correspondence));
+        });
+
+        group.MapPost("/{correspondenceId:guid}/recall", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            HttpContext http,
+            Guid correspondenceId,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<RecallCorrespondenceRequest, RecallCorrespondenceResponse>(
+                new RecallCorrespondenceRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    CorrespondenceId = correspondenceId,
+                    UserId = actor.UserOf(),
+                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
                 },
                 cancellationToken);
 

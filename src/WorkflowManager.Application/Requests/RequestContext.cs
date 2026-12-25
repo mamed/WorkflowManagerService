@@ -108,6 +108,18 @@ public sealed class LinkRefusedException(string field, string message) : RuleRef
 }
 
 /// <summary>
+/// A recall of an item was refused by a rule of the recall.
+/// </summary>
+/// <remarks>
+/// The answer is a <c>422</c> and not the <c>400</c> of a payload that cannot be read:
+/// the payload was fine, and it is the state of the item — it has been read, or it is
+/// not active — or the identity of the caller that forbids the recall.
+/// </remarks>
+public sealed class RecallRefusedException(string field, string message) : RuleRefusedException(field, message)
+{
+}
+
+/// <summary>
 /// A request was refused by a rule of the domain and not by a payload that cannot be read.
 /// </summary>
 /// <remarks>
