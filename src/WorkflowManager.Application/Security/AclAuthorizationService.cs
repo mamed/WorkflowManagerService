@@ -11,14 +11,29 @@ namespace WorkflowManager.Application.Security;
 public sealed class AclAuthorizationService(
     IAclRepository aclRepository,
     IUserGroupRepository userGroupRepository,
+    ICallerStateReader callerState,
     IEnumerable<IAclExtensionProvider> extensionProviders)
     : IAclEvaluator
 {
+
     public async Task<PermissionDecision> EvaluateAsync(
         PermissionRequest request,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        // A disabled user holds nothing. The administration says that the person is
+        // disabled, and the platform has to believe it: a caller that the administration
+        // disabled would otherwise keep every permission it had before.
+        //
+        // The row of the caller is read at the point of the decision: the scope of the
+        // request remembers the verdict for the length of the scope, and a new scope
+        // reads the row again — a verdict that is remembered for the life of a
+        // connection would outlive the disable that made it wrong.
+        if (!await callerState.IsActiveAsync(request.TenantId, request.UserId, cancellationToken))
+        {
+            return PermissionDecision.Deny($"The user '{request.UserId}' is disabled.");
+        }
 
         var returned = await aclRepository.GetScopeChainAsync(
             request.Scope,
@@ -39,7 +54,7 @@ public sealed class AclAuthorizationService(
 
         var roles = await userGroupRepository.ListUserRolesAsync(
             request.TenantId,
-            request.UserId,
+            [request.UserId],
             cancellationToken);
         var roleIds = new HashSet<string>(
             roles.Select(role => role.RoleId),

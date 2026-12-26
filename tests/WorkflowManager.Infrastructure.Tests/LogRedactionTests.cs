@@ -161,7 +161,8 @@ public class LogRedactionTests
     }
 
     [Fact]
-    public void The_names_are_matched_without_regard_to_case()    {
+    public void The_names_are_matched_without_regard_to_case()
+    {
         var source = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["accesstoken"] = "abc",

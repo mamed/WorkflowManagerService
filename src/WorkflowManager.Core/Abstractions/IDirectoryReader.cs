@@ -45,6 +45,20 @@ public interface IDirectoryReader
 
     /// <summary>How many units of the tenant match the query.</summary>
     Task<int> CountOrgUnitsAsync(DirectoryOrgUnitQuery query, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The org units that the given users manage, as the projection knows them.
+    /// </summary>
+    /// <remarks>
+    /// The projection names the manager of every person, and the units a person manages
+    /// are the units of the people they manage: the platform reads the projection the
+    /// other way round, and it never chooses a manager of its own. A user that manages
+    /// nobody is in no unit.
+    /// </remarks>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<Guid>>> ListManagedOrgUnitsAsync(
+        string tenantId,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>

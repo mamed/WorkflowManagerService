@@ -30,8 +30,17 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IWorkflowRepository, FakeWorkflowRepository>();
         services.AddSingleton<ICheckpointRepository, FakeCheckpointRepository>();
         services.AddSingleton<IApprovalRepository, FakeApprovalRepository>();
-        services.AddSingleton<IAclRepository, FakeAclRepository>();
-        services.AddSingleton<IUserGroupRepository, FakeUserGroupRepository>();
+        services.AddSingleton<FakeAclRepository>();
+        services.AddSingleton<IAclRepository>(provider => provider.GetRequiredService<FakeAclRepository>());
+        services.AddSingleton<IAdminAclRepository>(provider => provider.GetRequiredService<FakeAclRepository>());
+        services.AddSingleton<FakeUserGroupRepository>(provider =>
+            new FakeUserGroupRepository(provider.GetRequiredService<FakeAclRepository>()));
+        services.AddSingleton<IUserGroupRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
+        services.AddSingleton<IAdminSubjectRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
+        services.AddSingleton<IAdminGrantRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
+        services.AddSingleton<IAdminRecordRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
+        services.AddSingleton<ICallerStateReader, FakeCallerStateReader>();
+        services.AddSingleton<ISystemSettingsRepository, FakeSystemSettingsRepository>();
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
         services.AddSingleton<IWorkflowPayloadValidator, FakeWorkflowPayloadValidator>();
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
@@ -129,6 +138,8 @@ public sealed class TestHost : IDisposable
     public FakeAclRepository Acls => (FakeAclRepository)Get<IAclRepository>();
 
     public FakeUserGroupRepository Users => (FakeUserGroupRepository)Get<IUserGroupRepository>();
+
+    public FakeSystemSettingsRepository Settings => (FakeSystemSettingsRepository)Get<ISystemSettingsRepository>();
 
     public FakeWorkflowEngineAdapter Engine => (FakeWorkflowEngineAdapter)Get<IWorkflowEngineAdapter>();
 

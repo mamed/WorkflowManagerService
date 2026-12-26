@@ -99,7 +99,17 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ICheckpointRepository, CheckpointRepository>();
         services.AddScoped<IApprovalRepository, ApprovalRepository>();
         services.AddScoped<IAclRepository, AclRepository>();
+        services.AddScoped<IAdminAclRepository, AdminAclRepository>();
+        // The ports of the identity and of the administration are four stores over the
+        // scoped context of the request, and the rows of the identity are shared through
+        // IdentityStore: a consumer of the identity and a consumer of the administration
+        // see the same rows in the same unit of work.
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
+        services.AddScoped<IAdminSubjectRepository, AdminSubjectRepository>();
+        services.AddScoped<IAdminGrantRepository, AdminGrantRepository>();
+        services.AddScoped<IAdminRecordRepository, AdminRecordRepository>();
+        services.AddScoped<ICallerStateReader, CallerStateReader>();
+        services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAuditReader, AuditReader>();
 

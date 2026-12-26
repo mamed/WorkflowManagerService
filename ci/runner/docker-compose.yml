@@ -1,0 +1,53 @@
+# Self-hosted CI runner with isolated DinD sidecar for mamed/WorkflowManagerService.
+# Policy: ~/.config/agent-policy/ci-runners.md
+name: workflow-manager-ci-runner
+
+services:
+  dind:
+    image: docker:28-dind
+    container_name: workflow-manager-ci-dind
+    network_mode: bridge
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    entrypoint: ["dockerd"]
+    command:
+      - --tls=false
+      - --host=tcp://127.0.0.1:2375
+      - --host=unix:///var/run/docker.sock
+    volumes:
+      - workflow-manager-ci-dind-data:/var/lib/docker
+    healthcheck:
+      test: ["CMD", "docker", "-H", "tcp://127.0.0.1:2375", "info"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  ci-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: workflow-manager-ci-runner:2.338.2
+    container_name: workflow-manager-ci-runner
+    network_mode: "service:dind"
+    depends_on:
+      dind:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+    environment:
+      RUNNER_URL: https://github.com/mamed/WorkflowManagerService
+      RUNNER_NAME: workflow-manager-ci-runner
+      RUNNER_LABELS: workflow-manager,linux,x64
+      RUNNER_HOME: /runner
+      DOCKER_HOST: tcp://127.0.0.1:2375
+      ACTIONS_RUNNER_REQUIRE_JAVA: "false"
+    volumes:
+      - workflow-manager-ci-runner-state:/runner
+
+volumes:
+  workflow-manager-ci-runner-state:
+    name: workflow-manager-ci-runner-state
+  workflow-manager-ci-dind-data:
+    name: workflow-manager-ci-dind-data

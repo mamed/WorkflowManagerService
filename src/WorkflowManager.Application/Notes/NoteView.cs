@@ -1,5 +1,5 @@
-using WorkflowManager.Core.Notes;
 using WorkflowManager.Core.Correspondences;
+using WorkflowManager.Core.Notes;
 
 namespace WorkflowManager.Application.Notes;
 

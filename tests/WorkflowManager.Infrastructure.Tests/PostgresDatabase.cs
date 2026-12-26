@@ -31,7 +31,8 @@ public static class PostgresDatabase
         workflow_mgr.user_roles,
         workflow_mgr.outbox_messages,
         workflow_mgr.email_outbox,
-        workflow_mgr.delegations
+        workflow_mgr.delegations,
+        workflow_mgr.system_settings
         """;
 
     private static bool? _reachable;

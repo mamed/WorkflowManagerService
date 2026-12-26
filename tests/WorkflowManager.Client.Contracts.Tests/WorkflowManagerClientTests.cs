@@ -441,6 +441,8 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowCorrespondenceAiRun,
             PermissionKeys.WorkflowDelegationManage,
             PermissionKeys.WorkflowDelegationRead,
+            PermissionKeys.WorkflowAdminManage,
+            PermissionKeys.WorkflowSettingsManage,
         };
 
         Assert.Equal(

@@ -303,7 +303,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                      workflow_mgr.correspondence_memberships, workflow_mgr.delegations,
                      workflow_mgr.ocr_jobs, workflow_mgr.ocr_pages,
                      workflow_mgr.ocr_search_index, workflow_mgr.ai_runs,
-                     workflow_mgr.outbox_messages CASCADE;
+                     workflow_mgr.outbox_messages, workflow_mgr.system_settings CASCADE;
             """);
 
         Execute(connection, """ALTER TABLE "workflow_mgr"."audit_events" ENABLE TRIGGER ALL;""");

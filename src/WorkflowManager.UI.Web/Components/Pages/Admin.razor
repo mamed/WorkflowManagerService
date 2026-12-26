@@ -154,7 +154,8 @@
         </MudButton>
 
     <MudButton Class="mt-4 ml-2" Variant="Variant.Filled" Color="Color.Primary"
-               Disabled="@(!_dirty)" OnClick="SaveAsync">
+               Disabled="@(!_dirty || string.IsNullOrWhiteSpace(_resourceType) || string.IsNullOrWhiteSpace(_resourceId))"
+               OnClick="SaveAsync">
         Save the list
     </MudButton>
 

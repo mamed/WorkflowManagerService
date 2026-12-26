@@ -96,4 +96,66 @@ public class AuthorizationTests
 
         Assert.Equal(domain, contract);
     }
+
+    /// <summary>
+    /// The names of the roles are defined twice — once in the domain and once in the
+    /// contract of the clients — for the same reason the permission keys are: the contract
+    /// may not reference the domain. A role that was renamed in one of them and not in the
+    /// other would open the wrong door.
+    /// </summary>
+    [Fact]
+    public void The_names_of_the_roles_of_the_domain_and_of_the_contract_agree()
+    {
+        var domain = Core.Security.RoleName.Names.OrderBy(name => name, StringComparer.Ordinal);
+
+        var contract = new[]
+        {
+            Client.Contracts.Security.Roles.Administrator,
+            Client.Contracts.Security.Roles.PlatformOperator,
+            Client.Contracts.Security.Roles.BaselineAdministrator,
+            Client.Contracts.Security.Roles.BaselinePlatformOperator,
+        }.OrderBy(name => name, StringComparer.Ordinal);
+
+        Assert.Equal(domain, contract);
+    }
+
+    /// <summary>
+    /// The scopes that open the doors of the administration are scopes and not roles:
+    /// they live in a class of their own, in the domain and in the contract, and a
+    /// tenant may not grant one of them as a role.
+    /// </summary>
+    [Fact]
+    public void The_names_of_the_scopes_of_the_domain_and_of_the_contract_agree()
+    {
+        var domain = Core.Security.AdminScope.All.OrderBy(scope => scope, StringComparer.Ordinal);
+
+        var contract = new[]
+        {
+            Client.Contracts.Security.AdminScopes.Administration,
+            Client.Contracts.Security.AdminScopes.Deployment,
+        }.OrderBy(scope => scope, StringComparer.Ordinal);
+
+        Assert.Equal(domain, contract);
+    }
+
+    /// <summary>
+    /// The names of the roles live in one place — the domain — and the host of the API
+    /// asks the domain for them: a name that is written in the host and in the domain
+    /// drifts, and the door that the name opens is then the wrong one.
+    /// </summary>
+    [Fact]
+    public void The_host_of_the_administration_asks_the_domain_for_the_names_of_the_roles()
+    {
+        var domain = Core.Security.RoleName.Names
+            .Concat(Core.Security.AdminScope.All)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        // The host keeps the roles and the scopes apart: a scope is not a role, and it
+        // is checked for what it is.
+        var host = Service.Api.Hosting.AdminPortalPolicy.RoleNames
+            .Concat(Service.Api.Hosting.AdminPortalPolicy.ScopeNames)
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+        Assert.Equal(domain, host);
+    }
 }

@@ -153,6 +153,28 @@ public static class ApplicationServiceCollectionExtensions
             GetUserHandler>();
         services.AddScoped<IRequestHandler<ListGroupsRequest, ListGroupsResponse>,
             ListGroupsHandler>();
+        services.AddScoped<IRequestHandler<ListAdminSubjectsRequest, ListAdminSubjectsResponse>,
+            ListAdminSubjectsHandler>();
+        services.AddScoped<IRequestHandler<CreateAdminSubjectRequest, CreateAdminSubjectResponse>,
+            CreateAdminSubjectHandler>();
+        services.AddScoped<IRequestHandler<GetAdminSubjectRequest, GetAdminSubjectResponse>,
+            GetAdminSubjectHandler>();
+        services.AddScoped<IRequestHandler<UpdateAdminSubjectRequest, UpdateAdminSubjectResponse>,
+            UpdateAdminSubjectHandler>();
+        services.AddScoped<IRequestHandler<DeleteAdminSubjectRequest, DeleteAdminSubjectResponse>,
+            DeleteAdminSubjectHandler>();
+        services.AddScoped<IRequestHandler<ListAdminRolesRequest, ListAdminRolesResponse>,
+            ListAdminRolesHandler>();
+        services.AddScoped<IRequestHandler<ListAdminAclEntriesRequest, ListAdminAclEntriesResponse>,
+            ListAdminAclEntriesHandler>();
+        services.AddScoped<IRequestHandler<AddAdminAclEntryRequest, AddAdminAclEntryResponse>,
+            AddAdminAclEntryHandler>();
+        services.AddScoped<IRequestHandler<DeleteAdminAclEntryRequest, DeleteAdminAclEntryResponse>,
+            DeleteAdminAclEntryHandler>();
+        services.AddScoped<IRequestHandler<GetAdminSettingsRequest, GetAdminSettingsResponse>,
+            GetAdminSettingsHandler>();
+        services.AddScoped<IRequestHandler<UpdateAdminSettingsRequest, UpdateAdminSettingsResponse>,
+            UpdateAdminSettingsHandler>();
         services.AddScoped<IRequestHandler<GetWorkflowSnapshotRequest, GetWorkflowSnapshotResponse>,
             GetWorkflowSnapshotHandler>();
         services.AddScoped<IRequestHandler<ListAuditEventsRequest, ListAuditEventsResponse>,

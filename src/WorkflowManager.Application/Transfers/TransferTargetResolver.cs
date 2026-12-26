@@ -49,43 +49,43 @@ public sealed class TransferTargetResolver(
         switch (kind)
         {
             case TransferKind.ToManager:
-            {
-                var holder = await directory.FindUserAsync(
-                    tenantId,
-                    correspondence.HolderUserId,
-                    cancellationToken);
-
-                if (holder is null || string.IsNullOrWhiteSpace(holder.ManagerOf))
                 {
-                    // The directory knows no manager of the holder: the item cannot go
-                    // anywhere, and the request says so instead of choosing a recipient
-                    // silently.
-                    throw new RoutingRefusedException(
-                        nameof(TransferCorrespondenceRequest.ToUserId),
-                        "The directory knows no manager of the officer who holds the correspondence.");
-                }
+                    var holder = await directory.FindUserAsync(
+                        tenantId,
+                        correspondence.HolderUserId,
+                        cancellationToken);
 
-                return holder.ManagerOf;
-            }
+                    if (holder is null || string.IsNullOrWhiteSpace(holder.ManagerOf))
+                    {
+                        // The directory knows no manager of the holder: the item cannot go
+                        // anywhere, and the request says so instead of choosing a recipient
+                        // silently.
+                        throw new RoutingRefusedException(
+                            nameof(TransferCorrespondenceRequest.ToUserId),
+                            "The directory knows no manager of the officer who holds the correspondence.");
+                    }
+
+                    return holder.ManagerOf;
+                }
 
             case TransferKind.SendBack:
-            {
-                var last = await transfers.LastAsync(
-                    correspondence.Id,
-                    tenantId,
-                    cancellationToken);
-
-                if (last is null || !string.Equals(last.ToUserId, correspondence.HolderUserId, StringComparison.Ordinal))
                 {
-                    // There is no transfer to send back: the item was never routed, or it
-                    // came to its holder in another way.
-                    throw new RoutingRefusedException(
-                        nameof(TransferCorrespondenceRequest.ToUserId),
-                        "There is no transfer to send back.");
-                }
+                    var last = await transfers.LastAsync(
+                        correspondence.Id,
+                        tenantId,
+                        cancellationToken);
 
-                return last.FromUserId;
-            }
+                    if (last is null || !string.Equals(last.ToUserId, correspondence.HolderUserId, StringComparison.Ordinal))
+                    {
+                        // There is no transfer to send back: the item was never routed, or it
+                        // came to its holder in another way.
+                        throw new RoutingRefusedException(
+                            nameof(TransferCorrespondenceRequest.ToUserId),
+                            "There is no transfer to send back.");
+                    }
+
+                    return last.FromUserId;
+                }
 
             case TransferKind.DirectSend when correspondence.RequiresSignature:
                 // An item that leaves the organisation is signed before it goes, and a

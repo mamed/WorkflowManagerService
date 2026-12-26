@@ -29,10 +29,8 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
 
-        var saved = await client.PutAsJsonAsync("/api/v1/acl", new
+        var saved = await client.PutAsJsonAsync("/api/v1/acl/WorkflowInstance/instance-1", new
         {
-            resourceType = "WorkflowInstance",
-            resourceId = "instance-1",
             scope = (int)ResourceScope.WorkflowInstance,
             inheritance = (int)InheritanceMode.Hierarchical,
             entries = new[]
@@ -85,10 +83,8 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         // The list is saved twice with the same entry: the list holds one entry, not two.
         foreach (var attempt in new[] { 1, 2 })
         {
-            var saved = await client.PutAsJsonAsync("/api/v1/acl", new
+            var saved = await client.PutAsJsonAsync("/api/v1/acl/WorkflowInstance/instance-1", new
             {
-                resourceType = "WorkflowInstance",
-                resourceId = "instance-1",
                 scope = (int)ResourceScope.WorkflowInstance,
                 inheritance = (int)InheritanceMode.Hierarchical,
                 entries = new[]
@@ -126,10 +122,8 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
 
-        var withTwo = await client.PutAsJsonAsync("/api/v1/acl", new
+        var withTwo = await client.PutAsJsonAsync("/api/v1/acl/WorkflowInstance/instance-1", new
         {
-            resourceType = "WorkflowInstance",
-            resourceId = "instance-1",
             scope = (int)ResourceScope.WorkflowInstance,
             inheritance = (int)InheritanceMode.Hierarchical,
             entries = new[]
@@ -156,10 +150,8 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, withTwo.StatusCode);
 
         // The second entry is taken out of the list.
-        var withOne = await client.PutAsJsonAsync("/api/v1/acl", new
+        var withOne = await client.PutAsJsonAsync("/api/v1/acl/WorkflowInstance/instance-1", new
         {
-            resourceType = "WorkflowInstance",
-            resourceId = "instance-1",
             scope = (int)ResourceScope.WorkflowInstance,
             inheritance = (int)InheritanceMode.Hierarchical,
             entries = new[]
@@ -198,10 +190,8 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         // control of it.
         await ApiTestData.GrantPermissionAsync("Workflow.Definition.Read");
 
-        var response = await client.PutAsJsonAsync("/api/v1/acl", new
+        var response = await client.PutAsJsonAsync("/api/v1/acl/WorkflowInstance/instance-1", new
         {
-            resourceType = "WorkflowInstance",
-            resourceId = "instance-1",
             scope = (int)ResourceScope.WorkflowInstance,
             inheritance = (int)InheritanceMode.Hierarchical,
             entries = new[]
@@ -237,10 +227,8 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         // definitions denies it. The deny wins, whatever the order is.
         await ApiTestData.GrantPermissionAsync("Workflow.Definition.Read");
 
-        var saved = await client.PutAsJsonAsync("/api/v1/acl", new
+        var saved = await client.PutAsJsonAsync("/api/v1/acl/WorkflowDefinition/definitions", new
         {
-            resourceType = "WorkflowDefinition",
-            resourceId = "definitions",
             scope = (int)ResourceScope.WorkflowDefinition,
             inheritance = (int)InheritanceMode.Hierarchical,
             entries = new[]
@@ -273,10 +261,8 @@ public class AccessControlApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         // The list of the instance does not inherit, so the tenant's permission does not
         // reach it: the scope of the list stands alone.
-        var saved = await client.PutAsJsonAsync("/api/v1/acl", new
+        var saved = await client.PutAsJsonAsync("/api/v1/acl/WorkflowInstance/instance-1", new
         {
-            resourceType = "WorkflowInstance",
-            resourceId = "instance-1",
             scope = (int)ResourceScope.WorkflowInstance,
             inheritance = (int)InheritanceMode.Explicit,
             entries = new[]

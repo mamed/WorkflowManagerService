@@ -21,6 +21,8 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     public DbSet<UserRoleEntity> UserRoles => Set<UserRoleEntity>();
 
+    public DbSet<SystemSettingsEntity> SystemSettings => Set<SystemSettingsEntity>();
+
     public DbSet<AclEntity> Acls => Set<AclEntity>();
 
     public DbSet<AceEntity> Aces => Set<AceEntity>();

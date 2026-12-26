@@ -234,4 +234,5 @@ public sealed class PutOcrJobPagesHandler(
     /// page whose protection is unknown may not be put in the shared index.
     /// </remarks>
     private static CorrespondenceClassification ReadClassification(string? value) =>
-        OcrClassifications.Read(value);}
+        OcrClassifications.Read(value);
+}
