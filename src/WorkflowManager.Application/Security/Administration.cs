@@ -15,23 +15,6 @@ public enum AdminSubjectKind
 }
 
 /// <summary>
-/// The prefixes of the ids of the records of the administration.
-/// </summary>
-/// <remarks>
-/// The id of a record carries its kind, so the two namespaces are apart by construction:
-/// a group whose id is the id of a user cannot exist, and the record of one kind never
-/// hides the record of the other.
-/// </remarks>
-public static class AdminSubjectId
-{
-    /// <summary>The prefix of the id of a user the administration created.</summary>
-    public const string UserPrefix = "usr-";
-
-    /// <summary>The prefix of the id of a group the administration created.</summary>
-    public const string GroupPrefix = "grp-";
-}
-
-/// <summary>
 /// One record of the administration: a user or a group of the tenant.
 /// </summary>
 public sealed record AdminSubjectView(
@@ -304,7 +287,7 @@ public sealed class CreateAdminSubjectHandler(
 
         if (request.Kind == AdminSubjectKind.Group)
         {
-            var groupId = AdminSubjectId.GroupPrefix + Guid.NewGuid().ToString("N");
+            var groupId = Guid.NewGuid().ToString("D");
             var group = Group.Create(groupId, request.TenantId, request.DisplayName);
 
             await userGroupRepository.SaveGroupAsync(group, cancellationToken);
@@ -326,7 +309,7 @@ public sealed class CreateAdminSubjectHandler(
                 null));
         }
 
-        var userId = AdminSubjectId.UserPrefix + Guid.NewGuid().ToString("N");
+        var userId = Guid.NewGuid().ToString("D");
         var user = User.Create(
             userId,
             externalSubjectId: string.Empty,
@@ -365,6 +348,13 @@ public sealed record GetAdminSubjectRequest
 
     public string SubjectId { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The kind of the record, when the caller knows it. A record of the administration
+    /// is a user or a group, and the kind is asked for rather than guessed: a record of
+    /// one kind never hides a record of the other.
+    /// </summary>
+    public AdminSubjectKind? Kind { get; init; }
+
     public string Action => "Workflow.Admin.Subject.Read";
 
     public string ResourceType => "AdminSubject";
@@ -402,6 +392,7 @@ public sealed class GetAdminSubjectHandler(IUserGroupRepository userGroupReposit
             userGroupRepository,
             request.TenantId,
             request.SubjectId,
+            request.Kind,
             cancellationToken);
 
         return new GetAdminSubjectResponse(subject);
@@ -426,13 +417,23 @@ internal static class AdminSubjects
         IUserGroupRepository repository,
         string tenantId,
         string subjectId,
+        AdminSubjectKind? kind,
         CancellationToken cancellationToken)
     {
-        if (subjectId.StartsWith(AdminSubjectId.GroupPrefix, StringComparison.Ordinal))
+        // The kind the caller names is the kind that is read: a record of one kind never
+        // hides a record of the other.
+        if (kind == AdminSubjectKind.Group)
         {
             return await ReadGroupAsync(repository, tenantId, subjectId, cancellationToken);
         }
 
+        if (kind == AdminSubjectKind.User)
+        {
+            return await ReadUserAsync(repository, tenantId, subjectId, cancellationToken);
+        }
+
+        // The caller named no kind: the user is looked for first, and the group is the
+        // one that is left.
         var user = await repository.GetUserAsync(tenantId, subjectId, cancellationToken);
 
         if (user is not null)
@@ -449,6 +450,29 @@ internal static class AdminSubjects
         }
 
         return await ReadGroupAsync(repository, tenantId, subjectId, cancellationToken);
+    }
+
+    /// <summary>
+    /// The user the id names, with its roles.
+    /// </summary>
+    public static async Task<AdminSubjectView> ReadUserAsync(
+        IUserGroupRepository repository,
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        var user = await repository.GetUserAsync(tenantId, userId, cancellationToken)
+            ?? throw new KeyNotFoundException($"The subject '{userId}' does not exist.");
+
+        var roles = await repository.ListUserRolesAsync(tenantId, userId, cancellationToken);
+
+        return new AdminSubjectView(
+            user.UserId,
+            AdminSubjectKind.User,
+            user.DisplayName,
+            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+            [],
+            user.IsActive);
     }
 
     /// <summary>
@@ -489,6 +513,13 @@ public sealed record UpdateAdminSubjectRequest
     public string TenantId { get; init; } = string.Empty;
 
     public string SubjectId { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The kind of the record, when the caller knows it. A record of the administration
+    /// is a user or a group, and the kind is asked for rather than guessed: a record of
+    /// one kind never hides a record of the other.
+    /// </summary>
+    public AdminSubjectKind? Kind { get; init; }
 
     /// <summary>The roles of a user; null leaves them as they are.</summary>
     public IReadOnlyList<string>? Roles { get; init; }
@@ -547,6 +578,7 @@ public sealed class UpdateAdminSubjectHandler(
             userGroupRepository,
             request.TenantId,
             request.SubjectId,
+            request.Kind,
             cancellationToken);
 
         if (subject.Kind == AdminSubjectKind.User)
@@ -642,6 +674,13 @@ public sealed record DeleteAdminSubjectRequest
 
     public string SubjectId { get; init; } = string.Empty;
 
+    /// <summary>
+    /// The kind of the record, when the caller knows it. A record of the administration
+    /// is a user or a group, and the kind is asked for rather than guessed: a record of
+    /// one kind never hides a record of the other.
+    /// </summary>
+    public AdminSubjectKind? Kind { get; init; }
+
     public string Action => "Workflow.Admin.Subject.Delete";
 
     public string ResourceType => "AdminSubject";
@@ -685,6 +724,7 @@ public sealed class DeleteAdminSubjectHandler(IUserGroupRepository userGroupRepo
             userGroupRepository,
             request.TenantId,
             request.SubjectId,
+            request.Kind,
             cancellationToken);
 
         if (subject.Kind == AdminSubjectKind.User)

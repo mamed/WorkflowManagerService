@@ -195,7 +195,8 @@ public static class UserGroupEndpoints
             string subjectId,
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            [FromQuery(Name = "kind")] string? kind = null) =>
         {
             var response = await dispatcher.SendAsync<
                 AppSecurity.GetAdminSubjectRequest,
@@ -204,6 +205,7 @@ public static class UserGroupEndpoints
                 {
                     TenantId = actor.TenantOf(),
                     SubjectId = subjectId,
+                    Kind = ParseKind(kind),
                 },
                 cancellationToken);
 
@@ -217,7 +219,8 @@ public static class UserGroupEndpoints
             AdminSubjectUpdateRequest request,
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            [FromQuery(Name = "kind")] string? kind = null) =>
         {
             var response = await dispatcher.SendAsync<
                 AppSecurity.UpdateAdminSubjectRequest,
@@ -226,6 +229,7 @@ public static class UserGroupEndpoints
                 {
                     TenantId = actor.TenantOf(),
                     SubjectId = subjectId,
+                    Kind = ParseKind(kind),
                     Roles = request.Roles,
                     Members = request.Members,
                     Enabled = request.Enabled,
@@ -241,7 +245,8 @@ public static class UserGroupEndpoints
             string subjectId,
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken,
+            [FromQuery(Name = "kind")] string? kind = null) =>
         {
             await dispatcher.SendAsync<
                 AppSecurity.DeleteAdminSubjectRequest,
@@ -250,6 +255,7 @@ public static class UserGroupEndpoints
                 {
                     TenantId = actor.TenantOf(),
                     SubjectId = subjectId,
+                    Kind = ParseKind(kind),
                 },
                 cancellationToken);
 
