@@ -17,6 +17,7 @@
     "ocr_search_index",
     "ref_number_allocations",
     "ref_number_sequences",
+    "system_settings",
     "transfers"
   ],
   "tables": [
@@ -44,6 +45,7 @@
     "outbox_messages",
     "ref_number_allocations",
     "ref_number_sequences",
+    "system_settings",
     "transfers",
     "user_roles",
     "users",

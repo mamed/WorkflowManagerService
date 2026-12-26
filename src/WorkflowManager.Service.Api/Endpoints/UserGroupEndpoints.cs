@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
 using WorkflowManager.Client.Contracts.Common;
@@ -7,6 +8,7 @@ using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Infrastructure.Security;
 using WorkflowManager.Service.Api.Endpoints;
+using WorkflowManager.Service.Api.Hosting;
 using AppSecurity = WorkflowManager.Application.Security;
 
 namespace WorkflowManager.Service.Api.Endpoints;
@@ -111,5 +113,199 @@ public static class UserGroupEndpoints
                 TotalCount = response.TotalCount,
             });
         });
+
+        MapAdministration(group);
     }
+
+    /// <summary>
+    /// The administration of the tenant: the users, the groups and the roles.
+    /// </summary>
+    /// <remarks>
+    /// The administration is opened by the role of the caller and by nothing else: the
+    /// service principal of the backend-for-frontend carries none of the roles of the
+    /// administration, so the backend-for-frontend reaches these routes only in the name
+    /// of a caller whose token carries one of them (D13). The permission of the request
+    /// says what the caller may do inside the administration: the role opens the door,
+    /// and the permission of the deny-overrides says which door.
+    /// </remarks>
+    private static void MapAdministration(RouteGroupBuilder group)
+    {
+        // The list of the users and the groups of the tenant. The kind is optional: a
+        // caller that asks for the users only is told about the users, and a caller that
+        // asks for both is told about both.
+        group.MapGet("/", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken,
+            [FromQuery(Name = "page_number")] int pageNumber = 1,
+            [FromQuery(Name = "page_size")] int pageSize = 50,
+            [FromQuery(Name = "kind")] string? kind = null) =>
+        {
+            var response = await dispatcher.SendAsync<
+                AppSecurity.ListAdminSubjectsRequest,
+                AppSecurity.ListAdminSubjectsResponse>(
+                new AppSecurity.ListAdminSubjectsRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    PageNumber = pageNumber,
+                    PageSize = pageSize,
+                    Kind = ParseKind(kind),
+                },
+                cancellationToken);
+
+            return Results.Ok(new AdminSubjectPageDto(
+                response.Items.Select(ToSubjectDto).ToArray(),
+                response.PageNumber,
+                response.PageSize,
+                response.TotalCount,
+                HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+        })
+            .RequireAuthorization(AdminPortalPolicy.Name);
+
+        // The creation of a user or of a group.
+        group.MapPost("/", async (
+            AdminSubjectCreateRequest request,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<
+                AppSecurity.CreateAdminSubjectRequest,
+                AppSecurity.CreateAdminSubjectResponse>(
+                new AppSecurity.CreateAdminSubjectRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    Kind = request.Kind == "group"
+                        ? AppSecurity.AdminSubjectKind.Group
+                        : AppSecurity.AdminSubjectKind.User,
+                    DisplayName = request.DisplayName,
+                    Roles = request.Roles ?? [],
+                    Members = request.Members ?? [],
+                },
+                cancellationToken);
+
+            return Results.Created(
+                $"/api/v1/users-groups/{response.Subject.Id}",
+                ToSubjectDto(response.Subject));
+        })
+            .RequireAuthorization(AdminPortalPolicy.Name);
+
+        // One user or one group of the tenant.
+        group.MapGet("/{subjectId}", async (
+            string subjectId,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<
+                AppSecurity.GetAdminSubjectRequest,
+                AppSecurity.GetAdminSubjectResponse>(
+                new AppSecurity.GetAdminSubjectRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    SubjectId = subjectId,
+                },
+                cancellationToken);
+
+            return Results.Ok(ToSubjectDto(response.Subject));
+        })
+            .RequireAuthorization(AdminPortalPolicy.Name);
+
+        // The change of the roles, of the members or of the state of a user or a group.
+        group.MapPatch("/{subjectId}", async (
+            string subjectId,
+            AdminSubjectUpdateRequest request,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<
+                AppSecurity.UpdateAdminSubjectRequest,
+                AppSecurity.UpdateAdminSubjectResponse>(
+                new AppSecurity.UpdateAdminSubjectRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    SubjectId = subjectId,
+                    Roles = request.Roles,
+                    Members = request.Members,
+                    Enabled = request.Enabled,
+                },
+                cancellationToken);
+
+            return Results.Ok(ToSubjectDto(response.Subject));
+        })
+            .RequireAuthorization(AdminPortalPolicy.Name);
+
+        // The disabling of a user and the removal of a group.
+        group.MapDelete("/{subjectId}", async (
+            string subjectId,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            await dispatcher.SendAsync<
+                AppSecurity.DeleteAdminSubjectRequest,
+                AppSecurity.DeleteAdminSubjectResponse>(
+                new AppSecurity.DeleteAdminSubjectRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    SubjectId = subjectId,
+                },
+                cancellationToken);
+
+            return Results.NoContent();
+        })
+            .RequireAuthorization(AdminPortalPolicy.Name);
+
+        // The roles the platform knows. The route is a literal one, so it wins over the
+        // parameter of the routes above.
+        group.MapGet("/roles", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<
+                AppSecurity.ListAdminRolesRequest,
+                AppSecurity.ListAdminRolesResponse>(
+                new AppSecurity.ListAdminRolesRequest
+                {
+                    TenantId = actor.TenantOf(),
+                },
+                cancellationToken);
+
+            return Results.Ok(new AdminRoleListDto(
+                response.Items
+                    .Select(role => new AdminRoleDto(
+                        role.Name,
+                        role.Permissions,
+                        role.System))
+                    .ToArray()));
+        })
+            .RequireAuthorization(AdminPortalPolicy.Name);
+    }
+
+    /// <summary>
+    /// The kind the caller asked for; null asks for both, and a kind the platform does
+    /// not know asks for both as well — a caller that asks for something else must not
+    /// be told about nothing.
+    /// </summary>
+    private static AppSecurity.AdminSubjectKind? ParseKind(string? kind) =>
+        kind?.Trim().ToLowerInvariant() switch
+        {
+            "user" => AppSecurity.AdminSubjectKind.User,
+            "group" => AppSecurity.AdminSubjectKind.Group,
+            _ => null,
+        };
+
+    private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
+        (long)pageNumber * pageSize < totalCount;
+
+    private static AdminSubjectDto ToSubjectDto(AppSecurity.AdminSubjectView subject) =>
+        new(
+            subject.Id,
+            subject.Kind == AppSecurity.AdminSubjectKind.Group ? "group" : "user",
+            subject.DisplayName,
+            subject.Roles,
+            subject.Members,
+            subject.Enabled);
 }

@@ -86,6 +86,24 @@ public sealed class AccessControlList
     }
 
     /// <summary>
+    /// Takes one entry out of the list. It answers whether the entry was there: an entry
+    /// that is not in the list is not taken out twice.
+    /// </summary>
+    public bool RemoveEntry(Guid entryId)
+    {
+        var index = _entries.FindIndex(entry => entry.Id == entryId);
+
+        if (index < 0)
+        {
+            return false;
+        }
+
+        _entries.RemoveAt(index);
+
+        return true;
+    }
+
+    /// <summary>
     /// Changes the inheritance of the list and the list it inherits from.
     /// </summary>
     /// <remarks>

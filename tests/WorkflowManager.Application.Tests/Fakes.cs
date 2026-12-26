@@ -367,6 +367,64 @@ public sealed class FakeAclRepository : IAclRepository
 
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// The entries of the lists of the tenant, one page at a time.
+    /// </summary>
+    public Task<IReadOnlyList<AccessControlEntry>> ListEntriesAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<AccessControlEntry>>(Lists
+            .Where(list => string.Equals(list.TenantId, tenantId, StringComparison.Ordinal))
+            .SelectMany(list => list.Entries)
+            .OrderBy(entry => entry.PermissionKey.Value, StringComparer.Ordinal)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
+            .ToArray());
+
+    public Task<int> CountEntriesAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult(Lists
+            .Where(list => string.Equals(list.TenantId, tenantId, StringComparison.Ordinal))
+            .Sum(list => list.Entries.Count));
+
+    /// <summary>
+    /// The entry goes into the list of the tenant, and that list is created when the
+    /// tenant has none.
+    /// </summary>
+    public Task<AccessControlEntry> AddTenantEntryAsync(
+        string tenantId,
+        AccessControlEntry entry,
+        CancellationToken cancellationToken)
+    {
+        var list = Lists.FirstOrDefault(stored =>
+            string.Equals(stored.TenantId, tenantId, StringComparison.Ordinal) &&
+            stored.ResourceType == "Tenant");
+
+        if (list is null)
+        {
+            list = AccessControlList.Create("Tenant", tenantId, tenantId, ResourceScope.Tenant);
+            Lists.Add(list);
+        }
+
+        list.AddEntry(entry);
+
+        return Task.FromResult(entry);
+    }
+
+    public Task<bool> RemoveEntryAsync(Guid entryId, string tenantId, CancellationToken cancellationToken)
+    {
+        foreach (var list in Lists.Where(stored =>
+            string.Equals(stored.TenantId, tenantId, StringComparison.Ordinal)))
+        {
+            if (list.RemoveEntry(entryId))
+            {
+                return Task.FromResult(true);
+            }
+        }
+
+        return Task.FromResult(false);
+    }
 }
 
 public sealed class FakeUserGroupRepository : IUserGroupRepository
@@ -508,6 +566,110 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
                     string.Equals(role.RoleId, roleId, StringComparison.Ordinal)))
             {
                 UserRoles.Add(UserRole.Create(tenantId, userId, roleId, grantedAtUtc));
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// One page of the users of the tenant.
+    /// </summary>
+    public Task<IReadOnlyList<User>> ListUsersPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<User>>(Users
+            .Where(stored => string.Equals(stored.Key.TenantId, tenantId, StringComparison.Ordinal))
+            .Select(stored => stored.Value)
+            .OrderBy(user => user.DisplayName, StringComparer.Ordinal)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
+            .ToArray());
+
+    public Task<int> CountUsersAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult(Users
+            .Count(stored => string.Equals(stored.Key.TenantId, tenantId, StringComparison.Ordinal)));
+
+    public Task<Group?> GetGroupAsync(string tenantId, string groupId, CancellationToken cancellationToken) =>
+        Task.FromResult(Groups.FirstOrDefault(group =>
+            string.Equals(group.TenantId, tenantId, StringComparison.Ordinal) &&
+            string.Equals(group.GroupId, groupId, StringComparison.Ordinal)));
+
+    public Task<IReadOnlyList<string>> ListGroupMembersAsync(
+        string tenantId,
+        string groupId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>(Memberships
+            .Where(membership =>
+                string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
+                string.Equals(membership.GroupId, groupId, StringComparison.Ordinal))
+            .Select(membership => membership.UserId)
+            .ToArray());
+
+    /// <summary>
+    /// A user is disabled and not deleted: the row stays and says it is not active.
+    /// </summary>
+    public Task SetUserEnabledAsync(
+        string tenantId,
+        string userId,
+        bool enabled,
+        CancellationToken cancellationToken)
+    {
+        var key = (tenantId, userId);
+
+        if (Users.TryGetValue(key, out var user))
+        {
+            Users[key] = User.Restore(
+                user.UserId,
+                user.ExternalSubjectId,
+                user.Username,
+                user.Email,
+                user.DisplayName,
+                user.TenantId,
+                enabled);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveGroupAsync(string tenantId, string groupId, CancellationToken cancellationToken)
+    {
+        Groups.RemoveAll(group =>
+            string.Equals(group.TenantId, tenantId, StringComparison.Ordinal) &&
+            string.Equals(group.GroupId, groupId, StringComparison.Ordinal));
+
+        Memberships.RemoveAll(membership =>
+            string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
+            string.Equals(membership.GroupId, groupId, StringComparison.Ordinal));
+
+        return Task.CompletedTask;
+    }
+
+    public Task ReplaceGroupMembersAsync(
+        string tenantId,
+        string groupId,
+        IReadOnlyCollection<string> userIds,
+        DateTimeOffset joinedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var wanted = new HashSet<string>(userIds, StringComparer.Ordinal);
+
+        Memberships.RemoveAll(membership =>
+            string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
+            string.Equals(membership.GroupId, groupId, StringComparison.Ordinal) &&
+            !wanted.Contains(membership.UserId));
+
+        foreach (var userId in wanted)
+        {
+            var exists = Memberships.Any(membership =>
+                string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
+                string.Equals(membership.GroupId, groupId, StringComparison.Ordinal) &&
+                string.Equals(membership.UserId, userId, StringComparison.Ordinal));
+
+            if (!exists)
+            {
+                Memberships.Add(GroupMember.Create(tenantId, groupId, userId, joinedAtUtc));
             }
         }
 

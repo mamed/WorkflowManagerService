@@ -54,6 +54,59 @@ public interface IUserGroupRepository
         string userId,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// One page of the users of the tenant, for the administration that lists them.
+    /// </summary>
+    Task<IReadOnlyList<User>> ListUsersPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many users the tenant has, so a caller knows how many pages there are.
+    /// </summary>
+    Task<int> CountUsersAsync(string tenantId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// One group of the tenant, or null when the tenant has no group of that id. The
+    /// tenant is part of the question: the same group id may exist in another tenant.
+    /// </summary>
+    Task<Group?> GetGroupAsync(string tenantId, string groupId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The members of one group of the tenant.
+    /// </summary>
+    Task<IReadOnlyList<string>> ListGroupMembersAsync(
+        string tenantId,
+        string groupId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Enables or disables a user of the tenant. A user is disabled and not deleted: the
+    /// trail of the tenant names the user, and a deleted user would break it.
+    /// </summary>
+    Task SetUserEnabledAsync(
+        string tenantId,
+        string userId,
+        bool enabled,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes a group of the tenant and its memberships.
+    /// </summary>
+    Task RemoveGroupAsync(string tenantId, string groupId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces the members of one group of the tenant: the members that are not in the
+    /// list are taken away, and the ones that are in it are written.
+    /// </summary>
+    Task ReplaceGroupMembersAsync(
+        string tenantId,
+        string groupId,
+        IReadOnlyCollection<string> userIds,
+        DateTimeOffset joinedAtUtc,
+        CancellationToken cancellationToken);
+
     Task SaveUserAsync(User user, CancellationToken cancellationToken);
 
     Task SaveGroupAsync(Group group, CancellationToken cancellationToken);

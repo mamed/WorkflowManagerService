@@ -1071,6 +1071,39 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.ToTable("ref_number_sequences", "workflow_mgr");
                 });
 
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.SystemSettingsEntity", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("DefaultTimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("RetentionAuditYears")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RetentionExportsDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RetentionQuarantineDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("system_settings", "workflow_mgr");
+                });
+
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.TransferEntity", b =>
                 {
                     b.Property<Guid>("Id")

@@ -305,6 +305,98 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
         return;
     }
 
+    public async Task<IReadOnlyList<AccessControlEntry>> ListEntriesAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        // The entries of the tenant, and only of the tenant: a permission of another
+        // tenant is not the caller's to read.
+        var entities = await context.Aces
+            .AsNoTracking()
+            .Where(ace => context.Acls
+                .Any(acl => acl.Id == ace.AclId && acl.TenantId == tenantId))
+            .OrderBy(ace => ace.PermissionKey)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public Task<int> CountEntriesAsync(string tenantId, CancellationToken cancellationToken) =>
+        context.Aces
+            .AsNoTracking()
+            .CountAsync(ace => context.Acls
+                .Any(acl => acl.Id == ace.AclId && acl.TenantId == tenantId), cancellationToken);
+
+    public async Task<AccessControlEntry> AddTenantEntryAsync(
+        string tenantId,
+        AccessControlEntry entry,
+        CancellationToken cancellationToken)
+    {
+        // The entry goes into the list of the tenant, and that list is created when the
+        // tenant has none: the administration of a tenant that has never had a permission
+        // is not an administration that may not add one.
+        var acl = context.Acls.Local.FirstOrDefault(stored =>
+                stored.TenantId == tenantId && stored.ResourceType == TenantResourceType)
+            ?? await context.Acls
+                .FirstOrDefaultAsync(
+                    stored => stored.TenantId == tenantId && stored.ResourceType == TenantResourceType,
+                    cancellationToken);
+
+        if (acl is null)
+        {
+            acl = AccessControlList
+                .Create(TenantResourceType, tenantId, tenantId, ResourceScope.Tenant)
+                .ToEntity();
+
+            context.Acls.Add(acl);
+        }
+
+        var ace = entry.ToEntity();
+
+        // The row carries the list it belongs to: the entry is added on its own, without
+        // the navigation of the list, so the link has to be set here.
+        ace.AclId = acl.Id;
+
+        context.Aces.Add(ace);
+
+        return ace.ToDomain();
+    }
+
+    public async Task<bool> RemoveEntryAsync(
+        Guid entryId,
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        // The entry of another tenant is not the caller's to remove: the list it belongs
+        // to is the question.
+        var entity = context.Aces.Local.FirstOrDefault(stored => stored.Id == entryId)
+            ?? await context.Aces
+                .FirstOrDefaultAsync(stored => stored.Id == entryId, cancellationToken);
+
+        if (entity is null)
+        {
+            return false;
+        }
+
+        var owner = await context.Acls
+            .AsNoTracking()
+            .Where(acl => acl.Id == entity.AclId)
+            .Select(acl => acl.TenantId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (!string.Equals(owner, tenantId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        context.Aces.Remove(entity);
+
+        return true;
+    }
+
     /// <summary>
     /// Orders the scopes from the narrowest to the widest. The domain scope belongs to the
     /// upper system's own hierarchy and is not part of the platform chain.

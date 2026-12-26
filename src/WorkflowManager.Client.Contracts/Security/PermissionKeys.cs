@@ -60,6 +60,12 @@ public static class PermissionKeys
     /// <summary>The permission to read the delegations of the caller.</summary>
     public const string WorkflowDelegationRead = "Workflow.Delegation.Read";
 
+    /// <summary>The permission to administer the users and the groups of the tenant.</summary>
+    public const string WorkflowAdminManage = "Workflow.Admin.Manage";
+
+    /// <summary>The permission to read and write the settings of the tenant.</summary>
+    public const string WorkflowSettingsManage = "Workflow.Settings.Manage";
+
     /// <summary>
     /// Every permission the platform knows, in the order a surface offers them.
     /// </summary>
@@ -101,6 +107,8 @@ public static class PermissionKeys
         WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,
+        WorkflowAdminManage,
+        WorkflowSettingsManage,
     ];
 }
 

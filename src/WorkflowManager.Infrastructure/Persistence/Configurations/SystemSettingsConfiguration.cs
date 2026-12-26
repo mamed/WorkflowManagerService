@@ -1,0 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using WorkflowManager.Infrastructure.Persistence.Entities;
+
+namespace WorkflowManager.Infrastructure.Persistence.Configurations;
+
+public sealed class SystemSettingsEntityConfiguration : IEntityTypeConfiguration<SystemSettingsEntity>
+{
+    public void Configure(EntityTypeBuilder<SystemSettingsEntity> builder)
+    {
+        builder.ToTable("system_settings");
+
+        // The settings belong to a tenant, and a tenant has one row of them: the
+        // retention of the audit of one tenant is not the retention of the audit of
+        // another one.
+        builder.HasKey(settings => settings.TenantId);
+        builder.Property(settings => settings.TenantId).HasMaxLength(128).IsRequired();
+        builder.Property(settings => settings.DefaultTimeZone).HasMaxLength(64).IsRequired();
+        builder.Property(settings => settings.UpdatedBy).HasMaxLength(128);
+    }
+}
