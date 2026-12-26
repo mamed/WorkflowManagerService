@@ -14,7 +14,7 @@ public sealed record AdminSettingsView(
     int RetentionQuarantineDays,
     string DefaultTimeZone,
     string UpdatedBy,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset? UpdatedAtUtc);
 
 /// <summary>
 /// Reads the settings of the tenant.
@@ -59,8 +59,22 @@ public sealed class GetAdminSettingsHandler(
         GetAdminSettingsRequest request,
         CancellationToken cancellationToken)
     {
-        var settings = await settingsRepository.GetAsync(request.TenantId, cancellationToken)
-            ?? SystemSettings.CreateDefault(request.TenantId, clock.UtcNow);
+        // A tenant that never wrote its settings has the defaults, and the defaults are
+        // not a write: the moment of the last write is not known, and the answer says so.
+        var settings = await settingsRepository.GetAsync(request.TenantId, cancellationToken);
+
+        if (settings is null)
+        {
+            var defaults = SystemSettings.CreateDefault(request.TenantId, clock.UtcNow);
+
+            return new GetAdminSettingsResponse(new AdminSettingsView(
+                defaults.RetentionAuditYears,
+                defaults.RetentionExportsDays,
+                defaults.RetentionQuarantineDays,
+                defaults.DefaultTimeZone,
+                defaults.UpdatedBy,
+                UpdatedAtUtc: null));
+        }
 
         return new GetAdminSettingsResponse(new AdminSettingsView(
             settings.RetentionAuditYears,
@@ -174,59 +188,6 @@ public sealed class UpdateAdminSettingsHandler(
             settings.UpdatedBy,
             settings.UpdatedAtUtc));
     }
-}
-
-/// <summary>
-/// One role a caller of the platform can hold.
-/// </summary>
-public sealed record AdminRoleView(string Name, IReadOnlyList<string> Permissions, bool System);
-
-/// <summary>
-/// The roles the platform knows.
-/// </summary>
-/// <remarks>
-/// The roles are the gates of the surfaces of the platform, and the fine-grained rights
-/// of a caller live in the permissions of the deny-overrides. A role that is not a system
-/// role is one the tenant writes for itself, and the platform does not know its rights
-/// until the tenant grants them.
-/// </remarks>
-public static class SystemRoles
-{
-    /// <summary>The administrator of a tenant.</summary>
-    public const string Administrator = "Workflow.Admin";
-
-    /// <summary>The operator of the platform; a privilege of the deployment, not of a tenant.</summary>
-    public const string PlatformOperator = "Workflow.Platform.Operator";
-
-    /// <summary>The roles the platform knows, and the permissions each of them gates.</summary>
-    public static IReadOnlyList<AdminRoleView> All { get; } =
-    [
-        new AdminRoleView(
-            Administrator,
-            [
-                PermissionKey.WorkflowDefinitionRead.Value,
-                PermissionKey.WorkflowDefinitionWrite.Value,
-                PermissionKey.WorkflowInstanceStart.Value,
-                PermissionKey.WorkflowInstanceRead.Value,
-                PermissionKey.WorkflowInstanceAdvance.Value,
-                PermissionKey.WorkflowInstanceCancel.Value,
-                PermissionKey.WorkflowApprovalRequest.Value,
-                PermissionKey.WorkflowApprovalDecide.Value,
-                PermissionKey.WorkflowAclManage.Value,
-                PermissionKey.WorkflowAuditRead.Value,
-                PermissionKey.WorkflowDirectoryRead.Value,
-                PermissionKey.WorkflowAdminManage.Value,
-                PermissionKey.WorkflowSettingsManage.Value,
-            ],
-            true),
-        new AdminRoleView(
-            PlatformOperator,
-            [
-                PermissionKey.WorkflowJobManage.Value,
-                PermissionKey.WorkflowAuditRead.Value,
-            ],
-            true),
-    ];
 }
 
 /// <summary>

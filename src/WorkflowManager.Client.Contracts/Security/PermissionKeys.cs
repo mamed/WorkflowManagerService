@@ -119,7 +119,13 @@ public static class PermissionKeys
 /// </summary>
 public static class Roles
 {
-    /// <summary>The role of the administrator of a tenant.</summary>
+    /// <summary>
+    /// The role of the administrator of a tenant.
+    /// </summary>
+    /// <remarks>
+    /// The name is defined here and once more in the domain, because the contract may not
+    /// reference the domain. A test pins the two to each other.
+    /// </remarks>
     public const string Administrator = "Workflow.Admin";
 
     /// <summary>

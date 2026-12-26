@@ -1,4 +1,3 @@
-using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;

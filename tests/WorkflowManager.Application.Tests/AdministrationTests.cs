@@ -149,6 +149,155 @@ public class AdministrationTests
     }
 
     [Fact]
+    public async Task The_mixed_list_is_one_ordered_list()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        // Two users and two groups: the mixed list is one list, so the second page
+        // carries the third and the fourth records of it.
+        foreach (var name in new[] { "Aida Mostafa", "Bashir Nabil" })
+        {
+            await host.Dispatcher.SendAsync<CreateAdminSubjectRequest, CreateAdminSubjectResponse>(
+                new CreateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    Kind = AdminSubjectKind.User,
+                    DisplayName = name,
+                },
+                CancellationToken.None);
+        }
+
+        foreach (var name in new[] { "The registry", "The finance" })
+        {
+            await host.Dispatcher.SendAsync<CreateAdminSubjectRequest, CreateAdminSubjectResponse>(
+                new CreateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    Kind = AdminSubjectKind.Group,
+                    DisplayName = name,
+                },
+                CancellationToken.None);
+        }
+
+        var first = await host.Dispatcher.SendAsync<
+            ListAdminSubjectsRequest,
+            ListAdminSubjectsResponse>(
+            new ListAdminSubjectsRequest { TenantId = "tenant-1", PageNumber = 1, PageSize = 2 },
+            CancellationToken.None);
+
+        var second = await host.Dispatcher.SendAsync<
+            ListAdminSubjectsRequest,
+            ListAdminSubjectsResponse>(
+            new ListAdminSubjectsRequest { TenantId = "tenant-1", PageNumber = 2, PageSize = 2 },
+            CancellationToken.None);
+
+        Assert.Equal(4, first.TotalCount);
+        Assert.Equal(4, second.TotalCount);
+        Assert.Equal(2, first.Items.Count);
+        Assert.Equal(2, second.Items.Count);
+
+        // The two pages do not share a record, and the count of the list is the count of
+        // the records of it — not the count of the users and the count of the groups.
+        Assert.Empty(first.Items.Select(item => item.Id).Intersect(second.Items.Select(item => item.Id)));
+    }
+
+    [Fact]
+    public async Task The_members_of_a_user_are_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        var created = await host.Dispatcher.SendAsync<
+            CreateAdminSubjectRequest,
+            CreateAdminSubjectResponse>(
+            new CreateAdminSubjectRequest
+            {
+                TenantId = "tenant-1",
+                Kind = AdminSubjectKind.User,
+                DisplayName = "Aida Mostafa",
+            },
+            CancellationToken.None);
+
+        // A user holds no members of its own: the write is refused, and the record of
+        // the refusal says why.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<UpdateAdminSubjectRequest, UpdateAdminSubjectResponse>(
+                new UpdateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    SubjectId = created.Subject.Id,
+                    Members = ["user-2"],
+                },
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_roles_and_the_state_of_a_group_are_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        var created = await host.Dispatcher.SendAsync<
+            CreateAdminSubjectRequest,
+            CreateAdminSubjectResponse>(
+            new CreateAdminSubjectRequest
+            {
+                TenantId = "tenant-1",
+                Kind = AdminSubjectKind.Group,
+                DisplayName = "The registry",
+            },
+            CancellationToken.None);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<UpdateAdminSubjectRequest, UpdateAdminSubjectResponse>(
+                new UpdateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    SubjectId = created.Subject.Id,
+                    Roles = ["Workflow.Admin"],
+                },
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<UpdateAdminSubjectRequest, UpdateAdminSubjectResponse>(
+                new UpdateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    SubjectId = created.Subject.Id,
+                    Enabled = false,
+                },
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_permissions_of_the_administrator_are_the_catalogue_of_the_platform()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        var response = await host.Dispatcher.SendAsync<ListAdminRolesRequest, ListAdminRolesResponse>(
+            new ListAdminRolesRequest { TenantId = "tenant-1" },
+            CancellationToken.None);
+
+        var administrator = Assert.Single(response.Items, role => role.Name == RoleName.Administrator);
+
+        // The permissions of the role are derived from the catalogue of the platform and
+        // are not a list written by hand: every permission of the tenant is there, and
+        // the privileges of the deployment are not.
+        Assert.Equal(
+            PermissionKey.All
+                .Select(key => key.Value)
+                .Where(value => !RoleName.DeploymentPrivileges.Contains(value))
+                .OrderBy(value => value, StringComparer.Ordinal),
+            administrator.Permissions.OrderBy(value => value, StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task The_roles_of_a_user_are_replaced_by_the_ones_that_are_sent()
     {
         using var host = new TestHost();
@@ -398,8 +547,8 @@ public class AdministrationTests
             new ListAdminRolesRequest { TenantId = "tenant-1" },
             CancellationToken.None);
 
-        Assert.Contains(response.Items, role => role.Name == SystemRoles.Administrator && role.System);
-        Assert.Contains(response.Items, role => role.Name == SystemRoles.PlatformOperator && role.System);
+        Assert.Contains(response.Items, role => role.Name == RoleName.Administrator && role.System);
+        Assert.Contains(response.Items, role => role.Name == RoleName.PlatformOperator && role.System);
     }
 
     [Fact]

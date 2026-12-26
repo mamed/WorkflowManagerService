@@ -572,6 +572,39 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
         return Task.CompletedTask;
     }
 
+    public Task<IReadOnlyList<User>> ListUsersAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<User>>(Users
+            .Where(stored => string.Equals(stored.Key.TenantId, tenantId, StringComparison.Ordinal))
+            .Select(stored => stored.Value)
+            .OrderBy(user => user.DisplayName, StringComparer.Ordinal)
+            .ToArray());
+
+    /// <summary>
+    /// The roles of several users of one tenant, in one read.
+    /// </summary>
+    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string tenantId,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
+            .Where(role =>
+                string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
+                userIds.Contains(role.UserId))
+            .ToArray());
+
+    /// <summary>
+    /// The members of several groups of one tenant, in one read.
+    /// </summary>
+    public Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
+        string tenantId,
+        IReadOnlyCollection<string> groupIds,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<GroupMember>>(Memberships
+            .Where(membership =>
+                string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
+                groupIds.Contains(membership.GroupId))
+            .ToArray());
+
     /// <summary>
     /// One page of the users of the tenant.
     /// </summary>

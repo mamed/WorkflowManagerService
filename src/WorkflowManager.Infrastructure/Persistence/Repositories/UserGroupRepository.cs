@@ -117,6 +117,69 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
             tenantId);
     }
 
+    public async Task<IReadOnlyList<User>> ListUsersAsync(
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.Users
+            .AsNoTracking()
+            .Where(user => user.TenantId == tenantId)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public async Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string tenantId,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken)
+    {
+        if (userIds.Count == 0)
+        {
+            return [];
+        }
+
+        var entities = await context.UserRoles
+            .AsNoTracking()
+            .Where(role => role.TenantId == tenantId && userIds.Contains(role.UserId))
+            .ToListAsync(cancellationToken);
+
+        entities.AddRange(context.UserRoles.Local.Where(role =>
+            string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
+            userIds.Contains(role.UserId)));
+
+        return entities
+            .DistinctBy(role => (role.TenantId, role.UserId, role.RoleId))
+            .Select(entity => entity.ToDomain())
+            .ToArray();
+    }
+
+    public async Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
+        string tenantId,
+        IReadOnlyCollection<string> groupIds,
+        CancellationToken cancellationToken)
+    {
+        if (groupIds.Count == 0)
+        {
+            return [];
+        }
+
+        var entities = await context.GroupMembers
+            .AsNoTracking()
+            .Where(membership =>
+                membership.TenantId == tenantId && groupIds.Contains(membership.GroupId))
+            .ToListAsync(cancellationToken);
+
+        entities.AddRange(context.GroupMembers.Local.Where(membership =>
+            string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
+            groupIds.Contains(membership.GroupId)));
+
+        return entities
+            .DistinctBy(membership => (membership.TenantId, membership.GroupId, membership.UserId))
+            .Select(entity => entity.ToDomain())
+            .ToArray();
+    }
+
     public async Task<IReadOnlyList<User>> ListUsersPageAsync(
         string tenantId,
         PageRequest page,

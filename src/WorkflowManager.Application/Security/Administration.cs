@@ -15,6 +15,23 @@ public enum AdminSubjectKind
 }
 
 /// <summary>
+/// The prefixes of the ids of the records of the administration.
+/// </summary>
+/// <remarks>
+/// The id of a record carries its kind, so the two namespaces are apart by construction:
+/// a group whose id is the id of a user cannot exist, and the record of one kind never
+/// hides the record of the other.
+/// </remarks>
+public static class AdminSubjectId
+{
+    /// <summary>The prefix of the id of a user the administration created.</summary>
+    public const string UserPrefix = "usr-";
+
+    /// <summary>The prefix of the id of a group the administration created.</summary>
+    public const string GroupPrefix = "grp-";
+}
+
+/// <summary>
 /// One record of the administration: a user or a group of the tenant.
 /// </summary>
 public sealed record AdminSubjectView(
@@ -23,7 +40,7 @@ public sealed record AdminSubjectView(
     string DisplayName,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Members,
-    bool Enabled);
+    bool? Enabled);
 
 /// <summary>
 /// Lists the users and the groups of the tenant, one page at a time.
@@ -80,60 +97,132 @@ public sealed class ListAdminSubjectsHandler(IUserGroupRepository userGroupRepos
         CancellationToken cancellationToken)
     {
         var page = new PageRequest(request.PageNumber, request.PageSize);
-        var items = new List<AdminSubjectView>();
 
-        if (request.Kind is null or AdminSubjectKind.User)
+        if (request.Kind is null)
         {
-            var users = await userGroupRepository.ListUsersPageAsync(request.TenantId, page, cancellationToken);
+            // The list of the users and of the groups is **one** list: the two are read,
+            // put in one order, and the page is a slice of it. Two lists with two offsets
+            // would be a page that is neither the third page of the users nor the third
+            // page of the groups, and the count of the total would say something else
+            // than the list holds.
+            var everyUser = await userGroupRepository.ListUsersAsync(request.TenantId, cancellationToken);
+            var everyGroup = await userGroupRepository.ListGroupsAsync(request.TenantId, cancellationToken);
 
-            foreach (var user in users)
-            {
-                var roles = await userGroupRepository.ListUserRolesAsync(request.TenantId, user.UserId, cancellationToken);
-
-                items.Add(new AdminSubjectView(
+            var subjects = everyUser
+                .Select(user => new AdminSubjectView(
                     user.UserId,
                     AdminSubjectKind.User,
                     user.DisplayName,
-                    roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
                     [],
-                    user.IsActive));
-            }
-        }
-
-        if (request.Kind is null or AdminSubjectKind.Group)
-        {
-            var groups = await userGroupRepository.ListGroupsPageAsync(request.TenantId, page, cancellationToken);
-
-            foreach (var group in groups)
-            {
-                var members = await userGroupRepository.ListGroupMembersAsync(request.TenantId, group.GroupId, cancellationToken);
-
-                items.Add(new AdminSubjectView(
-                    group.GroupId,
-                    AdminSubjectKind.Group,
-                    group.Name,
                     [],
-                    members.OrderBy(member => member, StringComparer.Ordinal).ToArray(),
-                    true));
-            }
+                    user.IsActive))
+                .Concat(everyGroup
+                    .Select(group => new AdminSubjectView(
+                        group.GroupId,
+                        AdminSubjectKind.Group,
+                        group.Name,
+                        [],
+                        [],
+                        null)))
+                .OrderBy(subject => subject.Kind)
+                .ThenBy(subject => subject.DisplayName, StringComparer.Ordinal)
+                .ToArray();
+
+            var window = subjects.Skip(page.Offset).Take(page.PageSize).ToArray();
+
+            return new ListAdminSubjectsResponse(
+                await WithTheRolesAndTheMembersAsync(request.TenantId, window, cancellationToken),
+                page.PageNumber,
+                page.PageSize,
+                subjects.Length);
         }
 
-        // The count is the count of the records that were asked for: a caller that asks
-        // for the users only is told about the users, and a caller that asks for both is
-        // told about both.
-        var total = 0;
-
-        if (request.Kind is null or AdminSubjectKind.User)
+        if (request.Kind == AdminSubjectKind.User)
         {
-            total += await userGroupRepository.CountUsersAsync(request.TenantId, cancellationToken);
+            var users = await userGroupRepository.ListUsersPageAsync(request.TenantId, page, cancellationToken);
+
+            var window = users
+                .Select(user => new AdminSubjectView(
+                    user.UserId,
+                    AdminSubjectKind.User,
+                    user.DisplayName,
+                    [],
+                    [],
+                    user.IsActive))
+                .ToArray();
+
+            return new ListAdminSubjectsResponse(
+                await WithTheRolesAndTheMembersAsync(request.TenantId, window, cancellationToken),
+                page.PageNumber,
+                page.PageSize,
+                await userGroupRepository.CountUsersAsync(request.TenantId, cancellationToken));
         }
 
-        if (request.Kind is null or AdminSubjectKind.Group)
-        {
-            total += await userGroupRepository.CountGroupsAsync(request.TenantId, cancellationToken);
-        }
+        var groups = await userGroupRepository.ListGroupsPageAsync(request.TenantId, page, cancellationToken);
 
-        return new ListAdminSubjectsResponse(items, page.PageNumber, page.PageSize, total);
+        var pageOfGroups = groups
+            .Select(group => new AdminSubjectView(
+                group.GroupId,
+                AdminSubjectKind.Group,
+                group.Name,
+                [],
+                [],
+                null))
+            .ToArray();
+
+        return new ListAdminSubjectsResponse(
+            await WithTheRolesAndTheMembersAsync(request.TenantId, pageOfGroups, cancellationToken),
+            page.PageNumber,
+            page.PageSize,
+            await userGroupRepository.CountGroupsAsync(request.TenantId, cancellationToken));
+    }
+
+    /// <summary>
+    /// The roles of the users and the members of the groups of the page, in two reads
+    /// and not in one read per record of the page.
+    /// </summary>
+    private async Task<IReadOnlyList<AdminSubjectView>> WithTheRolesAndTheMembersAsync(
+        string tenantId,
+        IReadOnlyList<AdminSubjectView> subjects,
+        CancellationToken cancellationToken)
+    {
+        var userIds = subjects
+            .Where(subject => subject.Kind == AdminSubjectKind.User)
+            .Select(subject => subject.Id)
+            .ToArray();
+
+        var groupIds = subjects
+            .Where(subject => subject.Kind == AdminSubjectKind.Group)
+            .Select(subject => subject.Id)
+            .ToArray();
+
+        var roles = userIds.Length == 0
+            ? []
+            : await userGroupRepository.ListUserRolesAsync(tenantId, userIds, cancellationToken);
+
+        var members = groupIds.Length == 0
+            ? []
+            : await userGroupRepository.ListGroupMembersAsync(tenantId, groupIds, cancellationToken);
+
+        return subjects
+            .Select(subject => subject.Kind == AdminSubjectKind.User
+                ? subject with
+                {
+                    Roles = roles
+                        .Where(role => role.UserId == subject.Id)
+                        .Select(role => role.RoleId)
+                        .OrderBy(role => role, StringComparer.Ordinal)
+                        .ToArray(),
+                }
+                : subject with
+                {
+                    Members = members
+                        .Where(member => member.GroupId == subject.Id)
+                        .Select(member => member.UserId)
+                        .OrderBy(member => member, StringComparer.Ordinal)
+                        .ToArray(),
+                })
+            .ToArray();
     }
 }
 
@@ -215,7 +304,7 @@ public sealed class CreateAdminSubjectHandler(
 
         if (request.Kind == AdminSubjectKind.Group)
         {
-            var groupId = Guid.NewGuid().ToString("N");
+            var groupId = AdminSubjectId.GroupPrefix + Guid.NewGuid().ToString("N");
             var group = Group.Create(groupId, request.TenantId, request.DisplayName);
 
             await userGroupRepository.SaveGroupAsync(group, cancellationToken);
@@ -234,10 +323,10 @@ public sealed class CreateAdminSubjectHandler(
                 request.DisplayName,
                 [],
                 members.OrderBy(member => member, StringComparer.Ordinal).ToArray(),
-                true));
+                null));
         }
 
-        var userId = Guid.NewGuid().ToString("N");
+        var userId = AdminSubjectId.UserPrefix + Guid.NewGuid().ToString("N");
         var user = User.Create(
             userId,
             externalSubjectId: string.Empty,
@@ -309,37 +398,80 @@ public sealed class GetAdminSubjectHandler(IUserGroupRepository userGroupReposit
         GetAdminSubjectRequest request,
         CancellationToken cancellationToken)
     {
-        var user = await userGroupRepository.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken);
+        var subject = await AdminSubjects.ReadAsync(
+            userGroupRepository,
+            request.TenantId,
+            request.SubjectId,
+            cancellationToken);
+
+        return new GetAdminSubjectResponse(subject);
+    }
+}
+
+/// <summary>
+/// Reads a record of the administration, whatever kind it is.
+/// </summary>
+/// <remarks>
+/// The id of a record carries its kind, so the two namespaces are apart by construction
+/// and a record of one kind never hides a record of the other. An id that carries no
+/// prefix is the id of a user the identity provider synced, and a group is never
+/// addressed by such an id.
+/// </remarks>
+internal static class AdminSubjects
+{
+    /// <summary>
+    /// The record the id names, and the kind it is.
+    /// </summary>
+    public static async Task<AdminSubjectView> ReadAsync(
+        IUserGroupRepository repository,
+        string tenantId,
+        string subjectId,
+        CancellationToken cancellationToken)
+    {
+        if (subjectId.StartsWith(AdminSubjectId.GroupPrefix, StringComparison.Ordinal))
+        {
+            return await ReadGroupAsync(repository, tenantId, subjectId, cancellationToken);
+        }
+
+        var user = await repository.GetUserAsync(tenantId, subjectId, cancellationToken);
 
         if (user is not null)
         {
-            var roles = await userGroupRepository.ListUserRolesAsync(request.TenantId, request.SubjectId, cancellationToken);
+            var roles = await repository.ListUserRolesAsync(tenantId, subjectId, cancellationToken);
 
-            return new GetAdminSubjectResponse(new AdminSubjectView(
+            return new AdminSubjectView(
                 user.UserId,
                 AdminSubjectKind.User,
                 user.DisplayName,
                 roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
                 [],
-                user.IsActive));
+                user.IsActive);
         }
 
-        var group = await userGroupRepository.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken);
+        return await ReadGroupAsync(repository, tenantId, subjectId, cancellationToken);
+    }
 
-        if (group is null)
-        {
-            throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
-        }
+    /// <summary>
+    /// The group the id names, with its members.
+    /// </summary>
+    public static async Task<AdminSubjectView> ReadGroupAsync(
+        IUserGroupRepository repository,
+        string tenantId,
+        string groupId,
+        CancellationToken cancellationToken)
+    {
+        var group = await repository.GetGroupAsync(tenantId, groupId, cancellationToken)
+            ?? throw new KeyNotFoundException($"The subject '{groupId}' does not exist.");
 
-        var members = await userGroupRepository.ListGroupMembersAsync(request.TenantId, group.GroupId, cancellationToken);
+        var members = await repository.ListGroupMembersAsync(tenantId, groupId, cancellationToken);
 
-        return new GetAdminSubjectResponse(new AdminSubjectView(
+        return new AdminSubjectView(
             group.GroupId,
             AdminSubjectKind.Group,
             group.Name,
             [],
             members.OrderBy(member => member, StringComparer.Ordinal).ToArray(),
-            true));
+            null);
     }
 }
 
@@ -411,10 +543,25 @@ public sealed class UpdateAdminSubjectHandler(
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        var user = await userGroupRepository.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken);
+        var subject = await AdminSubjects.ReadAsync(
+            userGroupRepository,
+            request.TenantId,
+            request.SubjectId,
+            cancellationToken);
 
-        if (user is not null)
+        if (subject.Kind == AdminSubjectKind.User)
         {
+            if (request.Members is not null)
+            {
+                // A user holds no members of its own: the members are the ones of a
+                // group. The write is refused, and the record of the refusal says why —
+                // a record that says a change that did not happen is a record that lies.
+                throw new ValidationException(
+                [
+                    new ValidationFailure(nameof(request.Members), "A user holds no members of its own."),
+                ]);
+            }
+
             if (request.Roles is not null)
             {
                 await userGroupRepository.ReplaceUserRolesAsync(
@@ -434,19 +581,29 @@ public sealed class UpdateAdminSubjectHandler(
                     cancellationToken);
             }
 
-            var roles = await userGroupRepository.ListUserRolesAsync(request.TenantId, request.SubjectId, cancellationToken);
-
-            return new UpdateAdminSubjectResponse(new AdminSubjectView(
+            var roles = await userGroupRepository.ListUserRolesAsync(
+                request.TenantId,
                 request.SubjectId,
-                AdminSubjectKind.User,
-                user.DisplayName,
-                roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
-                [],
-                request.Enabled ?? user.IsActive));
+                cancellationToken);
+
+            return new UpdateAdminSubjectResponse(subject with
+            {
+                Roles = roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+                Enabled = request.Enabled ?? subject.Enabled,
+            });
         }
 
-        var group = await userGroupRepository.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
-            ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
+        if (request.Roles is not null || request.Enabled is not null)
+        {
+            // A group holds no roles of its own and it is never disabled: it is removed
+            // instead. The write is refused, and the record of the refusal says why.
+            throw new ValidationException(
+            [
+                new ValidationFailure(
+                    request.Roles is not null ? nameof(request.Roles) : nameof(request.Enabled),
+                    "A group holds no roles of its own and it is never disabled."),
+            ]);
+        }
 
         if (request.Members is not null)
         {
@@ -458,15 +615,15 @@ public sealed class UpdateAdminSubjectHandler(
                 cancellationToken);
         }
 
-        var members = await userGroupRepository.ListGroupMembersAsync(request.TenantId, request.SubjectId, cancellationToken);
+        var members = await userGroupRepository.ListGroupMembersAsync(
+            request.TenantId,
+            request.SubjectId,
+            cancellationToken);
 
-        return new UpdateAdminSubjectResponse(new AdminSubjectView(
-            group.GroupId,
-            AdminSubjectKind.Group,
-            group.Name,
-            [],
-            members.OrderBy(member => member, StringComparer.Ordinal).ToArray(),
-            true));
+        return new UpdateAdminSubjectResponse(subject with
+        {
+            Members = members.OrderBy(member => member, StringComparer.Ordinal).ToArray(),
+        });
     }
 }
 
@@ -524,19 +681,27 @@ public sealed class DeleteAdminSubjectHandler(IUserGroupRepository userGroupRepo
         DeleteAdminSubjectRequest request,
         CancellationToken cancellationToken)
     {
-        var user = await userGroupRepository.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken);
+        var subject = await AdminSubjects.ReadAsync(
+            userGroupRepository,
+            request.TenantId,
+            request.SubjectId,
+            cancellationToken);
 
-        if (user is not null)
+        if (subject.Kind == AdminSubjectKind.User)
         {
-            await userGroupRepository.SetUserEnabledAsync(request.TenantId, request.SubjectId, false, cancellationToken);
+            await userGroupRepository.SetUserEnabledAsync(
+                request.TenantId,
+                request.SubjectId,
+                false,
+                cancellationToken);
 
             return new DeleteAdminSubjectResponse(request.SubjectId, true);
         }
 
-        var group = await userGroupRepository.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
-            ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
-
-        await userGroupRepository.RemoveGroupAsync(request.TenantId, group.GroupId, cancellationToken);
+        await userGroupRepository.RemoveGroupAsync(
+            request.TenantId,
+            request.SubjectId,
+            cancellationToken);
 
         return new DeleteAdminSubjectResponse(request.SubjectId, false);
     }

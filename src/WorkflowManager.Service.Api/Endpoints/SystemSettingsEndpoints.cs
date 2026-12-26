@@ -90,4 +90,4 @@ public sealed record AdminSettingsDto(
     [property: JsonPropertyName("retention_quarantine_days")] int RetentionQuarantineDays,
     [property: JsonPropertyName("default_time_zone")] string DefaultTimeZone,
     [property: JsonPropertyName("updated_by")] string UpdatedBy,
-    [property: JsonPropertyName("updated_at_utc")] DateTimeOffset UpdatedAtUtc);
+    [property: JsonPropertyName("updated_at_utc")] DateTimeOffset? UpdatedAtUtc);

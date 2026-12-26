@@ -22,7 +22,7 @@ public sealed record AdminSubjectDto(
     [property: JsonPropertyName("display_name")] string DisplayName,
     [property: JsonPropertyName("roles")] IReadOnlyList<string> Roles,
     [property: JsonPropertyName("members")] IReadOnlyList<string> Members,
-    [property: JsonPropertyName("enabled")] bool Enabled);
+    [property: JsonPropertyName("enabled")] bool? Enabled);
 
 /// <summary>One page of the users and the groups of the tenant.</summary>
 public sealed record AdminSubjectPageDto(

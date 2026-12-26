@@ -96,4 +96,28 @@ public class AuthorizationTests
 
         Assert.Equal(domain, contract);
     }
+
+    /// <summary>
+    /// The names of the roles are defined twice — once in the domain and once in the
+    /// contract of the clients — for the same reason the permission keys are: the contract
+    /// may not reference the domain. A role that was renamed in one of them and not in the
+    /// other would open the wrong door.
+    /// </summary>
+    [Fact]
+    public void The_names_of_the_roles_of_the_domain_and_of_the_contract_agree()
+    {
+        var domain = new[]
+        {
+            Core.Security.RoleName.Administrator,
+            Core.Security.RoleName.PlatformOperator,
+        };
+
+        var contract = new[]
+        {
+            Client.Contracts.Security.Roles.Administrator,
+            Client.Contracts.Security.Roles.PlatformOperator,
+        };
+
+        Assert.Equal(domain, contract);
+    }
 }

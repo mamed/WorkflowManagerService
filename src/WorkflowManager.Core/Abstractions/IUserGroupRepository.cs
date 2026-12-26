@@ -55,6 +55,29 @@ public interface IUserGroupRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// Every user of the tenant, for the administration that lists the users and the
+    /// groups in one list.
+    /// </summary>
+    Task<IReadOnlyList<User>> ListUsersAsync(string tenantId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The roles of several users of one tenant, in one read. A role granted in another
+    /// tenant says nothing about this one.
+    /// </summary>
+    Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
+        string tenantId,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The members of several groups of one tenant, in one read.
+    /// </summary>
+    Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
+        string tenantId,
+        IReadOnlyCollection<string> groupIds,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// One page of the users of the tenant, for the administration that lists them.
     /// </summary>
     Task<IReadOnlyList<User>> ListUsersPageAsync(
