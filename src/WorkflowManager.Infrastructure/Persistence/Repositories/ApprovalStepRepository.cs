@@ -54,6 +54,37 @@ public sealed class ApprovalStepRepository(WorkflowManagerDbContext context) : I
     {
         ArgumentNullException.ThrowIfNull(page);
 
+        var waiting = await WaitingForAsync(approverUserId, tenantId, includeRestricted, cancellationToken);
+
+        return waiting
+            .Skip(page.Offset)
+            .Take(page.PageSize)
+            .ToArray();
+    }
+
+    public async Task<int> CountPendingForApproverAsync(
+        string approverUserId,
+        string tenantId,
+        bool includeRestricted,
+        CancellationToken cancellationToken) =>
+        (await WaitingForAsync(approverUserId, tenantId, includeRestricted, cancellationToken)).Count;
+
+    /// <summary>
+    /// The stages that wait for the officer: the rows that were not decided yet, of the
+    /// stages that are still open.
+    /// </summary>
+    /// <remarks>
+    /// A stage that is **closed** waits for nobody, and the rule of a closed stage is the
+    /// rule of the domain (<see cref="ApprovalStages"/>) — the store reads it and does
+    /// not write it again. The list and the count read **one** set: a total that
+    /// disagrees with the items of the page is a total that lies.
+    /// </remarks>
+    private async Task<IReadOnlyList<ApprovalStep>> WaitingForAsync(
+        string approverUserId,
+        string tenantId,
+        bool includeRestricted,
+        CancellationToken cancellationToken)
+    {
         var candidates = await Visible(pending(approverUserId, tenantId), includeRestricted)
             .OrderBy(step => step.StageNo)
             .ThenBy(step => step.CreatedAtUtc)
@@ -65,8 +96,8 @@ public sealed class ApprovalStepRepository(WorkflowManagerDbContext context) : I
             return [];
         }
 
-        // The rows of the stages of the candidates: a stage that is **closed** waits for
-        // nobody, and the rule of a closed stage is the rule of the domain.
+        // The rows of the stages of the candidates: a stage that is closed waits for
+        // nobody, and the rule of the closed stage is the rule of the domain.
         var taskIds = candidates.Select(step => step.TaskId).Distinct().ToArray();
 
         var rows = await context.ApprovalSteps
@@ -81,24 +112,11 @@ public sealed class ApprovalStepRepository(WorkflowManagerDbContext context) : I
             .Select(group => (group.Key.TaskId, group.Key.StageNo))
             .ToHashSet();
 
-        var waiting = candidates
+        return candidates
             .Where(step => !closed.Contains((step.TaskId, step.StageNo)))
-            .ToArray();
-
-        return waiting
-            .Skip(page.Offset)
-            .Take(page.PageSize)
             .Select(step => step.ToDomain())
             .ToArray();
     }
-
-    public async Task<int> CountPendingForApproverAsync(
-        string approverUserId,
-        string tenantId,
-        bool includeRestricted,
-        CancellationToken cancellationToken) =>
-        await Visible(pending(approverUserId, tenantId), includeRestricted)
-            .CountAsync(cancellationToken);
 
     public async Task AddAsync(ApprovalStep step, CancellationToken cancellationToken)
     {

@@ -102,12 +102,12 @@ public sealed class ClaimTaskHandler(
         {
             if (request.FromTeamQueue && !task.IsTeamTask)
             {
-                throw new TaskNotInQueueException("The task does not belong to a team.");
+                throw new TaskNotInQueueException("The task is not in the queue of the team.");
             }
 
             if (!request.FromTeamQueue && task.IsTeamTask)
             {
-                throw new TaskNotInQueueException("The task belongs to a team.");
+                throw new TaskNotInQueueException("The task is not in the queue of the officer.");
             }
         }
 
@@ -122,7 +122,7 @@ public sealed class ClaimTaskHandler(
 
             if (task.AssigneeGroupId is not { } team || !memberships.Contains(team))
             {
-                throw new TaskNotInQueueException("The task does not belong to a team of the caller.");
+                throw new TaskNotInQueueException("The task is not in the queue of the teams of the caller.");
             }
         }
 

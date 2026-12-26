@@ -248,6 +248,55 @@ public class TaskRaisingTests
     }
 
     [Fact]
+    public async Task The_step_that_raises_the_approval_finds_the_task_of_the_instance()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var definition = AddDefinition(host);
+        var started = await StartAsync(host, definition);
+
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["task.title"] = "Read the item and answer it",
+                    ["task.assignee_user_id"] = "user-2",
+                },
+            },
+            CancellationToken.None);
+
+        var task = Assert.Single(host.Tasks.Tasks.Values);
+
+        // The context of the step names no task: the identity of the task is minted by
+        // the platform, and the caller cannot name it. The stage is found through the
+        // tasks of the instance.
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["approval.mode"] = "quorum",
+                    ["approval.approver_user_ids"] = "user-1",
+                },
+            },
+            CancellationToken.None);
+
+        var stage = Assert.Single(host.ApprovalSteps.Steps.Values);
+
+        Assert.Equal(task.Id, stage.TaskId);
+    }
+
+    [Fact]
     public async Task A_stage_that_does_not_move_raises_no_work_again()
     {
         using var host = new TestHost();

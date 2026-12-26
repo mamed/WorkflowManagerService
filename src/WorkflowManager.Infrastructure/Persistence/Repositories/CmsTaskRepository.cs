@@ -101,6 +101,21 @@ public sealed class CmsTaskRepository(WorkflowManagerDbContext context) : ICmsTa
             total);
     }
 
+    public async Task<IReadOnlyList<CmsTask>> ListForInstanceAsync(
+        Guid instanceId,
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.CmsTasks
+            .AsNoTracking()
+            .Where(task => task.WorkflowInstanceId == instanceId && task.TenantId == tenantId)
+            .OrderByDescending(task => task.CreatedAtUtc)
+            .ThenByDescending(task => task.Id)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
     public async Task<IReadOnlyList<CmsTask>> ListBreachedAsync(
         DateTimeOffset now,
         int batchSize,

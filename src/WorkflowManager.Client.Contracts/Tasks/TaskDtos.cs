@@ -3,6 +3,65 @@ using System.Text.Json.Serialization;
 namespace WorkflowManager.Client.Contracts.Tasks;
 
 /// <summary>
+/// The vocabulary of the tasks, as the contract of the CMS carries it.
+/// </summary>
+/// <remarks>
+/// The values are the ones of the frozen contract, and the domain defines them a second
+/// time: the two catalogues are pinned to each other by a test, and a value that was
+/// added to one of them and not to the other is a value a client cannot read.
+/// </remarks>
+public static class TaskVocabularies
+{
+    /// <summary>The task is nobody's, and any officer of the queue may take it.</summary>
+    public const string StatusOpen = "open";
+
+    /// <summary>An officer holds the task and has not started working on it yet.</summary>
+    public const string StatusClaimed = "claimed";
+
+    /// <summary>An officer holds the task and is working on it.</summary>
+    public const string StatusInProgress = "in_progress";
+
+    /// <summary>The task is done.</summary>
+    public const string StatusCompleted = "completed";
+
+    /// <summary>The task will not be done.</summary>
+    public const string StatusCancelled = "cancelled";
+
+    /// <summary>The deadline is far enough away.</summary>
+    public const string SlaOnTrack = "on_track";
+
+    /// <summary>The deadline is close: the task is late before it is late.</summary>
+    public const string SlaAtRisk = "at_risk";
+
+    /// <summary>The deadline has passed.</summary>
+    public const string SlaBreached = "breached";
+
+    /// <summary>One officer decides the stage, and the next stage opens after it.</summary>
+    public const string ModeSequential = "sequential";
+
+    /// <summary>Several officers decide the stage at the same time.</summary>
+    public const string ModeParallel = "parallel";
+
+    /// <summary>Several officers decide the stage, and the required count has to approve.</summary>
+    public const string ModeQuorum = "quorum";
+
+    /// <summary>One officer decides the stage, and it applies only to a task of a level above the default.</summary>
+    public const string ModeConditional = "conditional";
+
+    /// <summary>The stage was not decided yet.</summary>
+    public const string DecisionPending = "pending";
+
+    /// <summary>The stage was approved.</summary>
+    public const string DecisionApproved = "approved";
+
+    /// <summary>The stage was refused.</summary>
+    public const string DecisionRejected = "rejected";
+
+    /// <summary>The stage was sent back to the officer who holds the task.</summary>
+    public const string DecisionReturned = "returned";
+}
+
+/// <summary>
 /// A task of an officer, as the boundary of the CMS reads it.
 /// </summary>
 /// <remarks>

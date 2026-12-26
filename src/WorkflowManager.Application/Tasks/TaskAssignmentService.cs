@@ -35,6 +35,21 @@ public sealed class TaskAssignmentService(ICmsTaskRepository tasks)
     {
         ArgumentNullException.ThrowIfNull(assignment);
 
+        if (string.IsNullOrWhiteSpace(assignment.Title))
+        {
+            throw new ArgumentException("A task needs a title.", nameof(assignment));
+        }
+
+        if (string.IsNullOrWhiteSpace(assignment.AssigneeUserId)
+            && string.IsNullOrWhiteSpace(assignment.AssigneeGroupId))
+        {
+            // A task of nobody is a task in the queue of the officer, and the work of the
+            // officer is raised for an officer or for a team.
+            throw new ArgumentException(
+                "A task is raised for an officer or for a team.",
+                nameof(assignment));
+        }
+
         var task = CmsTask.Create(
             assignment.TenantId,
             assignment.Title,

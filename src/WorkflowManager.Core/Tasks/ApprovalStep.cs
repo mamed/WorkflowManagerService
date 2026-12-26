@@ -242,8 +242,11 @@ public sealed class ApprovalStep
                 nameof(decision));
         }
 
-        if (Decision != ApprovalDecision.Pending)
+        if (Decision is ApprovalDecision.Approved or ApprovalDecision.Rejected)
         {
+            // The stage was decided: a second decision would rewrite the record of the
+            // first one. A stage that was **returned** is not closed — the step went
+            // back to the officer — and it may be decided again.
             throw new ApprovalStageClosedException("The stage was decided already.");
         }
 
@@ -267,8 +270,14 @@ public sealed class ApprovalStep
         UpdatedAtUtc = now;
     }
 
-    /// <summary>Whether the stage was decided already.</summary>
-    public bool IsDecided => Decision != ApprovalDecision.Pending;
+    /// <summary>
+    /// Whether the stage was decided already.
+    /// </summary>
+    /// <remarks>
+    /// A stage that was **returned** was not decided: the step went back to the officer
+    /// who holds the task, and the stage waits for the decision again.
+    /// </remarks>
+    public bool IsDecided => Decision is ApprovalDecision.Approved or ApprovalDecision.Rejected;
 
     /// <summary>The aggregate learns the token of the row it was written with.</summary>
     public void AcceptRowVersion(int rowVersion) => RowVersion = rowVersion;

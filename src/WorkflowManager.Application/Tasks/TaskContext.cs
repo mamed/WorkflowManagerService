@@ -101,17 +101,16 @@ public static class TaskContext
     /// <summary>
     /// The stage the context asks for, and nothing when the context does not ask for one.
     /// </summary>
+    /// <remarks>
+    /// The stage is the mode, the count of the approvals and the officers it waits for.
+    /// The task the stage belongs to is **not** part of it: the identity of a task is
+    /// minted by the platform, and the stage finds its task through the context or
+    /// through the tasks of the instance.
+    /// </remarks>
     public static ApprovalStageAssignment? StageOf(
         IReadOnlyDictionary<string, string?> context)
     {
         ArgumentNullException.ThrowIfNull(context);
-
-        var taskId = ApprovalTaskIdOf(context);
-
-        if (taskId is null)
-        {
-            return null;
-        }
 
         var approvers = (Value(context, ApprovalApproversKey) ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

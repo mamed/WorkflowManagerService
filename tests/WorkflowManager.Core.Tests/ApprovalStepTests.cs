@@ -177,7 +177,28 @@ public class ApprovalStepTests
     }
 
     [Fact]
-    public void A_return_closes_the_stage_and_does_not_refuse_it()
+    public void A_returned_stage_is_not_closed_and_may_be_decided_again()
+    {
+        var step = Given(stageNo: 1, mode: ApprovalMode.Sequential, approver: "user-1");
+
+        step.Decide("user-1", ApprovalDecision.Returned, "not yet", Now);
+
+        var rows = ApprovalStages.RowsOfStage([step], 1);
+
+        // A return sends the step back to the officer: the stage waits for the decision
+        // again, and the stage after it does not open.
+        Assert.True(ApprovalStages.IsReturned(rows));
+        Assert.False(ApprovalStages.IsClosed(rows));
+        Assert.False(ApprovalStages.IsSatisfied(rows));
+
+        // The stage may be decided again: the step went back to the officer.
+        step.Decide("user-1", ApprovalDecision.Approved, null, Now.AddMinutes(1));
+
+        Assert.True(ApprovalStages.IsSatisfied(ApprovalStages.RowsOfStage([step], 1)));
+    }
+
+    [Fact]
+    public void A_return_does_not_refuse_the_stage()
     {
         var step = Given(stageNo: 1, mode: ApprovalMode.Conditional, approver: "user-1");
 
@@ -185,9 +206,11 @@ public class ApprovalStepTests
 
         var rows = ApprovalStages.RowsOfStage([step], 1);
 
+        // A return sends the step back to the officer: it is not a refusal, and the
+        // stage is not closed — it waits for the decision again.
         Assert.True(ApprovalStages.IsReturned(rows));
         Assert.False(ApprovalStages.IsRefused(rows));
-        Assert.True(ApprovalStages.IsClosed(rows));
+        Assert.False(ApprovalStages.IsClosed(rows));
     }
 
     private static ApprovalStep Given(

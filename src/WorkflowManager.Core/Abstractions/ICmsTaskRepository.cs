@@ -55,6 +55,19 @@ public interface ICmsTaskRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The tasks of an instance of a workflow, the newest first.
+    /// </summary>
+    /// <remarks>
+    /// A step that raises the approval of a task finds the task it is about through the
+    /// context, and — when the context names none — through the tasks of the instance:
+    /// the identity of a task is minted by the platform, and the caller cannot name it.
+    /// </remarks>
+    Task<IReadOnlyList<CmsTask>> ListForInstanceAsync(
+        Guid instanceId,
+        string tenantId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// The tasks of a tenant whose deadline has passed, in a batch.
     /// </summary>
     /// <remarks>

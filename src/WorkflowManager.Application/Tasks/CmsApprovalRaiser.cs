@@ -40,9 +40,8 @@ public sealed class CmsApprovalRaiser(
         }
 
         var stage = TaskContext.StageOf(context);
-        var taskId = TaskContext.ApprovalTaskIdOf(context);
 
-        if (stage is null || taskId is null)
+        if (stage is null)
         {
             return new RaisedWork(
             [
@@ -51,13 +50,20 @@ public sealed class CmsApprovalRaiser(
                     new Dictionary<string, string>(StringComparer.Ordinal)
                     {
                         ["step_key"] = stepKey,
-                        ["reason"] = "the context of the step names no task",
+                        ["reason"] = "the context of the step names no stage",
                     }),
             ],
             new Dictionary<string, string?>(StringComparer.Ordinal));
         }
 
-        var task = await tasks.FindAsync(taskId.Value, instance.TenantId, cancellationToken);
+        // The task of the stage is the one the context names, and it is the task of the
+        // instance when the context names none: the identity of a task is minted by the
+        // platform, and the caller cannot name it.
+        var taskId = TaskContext.ApprovalTaskIdOf(context);
+
+        var task = taskId is null
+            ? (await tasks.ListForInstanceAsync(instance.Id, instance.TenantId, cancellationToken)).FirstOrDefault()
+            : await tasks.FindAsync(taskId.Value, instance.TenantId, cancellationToken);
 
         if (task is null)
         {
@@ -92,12 +98,33 @@ public sealed class CmsApprovalRaiser(
             new Dictionary<string, string?>(StringComparer.Ordinal));
         }
 
-        var raised = await stages.RaiseAsync(
-            task,
-            stage,
-            instance.InitiatedByUserId,
-            clock.UtcNow,
-            cancellationToken);
+        IReadOnlyList<ApprovalStep> raised;
+
+        try
+        {
+            raised = await stages.RaiseAsync(
+                task,
+                stage,
+                instance.InitiatedByUserId,
+                clock.UtcNow,
+                cancellationToken);
+        }
+        catch (ArgumentException refused)
+        {
+            // The stage is refused by its own rule: the trail says why, and the work of
+            // the step is not raised.
+            return new RaisedWork(
+            [
+                new AuditRecord(
+                    "approval.not_raised",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["step_key"] = stepKey,
+                        ["reason"] = refused.Message,
+                    }),
+            ],
+            new Dictionary<string, string?>(StringComparer.Ordinal));
+        }
 
         return new RaisedWork(
         [

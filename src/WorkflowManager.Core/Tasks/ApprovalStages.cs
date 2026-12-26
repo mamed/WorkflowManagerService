@@ -50,9 +50,16 @@ public static class ApprovalStages
         return null;
     }
 
-    /// <summary>Whether the stage is closed: satisfied, refused or returned.</summary>
+    /// <summary>
+    /// Whether the stage is closed: satisfied or refused.
+    /// </summary>
+    /// <remarks>
+    /// A stage that was **returned** is not closed: a return sends the step back to the
+    /// officer who holds the task, and the stage waits for the decision again. The stage
+    /// after it does not open, and the task is not completed.
+    /// </remarks>
     public static bool IsClosed(IReadOnlyList<ApprovalStep> rows) =>
-        IsSatisfied(rows) || IsRefused(rows) || IsReturned(rows);
+        IsSatisfied(rows) || IsRefused(rows);
 
     /// <summary>
     /// The mode of a stage: the mode its rows carry.
