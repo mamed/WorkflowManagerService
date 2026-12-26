@@ -20,13 +20,28 @@ public sealed class Group
     public string? ParentGroupId { get; private set; }
 
     /// <summary>
+    /// What the group is for, in the words of the administration.
+    /// </summary>
+    /// <remarks>
+    /// The description belongs to the group and not to the route: it says what the group
+    /// is for, and it is written by the administration of the tenant. It is not the text
+    /// of a caller in the trail — the trail names the group and not what it says.
+    /// </remarks>
+    public string Description { get; private set; } = string.Empty;
+
+    /// <summary>
     /// The version of the record. It grows with every change of the record, and it is
     /// the token a caller sends back in <c>If-Match</c>: a write that carries a version
     /// that is not the one of the row changes no row.
     /// </summary>
     public int Version { get; private set; } = RecordVersion.Initial;
 
-    public static Group Create(string groupId, string tenantId, string name, string? parentGroupId = null)
+    public static Group Create(
+        string groupId,
+        string tenantId,
+        string name,
+        string? parentGroupId = null,
+        string? description = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(groupId);
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
@@ -38,6 +53,7 @@ public sealed class Group
             TenantId = tenantId.Trim(),
             Name = name.Trim(),
             ParentGroupId = parentGroupId?.Trim(),
+            Description = description?.Trim() ?? string.Empty,
             Version = RecordVersion.Initial,
         };
     }
@@ -49,13 +65,15 @@ public sealed class Group
         string tenantId,
         string name,
         string? parentGroupId,
-        int version) =>
+        int version,
+        string? description = null) =>
         new()
         {
             GroupId = groupId,
             TenantId = tenantId,
             Name = name,
             ParentGroupId = parentGroupId,
+            Description = description?.Trim() ?? string.Empty,
             Version = version,
         };
 }

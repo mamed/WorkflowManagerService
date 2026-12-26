@@ -1,5 +1,6 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Directory;
 using WorkflowManager.Core.Preconditions;
 using WorkflowManager.Core.Security;
 
@@ -56,7 +57,10 @@ public sealed record ListAdminSubjectsResponse(
     int PageSize,
     int TotalCount);
 
-public sealed class ListAdminSubjectsHandler(IAdminUserGroupRepository repository)
+public sealed class ListAdminSubjectsHandler(
+    IAdminSubjectRepository subjects,
+    IAdminGrantRepository grants,
+    IDirectoryReader directory)
     : IRequestHandler<ListAdminSubjectsRequest, ListAdminSubjectsResponse>
 {
     public async Task<ListAdminSubjectsResponse> HandleAsync(
@@ -65,7 +69,7 @@ public sealed class ListAdminSubjectsHandler(IAdminUserGroupRepository repositor
     {
         var page = new PageRequest(request.PageNumber, request.PageSize);
 
-        var subjects = request.Kind switch
+        var window = request.Kind switch
         {
             SubjectType.User => await UsersAsync(request.TenantId, page, cancellationToken),
             SubjectType.Group => await GroupsAsync(request.TenantId, page, cancellationToken),
@@ -76,13 +80,13 @@ public sealed class ListAdminSubjectsHandler(IAdminUserGroupRepository repositor
         // counted as users, and the groups only as groups.
         var total = request.Kind switch
         {
-            SubjectType.User => await repository.CountUsersAsync(request.TenantId, cancellationToken),
-            SubjectType.Group => await repository.CountGroupsAsync(request.TenantId, cancellationToken),
-            _ => await repository.CountSubjectsAsync(request.TenantId, cancellationToken),
+            SubjectType.User => await subjects.CountUsersAsync(request.TenantId, cancellationToken),
+            SubjectType.Group => await subjects.CountGroupsAsync(request.TenantId, cancellationToken),
+            _ => await subjects.CountSubjectsAsync(request.TenantId, cancellationToken),
         };
 
         return new ListAdminSubjectsResponse(
-            subjects,
+            window,
             page.PageNumber,
             page.PageSize,
             total);
@@ -97,11 +101,18 @@ public sealed class ListAdminSubjectsHandler(IAdminUserGroupRepository repositor
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        var users = await repository.ListUsersPageAsync(tenantId, page, cancellationToken);
+        var users = await subjects.ListUsersPageAsync(tenantId, page, cancellationToken);
 
         var roles = users.Count == 0
             ? []
-            : await repository.ListUserRolesAsync(
+            : await subjects.ListUserRolesAsync(
+                tenantId,
+                users.Select(user => user.UserId).ToArray(),
+                cancellationToken);
+
+        var managed = users.Count == 0
+            ? new Dictionary<string, IReadOnlyList<Guid>>()
+            : await directory.ListManagedOrgUnitsAsync(
                 tenantId,
                 users.Select(user => user.UserId).ToArray(),
                 cancellationToken);
@@ -113,7 +124,8 @@ public sealed class ListAdminSubjectsHandler(IAdminUserGroupRepository repositor
                     .Where(role => role.UserId == user.UserId)
                     .Select(role => role.RoleId)
                     .OrderBy(role => role, StringComparer.Ordinal)
-                    .ToArray()))
+                    .ToArray(),
+                AdminSubjects.UnitsOf(managed, user.UserId)))
             .ToArray();
     }
 
@@ -123,11 +135,11 @@ public sealed class ListAdminSubjectsHandler(IAdminUserGroupRepository repositor
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        var groups = await repository.ListGroupsPageAsync(tenantId, page, cancellationToken);
+        var groups = await subjects.ListGroupsPageAsync(tenantId, page, cancellationToken);
 
         var members = groups.Count == 0
             ? []
-            : await repository.ListGroupMembersAsync(
+            : await grants.ListGroupMembersAsync(
                 tenantId,
                 groups.Select(group => group.GroupId).ToArray(),
                 cancellationToken);
@@ -158,27 +170,31 @@ public sealed class ListAdminSubjectsHandler(IAdminUserGroupRepository repositor
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        var subjects = await repository.ListSubjectsPageAsync(tenantId, page, cancellationToken);
+        var records = await subjects.ListSubjectsPageAsync(tenantId, page, cancellationToken);
 
-        var userIds = subjects
+        var userIds = records
             .Where(subject => subject.Kind == SubjectType.User)
             .Select(subject => subject.Id)
             .ToArray();
 
-        var groupIds = subjects
+        var groupIds = records
             .Where(subject => subject.Kind == SubjectType.Group)
             .Select(subject => subject.Id)
             .ToArray();
 
         var roles = userIds.Length == 0
             ? []
-            : await repository.ListUserRolesAsync(tenantId, userIds, cancellationToken);
+            : await subjects.ListUserRolesAsync(tenantId, userIds, cancellationToken);
 
         var members = groupIds.Length == 0
             ? []
-            : await repository.ListGroupMembersAsync(tenantId, groupIds, cancellationToken);
+            : await grants.ListGroupMembersAsync(tenantId, groupIds, cancellationToken);
 
-        return subjects
+        var managed = userIds.Length == 0
+            ? new Dictionary<string, IReadOnlyList<Guid>>()
+            : await directory.ListManagedOrgUnitsAsync(tenantId, userIds, cancellationToken);
+
+        return records
             .Select<SubjectRecord, AdminSubjectView>(subject => subject switch
             {
                 UserRecord user => AdminSubjectMapper.From(
@@ -187,7 +203,8 @@ public sealed class ListAdminSubjectsHandler(IAdminUserGroupRepository repositor
                         .Where(role => role.UserId == user.Id)
                         .Select(role => role.RoleId)
                         .OrderBy(role => role, StringComparer.Ordinal)
-                        .ToArray()),
+                        .ToArray(),
+                    AdminSubjects.UnitsOf(managed, user.Id)),
                 GroupRecord group => AdminSubjectMapper.From(
                     group,
                     members

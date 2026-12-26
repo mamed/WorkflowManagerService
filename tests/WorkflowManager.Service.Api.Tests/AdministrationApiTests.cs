@@ -356,6 +356,92 @@ public class AdministrationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_item_routes_answer_without_a_kind()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "user", display_name = "Aida Mostafa" }));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+        var id = body.GetProperty("id").GetString();
+
+        // The routes of a record carry no kind: the answer names the kind it read.
+        var read = await client.GetAsync($"/api/v1/users-groups/{id}");
+
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+
+        var readBody = JsonSerializer.Deserialize<JsonElement>(await read.Content.ReadAsStringAsync());
+
+        Assert.Equal("user", readBody.GetProperty("kind").GetString());
+
+        var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/users-groups/{id}")
+        {
+            Content = JsonContent.Create(new { roles = new[] { "Workflow.Admin" } }),
+        };
+
+        request.Headers.Add("If-Match", "\"1\"");
+
+        var changed = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        var removed = await client.DeleteAsync($"/api/v1/users-groups/{id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task A_group_carries_its_description()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new
+            {
+                kind = "group",
+                display_name = "The registry",
+                description = "What the registry is for",
+            }));
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+        var id = body.GetProperty("id").GetString();
+
+        // The description is written with the group and read back with it.
+        Assert.Equal("What the registry is for", body.GetProperty("description").GetString());
+
+        var read = await client.GetAsync($"/api/v1/users-groups/{id}");
+
+        var readBody = JsonSerializer.Deserialize<JsonElement>(await read.Content.ReadAsStringAsync());
+
+        Assert.Equal("What the registry is for", readBody.GetProperty("description").GetString());
+
+        // The change carries the description of the group.
+        var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/users-groups/{id}")
+        {
+            Content = JsonContent.Create(new { description = "What the registry is for now" }),
+        };
+
+        request.Headers.Add("If-Match", "\"1\"");
+
+        var changed = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        var changedBody = JsonSerializer.Deserialize<JsonElement>(await changed.Content.ReadAsStringAsync());
+
+        Assert.Equal("What the registry is for now", changedBody.GetProperty("description").GetString());
+    }
+
+    [PostgresFact]
     public async Task The_settings_of_the_tenant_are_read_and_written()
     {
         using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);

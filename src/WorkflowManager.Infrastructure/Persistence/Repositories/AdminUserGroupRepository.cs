@@ -10,22 +10,31 @@ namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 /// them.
 /// </summary>
 /// <remarks>
-/// The store of the administration is a store of its own: it writes the records of the
-/// administration and reads them one page at a time. The identity of the records is the
-/// identity of the tenant, and the shared part of it lives in
-/// <see cref="IdentityStore"/>.
+/// The store of the administration is the store of the identity with the administration
+/// added to it: the records of the administration are the users and the groups of the
+/// tenant, and the identity of them is implemented once, in
+/// <see cref="UserGroupRepository"/>.
 /// </remarks>
-public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) : IAdminUserGroupRepository
+public sealed class AdminUserGroupRepository
+    : UserGroupRepository,
+        IAdminSubjectRepository,
+        IAdminGrantRepository,
+        IAdminRecordRepository
 {
-    public Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken) =>
-        IdentityStore.GetUserAsync(context, tenantId, userId, cancellationToken);
+    private readonly WorkflowManagerDbContext _context;
+
+    public AdminUserGroupRepository(WorkflowManagerDbContext context)
+        : base(context)
+    {
+        _context = context;
+    }
 
     public async Task<Group?> GetGroupAsync(
         string tenantId,
         string groupId,
         CancellationToken cancellationToken)
     {
-        var entity = await context.Groups
+        var entity = await _context.Groups
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 group => group.TenantId == tenantId && group.GroupId == groupId,
@@ -56,7 +65,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
 
         if (usersInPage > 0)
         {
-            var users = await context.Users
+            var users = await _context.Users
                 .AsNoTracking()
                 .Where(user => user.TenantId == tenantId)
                 .OrderBy(user => user.DisplayName)
@@ -71,7 +80,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
 
         if (groupsInPage > 0)
         {
-            var groups = await context.Groups
+            var groups = await _context.Groups
                 .AsNoTracking()
                 .Where(group => group.TenantId == tenantId)
                 .OrderBy(group => group.Name)
@@ -81,7 +90,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
                 .ToListAsync(cancellationToken);
 
             records.AddRange(groups.Select(group =>
-                new GroupRecord(group.GroupId, group.Name, group.Version)));
+                new GroupRecord(group.GroupId, group.Name, group.Description, group.Version)));
         }
 
         return records;
@@ -98,7 +107,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
     {
         // The page is read from the store: the console of a tenant with many users does
         // not need every one of them to draw the first page.
-        var entities = await context.Users
+        var entities = await _context.Users
             .AsNoTracking()
             .Where(user => user.TenantId == tenantId)
             .OrderBy(user => user.DisplayName)
@@ -111,7 +120,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
     }
 
     public Task<int> CountUsersAsync(string tenantId, CancellationToken cancellationToken) =>
-        context.Users
+        _context.Users
             .AsNoTracking()
             .CountAsync(user => user.TenantId == tenantId, cancellationToken);
 
@@ -122,7 +131,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
     {
         // The page is read from the store: the console of a tenant with many groups does
         // not need every one of them to draw the first page.
-        var entities = await context.Groups
+        var entities = await _context.Groups
             .AsNoTracking()
             .Where(group => group.TenantId == tenantId)
             .OrderBy(group => group.Name)
@@ -135,65 +144,9 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
     }
 
     public Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
-        context.Groups
+        _context.Groups
             .AsNoTracking()
             .CountAsync(group => group.TenantId == tenantId, cancellationToken);
-
-    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
-        string tenantId,
-        string userId,
-        CancellationToken cancellationToken) =>
-        IdentityStore.ListUserRolesAsync(context, tenantId, userId, cancellationToken);
-
-    public async Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
-        string tenantId,
-        IReadOnlyCollection<string> userIds,
-        CancellationToken cancellationToken)
-    {
-        if (userIds.Count == 0)
-        {
-            return [];
-        }
-
-        var entities = await context.UserRoles
-            .AsNoTracking()
-            .Where(role =>
-                role.TenantId == tenantId && userIds.Contains(role.UserId))
-            .ToListAsync(cancellationToken);
-
-        entities.AddRange(context.UserRoles.Local.Where(role =>
-            string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
-            userIds.Contains(role.UserId)));
-
-        return entities
-            .Where(role => context.Entry(role).State != EntityState.Deleted)
-            .DistinctBy(role => (role.TenantId, role.UserId, role.RoleId))
-            .Select(entity => entity.ToDomain())
-            .ToArray();
-    }
-
-    public async Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
-        string tenantId,
-        string groupId,
-        CancellationToken cancellationToken)
-    {
-        var entities = await context.GroupMembers
-            .AsNoTracking()
-            .Where(membership => membership.TenantId == tenantId && membership.GroupId == groupId)
-            .ToListAsync(cancellationToken);
-
-        // The memberships that were written in this unit of work are not in the database
-        // yet, and the answer of the request must show them.
-        entities.AddRange(context.GroupMembers.Local.Where(membership =>
-            string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
-            string.Equals(membership.GroupId, groupId, StringComparison.Ordinal)));
-
-        return entities
-            .Where(membership => context.Entry(membership).State != EntityState.Deleted)
-            .DistinctBy(membership => (membership.TenantId, membership.GroupId, membership.UserId))
-            .Select(entity => entity.ToDomain())
-            .ToArray();
-    }
 
     public async Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
         string tenantId,
@@ -205,42 +158,22 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
             return [];
         }
 
-        var entities = await context.GroupMembers
+        var entities = await _context.GroupMembers
             .AsNoTracking()
             .Where(membership =>
                 membership.TenantId == tenantId && groupIds.Contains(membership.GroupId))
             .ToListAsync(cancellationToken);
 
-        entities.AddRange(context.GroupMembers.Local.Where(membership =>
+        entities.AddRange(_context.GroupMembers.Local.Where(membership =>
             string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
             groupIds.Contains(membership.GroupId)));
 
         return entities
-            .Where(membership => context.Entry(membership).State != EntityState.Deleted)
+            .Where(membership => _context.Entry(membership).State != EntityState.Deleted)
             .DistinctBy(membership => (membership.TenantId, membership.GroupId, membership.UserId))
             .Select(entity => entity.ToDomain())
             .ToArray();
     }
-
-    public Task SaveUserAsync(User user, CancellationToken cancellationToken) =>
-        IdentityStore.SaveUserAsync(context, user, cancellationToken);
-
-    public Task SaveGroupAsync(Group group, CancellationToken cancellationToken) =>
-        IdentityStore.SaveGroupAsync(context, group, cancellationToken);
-
-    public Task ReplaceUserRolesAsync(
-        string tenantId,
-        string userId,
-        IReadOnlyCollection<string> roleIds,
-        DateTimeOffset grantedAtUtc,
-        CancellationToken cancellationToken) =>
-        IdentityStore.ReplaceUserRolesAsync(
-            context,
-            tenantId,
-            userId,
-            roleIds,
-            grantedAtUtc,
-            cancellationToken);
 
     public async Task ReplaceGroupMembersAsync(
         string tenantId,
@@ -253,13 +186,13 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
 
         // Only the memberships of the group of the tenant are read: the ones of another
         // tenant are not the caller's business and stay as they are.
-        var stored = await context.GroupMembers
+        var stored = await _context.GroupMembers
             .Where(membership => membership.TenantId == tenantId && membership.GroupId == groupId)
             .ToListAsync(cancellationToken);
 
         // The rows that were added in this unit of work are not in the database yet: they
         // are part of the list, so they are pruned with it.
-        stored.AddRange(context.GroupMembers.Local
+        stored.AddRange(_context.GroupMembers.Local
             .Where(membership =>
                 string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
                 string.Equals(membership.GroupId, groupId, StringComparison.Ordinal)));
@@ -269,7 +202,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
             if (!wanted.Contains(membership.UserId))
             {
                 // The user was taken out of the group: the membership goes away.
-                context.GroupMembers.Remove(membership);
+                _context.GroupMembers.Remove(membership);
             }
         }
 
@@ -279,7 +212,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
                     string.Equals(membership.UserId, userId, StringComparison.Ordinal) &&
                     string.Equals(membership.GroupId, groupId, StringComparison.Ordinal)))
             {
-                context.GroupMembers.Add(
+                _context.GroupMembers.Add(
                     GroupMember.Create(tenantId, groupId, userId, joinedAtUtc).ToEntity());
             }
         }
@@ -296,7 +229,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
         // The version of the row is in the statement itself: a write that lost the race
         // against another one changes no row, and the caller is told that the record
         // moved on under its hand.
-        var rows = await context.Users
+        var rows = await _context.Users
             .Where(user =>
                 user.TenantId == tenantId
                 && user.UserId == userId
@@ -316,9 +249,10 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
         string groupId,
         int expectedVersion,
         string name,
+        string description,
         CancellationToken cancellationToken)
     {
-        var rows = await context.Groups
+        var rows = await _context.Groups
             .Where(group =>
                 group.TenantId == tenantId
                 && group.GroupId == groupId
@@ -326,6 +260,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(group => group.Name, name)
+                    .SetProperty(group => group.Description, description)
                     .SetProperty(group => group.Version, group => group.Version + 1),
                 cancellationToken);
 
@@ -340,7 +275,7 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
         // A user is disabled and not deleted: the trail of the tenant names the user, and
         // a deleted user would leave a hole in it. The write carries the version of the
         // row in its own statement, so it cannot undo a change that moved the row on.
-        var rows = await context.Users
+        var rows = await _context.Users
             .Where(user => user.TenantId == tenantId && user.UserId == userId)
             .ExecuteUpdateAsync(
                 setters => setters
@@ -362,30 +297,30 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
         // The rules that name the group go with it: a rule that names a group that is
         // not there any more never fires, and the administration would believe in it for
         // ever.
-        var rules = await context.Aces
+        var rules = await _context.Aces
             .Where(ace =>
                 ace.SubjectType == SubjectType.Group.ToString()
                 && ace.SubjectId == groupId
-                && context.Acls.Any(acl => acl.Id == ace.AclId && acl.TenantId == tenantId))
+                && _context.Acls.Any(acl => acl.Id == ace.AclId && acl.TenantId == tenantId))
             .ToListAsync(cancellationToken);
 
         foreach (var rule in rules)
         {
-            context.Aces.Remove(rule);
+            _context.Aces.Remove(rule);
         }
 
-        var memberships = await context.GroupMembers
+        var memberships = await _context.GroupMembers
             .Where(membership => membership.TenantId == tenantId && membership.GroupId == groupId)
             .ToListAsync(cancellationToken);
 
         foreach (var membership in memberships)
         {
-            context.GroupMembers.Remove(membership);
+            _context.GroupMembers.Remove(membership);
         }
 
-        var entity = context.Groups.Local.FirstOrDefault(stored =>
+        var entity = _context.Groups.Local.FirstOrDefault(stored =>
                 stored.TenantId == tenantId && stored.GroupId == groupId)
-            ?? await context.Groups
+            ?? await _context.Groups
                 .FirstOrDefaultAsync(
                     stored => stored.TenantId == tenantId && stored.GroupId == groupId,
                     cancellationToken);
@@ -395,6 +330,6 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
             throw new KeyNotFoundException($"The subject '{groupId}' does not exist.");
         }
 
-        context.Groups.Remove(entity);
+        _context.Groups.Remove(entity);
     }
 }

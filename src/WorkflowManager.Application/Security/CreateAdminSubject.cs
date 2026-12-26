@@ -28,6 +28,12 @@ public sealed record CreateAdminSubjectRequest
 
     public IReadOnlyList<string> Members { get; init; } = [];
 
+    /// <summary>
+    /// What the group is for, in the words of the administration. A user has no
+    /// description: the description belongs to the group.
+    /// </summary>
+    public string? Description { get; init; }
+
     public string Action => "Workflow.Admin.Subject.Create";
 
     public string ResourceType => "AdminSubject";
@@ -77,13 +83,20 @@ public sealed record CreateAdminSubjectRequest
         {
             yield return new ValidationFailure(nameof(Members), "A user holds no members of its own.");
         }
+
+        if (Kind == SubjectType.User && Description is not null)
+        {
+            yield return new ValidationFailure(nameof(Description), "A user has no description: the description belongs to the group.");
+        }
     }
 }
 
 public sealed record CreateAdminSubjectResponse(AdminSubjectView Subject);
 
 public sealed class CreateAdminSubjectHandler(
-    IAdminUserGroupRepository repository,
+    IAdminSubjectRepository subjects,
+    IAdminRecordRepository records,
+    IAdminGrantRepository grants,
     IClock clock)
     : IRequestHandler<CreateAdminSubjectRequest, CreateAdminSubjectResponse>
 {
@@ -96,23 +109,27 @@ public sealed class CreateAdminSubjectHandler(
         if (request.Kind == SubjectType.Group)
         {
             await AdminGrants.EnsureMembersAreUsersAsync(
-                repository,
+                subjects,
                 request.TenantId,
                 request.Members,
                 cancellationToken);
 
             var groupId = Guid.NewGuid().ToString("D");
-            var group = Group.Create(groupId, request.TenantId, request.DisplayName);
+            var group = Group.Create(
+                groupId,
+                request.TenantId,
+                request.DisplayName,
+                description: request.Description);
 
-            await repository.SaveGroupAsync(group, cancellationToken);
-            await repository.ReplaceGroupMembersAsync(
+            await records.SaveGroupAsync(group, cancellationToken);
+            await records.ReplaceGroupMembersAsync(
                 request.TenantId,
                 groupId,
                 request.Members,
                 now,
                 cancellationToken);
 
-            var members = await repository.ListGroupMembersAsync(request.TenantId, groupId, cancellationToken);
+            var members = await grants.ListGroupMembersAsync(request.TenantId, [groupId], cancellationToken);
 
             return new CreateAdminSubjectResponse(AdminSubjectMapper.From(
                 group,
@@ -141,7 +158,7 @@ public sealed class CreateAdminSubjectHandler(
             throw new ValidationException(
             [
                 new ValidationFailure(
-                    nameof(request.DisplayName),
+                    "DisplayName",
                     "The name of the user carries no letter and no digit: give the user a mail or a name."),
             ]);
         }
@@ -154,18 +171,21 @@ public sealed class CreateAdminSubjectHandler(
             displayName: request.DisplayName,
             tenantId: request.TenantId);
 
-        await repository.SaveUserAsync(user, cancellationToken);
-        await repository.ReplaceUserRolesAsync(
+        await records.SaveUserAsync(user, cancellationToken);
+        await records.ReplaceUserRolesAsync(
             request.TenantId,
             userId,
             request.Roles,
             now,
             cancellationToken);
 
-        var roles = await repository.ListUserRolesAsync(request.TenantId, userId, cancellationToken);
+        var roles = await subjects.ListUserRolesAsync(request.TenantId, [userId], cancellationToken);
 
         return new CreateAdminSubjectResponse(AdminSubjectMapper.From(
             user,
-            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray()));
+            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+            // The projection of the identity provider knows nothing of the person yet:
+            // the units the person manages come with the projection.
+            []));
     }
 }

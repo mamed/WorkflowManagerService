@@ -6,11 +6,6 @@ namespace WorkflowManager.Core.Security;
 /// </summary>
 public sealed class User
 {
-    /// <summary>
-    /// The version of a record that was never changed: the first version of every row.
-    /// </summary>
-    public const int InitialVersion = RecordVersion.Initial;
-
     private User()
     {
     }
@@ -34,7 +29,7 @@ public sealed class User
     /// the token a caller sends back in <c>If-Match</c>: a write that carries a version
     /// that is not the one of the row changes no row.
     /// </summary>
-    public int Version { get; private set; } = InitialVersion;
+    public int Version { get; private set; } = RecordVersion.Initial;
 
     public static User Create(
         string userId,
@@ -57,7 +52,7 @@ public sealed class User
             DisplayName = displayName?.Trim() ?? string.Empty,
             TenantId = tenantId.Trim(),
             IsActive = isActive,
-            Version = InitialVersion,
+            Version = RecordVersion.Initial,
         };
     }
 

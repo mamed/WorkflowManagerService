@@ -36,6 +36,7 @@ internal static class SecurityMappings
             TenantId = group.TenantId,
             Name = group.Name,
             ParentGroupId = group.ParentGroupId,
+            Description = group.Description,
             Version = group.Version,
         };
 
@@ -45,7 +46,8 @@ internal static class SecurityMappings
             entity.TenantId,
             entity.Name,
             entity.ParentGroupId,
-            entity.Version);
+            entity.Version,
+            entity.Description);
 
     public static GroupMemberEntity ToEntity(this GroupMember membership) =>
         new()

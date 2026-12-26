@@ -8,12 +8,6 @@ namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 
 public sealed class AclRepository(WorkflowManagerDbContext context) : IAclRepository
 {
-    /// <summary>
-    /// The resource type of a list that covers a whole tenant. Such a list belongs to the
-    /// tenant itself, so it is matched on the tenant id and not on a resource id.
-    /// </summary>
-    public const string TenantResourceType = "Tenant";
-
     private const string ApprovalTaskResourceType = "ApprovalTask";
 
     private const string WorkflowInstanceResourceType = "WorkflowInstance";
@@ -133,7 +127,7 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
         }
 
         // The tenant applies to every resource of that tenant.
-        chain.Add(new ResourceKey(TenantResourceType, tenantId));
+        chain.Add(new ResourceKey(AclResourceTypes.Tenant, tenantId));
 
         return chain;
     }

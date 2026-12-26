@@ -294,6 +294,18 @@ public sealed class FakeApprovalRepository : IApprovalRepository
     }
 }
 
+/// <summary>
+/// The state of a caller: the fake of the identity knows it.
+/// </summary>
+public sealed class FakeCallerStateReader(FakeUserGroupRepository users) : ICallerStateReader
+{
+    public Task<bool> IsActiveAsync(
+        string tenantId,
+        string userId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(users.Users.GetValueOrDefault((tenantId, userId))?.IsActive ?? true);
+}
+
 public sealed class FakeAclRepository : IAclRepository, IAdminAclRepository
 {
     public List<AccessControlList> Lists { get; } = [];
@@ -443,7 +455,10 @@ public sealed class FakeAclRepository : IAclRepository, IAdminAclRepository
 }
 
 public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
-    : IUserGroupRepository, IAdminUserGroupRepository
+    : IUserGroupRepository,
+        IAdminSubjectRepository,
+        IAdminGrantRepository,
+        IAdminRecordRepository
 {
     /// <summary>
     /// The users of the platform, keyed by the tenant and the user: the same user id may
@@ -499,12 +514,12 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
 
     public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
         string tenantId,
-        string userId,
+        IReadOnlyCollection<string> userIds,
         CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
             .Where(role =>
                 string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
-                string.Equals(role.UserId, userId, StringComparison.Ordinal))
+                userIds.Contains(role.UserId))
             .ToArray());
 
     public Task<IReadOnlySet<string>> GetEffectiveGroupMembershipsAsync(
@@ -518,9 +533,11 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
     {
         var key = (user.TenantId, user.UserId);
 
-        // The version of the record belongs to the administration: the sync of the
-        // identity provider does not lower it.
+        // The version and the state of the record belong to the administration: the sync
+        // of the identity provider does not lower the version and it does not enable a
+        // user that the administration disabled.
         var version = Users.TryGetValue(key, out var stored) ? stored.Version : user.Version;
+        var active = Users.TryGetValue(key, out var known) ? known.IsActive : user.IsActive;
 
         Users[key] = User.Restore(
             user.UserId,
@@ -529,7 +546,7 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
             user.Email,
             user.DisplayName,
             user.TenantId,
-            user.IsActive,
+            active,
             version);
 
         return Task.CompletedTask;
@@ -613,16 +630,6 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
     /// <summary>
     /// The roles of several users of one tenant, in one read.
     /// </summary>
-    public Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
-        string tenantId,
-        IReadOnlyCollection<string> userIds,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<UserRole>>(UserRoles
-            .Where(role =>
-                string.Equals(role.TenantId, tenantId, StringComparison.Ordinal) &&
-                userIds.Contains(role.UserId))
-            .ToArray());
-
     /// <summary>
     /// The members of several groups of one tenant, in one read.
     /// </summary>
@@ -634,6 +641,20 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
             .Where(membership =>
                 string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
                 groupIds.Contains(membership.GroupId))
+            .ToArray());
+
+    /// <summary>
+    /// The users of the tenant that are in the given ids, in one read.
+    /// </summary>
+    public Task<IReadOnlyList<User>> ListUsersAsync(
+        string tenantId,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<User>>(Users
+            .Where(stored =>
+                string.Equals(stored.Key.TenantId, tenantId, StringComparison.Ordinal) &&
+                userIds.Contains(stored.Key.UserId))
+            .Select(stored => stored.Value)
             .ToArray());
 
     /// <summary>
@@ -674,7 +695,7 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
 
             foreach (var group in groups.Skip(skipped).Take(page.PageSize - taken))
             {
-                records.Add(new GroupRecord(group.GroupId, group.Name, group.Version));
+                records.Add(new GroupRecord(group.GroupId, group.Name, group.Description, group.Version));
             }
         }
 
@@ -709,16 +730,6 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
         Task.FromResult(Groups.FirstOrDefault(group =>
             string.Equals(group.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(group.GroupId, groupId, StringComparison.Ordinal)));
-
-    public Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
-        string tenantId,
-        string groupId,
-        CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<GroupMember>>(Memberships
-            .Where(membership =>
-                string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
-                string.Equals(membership.GroupId, groupId, StringComparison.Ordinal))
-            .ToArray());
 
     /// <summary>
     /// A user is disabled and not deleted: the row stays and says it is not active.
@@ -786,6 +797,7 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
         string groupId,
         int expectedVersion,
         string name,
+        string description,
         CancellationToken cancellationToken)
     {
         var index = Groups.FindIndex(group =>
@@ -802,7 +814,8 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
             Groups[index].TenantId,
             name,
             Groups[index].ParentGroupId,
-            Groups[index].Version + 1);
+            Groups[index].Version + 1,
+            description);
 
         return Task.FromResult(true);
     }
@@ -1180,6 +1193,39 @@ public sealed class FakeDirectoryReader(FakeDirectoryWriter writer) : IDirectory
         CancellationToken cancellationToken) =>
         Task.FromResult(writer.Users.FirstOrDefault(user =>
             user.TenantId == tenantId && user.Id == userId));
+
+    /// <summary>
+    /// The units the people manage: the fake of the projection knows the manager of every
+    /// person, and the units of the people they manage are read the other way round.
+    /// </summary>
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<Guid>>> ListManagedOrgUnitsAsync(
+        string tenantId,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken)
+    {
+        var managed = new Dictionary<string, IReadOnlyList<Guid>>(StringComparer.Ordinal);
+
+        foreach (var user in writer.Users.Where(user => user.TenantId == tenantId))
+        {
+            if (user.ManagerOf is null || !userIds.Contains(user.ManagerOf))
+            {
+                continue;
+            }
+
+            if (user.OrgUnitId is not { } unit)
+            {
+                continue;
+            }
+
+            var units = managed.TryGetValue(user.ManagerOf, out var known)
+                ? known.Append(unit).Distinct().ToArray()
+                : [unit];
+
+            managed[user.ManagerOf] = units;
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<Guid>>>(managed);
+    }
 
     public Task<int> CountUsersAsync(DirectoryUserQuery query, CancellationToken cancellationToken) =>
         Task.FromResult(writer.Users.Count(user => user.TenantId == query.TenantId));

@@ -11,19 +11,10 @@ namespace WorkflowManager.Application.Security;
 public sealed class AclAuthorizationService(
     IAclRepository aclRepository,
     IUserGroupRepository userGroupRepository,
+    ICallerStateReader callerState,
     IEnumerable<IAclExtensionProvider> extensionProviders)
     : IAclEvaluator
 {
-    /// <summary>
-    /// The state of the callers this scope has already read.
-    /// </summary>
-    /// <remarks>
-    /// A disabled user holds nothing, and the state of the caller is in the row of the
-    /// caller: the check costs one indexed read of that row. The scope remembers it, so
-    /// a request that asks for more than one permission reads the row once, and not once
-    /// for every question.
-    /// </remarks>
-    private readonly Dictionary<(string TenantId, string UserId), bool> _callers = [];
 
     public async Task<PermissionDecision> EvaluateAsync(
         PermissionRequest request,
@@ -34,7 +25,11 @@ public sealed class AclAuthorizationService(
         // A disabled user holds nothing. The administration says that the person is
         // disabled, and the platform has to believe it: a caller that the administration
         // disabled would otherwise keep every permission it had before.
-        if (!await IsActiveAsync(request, cancellationToken))
+        //
+        // The row of the caller is read at the point of the decision: the check costs
+        // one indexed read of it, and a verdict that is remembered would outlive the
+        // disable that made it wrong.
+        if (!await callerState.IsActiveAsync(request.TenantId, request.UserId, cancellationToken))
         {
             return PermissionDecision.Deny($"The user '{request.UserId}' is disabled.");
         }
@@ -58,7 +53,7 @@ public sealed class AclAuthorizationService(
 
         var roles = await userGroupRepository.ListUserRolesAsync(
             request.TenantId,
-            request.UserId,
+            [request.UserId],
             cancellationToken);
         var roleIds = new HashSet<string>(
             roles.Select(role => role.RoleId),
@@ -75,34 +70,6 @@ public sealed class AclAuthorizationService(
         }
 
         return PermissionEvaluator.Evaluate(request, platformChain, domainChain, memberships, roleIds);
-    }
-
-    /// <summary>
-    /// Whether the caller is active: the state of the row of the caller, read once per
-    /// scope.
-    /// </summary>
-    private async Task<bool> IsActiveAsync(PermissionRequest request, CancellationToken cancellationToken)
-    {
-        var key = (request.TenantId, request.UserId);
-
-        if (_callers.TryGetValue(key, out var active))
-        {
-            return active;
-        }
-
-        var caller = await userGroupRepository.GetUserAsync(
-            request.TenantId,
-            request.UserId,
-            cancellationToken);
-
-        // A caller that the platform has no row for is not disabled: the row of a
-        // caller comes with the identity of the provider, and a caller without one is
-        // not a disabled caller.
-        active = caller?.IsActive ?? true;
-
-        _callers[key] = active;
-
-        return active;
     }
 
     private async Task<AccessControlList?> BuildDomainListAsync(

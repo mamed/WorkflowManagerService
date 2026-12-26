@@ -118,7 +118,7 @@ public sealed record ListGroupsResponse(
     int PageSize,
     int TotalCount);
 
-public sealed class ListGroupsHandler(IAdminUserGroupRepository userGroupRepository)
+public sealed class ListGroupsHandler(IAdminSubjectRepository subjects)
     : IRequestHandler<ListGroupsRequest, ListGroupsResponse>
 {
     public async Task<ListGroupsResponse> HandleAsync(
@@ -127,12 +127,12 @@ public sealed class ListGroupsHandler(IAdminUserGroupRepository userGroupReposit
     {
         var page = new PageRequest(request.PageNumber, request.PageSize);
 
-        var groups = await userGroupRepository.ListGroupsPageAsync(
+        var groups = await subjects.ListGroupsPageAsync(
             request.TenantId,
             page,
             cancellationToken);
 
-        var total = await userGroupRepository.CountGroupsAsync(request.TenantId, cancellationToken);
+        var total = await subjects.CountGroupsAsync(request.TenantId, cancellationToken);
 
         var items = groups
             .Select(group => new GroupView(group.GroupId, group.Name, group.ParentGroupId))

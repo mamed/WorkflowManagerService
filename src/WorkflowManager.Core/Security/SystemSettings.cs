@@ -68,6 +68,14 @@ public sealed class SystemSettings
         };
     }
 
+    /// <summary>
+    /// The settings of a tenant, with the version they are written under.
+    /// </summary>
+    /// <param name="version">
+    /// The version the row is written under: it is the version that was read plus one,
+    /// and the aggregate carries it — the answer of the write reports the version of
+    /// the record, and it does not make one up.
+    /// </param>
     public static SystemSettings Create(
         string tenantId,
         int retentionAuditYears,
@@ -75,7 +83,8 @@ public sealed class SystemSettings
         int retentionQuarantineDays,
         string defaultTimeZone,
         string updatedBy,
-        DateTimeOffset updatedAtUtc)
+        DateTimeOffset updatedAtUtc,
+        int version)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultTimeZone);
@@ -104,7 +113,7 @@ public sealed class SystemSettings
             DefaultTimeZone = defaultTimeZone.Trim(),
             UpdatedBy = updatedBy?.Trim() ?? string.Empty,
             UpdatedAtUtc = updatedAtUtc,
-            Version = RecordVersion.Initial,
+            Version = version,
         };
     }
 

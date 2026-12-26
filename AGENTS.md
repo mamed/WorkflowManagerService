@@ -801,8 +801,27 @@ In the `cms` profile:
   one is which.
 - **The stores of the administration are stores of their own**
   (`AdminAclRepository`, `AdminUserGroupRepository`): the store of the chain reading and
-  the store of the identity stay where they were, and the shared part of the identity
-  lives in `IdentityStore`.
+  the store of the identity stay where they were.
+- **The ports of the administration are split by concern** (`IAdminSubjectRepository`,
+  `IAdminGrantRepository`, `IAdminRecordRepository`) and the identity of the callers is a
+  port of its own (`IIdentityStore`): the ports of the administration derive from it, and
+  every one of them resolves to the same store, so a consumer of the identity and a
+  consumer of the administration share the rows and the scope.
+- **A disabled user stays disabled**: the state of a record belongs to the administration,
+  and the sync of the identity provider does not enable a user again — nor does it lower
+  the version of the record.
+- **A refusal names the field of the request**: the field of the failure is the name the
+  caller wrote in its payload (`Roles`, `Members`, `SubjectId`, `DisplayName`), and the
+  version travels in the `If-Match` header.
+- **The removal answers `204`**: the contract of the CMS declares the route of the removal
+  without a body, and the platform does not edit it. The outcome of the removal — a user
+  disabled or a group removed — is in the record of the trail.
+- **A group carries a description** (the column `Description` of the table `groups`, the
+  migration `20261226131250_AddGroupDescription`): it says what the group is for, and it
+  is written by the administration of the tenant.
+- **The units a person manages are relayed, not invented**: they are the units of the
+  people they manage, read from the projection of the identity provider (`WM-87`), and
+  the platform never chooses one of its own.
 - **The grants of the administration name subjects that have to be there**: a role the
   tenant does not know and a member that is not a user of the tenant are refused, and
   the rules that name a group go with the group when it is removed.

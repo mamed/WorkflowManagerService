@@ -42,6 +42,11 @@ public sealed class GroupEntityConfiguration : IEntityTypeConfiguration<GroupEnt
         builder.Property(group => group.Name).HasMaxLength(256).IsRequired();
         builder.Property(group => group.ParentGroupId).HasMaxLength(128);
 
+        // The description of a group: the length is the one of the contract of the CMS
+        // (a thousand characters), so a body that carries more is refused at the
+        // boundary and does not reach the store.
+        builder.Property(group => group.Description).HasMaxLength(1000);
+
         // The version of the record: it starts at one, and it is the token a caller
         // sends back in If-Match.
         builder.Property(group => group.Version).HasDefaultValue(1);

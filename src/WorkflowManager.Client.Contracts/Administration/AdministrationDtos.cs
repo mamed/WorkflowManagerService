@@ -9,6 +9,7 @@ public sealed record AdminSubjectCreateRequest(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("display_name")] string DisplayName,
     [property: JsonPropertyName("email")] string? Email,
+    [property: JsonPropertyName("description")] string? Description,
     [property: JsonPropertyName("roles")] IReadOnlyList<string>? Roles,
     [property: JsonPropertyName("members")] IReadOnlyList<string>? Members);
 
@@ -17,6 +18,7 @@ public sealed record AdminSubjectCreateRequest(
 /// </summary>
 public sealed record AdminSubjectUpdateRequest(
     [property: JsonPropertyName("display_name")] string? DisplayName,
+    [property: JsonPropertyName("description")] string? Description,
     [property: JsonPropertyName("roles")] IReadOnlyList<string>? Roles,
     [property: JsonPropertyName("members")] IReadOnlyList<string>? Members,
     [property: JsonPropertyName("enabled")] bool? Enabled);
@@ -61,6 +63,10 @@ public sealed record AdminSubjectDto(
     IReadOnlyList<string>? Members,
     [property: JsonPropertyName("enabled"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     bool? Enabled,
+    [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? Description,
+    [property: JsonPropertyName("manager_of"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? ManagerOf,
     [property: JsonPropertyName("etag")] string Etag);
 
 /// <summary>One page of the users and the groups of the tenant.</summary>

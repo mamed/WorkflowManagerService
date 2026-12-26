@@ -403,7 +403,7 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         var acls = host.Get<IAclRepository>();
 
         var tenantList = AccessControlList.Create(
-            AclRepository.TenantResourceType,
+            AclResourceTypes.Tenant,
             "tenant-chain",
             "tenant-chain",
             ResourceScope.Tenant,
@@ -483,7 +483,7 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         await approvals.SaveAsync(task, CancellationToken.None);
 
         await acls.SaveAsync(
-            List(ResourceScope.Tenant, AclRepository.TenantResourceType, "tenant-chain", "tenant-chain"),
+            List(ResourceScope.Tenant, AclResourceTypes.Tenant, "tenant-chain", "tenant-chain"),
             CancellationToken.None);
         await acls.SaveAsync(
             List(ResourceScope.WorkflowDefinition, "WorkflowDefinition", definition.Id.ToString(), "tenant-chain"),
@@ -966,7 +966,7 @@ public class RepositoryIntegrationTests : IAsyncLifetime
             CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        var roles = await users.ListUserRolesAsync("tenant-1", "user-1", CancellationToken.None);
+        var roles = await users.ListUserRolesAsync("tenant-1", ["user-1"], CancellationToken.None);
 
         var role = Assert.Single(roles);
         Assert.Equal("Workflow.Admin", role.RoleId);

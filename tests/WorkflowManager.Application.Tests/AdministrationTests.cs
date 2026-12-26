@@ -1,6 +1,7 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Directory;
 using WorkflowManager.Core.Preconditions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -231,6 +232,167 @@ public class AdministrationTests
                 CancellationToken.None));
 
         Assert.Empty(host.Users.Users);
+    }
+
+    [Fact]
+    public async Task A_user_that_the_administration_disabled_stays_disabled_after_the_sync()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        var created = await CreateUserAsync(host, "Aida Mostafa");
+
+        await host.Dispatcher.SendAsync<DeleteAdminSubjectRequest, DeleteAdminSubjectResponse>(
+            new DeleteAdminSubjectRequest
+            {
+                TenantId = "tenant-1",
+                SubjectId = created.Subject.Id,
+                Kind = SubjectType.User,
+            },
+            CancellationToken.None);
+
+        // The provider writes the identity of the person again: the state of the record
+        // belongs to the administration, and the sync does not enable the person again.
+        await host.Dispatcher.SendAsync<SyncUserIdentityRequest, SyncUserIdentityResponse>(
+            new SyncUserIdentityRequest
+            {
+                TenantId = "tenant-1",
+                UserId = created.Subject.Id,
+                ExternalSubjectId = created.Subject.Id,
+                Username = "aida-mostafa",
+                Email = "aida.mostafa@example.gov",
+                DisplayName = "Aida Mostafa",
+            },
+            CancellationToken.None);
+
+        var user = await host.Users.GetUserAsync("tenant-1", created.Subject.Id, CancellationToken.None);
+
+        Assert.NotNull(user);
+        Assert.False(user!.IsActive);
+    }
+
+    [Fact]
+    public async Task The_units_a_person_manages_are_the_units_of_the_people_they_manage()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        var created = await CreateUserAsync(host, "Aida Mostafa");
+
+        // The projection of the identity provider: Aida manages the unit of Bashir.
+        await host.Directory.RefreshUserAsync(
+            DirectoryUser.Create(
+                "tenant-1",
+                created.Subject.Id,
+                "Aida Mostafa",
+                "aida.mostafa@example.gov",
+                orgUnitId: Guid.NewGuid(),
+                orgUnitName: "The registry"),
+            CancellationToken.None);
+
+        var unit = Guid.NewGuid();
+
+        await host.Directory.RefreshUserAsync(
+            DirectoryUser.Create(
+                "tenant-1",
+                "bashir",
+                "Bashir Nabil",
+                "bashir@example.gov",
+                orgUnitId: unit,
+                orgUnitName: "The finance",
+                managerOf: created.Subject.Id),
+            CancellationToken.None);
+
+        var read = await host.Dispatcher.SendAsync<GetAdminSubjectRequest, GetAdminSubjectResponse>(
+            new GetAdminSubjectRequest
+            {
+                TenantId = "tenant-1",
+                SubjectId = created.Subject.Id,
+                Kind = SubjectType.User,
+            },
+            CancellationToken.None);
+
+        // The units the person manages are the units of the people they manage: the
+        // platform relays them and it never chooses one of its own.
+        var user = Assert.IsType<AdminUserView>(read.Subject);
+
+        Assert.Equal([unit.ToString()], user.ManagedOrgUnits);
+    }
+
+    [Fact]
+    public async Task A_group_carries_its_description()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        var created = await CreateGroupAsync(host, "The registry", "What the registry is for");
+
+        var read = await host.Dispatcher.SendAsync<GetAdminSubjectRequest, GetAdminSubjectResponse>(
+            new GetAdminSubjectRequest
+            {
+                TenantId = "tenant-1",
+                SubjectId = created.Subject.Id,
+                Kind = SubjectType.Group,
+            },
+            CancellationToken.None);
+
+        // The description of the group is written with it and read back with it.
+        var group = Assert.IsType<AdminGroupView>(read.Subject);
+
+        Assert.Equal("What the registry is for", group.Description);
+    }
+
+    [Fact]
+    public async Task The_refusals_name_the_field_of_the_request()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        // The field of a refusal is the name the caller wrote in its payload: a client
+        // that maps the failed field back onto its body finds it there.
+        var role = await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<CreateAdminSubjectRequest, CreateAdminSubjectResponse>(
+                new CreateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    Kind = SubjectType.User,
+                    DisplayName = "Aida Mostafa",
+                    Roles = ["the-role-that-is-not-there"],
+                },
+                CancellationToken.None));
+
+        Assert.Equal("Roles", Assert.Single(role.Failures).Field);
+
+        var member = await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<CreateAdminSubjectRequest, CreateAdminSubjectResponse>(
+                new CreateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    Kind = SubjectType.Group,
+                    DisplayName = "The registry",
+                    Members = ["user-that-is-not-there"],
+                },
+                CancellationToken.None));
+
+        Assert.Equal("Members", Assert.Single(member.Failures).Field);
+
+        var subject = await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<AddAdminAclEntryRequest, AddAdminAclEntryResponse>(
+                new AddAdminAclEntryRequest
+                {
+                    TenantId = "tenant-1",
+                    Key = "Workflow.Admin.Manage",
+                    Effect = AclEffect.Allow,
+                    SubjectType = SubjectType.User,
+                    SubjectId = "user-that-is-not-there",
+                },
+                CancellationToken.None));
+
+        Assert.Equal("SubjectId", Assert.Single(subject.Failures).Field);
     }
 
     [Fact]
@@ -975,7 +1137,8 @@ public class AdministrationTests
 
     private static async Task<CreateAdminSubjectResponse> CreateGroupAsync(
         TestHost host,
-        string displayName)
+        string displayName,
+        string? description = null)
     {
         var response = await host.Dispatcher.SendAsync<
             CreateAdminSubjectRequest,
@@ -985,6 +1148,7 @@ public class AdministrationTests
                 TenantId = "tenant-1",
                 Kind = SubjectType.Group,
                 DisplayName = displayName,
+                Description = description,
             },
             CancellationToken.None);
 

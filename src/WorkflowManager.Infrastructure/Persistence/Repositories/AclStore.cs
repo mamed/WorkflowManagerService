@@ -28,7 +28,7 @@ internal static class AclStore
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 acl => acl.TenantId == tenantId
-                    && acl.ResourceType == AclRepository.TenantResourceType
+                    && acl.ResourceType == AclResourceTypes.Tenant
                     && acl.ResourceId == tenantId,
                 cancellationToken);
 

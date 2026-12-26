@@ -39,7 +39,7 @@ public sealed class SystemSettingsRepository(WorkflowManagerDbContext context) :
                     .SetProperty(stored => stored.DefaultTimeZone, settings.DefaultTimeZone)
                     .SetProperty(stored => stored.UpdatedBy, settings.UpdatedBy)
                     .SetProperty(stored => stored.UpdatedAtUtc, settings.UpdatedAtUtc)
-                    .SetProperty(stored => stored.Version, stored => stored.Version + 1),
+                    .SetProperty(stored => stored.Version, settings.Version),
                 cancellationToken);
 
         if (updated == 1)
@@ -72,17 +72,24 @@ public sealed class SystemSettingsRepository(WorkflowManagerDbContext context) :
         // not there: two writes of the same tenant at the same time cannot both create
         // it, and the one that comes second writes no row and is told that the
         // precondition of the caller was not met.
-        var inserted = await context.Database.ExecuteSqlInterpolatedAsync(
-            $"""
-            INSERT INTO workflow_mgr.system_settings
+        var inserted = await context.Database.ExecuteSqlRawAsync(
+            $$"""
+            INSERT INTO "{{WorkflowManagerTables.Schema}}"."{{WorkflowManagerTables.SystemSettings}}"
                 ("TenantId", "RetentionAuditYears", "RetentionExportsDays", "RetentionQuarantineDays",
                  "DefaultTimeZone", "UpdatedBy", "UpdatedAtUtc", "Version")
-            VALUES
-                ({settings.TenantId}, {settings.RetentionAuditYears}, {settings.RetentionExportsDays},
-                 {settings.RetentionQuarantineDays}, {settings.DefaultTimeZone}, {settings.UpdatedBy},
-                 {settings.UpdatedAtUtc}, {expectedVersion + 1})
+            VALUES ({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7})
             ON CONFLICT ("TenantId") DO NOTHING
             """,
+            [
+                settings.TenantId,
+                settings.RetentionAuditYears,
+                settings.RetentionExportsDays,
+                settings.RetentionQuarantineDays,
+                settings.DefaultTimeZone,
+                settings.UpdatedBy,
+                settings.UpdatedAtUtc,
+                expectedVersion + 1,
+            ],
             cancellationToken);
 
         return inserted == 1;

@@ -54,7 +54,7 @@ public sealed class AdminAclRepository(WorkflowManagerDbContext context) : IAdmi
                 ace => context.Acls.Any(acl =>
                     acl.Id == ace.AclId
                     && acl.TenantId == tenantId
-                    && acl.ResourceType == AclRepository.TenantResourceType
+                    && acl.ResourceType == AclResourceTypes.Tenant
                     && acl.ResourceId == tenantId),
                 cancellationToken);
 
@@ -68,19 +68,19 @@ public sealed class AdminAclRepository(WorkflowManagerDbContext context) : IAdmi
         // is not an administration that may not add one.
         var acl = context.Acls.Local.FirstOrDefault(stored =>
                 stored.TenantId == tenantId
-                && stored.ResourceType == AclRepository.TenantResourceType
+                && stored.ResourceType == AclResourceTypes.Tenant
                 && stored.ResourceId == tenantId)
             ?? await context.Acls
                 .FirstOrDefaultAsync(
                     stored => stored.TenantId == tenantId
-                        && stored.ResourceType == AclRepository.TenantResourceType
+                        && stored.ResourceType == AclResourceTypes.Tenant
                         && stored.ResourceId == tenantId,
                     cancellationToken);
 
         if (acl is null)
         {
             acl = AccessControlList
-                .Create(AclRepository.TenantResourceType, tenantId, tenantId, ResourceScope.Tenant)
+                .Create(AclResourceTypes.Tenant, tenantId, tenantId, ResourceScope.Tenant)
                 .ToEntity();
 
             context.Acls.Add(acl);
@@ -113,7 +113,7 @@ public sealed class AdminAclRepository(WorkflowManagerDbContext context) : IAdmi
             .Include(acl => acl.Entries)
             .FirstOrDefaultAsync(
                 acl => acl.TenantId == tenantId
-                    && acl.ResourceType == AclRepository.TenantResourceType
+                    && acl.ResourceType == AclResourceTypes.Tenant
                     && acl.ResourceId == tenantId,
                 cancellationToken);
 

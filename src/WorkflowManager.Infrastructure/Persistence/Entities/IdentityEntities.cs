@@ -37,6 +37,9 @@ public sealed class GroupEntity
 
     public string? ParentGroupId { get; set; }
 
+    /// <summary>What the group is for, in the words of the administration.</summary>
+    public string Description { get; set; } = string.Empty;
+
     /// <summary>
     /// The version of the record: it grows with every change of it, and it is the token
     /// a caller sends back in If-Match.

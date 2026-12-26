@@ -158,7 +158,7 @@ public sealed record AddAdminAclEntryResponse(AdminAclEntryView Entry);
 
 public sealed class AddAdminAclEntryHandler(
     IAdminAclRepository aclRepository,
-    IAdminUserGroupRepository userGroupRepository,
+    IAdminSubjectRepository subjects,
     PermissionRegistry permissionRegistry)
     : IRequestHandler<AddAdminAclEntryRequest, AddAdminAclEntryResponse>
 {
@@ -185,7 +185,7 @@ public sealed class AddAdminAclEntryHandler(
         // effects are refused: a rule that names nothing is a rule that never fires,
         // whatever it allows or denies.
         await AdminAclEntries.EnsureSubjectIsKnownAsync(
-            userGroupRepository,
+            subjects,
             request.TenantId,
             request.SubjectType,
             request.SubjectId,
@@ -292,7 +292,7 @@ internal static class AdminAclEntries
     /// the platform knows.
     /// </summary>
     public static async Task EnsureSubjectIsKnownAsync(
-        IAdminUserGroupRepository repository,
+        IAdminSubjectRepository subjects,
         string tenantId,
         SubjectType subjectType,
         string subjectId,
@@ -301,9 +301,9 @@ internal static class AdminAclEntries
         var known = subjectType switch
         {
             SubjectType.User =>
-                await repository.GetUserAsync(tenantId, subjectId, cancellationToken) is not null,
+                await subjects.GetUserAsync(tenantId, subjectId, cancellationToken) is not null,
             SubjectType.Group =>
-                await repository.GetGroupAsync(tenantId, subjectId, cancellationToken) is not null,
+                await subjects.GetGroupAsync(tenantId, subjectId, cancellationToken) is not null,
             SubjectType.SystemRole => RoleName.IsKnown(subjectId),
             _ => false,
         };
@@ -316,7 +316,7 @@ internal static class AdminAclEntries
         throw new ValidationException(
         [
             new ValidationFailure(
-                nameof(subjectId),
+                "SubjectId",
                 $"The subject '{subjectId}' is not one the tenant knows."),
         ]);
     }

@@ -100,9 +100,17 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IApprovalRepository, ApprovalRepository>();
         services.AddScoped<IAclRepository, AclRepository>();
         services.AddScoped<IAdminAclRepository, AdminAclRepository>();
-        services.AddScoped<IUserGroupRepository, UserGroupRepository>();
-        services.AddScoped<IIdentityStore>(provider => provider.GetRequiredService<IUserGroupRepository>());
-        services.AddScoped<IAdminUserGroupRepository, AdminUserGroupRepository>();
+        // The store of the administration is the store of the identity with the
+        // administration added to it, and every port of the identity resolves to the same
+        // object: a consumer of the identity and a consumer of the administration share
+        // the rows and the scope.
+        services.AddScoped<AdminUserGroupRepository>();
+        services.AddScoped<IUserGroupRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<IIdentityStore>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<IAdminSubjectRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<IAdminGrantRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<IAdminRecordRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<ICallerStateReader, CallerStateReader>();
         services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAuditReader, AuditReader>();

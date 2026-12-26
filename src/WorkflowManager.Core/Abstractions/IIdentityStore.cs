@@ -20,12 +20,21 @@ public interface IIdentityStore
     Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// The roles of a user within one tenant. A role granted in another tenant says
+    /// The users of the tenant that are in the given ids — in one read, so a caller that
+    /// asks for many of them does not ask once for each.
+    /// </summary>
+    Task<IReadOnlyList<User>> ListUsersAsync(
+        string tenantId,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The roles of the users of one tenant. A role granted in another tenant says
     /// nothing about this one.
     /// </summary>
     Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
         string tenantId,
-        string userId,
+        IReadOnlyCollection<string> userIds,
         CancellationToken cancellationToken);
 
     Task SaveUserAsync(User user, CancellationToken cancellationToken);

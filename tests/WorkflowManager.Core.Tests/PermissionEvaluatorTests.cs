@@ -277,6 +277,21 @@ public class PermissionEvaluatorTests
     }
 
     [Fact]
+    public void An_entry_of_a_role_fires_for_the_holders_of_its_alias()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.SystemRole, RoleName.Administrator, AclEffect.Allow)]);
+
+        // The caller holds the alias of the role, and the entry names the role: the
+        // alias and the role are the same role, and the entry fires for it.
+        var decision = Evaluate([acl], roles: [RoleName.BaselineAdministrator]);
+
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
     public void The_names_of_the_roles_are_written_down()
     {
         // The comparison of the names is ordinal everywhere: a name that is not one of

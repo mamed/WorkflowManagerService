@@ -1,6 +1,5 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
-using WorkflowManager.Core.Preconditions;
 using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Application.Security;
@@ -31,30 +30,42 @@ internal static class AdminGrants
 
             throw new ValidationException(
             [
-                new ValidationFailure(nameof(roleIds), $"The role '{roleId}' is not one the tenant knows."),
+                new ValidationFailure("Roles", $"The role '{roleId}' is not one the tenant knows."),
             ]);
         }
     }
 
-    /// <summary>Refuses a member that is not a user of the tenant.</summary>
+    /// <summary>
+    /// Refuses a member that is not a user of the tenant. The users are read in one read,
+    /// and not one read for each member.
+    /// </summary>
     public static async Task EnsureMembersAreUsersAsync(
-        IAdminUserGroupRepository repository,
+        IAdminSubjectRepository subjects,
         string tenantId,
         IReadOnlyCollection<string> userIds,
         CancellationToken cancellationToken)
     {
+        if (userIds.Count == 0)
+        {
+            return;
+        }
+
+        var users = await subjects.ListUsersAsync(tenantId, userIds, cancellationToken);
+
+        var known = users
+            .Select(user => user.UserId)
+            .ToHashSet(StringComparer.Ordinal);
+
         foreach (var userId in userIds)
         {
-            var user = await repository.GetUserAsync(tenantId, userId, cancellationToken);
-
-            if (user is not null)
+            if (known.Contains(userId))
             {
                 continue;
             }
 
             throw new ValidationException(
             [
-                new ValidationFailure(nameof(userIds), $"The user '{userId}' is not one the tenant knows."),
+                new ValidationFailure("Members", $"The user '{userId}' is not one the tenant knows."),
             ]);
         }
     }

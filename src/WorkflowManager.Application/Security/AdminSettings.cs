@@ -185,13 +185,15 @@ public sealed class UpdateAdminSettingsHandler(
         var expectedVersion = request.ExpectedVersion
             ?? throw new ValidationException(
             [
-                new ValidationFailure(nameof(request.ExpectedVersion), "The version of the settings is required."),
+                new ValidationFailure("If-Match", "The version of the settings is required."),
             ]);
 
         // A tenant that never wrote its settings has the defaults, and the defaults are
         // constants of the domain: the answer does not need a row to read them from.
         var current = await settingsRepository.GetAsync(request.TenantId, cancellationToken);
 
+        // The settings carry the version they are written under: the aggregate holds the
+        // version of the record, and the answer of the write reports it.
         var settings = SystemSettings.Create(
             request.TenantId,
             request.RetentionAuditYears ?? current?.RetentionAuditYears ?? SystemSettings.DefaultRetentionAuditYears,
@@ -199,7 +201,8 @@ public sealed class UpdateAdminSettingsHandler(
             request.RetentionQuarantineDays ?? current?.RetentionQuarantineDays ?? SystemSettings.DefaultRetentionQuarantineDays,
             request.DefaultTimeZone ?? current?.DefaultTimeZone ?? SystemSettings.DefaultZone,
             actorContext.UserId ?? string.Empty,
-            now);
+            now,
+            expectedVersion + 1);
 
         var written = await settingsRepository.TrySaveAsync(settings, expectedVersion, cancellationToken);
 
@@ -215,6 +218,6 @@ public sealed class UpdateAdminSettingsHandler(
             settings.DefaultTimeZone,
             settings.UpdatedBy,
             settings.UpdatedAtUtc,
-            expectedVersion + 1));
+            settings.Version));
     }
 }

@@ -8,8 +8,8 @@ namespace WorkflowManager.Core.Abstractions;
 /// <remarks>
 /// The port is the reading of the identity and the writing of what the provider says
 /// about the caller. The identity itself is a port of its own — <see cref="IIdentityStore"/>
-/// — and the administration of the tenant is a port of its own:
-/// <see cref="IAdminUserGroupRepository"/>.
+/// — and the administration of the tenant has a port of its own for each of its
+/// concerns.
 /// </remarks>
 public interface IUserGroupRepository : IIdentityStore
 {

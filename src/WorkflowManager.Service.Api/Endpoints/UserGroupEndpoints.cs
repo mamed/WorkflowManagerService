@@ -185,6 +185,7 @@ public static class UserGroupEndpoints
                     Kind = AdminInputs.ParseRequiredKind(request.Kind),
                     DisplayName = request.DisplayName,
                     Email = request.Email ?? string.Empty,
+                    Description = request.Description,
                     Roles = request.Roles ?? [],
                     Members = request.Members ?? [],
                 },
@@ -247,6 +248,7 @@ public static class UserGroupEndpoints
                     SubjectId = subjectId,
                     Kind = AdminInputs.ParseKind(kind),
                     DisplayName = request.DisplayName,
+                    Description = request.Description,
                     Roles = request.Roles,
                     Members = request.Members,
                     Enabled = request.Enabled,
@@ -267,6 +269,10 @@ public static class UserGroupEndpoints
         // The removal is not guarded by the version of the record: the contract of the
         // CMS declares the If-Match on the three routes that change a record, and the
         // removal is not one of them.
+        //
+        // The answer is a 204: the contract of the CMS declares the route of the
+        // removal without a body, and the platform does not edit it. The outcome of the
+        // removal — a user disabled or a group removed — is in the record of the trail.
         group.MapDelete("/{subjectId}", async (
             string subjectId,
             IRequestDispatcher dispatcher,
@@ -325,6 +331,8 @@ public static class UserGroupEndpoints
             user.Roles,
             Members: null,
             user.Enabled,
+            Description: null,
+            user.ManagedOrgUnits,
             user.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
 
         AppSecurity.AdminGroupView group => new AdminSubjectDto(
@@ -334,6 +342,8 @@ public static class UserGroupEndpoints
             Roles: null,
             group.Members,
             Enabled: null,
+            group.Description,
+            ManagerOf: null,
             group.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
 
         _ => throw new InvalidOperationException($"The kind '{subject.Kind}' is not one of the administration."),

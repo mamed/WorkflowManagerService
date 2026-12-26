@@ -150,7 +150,11 @@ public class AuthorizationTests
             .Concat(Core.Security.AdminScope.All)
             .OrderBy(name => name, StringComparer.Ordinal);
 
-        var host = Service.Api.Hosting.AdminPortalPolicy.RoleNames.OrderBy(name => name, StringComparer.Ordinal);
+        // The host keeps the roles and the scopes apart: a scope is not a role, and it
+        // is checked for what it is.
+        var host = Service.Api.Hosting.AdminPortalPolicy.RoleNames
+            .Concat(Service.Api.Hosting.AdminPortalPolicy.ScopeNames)
+            .OrderBy(name => name, StringComparer.Ordinal);
 
         Assert.Equal(domain, host);
     }

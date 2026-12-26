@@ -46,9 +46,12 @@ public sealed class IntegrationTestHost : IDisposable
         services.AddScoped<IApprovalRepository, ApprovalRepository>();
         services.AddScoped<IAclRepository, AclRepository>();
         services.AddScoped<IAdminAclRepository, AdminAclRepository>();
-        services.AddScoped<IUserGroupRepository, UserGroupRepository>();
-        services.AddScoped<IIdentityStore>(provider => provider.GetRequiredService<IUserGroupRepository>());
-        services.AddScoped<IAdminUserGroupRepository, AdminUserGroupRepository>();
+        services.AddScoped<AdminUserGroupRepository>();
+        services.AddScoped<IUserGroupRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<IIdentityStore>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<IAdminSubjectRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<IAdminGrantRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        services.AddScoped<IAdminRecordRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
         services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<DomainEventOutbox>();

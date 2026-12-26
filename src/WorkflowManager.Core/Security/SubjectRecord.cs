@@ -29,7 +29,7 @@ public sealed record UserRecord(string Id, string DisplayName, bool IsActive, in
 }
 
 /// <summary>A group of the tenant.</summary>
-public sealed record GroupRecord(string Id, string DisplayName, int Version)
+public sealed record GroupRecord(string Id, string DisplayName, string Description, int Version)
     : SubjectRecord(Id, DisplayName, Version)
 {
     public override SubjectType Kind => SubjectType.Group;

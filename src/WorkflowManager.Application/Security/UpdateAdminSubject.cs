@@ -1,5 +1,6 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Directory;
 using WorkflowManager.Core.Preconditions;
 using WorkflowManager.Core.Security;
 
@@ -44,6 +45,12 @@ public sealed record UpdateAdminSubjectRequest
 
     /// <summary>Whether a user is enabled; null leaves it as it was.</summary>
     public bool? Enabled { get; init; }
+
+    /// <summary>
+    /// What the group is for, in the words of the administration; null leaves it as it
+    /// was.
+    /// </summary>
+    public string? Description { get; init; }
 
     /// <summary>
     /// The version of the record the caller saw. A change that carries no version is
@@ -97,7 +104,10 @@ public sealed record UpdateAdminSubjectRequest
 public sealed record UpdateAdminSubjectResponse(AdminSubjectView Subject);
 
 public sealed class UpdateAdminSubjectHandler(
-    IAdminUserGroupRepository repository,
+    IAdminSubjectRepository subjects,
+    IAdminRecordRepository records,
+    IAdminGrantRepository grants,
+    IDirectoryReader directory,
     IClock clock)
     : IRequestHandler<UpdateAdminSubjectRequest, UpdateAdminSubjectResponse>
 {
@@ -109,13 +119,13 @@ public sealed class UpdateAdminSubjectHandler(
         var expectedVersion = request.ExpectedVersion
             ?? throw new ValidationException(
             [
-                new ValidationFailure(nameof(request.ExpectedVersion), "The version of the record is required."),
+                new ValidationFailure("If-Match", "The version of the record is required."),
             ]);
 
         // The kind of the record is asked of the one place that knows it: the read, the
         // change and the removal of a record do not each re-derive it.
         var resolved = await AdminSubjects.ResolveAsync(
-            repository,
+            subjects,
             request.TenantId,
             request.SubjectId,
             request.Kind,
@@ -123,14 +133,14 @@ public sealed class UpdateAdminSubjectHandler(
 
         if (resolved.Kind == SubjectType.Group)
         {
-            var group = await repository.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
+            var group = await subjects.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
                 ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
 
             return await UpdateGroupAsync(request, group, expectedVersion, now, cancellationToken);
         }
 
         var user = resolved.User
-            ?? await repository.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken)
+            ?? await subjects.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken)
             ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
 
         return await UpdateUserAsync(request, user, expectedVersion, now, cancellationToken);
@@ -151,7 +161,7 @@ public sealed class UpdateAdminSubjectHandler(
             // a record that says a change that did not happen is a record that lies.
             throw new ValidationException(
             [
-                new ValidationFailure(nameof(request.Members), "A user holds no members of its own."),
+                new ValidationFailure("Members", "A user holds no members of its own."),
             ]);
         }
 
@@ -160,7 +170,7 @@ public sealed class UpdateAdminSubjectHandler(
             AdminGrants.EnsureRolesAreKnown(request.Roles);
         }
 
-        var written = await repository.TryUpdateUserAsync(
+        var written = await records.TryUpdateUserAsync(
             request.TenantId,
             request.SubjectId,
             expectedVersion,
@@ -178,7 +188,7 @@ public sealed class UpdateAdminSubjectHandler(
 
         if (request.Roles is not null)
         {
-            await repository.ReplaceUserRolesAsync(
+            await records.ReplaceUserRolesAsync(
                 request.TenantId,
                 request.SubjectId,
                 request.Roles,
@@ -186,14 +196,20 @@ public sealed class UpdateAdminSubjectHandler(
                 cancellationToken);
         }
 
-        var updated = await repository.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken)
+        var updated = await subjects.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken)
             ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
 
-        var roles = await repository.ListUserRolesAsync(request.TenantId, request.SubjectId, cancellationToken);
+        var roles = await subjects.ListUserRolesAsync(request.TenantId, [request.SubjectId], cancellationToken);
+
+        var managed = await directory.ListManagedOrgUnitsAsync(
+            request.TenantId,
+            [request.SubjectId],
+            cancellationToken);
 
         return new UpdateAdminSubjectResponse(AdminSubjectMapper.From(
             updated,
-            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray()));
+            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+            AdminSubjects.UnitsOf(managed, request.SubjectId)));
     }
 
     /// <summary>The change of a group: its members and its name.</summary>
@@ -211,7 +227,7 @@ public sealed class UpdateAdminSubjectHandler(
             throw new ValidationException(
             [
                 new ValidationFailure(
-                    request.Roles is not null ? nameof(request.Roles) : nameof(request.Enabled),
+                    request.Roles is not null ? "Roles" : nameof(request.Enabled),
                     "A group holds no roles of its own and it is never disabled."),
             ]);
         }
@@ -219,17 +235,18 @@ public sealed class UpdateAdminSubjectHandler(
         if (request.Members is not null)
         {
             await AdminGrants.EnsureMembersAreUsersAsync(
-                repository,
+                subjects,
                 request.TenantId,
                 request.Members,
                 cancellationToken);
         }
 
-        var written = await repository.TryUpdateGroupAsync(
+        var written = await records.TryUpdateGroupAsync(
             request.TenantId,
             request.SubjectId,
             expectedVersion,
             request.DisplayName ?? group.Name,
+            request.Description ?? group.Description,
             cancellationToken);
 
         if (!written)
@@ -242,7 +259,7 @@ public sealed class UpdateAdminSubjectHandler(
 
         if (request.Members is not null)
         {
-            await repository.ReplaceGroupMembersAsync(
+            await records.ReplaceGroupMembersAsync(
                 request.TenantId,
                 request.SubjectId,
                 request.Members,
@@ -250,10 +267,10 @@ public sealed class UpdateAdminSubjectHandler(
                 cancellationToken);
         }
 
-        var updated = await repository.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
+        var updated = await subjects.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
             ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
 
-        var members = await repository.ListGroupMembersAsync(request.TenantId, request.SubjectId, cancellationToken);
+        var members = await grants.ListGroupMembersAsync(request.TenantId, [request.SubjectId], cancellationToken);
 
         return new UpdateAdminSubjectResponse(AdminSubjectMapper.From(
             updated,

@@ -231,7 +231,15 @@ public static class PermissionEvaluator
     /// </remarks>
     private static bool RoleMatches(AccessControlEntry entry, IReadOnlySet<string> systemRoles)
     {
-        if (!systemRoles.Contains(entry.SubjectId))
+        // The entry names a role and the caller holds a role: the names are resolved to
+        // the role they name, so a caller that holds the alias of a role holds the role,
+        // and the entry that names the role fires for it.
+        var subject = RoleName.CanonicalName(entry.SubjectId);
+
+        var held = systemRoles.Any(role =>
+            string.Equals(RoleName.CanonicalName(role), subject, StringComparison.Ordinal));
+
+        if (!held)
         {
             return false;
         }

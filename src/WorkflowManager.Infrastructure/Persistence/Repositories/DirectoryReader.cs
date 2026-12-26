@@ -53,6 +53,44 @@ public sealed class DirectoryReader(IDbContextFactory<WorkflowManagerDbContext> 
         return entity?.ToDomain();
     }
 
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<Guid>>> ListManagedOrgUnitsAsync(
+        string tenantId,
+        IReadOnlyCollection<string> userIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentNullException.ThrowIfNull(userIds);
+
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<string, IReadOnlyList<Guid>>();
+        }
+
+        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
+
+        // The projection names the manager of every person: the units a person manages
+        // are the units of the people they manage.
+        var rows = await context.DirectoryUsers
+            .AsNoTracking()
+            .Where(user =>
+                user.TenantId == tenantId
+                && user.ManagerOf != null
+                && userIds.Contains(user.ManagerOf))
+            .Select(user => new { user.ManagerOf, user.OrgUnitId })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .Where(row => row.ManagerOf is not null && row.OrgUnitId is not null)
+            .GroupBy(row => row.ManagerOf!, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<Guid>)group
+                    .Select(row => row.OrgUnitId!.Value)
+                    .Distinct()
+                    .ToArray(),
+                StringComparer.Ordinal);
+    }
+
     public async Task<int> CountUsersAsync(DirectoryUserQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);

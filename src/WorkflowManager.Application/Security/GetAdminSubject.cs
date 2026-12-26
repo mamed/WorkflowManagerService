@@ -1,6 +1,6 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
-using WorkflowManager.Core.Preconditions;
+using WorkflowManager.Core.Directory;
 using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Application.Security;
@@ -53,7 +53,10 @@ public sealed record GetAdminSubjectRequest
 
 public sealed record GetAdminSubjectResponse(AdminSubjectView Subject);
 
-public sealed class GetAdminSubjectHandler(IAdminUserGroupRepository repository)
+public sealed class GetAdminSubjectHandler(
+    IAdminSubjectRepository subjects,
+    IAdminGrantRepository grants,
+    IDirectoryReader directory)
     : IRequestHandler<GetAdminSubjectRequest, GetAdminSubjectResponse>
 {
     public async Task<GetAdminSubjectResponse> HandleAsync(
@@ -61,7 +64,9 @@ public sealed class GetAdminSubjectHandler(IAdminUserGroupRepository repository)
         CancellationToken cancellationToken)
     {
         var subject = await AdminSubjects.ReadAsync(
-            repository,
+            subjects,
+            grants,
+            directory,
             request.TenantId,
             request.SubjectId,
             request.Kind,

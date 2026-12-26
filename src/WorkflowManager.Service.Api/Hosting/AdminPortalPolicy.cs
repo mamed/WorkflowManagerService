@@ -26,10 +26,14 @@ public static class AdminPortalPolicy
     /// evaluation knows.
     /// </summary>
     public static IReadOnlyList<string> RoleNames { get; } =
-    [
-        .. RoleName.Names.OrderBy(name => name, StringComparer.Ordinal),
-        .. AdminScope.All.OrderBy(scope => scope, StringComparer.Ordinal),
-    ];
+        RoleName.Names.OrderBy(name => name, StringComparer.Ordinal).ToArray();
+
+    /// <summary>
+    /// The scopes that open the door. A scope is not a role: it is not grantable, and it
+    /// is checked for what it is.
+    /// </summary>
+    public static IReadOnlyList<string> ScopeNames { get; } =
+        AdminScope.All.OrderBy(scope => scope, StringComparer.Ordinal).ToArray();
 
     public static bool IsSatisfiedBy(ClaimsPrincipal? user)
     {
@@ -38,7 +42,13 @@ public static class AdminPortalPolicy
             return false;
         }
 
-        return RoleNames.Any(role =>
-            TokenClaims.HasRole(user, role) || TokenClaims.HasScope(user, role));
+        // The role opens the door...
+        if (RoleNames.Any(role => TokenClaims.HasRole(user, role)))
+        {
+            return true;
+        }
+
+        // ...and the scope opens it too.
+        return ScopeNames.Any(scope => TokenClaims.HasScope(user, scope));
     }
 }

@@ -22,6 +22,7 @@ public sealed record AdminUserView(
     string DisplayName,
     IReadOnlyList<string> Roles,
     bool Enabled,
+    IReadOnlyList<string> ManagedOrgUnits,
     int Version)
     : AdminSubjectView(Id, SubjectType.User, DisplayName, Version);
 
@@ -30,6 +31,7 @@ public sealed record AdminGroupView(
     string Id,
     string DisplayName,
     IReadOnlyList<string> Members,
+    string Description,
     int Version)
     : AdminSubjectView(Id, SubjectType.Group, DisplayName, Version);
 
@@ -45,18 +47,24 @@ public sealed record AdminGroupView(
 internal static class AdminSubjectMapper
 {
     /// <summary>The record of a user, with the roles it holds.</summary>
-    public static AdminUserView From(User user, IReadOnlyList<string> roles) =>
-        new(user.UserId, user.DisplayName, roles, user.IsActive, user.Version);
+    public static AdminUserView From(
+        User user,
+        IReadOnlyList<string> roles,
+        IReadOnlyList<string> managedOrgUnits) =>
+        new(user.UserId, user.DisplayName, roles, user.IsActive, managedOrgUnits, user.Version);
 
     /// <summary>The record of a group, with the members it holds.</summary>
     public static AdminGroupView From(Group group, IReadOnlyList<string> members) =>
-        new(group.GroupId, group.Name, members, group.Version);
+        new(group.GroupId, group.Name, members, group.Description, group.Version);
 
     /// <summary>The record of a user of a page, with the roles it holds.</summary>
-    public static AdminUserView From(UserRecord user, IReadOnlyList<string> roles) =>
-        new(user.Id, user.DisplayName, roles, user.IsActive, user.Version);
+    public static AdminUserView From(
+        UserRecord user,
+        IReadOnlyList<string> roles,
+        IReadOnlyList<string> managedOrgUnits) =>
+        new(user.Id, user.DisplayName, roles, user.IsActive, managedOrgUnits, user.Version);
 
     /// <summary>The record of a group of a page, with the members it holds.</summary>
     public static AdminGroupView From(GroupRecord group, IReadOnlyList<string> members) =>
-        new(group.Id, group.DisplayName, members, group.Version);
+        new(group.Id, group.DisplayName, members, group.Description, group.Version);
 }

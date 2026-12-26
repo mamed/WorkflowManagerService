@@ -29,7 +29,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     public async Task A_user_of_the_tenant_is_written_with_a_version()
     {
         using var host = new IntegrationTestHost();
-        var repository = host.Get<IAdminUserGroupRepository>();
+        var repository = host.Get<IAdminRecordRepository>();
 
         var user = User.Create(
             "user-records",
@@ -52,7 +52,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     public async Task A_write_with_the_version_of_the_row_succeeds_and_grows_it()
     {
         using var host = new IntegrationTestHost();
-        var repository = host.Get<IAdminUserGroupRepository>();
+        var repository = host.Get<IAdminRecordRepository>();
 
         await WriteUserAsync(host, repository);
 
@@ -77,7 +77,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     public async Task A_write_with_a_version_that_is_not_the_one_of_the_row_changes_nothing()
     {
         using var host = new IntegrationTestHost();
-        var repository = host.Get<IAdminUserGroupRepository>();
+        var repository = host.Get<IAdminRecordRepository>();
 
         await WriteUserAsync(host, repository);
 
@@ -105,7 +105,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     public async Task A_disabled_user_is_disabled_and_keeps_its_row()
     {
         using var host = new IntegrationTestHost();
-        var repository = host.Get<IAdminUserGroupRepository>();
+        var repository = host.Get<IAdminRecordRepository>();
 
         await WriteUserAsync(host, repository);
 
@@ -195,7 +195,8 @@ public class AdministrationRepositoryTests : IAsyncLifetime
                 SystemSettings.DefaultRetentionQuarantineDays,
                 "Africa/Cairo",
                 "user-records",
-                new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero)),
+                new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+                RecordVersion.Initial + 1),
             RecordVersion.Initial,
             CancellationToken.None);
 
@@ -224,7 +225,8 @@ public class AdministrationRepositoryTests : IAsyncLifetime
                 SystemSettings.DefaultRetentionQuarantineDays,
                 "Africa/Cairo",
                 "user-records",
-                new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero)),
+                new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+                RecordVersion.Initial + 1),
             RecordVersion.Initial,
             CancellationToken.None);
 
@@ -238,7 +240,8 @@ public class AdministrationRepositoryTests : IAsyncLifetime
                 SystemSettings.DefaultRetentionQuarantineDays,
                 "Africa/Cairo",
                 "user-records",
-                new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero)),
+                new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+                RecordVersion.Initial + 1),
             RecordVersion.Initial,
             CancellationToken.None);
 
@@ -254,7 +257,8 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     public async Task The_mixed_list_of_the_users_and_the_groups_is_one_paged_list()
     {
         using var host = new IntegrationTestHost();
-        var repository = host.Get<IAdminUserGroupRepository>();
+        var repository = host.Get<IAdminRecordRepository>();
+        var subjects = host.Get<IAdminSubjectRepository>();
 
         // Two users and five groups: the list of the administration is one list, and the
         // pages walk it — the second page does not carry the first groups again.
@@ -279,7 +283,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
 
         for (var page = 1; page <= 4; page++)
         {
-            var records = await repository.ListSubjectsPageAsync(
+            var records = await subjects.ListSubjectsPageAsync(
                 TenantId,
                 new PageRequest(page, 2),
                 CancellationToken.None);
@@ -290,7 +294,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
         // Every record of the list is there, once, and none is lost.
         Assert.Equal(7, seen.Count);
         Assert.Equal(7, seen.Distinct().Count());
-        Assert.Equal(7, await repository.CountSubjectsAsync(TenantId, CancellationToken.None));
+        Assert.Equal(7, await subjects.CountSubjectsAsync(TenantId, CancellationToken.None));
 
         // The order is one: the users first, then the groups.
         Assert.Equal("user-a", seen[0]);
@@ -303,7 +307,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     public async Task A_role_that_the_request_took_away_is_not_in_the_answer()
     {
         using var host = new IntegrationTestHost();
-        var repository = host.Get<IAdminUserGroupRepository>();
+        var repository = host.Get<IAdminRecordRepository>();
 
         await repository.SaveUserAsync(
             User.Create("user-a", string.Empty, "user-a", "a@example.gov", "A", TenantId),
@@ -325,7 +329,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
             new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
             CancellationToken.None);
 
-        var roles = await repository.ListUserRolesAsync(TenantId, "user-a", CancellationToken.None);
+        var roles = await repository.ListUserRolesAsync(TenantId, ["user-a"], CancellationToken.None);
 
         // The answer of the request does not show what the request removed.
         Assert.Empty(roles);
@@ -344,7 +348,8 @@ public class AdministrationRepositoryTests : IAsyncLifetime
             SystemSettings.DefaultRetentionQuarantineDays,
             "Africa/Cairo",
             "user-records",
-            new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+            new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+            RecordVersion.Initial + 1);
 
         // The first write creates the row of a tenant that never wrote its settings.
         Assert.True(await repository.TrySaveAsync(
@@ -380,7 +385,8 @@ public class AdministrationRepositoryTests : IAsyncLifetime
             SystemSettings.DefaultRetentionQuarantineDays,
             "Africa/Cairo",
             "user-records",
-            new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+            new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+            RecordVersion.Initial + 1);
 
         // The tenant never wrote its settings, and the caller sent a version that names
         // no row: the write is refused and no row is created.
@@ -396,7 +402,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
 
     private static async Task WriteUserAsync(
         IntegrationTestHost host,
-        IAdminUserGroupRepository repository)
+        IAdminRecordRepository repository)
     {
         await repository.SaveUserAsync(
             User.Create(

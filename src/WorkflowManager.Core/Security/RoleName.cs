@@ -118,6 +118,17 @@ public static class RoleName
     public static bool IsKnown(string roleName) => Resolve(roleName) is not null;
 
     /// <summary>
+    /// The name of the role the name resolves to, and the name itself when the platform
+    /// does not know it.
+    /// </summary>
+    /// <remarks>
+    /// The names that resolve to a role are the same role: a caller that holds the alias
+    /// of a role holds the role, and an entry that names the role matches the caller
+    /// that holds its alias.
+    /// </remarks>
+    public static string CanonicalName(string roleName) => Resolve(roleName)?.Name ?? roleName;
+
+    /// <summary>
     /// The role the name resolves to.
     /// </summary>
     private static SystemRoleView? Resolve(string roleName) =>

@@ -80,9 +80,37 @@ public sealed record DeleteAdminSubjectRequest
     }
 }
 
-public sealed record DeleteAdminSubjectResponse(string SubjectId, AdminSubjectRemoval Outcome);
+/// <summary>
+/// The answer of the removal: what it did.
+/// </summary>
+/// <remarks>
+/// The two outcomes are not the same act: a user is disabled and a group is removed. The
+/// answer of the route is a <c>204</c> — the contract of the CMS declares the route of the
+/// removal without a body, and the platform does not edit it — and the outcome travels in
+/// the record of the trail, so the operator sees what the removal did.
+/// </remarks>
+public sealed record DeleteAdminSubjectResponse(string SubjectId, AdminSubjectRemoval Outcome)
+    : ICarriesAuditRecords
+{
+    /// <summary>
+    /// The record of the trail that says what the removal did.
+    /// </summary>
+    public IReadOnlyList<AuditRecord> AdditionalAuditRecords =>
+    [
+        new AuditRecord(
+            Outcome == AdminSubjectRemoval.Disabled
+                ? "Workflow.Admin.Subject.Disabled"
+                : "Workflow.Admin.Subject.Removed",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["subjectId"] = SubjectId,
+            }),
+    ];
+}
 
-public sealed class DeleteAdminSubjectHandler(IAdminUserGroupRepository repository)
+public sealed class DeleteAdminSubjectHandler(
+    IAdminSubjectRepository subjects,
+    IAdminRecordRepository records)
     : IRequestHandler<DeleteAdminSubjectRequest, DeleteAdminSubjectResponse>
 {
     public async Task<DeleteAdminSubjectResponse> HandleAsync(
@@ -92,7 +120,7 @@ public sealed class DeleteAdminSubjectHandler(IAdminUserGroupRepository reposito
         // The removal asks the kind of the record and nothing else: the roles and the
         // members of the record are of no use to it.
         var resolved = await AdminSubjects.ResolveAsync(
-            repository,
+            subjects,
             request.TenantId,
             request.SubjectId,
             request.Kind,
@@ -100,12 +128,12 @@ public sealed class DeleteAdminSubjectHandler(IAdminUserGroupRepository reposito
 
         if (resolved.Kind == SubjectType.User)
         {
-            await repository.DisableUserAsync(request.TenantId, request.SubjectId, cancellationToken);
+            await records.DisableUserAsync(request.TenantId, request.SubjectId, cancellationToken);
 
             return new DeleteAdminSubjectResponse(request.SubjectId, AdminSubjectRemoval.Disabled);
         }
 
-        await repository.RemoveGroupAsync(request.TenantId, request.SubjectId, cancellationToken);
+        await records.RemoveGroupAsync(request.TenantId, request.SubjectId, cancellationToken);
 
         return new DeleteAdminSubjectResponse(request.SubjectId, AdminSubjectRemoval.Removed);
     }

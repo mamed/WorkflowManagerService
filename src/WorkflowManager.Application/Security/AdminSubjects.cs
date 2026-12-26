@@ -1,4 +1,5 @@
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Directory;
 using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Application.Security;
@@ -34,7 +35,7 @@ internal static class AdminSubjects
     /// </para>
     /// </remarks>
     public static async Task<ResolvedSubject> ResolveAsync(
-        IAdminUserGroupRepository repository,
+        IAdminSubjectRepository subjects,
         string tenantId,
         string subjectId,
         SubjectType? kind,
@@ -48,7 +49,7 @@ internal static class AdminSubjects
 
         // The caller named no kind: the user is looked for first, and the group is the
         // one that is left.
-        var user = await repository.GetUserAsync(tenantId, subjectId, cancellationToken);
+        var user = await subjects.GetUserAsync(tenantId, subjectId, cancellationToken);
 
         return new ResolvedSubject(
             user is null ? SubjectType.Group : SubjectType.User,
@@ -59,50 +60,54 @@ internal static class AdminSubjects
     /// The record the id names, with the roles of a user or the members of a group.
     /// </summary>
     public static async Task<AdminSubjectView> ReadAsync(
-        IAdminUserGroupRepository repository,
+        IAdminSubjectRepository subjects,
+        IAdminGrantRepository grants,
+        IDirectoryReader directory,
         string tenantId,
         string subjectId,
         SubjectType? kind,
         CancellationToken cancellationToken)
     {
-        var resolved = await ResolveAsync(repository, tenantId, subjectId, kind, cancellationToken);
+        var resolved = await ResolveAsync(subjects, tenantId, subjectId, kind, cancellationToken);
 
         if (resolved.Kind == SubjectType.Group)
         {
-            return await ReadGroupAsync(repository, tenantId, subjectId, cancellationToken);
+            return await ReadGroupAsync(subjects, grants, tenantId, subjectId, cancellationToken);
         }
 
         var user = resolved.User
-            ?? await repository.GetUserAsync(tenantId, subjectId, cancellationToken)
+            ?? await subjects.GetUserAsync(tenantId, subjectId, cancellationToken)
             ?? throw new KeyNotFoundException($"The subject '{subjectId}' does not exist.");
 
-        return await ViewOfUserAsync(repository, user, cancellationToken);
+        return await ViewOfUserAsync(subjects, directory, user, cancellationToken);
     }
 
     /// <summary>The user the id names, with its roles.</summary>
     public static async Task<AdminUserView> ReadUserAsync(
-        IAdminUserGroupRepository repository,
+        IAdminSubjectRepository subjects,
+        IDirectoryReader directory,
         string tenantId,
         string userId,
         CancellationToken cancellationToken)
     {
-        var user = await repository.GetUserAsync(tenantId, userId, cancellationToken)
+        var user = await subjects.GetUserAsync(tenantId, userId, cancellationToken)
             ?? throw new KeyNotFoundException($"The subject '{userId}' does not exist.");
 
-        return await ViewOfUserAsync(repository, user, cancellationToken);
+        return await ViewOfUserAsync(subjects, directory, user, cancellationToken);
     }
 
     /// <summary>The group the id names, with its members.</summary>
     public static async Task<AdminGroupView> ReadGroupAsync(
-        IAdminUserGroupRepository repository,
+        IAdminSubjectRepository subjects,
+        IAdminGrantRepository grants,
         string tenantId,
         string groupId,
         CancellationToken cancellationToken)
     {
-        var group = await repository.GetGroupAsync(tenantId, groupId, cancellationToken)
+        var group = await subjects.GetGroupAsync(tenantId, groupId, cancellationToken)
             ?? throw new KeyNotFoundException($"The subject '{groupId}' does not exist.");
 
-        var members = await repository.ListGroupMembersAsync(tenantId, groupId, cancellationToken);
+        var members = await grants.ListGroupMembersAsync(tenantId, [groupId], cancellationToken);
 
         return AdminSubjectMapper.From(
             group,
@@ -114,14 +119,34 @@ internal static class AdminSubjects
 
     /// <summary>The record of a user, with the roles it holds.</summary>
     private static async Task<AdminUserView> ViewOfUserAsync(
-        IAdminUserGroupRepository repository,
+        IAdminSubjectRepository subjects,
+        IDirectoryReader directory,
         User user,
         CancellationToken cancellationToken)
     {
-        var roles = await repository.ListUserRolesAsync(tenantId: user.TenantId, userId: user.UserId, cancellationToken);
+        var roles = await subjects.ListUserRolesAsync(user.TenantId, [user.UserId], cancellationToken);
+
+        // The units the person manages are the units of the people they manage, as the
+        // projection of the identity provider knows them: the platform relays them and
+        // never chooses one of its own.
+        var managed = await directory.ListManagedOrgUnitsAsync(
+            user.TenantId,
+            [user.UserId],
+            cancellationToken);
 
         return AdminSubjectMapper.From(
             user,
-            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray());
+            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+            UnitsOf(managed, user.UserId));
     }
+
+    /// <summary>
+    /// The units the person manages, as the identifiers the callers read.
+    /// </summary>
+    public static IReadOnlyList<string> UnitsOf(
+        IReadOnlyDictionary<string, IReadOnlyList<Guid>> managed,
+        string userId) =>
+        managed.TryGetValue(userId, out var units)
+            ? units.Select(unit => unit.ToString()).OrderBy(unit => unit, StringComparer.Ordinal).ToArray()
+            : [];
 }
