@@ -105,7 +105,7 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
             .Where(instance =>
                 string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal) &&
                 string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal))
-            .OrderBy(instance => instance.CreatedAtUtc)
+            .OrderByDescending(instance => instance.CreatedAtUtc)
             .Skip((int)page.Offset)
             .Take(page.PageSize)
             .ToArray());
@@ -118,6 +118,23 @@ public sealed class FakeWorkflowRepository : IWorkflowRepository
             .Count(instance =>
                 string.Equals(instance.CorrelationId, correlationId, StringComparison.Ordinal) &&
                 string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal)));
+
+    public Task<IReadOnlyList<WorkflowInstance>> ListInstancesByTenantAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<WorkflowInstance>>(Instances.Values
+            .Where(instance => string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderByDescending(instance => instance.CreatedAtUtc)
+            .Skip((int)page.Offset)
+            .Take(page.PageSize)
+            .ToArray());
+
+    public Task<int> CountInstancesByTenantAsync(
+        string tenantId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Instances.Values
+            .Count(instance => string.Equals(instance.TenantId, tenantId, StringComparison.Ordinal)));
 
     /// <summary>
     /// The failure the write of one instance reports. The instances behind it are written

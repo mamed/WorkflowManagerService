@@ -49,7 +49,29 @@ public sealed record WorkflowDefinitionView(
     bool IsActive,
     int? ServiceLevelMinutes,
     string TenantId,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    WorkflowDefinitionEnvelopeView Envelope);
+
+/// <summary>
+/// The envelope of a definition (§2.1): the state of the definition, the hash of its
+/// content, the names of its activities and the publication of it.
+/// </summary>
+/// <remarks>
+/// The publication is read whole: the one who wrote the draft, the moment it was
+/// submitted, the one who approved it, the moment of the approval and the reason of a
+/// refusal. A reader that shows half of it cannot tell a draft that waits for the
+/// approval from a draft that was refused — and the reason of a refusal is the one
+/// thing the author has to read.
+/// </remarks>
+public sealed record WorkflowDefinitionEnvelopeView(
+    string Status,
+    string ContentSha256,
+    IReadOnlyList<string> Activities,
+    string? Author,
+    DateTimeOffset? SubmittedAtUtc,
+    string? ApprovedBy,
+    DateTimeOffset? ApprovedAtUtc,
+    string? RefusalReason);
 
 public sealed record ListWorkflowDefinitionsResponse(
     IReadOnlyList<WorkflowDefinitionView> Items,
@@ -76,16 +98,7 @@ public sealed class ListWorkflowDefinitionsHandler(IWorkflowRepository repositor
         var total = await repository.CountDefinitionsAsync(request.TenantId, cancellationToken);
 
         var items = definitions
-            .Select(definition => new WorkflowDefinitionView(
-                definition.Id,
-                definition.Key,
-                definition.Version,
-                definition.Name,
-                definition.Description,
-                definition.IsActive,
-                definition.ServiceLevel is { } serviceLevel ? (int)serviceLevel.TotalMinutes : null,
-                definition.TenantId,
-                definition.CreatedAtUtc))
+            .Select(WorkflowDefinitionViews.Of)
             .ToArray();
 
         return new ListWorkflowDefinitionsResponse(
@@ -97,11 +110,23 @@ public sealed class ListWorkflowDefinitionsHandler(IWorkflowRepository repositor
 }
 
 /// <summary>
-/// Lists the workflow instances of one correlation.
+/// Lists the workflow instances of the tenant, or of one correlation of it.
 /// </summary>
+/// <remarks>
+/// The contract of the boundary asks for the instances of the tenant
+/// (<c>GET /api/v1/workflow-instances</c> with a page and no other name), and the
+/// console of the platform asks for the instances of one operation — the correlation id
+/// is the name of that operation. A request that names a correlation id is the
+/// instances of that operation, and a request that names none is the instances of the
+/// tenant.
+/// </remarks>
 public sealed record ListWorkflowInstancesRequest
     : IRequest<ListWorkflowInstancesResponse>, IValidatableRequest, IAuthorizableRequest
 {
+    /// <summary>
+    /// The correlation of the operation, when the caller asks for the instances of one
+    /// operation.
+    /// </summary>
     public string CorrelationId { get; init; } = string.Empty;
 
     public string TenantId { get; init; } = string.Empty;
@@ -126,9 +151,11 @@ public sealed record ListWorkflowInstancesRequest
 
     public IEnumerable<ValidationFailure> Validate()
     {
-        if (string.IsNullOrWhiteSpace(CorrelationId))
+        // The correlation id is the filter of the list and not its condition: a request
+        // that names none is the list of the instances of the tenant.
+        if (string.IsNullOrWhiteSpace(TenantId))
         {
-            yield return new ValidationFailure(nameof(CorrelationId), "A correlation id is required.");
+            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
         }
     }
 }
@@ -163,16 +190,27 @@ public sealed class ListWorkflowInstancesHandler(IWorkflowRepository repository)
     {
         var page = new PageRequest(request.PageNumber, request.PageSize);
 
-        var instances = await repository.ListInstancesByCorrelationAsync(
-            request.TenantId,
-            request.CorrelationId,
-            page,
-            cancellationToken);
+        // The correlation id filters the list when the caller names one, and the list is
+        // the list of the tenant when it names none.
+        var ofOneOperation = !string.IsNullOrWhiteSpace(request.CorrelationId);
 
-        var total = await repository.CountInstancesByCorrelationAsync(
-            request.TenantId,
-            request.CorrelationId,
-            cancellationToken);
+        var instances = ofOneOperation
+            ? await repository.ListInstancesByCorrelationAsync(
+                request.TenantId,
+                request.CorrelationId,
+                page,
+                cancellationToken)
+            : await repository.ListInstancesByTenantAsync(
+                request.TenantId,
+                page,
+                cancellationToken);
+
+        var total = ofOneOperation
+            ? await repository.CountInstancesByCorrelationAsync(
+                request.TenantId,
+                request.CorrelationId,
+                cancellationToken)
+            : await repository.CountInstancesByTenantAsync(request.TenantId, cancellationToken);
 
         var items = instances
             .Select(instance => new WorkflowInstanceView(

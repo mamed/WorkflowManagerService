@@ -17,6 +17,26 @@ public static class ContractMappings
     public static ContractWorkflows.WorkflowStatus ToContract(this CoreWorkflows.WorkflowStatus status) =>
         (ContractWorkflows.WorkflowStatus)(int)status;
 
+    /// <summary>
+    /// The state of a workflow, as the contract of the boundary spells it.
+    /// </summary>
+    /// <remarks>
+    /// The contract knows three states and the domain knows seven: a state that has not
+    /// ended is <c>running</c> — an instance that waits for an approval and an instance
+    /// that is suspended are both running — and a state that ended badly is
+    /// <c>faulted</c>. The rule is a rule of the boundary, because the three words are
+    /// the words of the contract.
+    /// </remarks>
+    /// <param name="status">The state of the workflow.</param>
+    public static ContractWorkflows.WorkflowStatus ToContractState(this CoreWorkflows.WorkflowStatus status) =>
+        status switch
+        {
+            CoreWorkflows.WorkflowStatus.Completed => ContractWorkflows.WorkflowStatus.Completed,
+            CoreWorkflows.WorkflowStatus.Failed => ContractWorkflows.WorkflowStatus.Failed,
+            CoreWorkflows.WorkflowStatus.Cancelled => ContractWorkflows.WorkflowStatus.Failed,
+            _ => ContractWorkflows.WorkflowStatus.Running,
+        };
+
     public static ContractWorkflows.ApprovalStatus ToContract(this CoreWorkflows.ApprovalStatus status) =>
         (ContractWorkflows.ApprovalStatus)(int)status;
 

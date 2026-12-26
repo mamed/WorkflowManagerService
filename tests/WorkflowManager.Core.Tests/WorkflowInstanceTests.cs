@@ -522,7 +522,7 @@ public class WorkflowInstanceTests
     public void No_instance_of_a_definition_that_is_not_active_is_created()
     {
         var definition = Definition();
-        definition.Deactivate();
+        definition.Deprecate();
 
         var exception = Assert.Throws<WorkflowTransitionException>(() => WorkflowInstance.Create(
             definition,
