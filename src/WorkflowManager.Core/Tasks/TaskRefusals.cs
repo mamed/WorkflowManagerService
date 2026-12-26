@@ -38,6 +38,17 @@ public sealed class TaskClosedException : Exception
 }
 
 /// <summary>
+/// The approval of the task was refused, and the task is not completed.
+/// </summary>
+public sealed class TaskApprovalRefusedException : Exception
+{
+    public TaskApprovalRefusedException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
 /// The task is held by another officer, or by nobody at all.
 /// </summary>
 /// <remarks>

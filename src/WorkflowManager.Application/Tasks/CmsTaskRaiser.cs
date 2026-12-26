@@ -19,7 +19,7 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
 {
     public string ActivityType => WorkflowActivityCatalogue.CmsTaskActivity;
 
-    public async Task<IReadOnlyList<AuditRecord>> RaiseAsync(
+    public async Task<RaisedWork> RaiseAsync(
         WorkflowInstance instance,
         string stepKey,
         string previousStepKey,
@@ -33,7 +33,7 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
         {
             // The instance did not move: the work of the step was raised when it moved
             // the first time, and a step that runs again does not raise the work again.
-            return [];
+            return RaisedWork.Nothing;
         }
 
         var assignment = TaskContext.TaskOf(
@@ -47,7 +47,7 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
         {
             // The work was skipped, and the trail says so: a step that raises no work
             // is not a step that raised no work.
-            return
+            return new RaisedWork(
             [
                 new AuditRecord(
                     "task.not_raised",
@@ -56,12 +56,13 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
                         ["step_key"] = stepKey,
                         ["reason"] = "the context of the step names no officer",
                     }),
-            ];
+            ],
+            new Dictionary<string, string?>(StringComparer.Ordinal));
         }
 
         var task = await tasks.AssignAsync(assignment, cancellationToken);
 
-        return
+        return new RaisedWork(
         [
             new AuditRecord(
                 "task.assigned",
@@ -71,6 +72,12 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
                     ["assignee_user_id"] = task.AssigneeUserId ?? string.Empty,
                     ["assignee_group_id"] = task.AssigneeGroupId ?? string.Empty,
                 }),
-        ];
+        ],
+        new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            // The identity of the task is published for the steps that come after this
+            // one: the step that raises the approval of the task needs to know it.
+            [TaskContext.RaisedTaskIdKey] = task.Id.ToString(),
+        });
     }
 }

@@ -92,16 +92,6 @@ public sealed class TaskEscalationJobHandler(
             return;
         }
 
-        var holder = await directory.FindUserAsync(task.TenantId, task.AssigneeUserId, cancellationToken);
-
-        if (holder?.ManagerOf is not { } manager || string.IsNullOrWhiteSpace(manager))
-        {
-            // The directory names no manager for the officer: the platform does not
-            // choose a manager of its own, and the task stays with the officer who is
-            // late.
-            return;
-        }
-
         await using var item = itemScopes.Create();
 
         var scopedTasks = item.Resolve<ICmsTaskRepository>();
@@ -120,6 +110,24 @@ public sealed class TaskEscalationJobHandler(
 
         var holderUserId = current.AssigneeUserId;
 
+        if (holderUserId is null)
+        {
+            // The task is nobody's: there is no officer whose manager could take it.
+            return;
+        }
+
+        // The manager is the one of the officer who **holds** the task now: the task may
+        // have changed hands since the round read it.
+        var holder = await directory.FindUserAsync(current.TenantId, holderUserId, cancellationToken);
+
+        if (holder?.ManagerOf is not { } manager || string.IsNullOrWhiteSpace(manager))
+        {
+            // The directory names no manager for the officer: the platform does not
+            // choose a manager of its own, and the task stays with the officer who is
+            // late.
+            return;
+        }
+
         try
         {
             current.Escalate(manager, now);
@@ -134,6 +142,12 @@ public sealed class TaskEscalationJobHandler(
         {
             // Another round escalated the task between the list and the write: the task
             // is escalated once, and the round carries on.
+            return;
+        }
+        catch (TaskClosedException)
+        {
+            // The task was closed between the list and the write: a task that is over
+            // is not escalated, and the round carries on.
             return;
         }
 

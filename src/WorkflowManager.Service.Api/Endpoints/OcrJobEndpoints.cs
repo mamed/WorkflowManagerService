@@ -25,8 +25,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class OcrJobEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapOcrJobEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1")
@@ -48,7 +46,7 @@ public static class OcrJobEndpoints
                     UserId = actor.UserOf(),
                     CorrespondenceId = body.CorrespondenceId,
                     AttachmentId = body.AttachmentId,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -139,7 +137,7 @@ public static class OcrJobEndpoints
                     PagesDone = body.PagesDone,
                     QualityOk = body.QualityOk,
                     ErrorCode = ReadErrorCode(body.ErrorCode),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -168,7 +166,7 @@ public static class OcrJobEndpoints
                             page.Language,
                             page.Classification))
                         .ToArray(),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -216,7 +214,7 @@ public static class OcrJobEndpoints
                             entry.Text ?? string.Empty,
                             entry.Classification))
                         .ToArray(),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 

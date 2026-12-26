@@ -126,13 +126,36 @@ public sealed class ApprovalStepRepository(WorkflowManagerDbContext context) : I
         step.AcceptRowVersion(token + 1);
     }
 
-    /// <summary>The stages that wait for the officer and were not decided yet.</summary>
-    private IQueryable<ApprovalStepEntity> pending(string approverUserId, string tenantId) =>
-        context.ApprovalSteps
+    /// <summary>
+    /// The stages that wait for the officer and were not decided yet.
+    /// </summary>
+    /// <remarks>
+    /// A stage that was **satisfied** waits for nobody: the quorum of its officers was
+    /// collected, and the rows of the officers that did not decide are not work any
+    /// more. The rule of the stage is the one of the domain
+    /// (<see cref="ApprovalStages"/>), and the store reads it here in the query of the
+    /// queue.
+    /// </remarks>
+    private IQueryable<ApprovalStepEntity> pending(string approverUserId, string tenantId)
+    {
+        // The stages that collected the approvals they need: the count of their
+        // approvals reached the count they ask for.
+        var satisfied = context.ApprovalSteps
+            .AsNoTracking()
+            .Where(step => step.TenantId == tenantId)
+            .Where(step => step.Decision == ApprovalDecisions.Approved)
+            .GroupBy(step => new { step.TaskId, step.StageNo })
+            .Where(group => group.Count() >= group.Max(step => step.RequiredCount))
+            .Select(group => new { group.Key.TaskId, group.Key.StageNo });
+
+        return context.ApprovalSteps
             .AsNoTracking()
             .Where(step => step.TenantId == tenantId)
             .Where(step => step.ApproverUserId == approverUserId)
-            .Where(step => step.Decision == ApprovalDecisions.Pending);
+            .Where(step => step.Decision == ApprovalDecisions.Pending)
+            .Where(step => !satisfied.Any(done =>
+                done.TaskId == step.TaskId && done.StageNo == step.StageNo));
+    }
 
     /// <summary>
     /// Hides the stages of a level the caller may not see by default.

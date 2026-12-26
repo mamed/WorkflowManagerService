@@ -178,11 +178,6 @@ public sealed class AdvanceWorkflowStepHandler(
             }
         }
 
-        // The work of the officers is raised **after** the evaluation: a step that
-        // failed fatally raises no work, and a task that was raised is a task that was
-        // raised for a step that carried through.
-        var raised = await RaiseWorkAsync(instance, request, previousStepKey, cancellationToken);
-
         // The row of the workflow is written before the engine is driven: a request that
         // lost the race against another one is refused here, and it never drives a
         // workflow that another request has already moved on.
@@ -226,6 +221,25 @@ public sealed class AdvanceWorkflowStepHandler(
             }
         }
 
+        // The work of the officers is raised **after** the evaluation: a step that
+        // failed fatally raises no work, and a task that was raised is a task that was
+        // raised for a step that carried through. The work is raised in the transaction
+        // of the step, and the records of it travel with the answer.
+        var raised = await RaiseWorkAsync(instance, request, previousStepKey, cancellationToken);
+
+        // The context the raisers published travels with the step: the identity of a
+        // task raised by one step is what the step that raises its approval reads. The
+        // published keys are **added** to the context of the step and they do not
+        // replace it: the context of the step carries the work of the step.
+        var context = new Dictionary<string, string?>(request.Context, StringComparer.Ordinal);
+
+        foreach (var (key, value) in raised.Context)
+        {
+            context[key] = value;
+        }
+
+        request = request with { Context = context };
+
         // The decision of the platform is committed first, and the engine is driven
         // afterwards: the engine writes its own tables with its own transaction, and a
         // commit that was refused after the engine ran left the two apart.
@@ -240,7 +254,7 @@ public sealed class AdvanceWorkflowStepHandler(
             instance.Status,
             evaluation)
         {
-            AdditionalAuditRecords = raised,
+            AdditionalAuditRecords = raised.Records,
         };
     }
 
@@ -253,7 +267,7 @@ public sealed class AdvanceWorkflowStepHandler(
     /// no raiser for raises nothing: the step is a step of the engine, and the engine
     /// does what it does.
     /// </remarks>
-    private async Task<IReadOnlyList<AuditRecord>> RaiseWorkAsync(
+    private async Task<RaisedWork> RaiseWorkAsync(
         WorkflowInstance instance,
         AdvanceWorkflowStepRequest request,
         string previousStepKey,
@@ -267,14 +281,14 @@ public sealed class AdvanceWorkflowStepHandler(
 
         if (activity is null)
         {
-            return [];
+            return RaisedWork.Nothing;
         }
 
         var raiser = raisers.For(activity.Type);
 
         if (raiser is null)
         {
-            return [];
+            return RaisedWork.Nothing;
         }
 
         return await raiser.RaiseAsync(

@@ -86,5 +86,9 @@ public abstract record TaskWriteRequestBase : TaskRequestBase
     /// <summary>
     /// The rules of the write that are its own.
     /// </summary>
-    protected abstract IEnumerable<ValidationFailure> ValidateOwnOfTheWrite();
+    /// <remarks>
+    /// A write that has no rule of its own does not write one.
+    /// </remarks>
+    protected virtual IEnumerable<ValidationFailure> ValidateOwnOfTheWrite() =>
+        [];
 }

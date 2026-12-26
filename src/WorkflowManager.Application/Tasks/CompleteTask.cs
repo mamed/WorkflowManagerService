@@ -39,12 +39,6 @@ public sealed record CompleteTaskRequest
             ["assignee_user_id"] = UserId,
         };
 
-
-    /// <summary>
-    /// The rules of the request that are its own.
-    /// </summary>
-    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite() =>
-        [];
 }
 
 /// <summary>The task, as it is after the completion.</summary>
@@ -80,6 +74,14 @@ public sealed class CompleteTaskHandler(
         {
             throw new TaskAwaitingApprovalException(
                 "The task waits for the approval of its stage.");
+        }
+
+        if (stages.Any(stage => ApprovalStages.IsRefused(ApprovalStages.RowsOfStage(stages, stage.StageNo))))
+        {
+            // The approval of the task was refused: the work of the task was not
+            // approved, and the task is not completed.
+            throw new TaskApprovalRefusedException(
+                "The approval of the task was refused.");
         }
 
         task.Complete(request.UserId, now);

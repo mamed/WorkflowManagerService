@@ -26,8 +26,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class AttachmentEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapAttachmentEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/correspondences")
@@ -59,7 +57,7 @@ public static class AttachmentEndpoints
                     Sha256 = body.Sha256 ?? string.Empty,
                     RequestedClassification = classification,
                     StorageKey = body.StorageKey ?? string.Empty,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 

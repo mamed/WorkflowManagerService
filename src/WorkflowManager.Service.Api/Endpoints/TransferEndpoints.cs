@@ -24,8 +24,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class TransferEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapTransferEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/correspondences")
@@ -52,7 +50,7 @@ public static class TransferEndpoints
                     Kind = kind,
                     ToUserId = body.ToUserId,
                     Reason = body.Reason,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 

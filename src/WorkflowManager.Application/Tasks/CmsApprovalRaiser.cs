@@ -22,7 +22,7 @@ public sealed class CmsApprovalRaiser(
 {
     public string ActivityType => WorkflowActivityCatalogue.CmsApprovalActivity;
 
-    public async Task<IReadOnlyList<AuditRecord>> RaiseAsync(
+    public async Task<RaisedWork> RaiseAsync(
         WorkflowInstance instance,
         string stepKey,
         string previousStepKey,
@@ -36,7 +36,7 @@ public sealed class CmsApprovalRaiser(
         {
             // The instance did not move: the work of the step was raised when it moved
             // the first time, and a step that runs again does not raise the work again.
-            return [];
+            return RaisedWork.Nothing;
         }
 
         var stage = TaskContext.StageOf(context);
@@ -44,7 +44,7 @@ public sealed class CmsApprovalRaiser(
 
         if (stage is null || taskId is null)
         {
-            return
+            return new RaisedWork(
             [
                 new AuditRecord(
                     "approval.not_raised",
@@ -53,14 +53,15 @@ public sealed class CmsApprovalRaiser(
                         ["step_key"] = stepKey,
                         ["reason"] = "the context of the step names no task",
                     }),
-            ];
+            ],
+            new Dictionary<string, string?>(StringComparer.Ordinal));
         }
 
         var task = await tasks.FindAsync(taskId.Value, instance.TenantId, cancellationToken);
 
         if (task is null)
         {
-            return
+            return new RaisedWork(
             [
                 new AuditRecord(
                     "approval.not_raised",
@@ -69,7 +70,8 @@ public sealed class CmsApprovalRaiser(
                         ["step_key"] = stepKey,
                         ["reason"] = "the task of the stage is not there",
                     }),
-            ];
+            ],
+            new Dictionary<string, string?>(StringComparer.Ordinal));
         }
 
         if (stage.Mode == ApprovalMode.Conditional
@@ -77,7 +79,7 @@ public sealed class CmsApprovalRaiser(
         {
             // A conditional stage applies only to a task that is not of the default
             // level: a task of the default level skips it.
-            return
+            return new RaisedWork(
             [
                 new AuditRecord(
                     "approval.not_raised",
@@ -86,7 +88,8 @@ public sealed class CmsApprovalRaiser(
                         ["step_key"] = stepKey,
                         ["reason"] = "the task is of the default level",
                     }),
-            ];
+            ],
+            new Dictionary<string, string?>(StringComparer.Ordinal));
         }
 
         var raised = await stages.RaiseAsync(
@@ -96,7 +99,7 @@ public sealed class CmsApprovalRaiser(
             clock.UtcNow,
             cancellationToken);
 
-        return
+        return new RaisedWork(
         [
             new AuditRecord(
                 "approval.requested",
@@ -107,6 +110,7 @@ public sealed class CmsApprovalRaiser(
                     ["mode"] = stage.Mode.ToWire(),
                     ["stages"] = raised.Count.ToString(CultureInfo.InvariantCulture),
                 }),
-        ];
+        ],
+        new Dictionary<string, string?>(StringComparer.Ordinal));
     }
 }

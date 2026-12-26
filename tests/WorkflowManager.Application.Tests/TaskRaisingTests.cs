@@ -194,7 +194,61 @@ public class TaskRaisingTests
     }
 
     [Fact]
-    public async Task A_step_that_does_not_move_raises_no_work_again()
+    public async Task The_identity_of_a_raised_task_travels_to_the_step_that_raises_its_approval()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var definition = AddDefinition(host);
+        var started = await StartAsync(host, definition);
+
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["task.title"] = "Read the item and answer it",
+                    ["task.assignee_user_id"] = "user-2",
+                },
+            },
+            CancellationToken.None);
+
+        var task = Assert.Single(host.Tasks.Tasks.Values);
+
+        // The step that raises the approval names the task in its context, and the
+        // identity of the task the platform minted travels in the context of the
+        // workflow.
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                // The context of the step is the context the engine carried: the
+                // identity of the task the platform minted travels in it.
+                Context = new Dictionary<string, string?>(
+                    host.Engine.Contexts.Last(),
+                    StringComparer.Ordinal)
+                {
+                    ["approval.mode"] = "quorum",
+                    ["approval.approver_user_ids"] = "user-1",
+                },
+            },
+            CancellationToken.None);
+
+        var stage = Assert.Single(host.ApprovalSteps.Steps.Values);
+
+        Assert.Equal(task.Id, stage.TaskId);
+        Assert.Equal("approval.requested", Assert.Single(response.AdditionalAuditRecords).Action);
+    }
+
+    [Fact]
+    public async Task A_stage_that_does_not_move_raises_no_work_again()
     {
         using var host = new TestHost();
         _ = host.Actor;

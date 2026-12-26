@@ -35,6 +35,12 @@ internal static class TaskContext
     /// <summary>The key of the task the stage belongs to.</summary>
     public const string ApprovalTaskIdKey = "approval.task_id";
 
+    /// <summary>
+    /// The key under which the raiser of a task publishes its identity for the steps
+    /// that come after it.
+    /// </summary>
+    public const string RaisedTaskIdKey = "task.id";
+
     /// <summary>The key of the number of the stage.</summary>
     public const string ApprovalStageNoKey = "approval.stage_no";
 
@@ -100,7 +106,7 @@ internal static class TaskContext
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        var taskId = GuidOf(context, ApprovalTaskIdKey);
+        var taskId = ApprovalTaskIdOf(context);
 
         if (taskId is null)
         {
@@ -132,6 +138,13 @@ internal static class TaskContext
             required = 1;
         }
 
+        if (required > approvers.Length)
+        {
+            // A stage that waits for more approvals than it has officers can never be
+            // satisfied, and the task that waits for it would wait for ever.
+            required = approvers.Length;
+        }
+
         return new ApprovalStageAssignment(
             NumberOf(context, ApprovalStageNoKey) ?? 1,
             mode,
@@ -161,9 +174,17 @@ internal static class TaskContext
         return 1;
     }
 
-    /// <summary>The task the stage belongs to, as the context names it.</summary>
+    /// <summary>
+    /// The task the stage belongs to, as the context names it.
+    /// </summary>
+    /// <remarks>
+    /// The task is the one the context names, and it is the one the raiser of the task
+    /// published: a step that raises a task and a step that raises the approval of that
+    /// task are two steps of the same workflow, and the identity of the task travels
+    /// from the first to the second in the context of the workflow.
+    /// </remarks>
     public static Guid? ApprovalTaskIdOf(IReadOnlyDictionary<string, string?> context) =>
-        GuidOf(context, ApprovalTaskIdKey);
+        GuidOf(context, ApprovalTaskIdKey) ?? GuidOf(context, RaisedTaskIdKey);
 
     /// <summary>The value of a key, or nothing when the context does not carry it.</summary>
     private static string? Value(IReadOnlyDictionary<string, string?> context, string key) =>

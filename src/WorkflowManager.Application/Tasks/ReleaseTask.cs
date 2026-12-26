@@ -39,12 +39,6 @@ public sealed record ReleaseTaskRequest
             ["assignee_user_id"] = UserId,
         };
 
-
-    /// <summary>
-    /// The rules of the request that are its own.
-    /// </summary>
-    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite() =>
-        [];
 }
 
 /// <summary>The task, as it is after the release.</summary>

@@ -54,12 +54,6 @@ public sealed record ClaimTaskRequest
             ["from_team_queue"] = FromTeamQueue ? "true" : "false",
         };
 
-
-    /// <summary>
-    /// The rules of the request that are its own.
-    /// </summary>
-    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite() =>
-        [];
 }
 
 /// <summary>The task, as it is after the claim.</summary>

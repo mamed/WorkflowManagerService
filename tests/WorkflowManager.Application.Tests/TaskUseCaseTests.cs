@@ -181,6 +181,24 @@ public class TaskUseCaseTests
     }
 
     [Fact]
+    public async Task A_task_whose_approval_was_refused_is_not_completed()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var task = Given(host, assigneeUserId: "user-1");
+        var stage = GivenStage(host, task, stageNo: 1, approver: "user-1");
+
+        await DecideAsync(host, stage.Id, ApprovalDecision.Rejected);
+
+        // The work of the task was not approved, and the task is not completed.
+        await Assert.ThrowsAsync<TaskApprovalRefusedException>(
+            () => CompleteAsync(host, task.Id));
+    }
+
+    [Fact]
     public async Task A_decision_on_a_stage_that_is_closed_is_refused()
     {
         using var host = new TestHost();

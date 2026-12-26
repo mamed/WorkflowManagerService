@@ -207,6 +207,16 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     CorrelationId = correlationId,
                 });
 
+            case TaskApprovalRefusedException refusedApproval:
+                // The approval of the task was refused: the work of the task was not
+                // approved, and the task is not completed.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskApprovalRefused",
+                    Message = refusedApproval.Message,
+                    CorrelationId = correlationId,
+                });
+
             case TaskNotHeldException notHeld:
                 // The task is held by another officer, or by nobody: the payload was
                 // fine, and the state of the task is what says no.

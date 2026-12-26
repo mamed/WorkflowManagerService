@@ -23,8 +23,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class ReferenceNumberEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapReferenceNumberEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1")
@@ -45,7 +43,7 @@ public static class ReferenceNumberEndpoints
                     TenantId = actor.TenantOf(),
                     CorrespondenceId = body.CorrespondenceId,
                     DraftPlaceholder = body.DraftPlaceholder,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 

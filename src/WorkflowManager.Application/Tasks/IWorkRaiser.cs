@@ -31,13 +31,35 @@ public interface IWorkRaiser
     /// <param name="previousStepKey">The key of the step the instance was at.</param>
     /// <param name="context">The context of the step, as the engine carried it.</param>
     /// <param name="cancellationToken">The token of the cancellation.</param>
-    /// <returns>The records of the trail, in the order they happened.</returns>
-    Task<IReadOnlyList<AuditRecord>> RaiseAsync(
+    /// <returns>
+    /// The work the raiser raised: the records of the trail, in the order they happened,
+    /// and the context the raiser published for the steps that come after it.
+    /// </returns>
+    Task<RaisedWork> RaiseAsync(
         WorkflowInstance instance,
         string stepKey,
         string previousStepKey,
         IReadOnlyDictionary<string, string?> context,
         CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// The work a raiser raised for a step: the records of the trail and the context the
+/// raiser published for the steps that come after it.
+/// </summary>
+/// <remarks>
+/// The raiser mints what it raises — the identity of a task is the domain's — and the
+/// steps that come after it need to know it: the context of the step is what carries
+/// the identity of the task to the step that raises its approval.
+/// </remarks>
+/// <param name="Records">The records of the trail, in the order they happened.</param>
+/// <param name="Context">The context the raiser published.</param>
+public sealed record RaisedWork(
+    IReadOnlyList<AuditRecord> Records,
+    IReadOnlyDictionary<string, string?> Context)
+{
+    /// <summary>The work that raised nothing.</summary>
+    public static RaisedWork Nothing { get; } = new([], new Dictionary<string, string?>(StringComparer.Ordinal));
 }
 
 /// <summary>
