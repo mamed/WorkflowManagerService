@@ -136,7 +136,7 @@ public static class AclEndpoints
                 response.PageNumber,
                 response.PageSize,
                 response.TotalCount,
-                HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
 
@@ -153,13 +153,8 @@ public static class AclEndpoints
                 {
                     TenantId = actor.TenantOf(),
                     Key = request.Key,
-                    Effect = request.Effect == "deny" ? CoreSecurity.AclEffect.Deny : CoreSecurity.AclEffect.Allow,
-                    SubjectType = request.SubjectType switch
-                    {
-                        "group" => CoreSecurity.SubjectType.Group,
-                        "role" => CoreSecurity.SubjectType.SystemRole,
-                        _ => CoreSecurity.SubjectType.User,
-                    },
+                    Effect = AdminInputs.ParseEffect(request.Effect),
+                    SubjectType = AdminInputs.ParseSubjectType(request.SubjectType),
                     SubjectId = request.SubjectId,
                 },
                 cancellationToken);
@@ -194,12 +189,6 @@ public static class AclEndpoints
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
     }
-
-    /// <summary>
-    /// Whether another page follows this one.
-    /// </summary>
-    private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
-        (long)pageNumber * pageSize < totalCount;
 
     /// <summary>
     /// The rule, with the identity of the list it belongs to.

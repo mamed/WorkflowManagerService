@@ -710,15 +710,14 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
             string.Equals(group.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(group.GroupId, groupId, StringComparison.Ordinal)));
 
-    public Task<IReadOnlyList<string>> ListGroupMembersAsync(
+    public Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
         string tenantId,
         string groupId,
         CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<string>>(Memberships
+        Task.FromResult<IReadOnlyList<GroupMember>>(Memberships
             .Where(membership =>
                 string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
                 string.Equals(membership.GroupId, groupId, StringComparison.Ordinal))
-            .Select(membership => membership.UserId)
             .ToArray());
 
     /// <summary>

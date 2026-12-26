@@ -277,6 +277,35 @@ public class PermissionEvaluatorTests
     }
 
     [Fact]
+    public void The_names_of_the_roles_are_written_down()
+    {
+        // The comparison of the names is ordinal everywhere: a name that is not one of
+        // them is a name the platform does not know, and a grant of it is refused at the
+        // boundary instead of being stored and never firing.
+        Assert.True(RoleName.IsKnown(RoleName.Administrator));
+        Assert.False(RoleName.IsKnown(RoleName.Administrator.ToUpperInvariant()));
+
+        Assert.NotEmpty(RoleName.PermissionsOf(RoleName.Administrator));
+        Assert.Empty(RoleName.PermissionsOf(RoleName.Administrator.ToUpperInvariant()));
+    }
+
+    [Fact]
+    public void An_entry_of_a_role_that_the_platform_does_not_know_fires_as_it_was_written()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.SystemRole, "WORKFLOW.ADMIN", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl], roles: ["WORKFLOW.ADMIN"]);
+
+        // A role that the platform does not know is a role the tenant wrote for itself:
+        // the entry fires as it was written, and it never sits in the table without
+        // firing.
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
     public void A_role_that_derives_the_permission_grants_it()
     {
         var acl = List(

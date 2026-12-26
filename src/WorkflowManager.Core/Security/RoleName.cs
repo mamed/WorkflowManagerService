@@ -1,8 +1,8 @@
 namespace WorkflowManager.Core.Security;
 
 /// <summary>
-/// The names of the roles a caller of the platform can hold, and the permissions each of
-/// them derives.
+/// The names of the roles a caller of the platform can hold, the catalogue of the roles,
+/// and the permissions each of them holds.
 /// </summary>
 /// <remarks>
 /// The names are defined here, in the domain, and once more in the contract of the
@@ -13,6 +13,12 @@ namespace WorkflowManager.Core.Security;
 /// The vocabulary and the policy of the roles live here together, and not in two
 /// assemblies: the evaluation of a permission is in the domain, and it needs the
 /// derivation, so the derivation is in the domain too.
+/// <para>
+/// The comparison of the names is **ordinal** everywhere: the names are written down,
+/// and a name that is not one of them is a name the platform does not know. A grant of
+/// a name in another casing is refused at the boundary, and a role that a provider
+/// brought in another casing is a role the tenant wrote for itself — its entries fire
+/// as the tenant wrote them.
 /// </para>
 /// </remarks>
 public static class RoleName
@@ -26,28 +32,16 @@ public static class RoleName
     public const string PlatformOperator = "Workflow.Platform.Operator";
 
     /// <summary>
-    /// The name of the administrator that the frozen baseline names (D13). It is an alias
-    /// of <see cref="Administrator"/>: the identity provider may write either of them.
+    /// The name of the administrator that the frozen baseline names (D13). It resolves to
+    /// the role of the administrator: the identity provider may write either of them.
     /// </summary>
     public const string BaselineAdministrator = "Administrator";
 
     /// <summary>
     /// The name of the operator of the platform that the frozen baseline names (D13). It
-    /// is an alias of <see cref="PlatformOperator"/>.
+    /// resolves to the role of the operator of the platform.
     /// </summary>
     public const string BaselinePlatformOperator = "PlatformOperator";
-
-    /// <summary>
-    /// The scope that opens the administration of a tenant (D13). It is an alias of
-    /// <see cref="Administrator"/>: it opens the same door.
-    /// </summary>
-    public const string BaselineAdminScope = "workflow.admin";
-
-    /// <summary>
-    /// The scope that opens the privilege of the deployment (D13). It is an alias of
-    /// <see cref="PlatformOperator"/>.
-    /// </summary>
-    public const string BaselinePlatformAdminScope = "workflow.platform.admin";
 
     /// <summary>
     /// The privileges of the deployment: they cross the tenants of the platform, so they
@@ -78,6 +72,41 @@ public static class RoleName
             StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The catalogue of the roles: every name a token may carry and a tenant may grant.
+    /// </summary>
+    /// <remarks>
+    /// It is the one catalogue: the policy of the door, the grant validation and the
+    /// route that publishes the roles all read it. The scopes of the door are **not**
+    /// roles — they open a door and they are not grantable — and they live in a class of
+    /// their own: <see cref="AdminScope"/>.
+    /// </remarks>
+    public static IReadOnlyList<SystemRoleView> All { get; } =
+    [
+        new SystemRoleView(
+            Administrator,
+            TenantPermissions.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
+            System: true),
+        new SystemRoleView(
+            BaselineAdministrator,
+            TenantPermissions.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
+            System: true),
+        new SystemRoleView(
+            PlatformOperator,
+            DeploymentPrivileges.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
+            System: true),
+        new SystemRoleView(
+            BaselinePlatformOperator,
+            DeploymentPrivileges.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
+            System: true),
+    ];
+
+    /// <summary>
+    /// The names that resolve to a role: the names of the catalogue.
+    /// </summary>
+    public static IReadOnlySet<string> Names { get; } =
+        All.Select(role => role.Name).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
     /// The permissions the role holds.
     /// </summary>
     /// <param name="roleName">The name of the role.</param>
@@ -86,37 +115,20 @@ public static class RoleName
     /// itself, and the platform does not know its rights until the tenant grants them
     /// one by one.
     /// </remarks>
-    public static IReadOnlySet<string> PermissionsOf(string roleName) => roleName switch
-    {
-        Administrator or BaselineAdministrator or BaselineAdminScope => TenantPermissions,
-        PlatformOperator or BaselinePlatformOperator or BaselinePlatformAdminScope => DeploymentPrivileges,
-        _ => UnknownRole,
-    };
+    public static IReadOnlySet<string> PermissionsOf(string roleName) =>
+        Resolve(roleName)?.Permissions.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? UnknownRole;
 
     /// <summary>
     /// Whether the platform knows the role, and therefore derives its permissions.
     /// </summary>
-    public static bool IsKnown(string roleName) =>
-        string.Equals(roleName, Administrator, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(roleName, PlatformOperator, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(roleName, BaselineAdministrator, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(roleName, BaselinePlatformOperator, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(roleName, BaselineAdminScope, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(roleName, BaselinePlatformAdminScope, StringComparison.OrdinalIgnoreCase);
+    public static bool IsKnown(string roleName) => Resolve(roleName) is not null;
 
     /// <summary>
-    /// Every name the platform answers to when it is asked which roles it knows: the two
-    /// roles of the domain and the four names of the baseline that are aliases of them.
+    /// The role the name resolves to.
     /// </summary>
-    public static IReadOnlyList<string> All { get; } =
-    [
-        Administrator,
-        PlatformOperator,
-        BaselineAdministrator,
-        BaselinePlatformOperator,
-        BaselineAdminScope,
-        BaselinePlatformAdminScope,
-    ];
+    private static SystemRoleView? Resolve(string roleName) =>
+        All.FirstOrDefault(role =>
+            string.Equals(role.Name, roleName, StringComparison.Ordinal));
 
     /// <summary>The permissions of a role the platform does not know: none of them.</summary>
     private static readonly IReadOnlySet<string> UnknownRole =

@@ -167,6 +167,51 @@ public class AdministrationTests
     }
 
     [Fact]
+    public async Task A_scope_is_not_a_role_that_the_tenant_can_grant()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        // A scope opens a door and it is not a role: a user may not hold one as a role.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<CreateAdminSubjectRequest, CreateAdminSubjectResponse>(
+                new CreateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    Kind = SubjectType.User,
+                    DisplayName = "Aida Mostafa",
+                    Roles = ["workflow.admin"],
+                },
+                CancellationToken.None));
+
+        Assert.Empty(host.Users.Users);
+    }
+
+    [Fact]
+    public async Task A_role_that_is_granted_in_another_casing_is_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        // The names of the roles are written down: a grant of a name in another casing
+        // is refused at the boundary, and it is not stored and left without firing.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<CreateAdminSubjectRequest, CreateAdminSubjectResponse>(
+                new CreateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    Kind = SubjectType.User,
+                    DisplayName = "Aida Mostafa",
+                    Roles = [RoleName.Administrator.ToUpperInvariant()],
+                },
+                CancellationToken.None));
+
+        Assert.Empty(host.Users.Users);
+    }
+
+    [Fact]
     public async Task The_list_of_the_subjects_carries_the_users_and_the_groups()
     {
         using var host = new TestHost();

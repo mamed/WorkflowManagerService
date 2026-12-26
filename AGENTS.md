@@ -758,6 +758,13 @@ In the `cms` profile:
 - **The names of the roles live in one place** (`RoleName` in the domain): the host of
   the API asks the domain for them, and a test pins the domain, the contract and the
   host to each other.
+- **There is one catalogue of the roles** (`RoleName.All`): the policy of the door, the
+  grant validation and the route that publishes the roles all read it. The **scopes** of
+  the door are scopes and not roles (`AdminScope`): they open a door, they are not
+  grantable, and a tenant may not hold one as a role.
+- **The names are compared with the ordinal rule**: a name that is not one of them is a
+  name the platform does not know, and a grant of it is refused at the boundary instead
+  of being stored and left without firing.
 - **A role derives its permissions** (`RoleName.PermissionsOf`): the administrator of a
   tenant holds every permission of the tenant, and the operator of the platform holds the
   privileges of the deployment and nothing else. The evaluation applies the derivation,
@@ -778,6 +785,14 @@ In the `cms` profile:
   row: the write carries the version in its own `WHERE`.
 - **The writer of the settings is the caller**: the request cannot say who it was, and
   the handler reads the actor.
+- **The removal is not guarded by the version**: the contract of the CMS declares the
+  `If-Match` on the three routes that change a record, and the removal is not one of
+  them. The change and the removal of a record are two rules, and the code says which
+  one is which.
+- **The stores of the administration are stores of their own**
+  (`AdminAclRepository`, `AdminUserGroupRepository`): the store of the chain reading and
+  the store of the identity stay where they were, and the shared part of the identity
+  lives in `IdentityStore`.
 - **The grants of the administration name subjects that have to be there**: a role the
   tenant does not know and a member that is not a user of the tenant are refused, and
   the rules that name a group go with the group when it is removed.

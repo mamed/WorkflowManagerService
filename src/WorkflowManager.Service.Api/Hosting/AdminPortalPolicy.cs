@@ -28,12 +28,8 @@ public static class AdminPortalPolicy
     /// </summary>
     public static IReadOnlyList<string> RoleNames { get; } =
     [
-        Core.Security.RoleName.BaselineAdministrator,
-        Core.Security.RoleName.BaselinePlatformOperator,
-        Core.Security.RoleName.BaselineAdminScope,
-        Core.Security.RoleName.BaselinePlatformAdminScope,
-        Core.Security.RoleName.Administrator,
-        Core.Security.RoleName.PlatformOperator,
+        .. Core.Security.RoleName.Names.OrderBy(name => name, StringComparer.Ordinal),
+        .. Core.Security.AdminScope.All.OrderBy(scope => scope, StringComparer.Ordinal),
     ];
 
     public static bool IsSatisfiedBy(ClaimsPrincipal? user)

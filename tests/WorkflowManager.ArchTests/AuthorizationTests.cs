@@ -106,15 +106,7 @@ public class AuthorizationTests
     [Fact]
     public void The_names_of_the_roles_of_the_domain_and_of_the_contract_agree()
     {
-        var domain = new[]
-        {
-            Core.Security.RoleName.Administrator,
-            Core.Security.RoleName.PlatformOperator,
-            Core.Security.RoleName.BaselineAdministrator,
-            Core.Security.RoleName.BaselinePlatformOperator,
-            Core.Security.RoleName.BaselineAdminScope,
-            Core.Security.RoleName.BaselinePlatformAdminScope,
-        };
+        var domain = Core.Security.RoleName.Names.OrderBy(name => name, StringComparer.Ordinal);
 
         var contract = new[]
         {
@@ -122,9 +114,26 @@ public class AuthorizationTests
             Client.Contracts.Security.Roles.PlatformOperator,
             Client.Contracts.Security.Roles.BaselineAdministrator,
             Client.Contracts.Security.Roles.BaselinePlatformOperator,
-            Client.Contracts.Security.Roles.BaselineAdminScope,
-            Client.Contracts.Security.Roles.BaselinePlatformAdminScope,
-        };
+        }.OrderBy(name => name, StringComparer.Ordinal);
+
+        Assert.Equal(domain, contract);
+    }
+
+    /// <summary>
+    /// The scopes that open the doors of the administration are scopes and not roles:
+    /// they live in a class of their own, in the domain and in the contract, and a
+    /// tenant may not grant one of them as a role.
+    /// </summary>
+    [Fact]
+    public void The_names_of_the_scopes_of_the_domain_and_of_the_contract_agree()
+    {
+        var domain = Core.Security.AdminScope.All.OrderBy(scope => scope, StringComparer.Ordinal);
+
+        var contract = new[]
+        {
+            Client.Contracts.Security.AdminScopes.Administration,
+            Client.Contracts.Security.AdminScopes.Deployment,
+        }.OrderBy(scope => scope, StringComparer.Ordinal);
 
         Assert.Equal(domain, contract);
     }
@@ -137,7 +146,9 @@ public class AuthorizationTests
     [Fact]
     public void The_host_of_the_administration_asks_the_domain_for_the_names_of_the_roles()
     {
-        var domain = Core.Security.RoleName.All.OrderBy(name => name, StringComparer.Ordinal);
+        var domain = Core.Security.RoleName.Names
+            .Concat(Core.Security.AdminScope.All)
+            .OrderBy(name => name, StringComparer.Ordinal);
 
         var host = Service.Api.Hosting.AdminPortalPolicy.RoleNames.OrderBy(name => name, StringComparer.Ordinal);
 

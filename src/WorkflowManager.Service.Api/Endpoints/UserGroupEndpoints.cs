@@ -156,7 +156,7 @@ public static class UserGroupEndpoints
                     TenantId = actor.TenantOf(),
                     PageNumber = pageNumber,
                     PageSize = pageSize,
-                    Kind = ParseKind(kind),
+                    Kind = AdminInputs.ParseKind(kind),
                 },
                 cancellationToken);
 
@@ -165,7 +165,7 @@ public static class UserGroupEndpoints
                 response.PageNumber,
                 response.PageSize,
                 response.TotalCount,
-                HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
 
@@ -182,7 +182,7 @@ public static class UserGroupEndpoints
                 new AppSecurity.CreateAdminSubjectRequest
                 {
                     TenantId = actor.TenantOf(),
-                    Kind = ParseKind(request.Kind) ?? Core.Security.SubjectType.User,
+                    Kind = AdminInputs.ParseRequiredKind(request.Kind),
                     DisplayName = request.DisplayName,
                     Email = request.Email ?? string.Empty,
                     Roles = request.Roles ?? [],
@@ -212,7 +212,7 @@ public static class UserGroupEndpoints
                 {
                     TenantId = actor.TenantOf(),
                     SubjectId = subjectId,
-                    Kind = ParseKind(kind),
+                    Kind = AdminInputs.ParseKind(kind),
                 },
                 cancellationToken);
 
@@ -245,7 +245,7 @@ public static class UserGroupEndpoints
                 {
                     TenantId = actor.TenantOf(),
                     SubjectId = subjectId,
-                    Kind = ParseKind(kind),
+                    Kind = AdminInputs.ParseKind(kind),
                     DisplayName = request.DisplayName,
                     Roles = request.Roles,
                     Members = request.Members,
@@ -263,6 +263,10 @@ public static class UserGroupEndpoints
             .RequireAuthorization(AdminPortalPolicy.Name);
 
         // The disabling of a user and the removal of a group.
+        //
+        // The removal is not guarded by the version of the record: the contract of the
+        // CMS declares the If-Match on the three routes that change a record, and the
+        // removal is not one of them.
         group.MapDelete("/{subjectId}", async (
             string subjectId,
             IRequestDispatcher dispatcher,
@@ -277,7 +281,7 @@ public static class UserGroupEndpoints
                 {
                     TenantId = actor.TenantOf(),
                     SubjectId = subjectId,
-                    Kind = ParseKind(kind),
+                    Kind = AdminInputs.ParseKind(kind),
                 },
                 cancellationToken);
 
@@ -312,19 +316,6 @@ public static class UserGroupEndpoints
             .RequireAuthorization(AdminPortalPolicy.Name);
     }
 
-    /// <summary>
-    /// The kind the caller asked for; null asks for both, and a kind the platform does
-    /// not know asks for both as well — a caller that asks for something else must not
-    /// be told about nothing.
-    /// </summary>
-    private static Core.Security.SubjectType? ParseKind(string? kind) =>
-        kind?.Trim().ToLowerInvariant() switch
-        {
-            "user" => Core.Security.SubjectType.User,
-            "group" => Core.Security.SubjectType.Group,
-            _ => null,
-        };
-
     private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
         (long)pageNumber * pageSize < totalCount;
 
@@ -335,7 +326,7 @@ public static class UserGroupEndpoints
             "user",
             user.DisplayName,
             user.Roles,
-            Members: [],
+            Members: null,
             user.Enabled,
             user.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
 
@@ -343,7 +334,7 @@ public static class UserGroupEndpoints
             group.Id,
             "group",
             group.DisplayName,
-            Roles: [],
+            Roles: null,
             group.Members,
             Enabled: null,
             group.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),

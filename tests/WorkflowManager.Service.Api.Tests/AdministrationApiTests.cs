@@ -193,6 +193,136 @@ public class AdministrationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task A_kind_that_the_platform_does_not_know_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        // The boundary validates every value it reads: a kind that the platform does
+        // not know is refused and it is not turned into a default.
+        var response = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "rol", display_name = "Aida Mostafa" }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task A_kind_that_the_platform_does_not_know_is_refused_on_the_read()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var response = await client.GetAsync("/api/v1/users-groups/?kind=rol");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task An_effect_that_the_platform_does_not_know_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
+
+        // An effect that the platform does not know would become an allow: the wrong
+        // direction of error in a deny-overrides model.
+        var response = await client.PostAsync(
+            "/api/v1/acl/",
+            JsonContent.Create(new
+            {
+                key = "Workflow.Admin.Manage",
+                effect = "denied",
+                subject_type = "user",
+                subject_id = "user-1",
+            }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task A_subject_type_that_the_platform_does_not_know_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
+
+        var response = await client.PostAsync(
+            "/api/v1/acl/",
+            JsonContent.Create(new
+            {
+                key = "Workflow.Admin.Manage",
+                effect = "deny",
+                subject_type = "person",
+                subject_id = "user-1",
+            }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task The_removal_of_a_record_does_not_ask_for_the_version()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "user", display_name = "Aida Mostafa" }));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+        var id = body.GetProperty("id").GetString();
+
+        // The removal is not guarded by the version of the record: the contract of the
+        // CMS declares the If-Match on the three routes that change a record, and the
+        // removal is not one of them.
+        var removed = await client.DeleteAsync($"/api/v1/users-groups/{id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task The_record_of_a_group_carries_no_state_that_does_not_apply_to_it()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "group", display_name = "The registry" }));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+
+        // A group has no enabled state and a user has no members of its own: a field
+        // that does not apply to the record is not in the answer.
+        Assert.False(body.TryGetProperty("enabled", out _));
+        Assert.False(body.TryGetProperty("roles", out _));
+        Assert.True(body.TryGetProperty("members", out _));
+    }
+
+    [PostgresFact]
+    public async Task The_record_of_a_user_carries_no_members()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "user", display_name = "Aida Mostafa" }));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+
+        Assert.False(body.TryGetProperty("members", out _));
+        Assert.True(body.TryGetProperty("roles", out _));
+        Assert.True(body.TryGetProperty("enabled", out _));
+    }
+
+    [PostgresFact]
     public async Task The_settings_of_the_tenant_are_read_and_written()
     {
         using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);

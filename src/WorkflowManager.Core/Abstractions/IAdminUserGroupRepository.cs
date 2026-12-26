@@ -65,8 +65,8 @@ public interface IAdminUserGroupRepository
         IReadOnlyCollection<string> userIds,
         CancellationToken cancellationToken);
 
-    /// <summary>The members of one group of the tenant: the ids of the users of it.</summary>
-    Task<IReadOnlyList<string>> ListGroupMembersAsync(
+    /// <summary>The members of one group of the tenant.</summary>
+    Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
         string tenantId,
         string groupId,
         CancellationToken cancellationToken);

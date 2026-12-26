@@ -250,6 +250,123 @@ public class AdministrationRepositoryTests : IAsyncLifetime
         Assert.Equal(7, loaded!.RetentionAuditYears);
     }
 
+    [PostgresFact]
+    public async Task The_mixed_list_of_the_users_and_the_groups_is_one_paged_list()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IAdminUserGroupRepository>();
+
+        // Two users and five groups: the list of the administration is one list, and the
+        // pages walk it — the second page does not carry the first groups again.
+        await repository.SaveUserAsync(
+            User.Create("user-a", string.Empty, "user-a", "a@example.gov", "A", TenantId),
+            CancellationToken.None);
+
+        await repository.SaveUserAsync(
+            User.Create("user-b", string.Empty, "user-b", "b@example.gov", "B", TenantId),
+            CancellationToken.None);
+
+        for (var index = 1; index <= 5; index++)
+        {
+            await repository.SaveGroupAsync(
+                Group.Create($"group-{index}", TenantId, $"Group {index}"),
+                CancellationToken.None);
+        }
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var seen = new List<string>();
+
+        for (var page = 1; page <= 4; page++)
+        {
+            var records = await repository.ListSubjectsPageAsync(
+                TenantId,
+                new PageRequest(page, 2),
+                CancellationToken.None);
+
+            seen.AddRange(records.Select(record => record.Id));
+        }
+
+        // Every record of the list is there, once, and none is lost.
+        Assert.Equal(7, seen.Count);
+        Assert.Equal(7, seen.Distinct().Count());
+        Assert.Equal(7, await repository.CountSubjectsAsync(TenantId, CancellationToken.None));
+
+        // The order is one: the users first, then the groups.
+        Assert.Equal("user-a", seen[0]);
+        Assert.Equal("user-b", seen[1]);
+        Assert.Equal("group-1", seen[2]);
+        Assert.Equal("group-5", seen[6]);
+    }
+
+    [PostgresFact]
+    public async Task A_role_that_the_request_took_away_is_not_in_the_answer()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IAdminUserGroupRepository>();
+
+        await repository.SaveUserAsync(
+            User.Create("user-a", string.Empty, "user-a", "a@example.gov", "A", TenantId),
+            CancellationToken.None);
+
+        await repository.ReplaceUserRolesAsync(
+            TenantId,
+            "user-a",
+            [RoleName.Administrator],
+            new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        // The role is taken away in the same unit of work: the row is marked for the
+        // removal and it stays tracked until the commit.
+        await repository.ReplaceUserRolesAsync(
+            TenantId,
+            "user-a",
+            [],
+            new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
+            CancellationToken.None);
+
+        var roles = await repository.ListUserRolesAsync(TenantId, "user-a", CancellationToken.None);
+
+        // The answer of the request does not show what the request removed.
+        Assert.Empty(roles);
+    }
+
+    [PostgresFact]
+    public async Task Two_writes_of_the_settings_of_a_tenant_that_never_wrote_them_do_not_both_create_the_row()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<ISystemSettingsRepository>();
+
+        var settings = SystemSettings.Create(
+            TenantId,
+            7,
+            SystemSettings.DefaultRetentionExportsDays,
+            SystemSettings.DefaultRetentionQuarantineDays,
+            "Africa/Cairo",
+            "user-records",
+            new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+
+        // The first write creates the row of a tenant that never wrote its settings.
+        Assert.True(await repository.TrySaveAsync(
+            settings,
+            RecordVersion.Initial,
+            CancellationToken.None));
+
+        // The second write of the same tenant at the same version writes no row: the
+        // insert is one statement, and it creates the row only when it is not there.
+        Assert.False(await repository.TrySaveAsync(
+            settings,
+            RecordVersion.Initial,
+            CancellationToken.None));
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        var loaded = await repository.GetAsync(TenantId, CancellationToken.None);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(RecordVersion.Initial + 1, loaded!.Version);
+    }
+
     private static async Task WriteUserAsync(
         IntegrationTestHost host,
         IAdminUserGroupRepository repository)

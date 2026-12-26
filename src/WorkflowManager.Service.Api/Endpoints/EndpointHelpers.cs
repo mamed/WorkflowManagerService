@@ -19,4 +19,10 @@ public static class EndpointHelpers
     /// </summary>
     public static string UserOf(this IActorContext actor) =>
         actor.UserId ?? throw new UnauthorizedAccessException("The token carries no user.");
+
+    /// <summary>
+    /// Whether another page follows this one.
+    /// </summary>
+    public static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
+        (long)pageNumber * pageSize < totalCount;
 }

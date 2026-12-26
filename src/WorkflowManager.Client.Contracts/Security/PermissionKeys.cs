@@ -146,14 +146,25 @@ public static class Roles
     /// is an alias of <see cref="PlatformOperator"/>.
     /// </summary>
     public const string BaselinePlatformOperator = "PlatformOperator";
+}
 
+/// <summary>
+/// The scopes that open the doors of the administration.
+/// </summary>
+/// <remarks>
+/// A scope opens a door and it is not a role: it is not grantable, and a user may not
+/// hold one as a role. The scopes live in a class of their own, so a reader of the
+/// vocabulary of the roles cannot mistake one for a role.
+/// </remarks>
+public static class AdminScopes
+{
     /// <summary>
     /// The scope that opens the administration of a tenant (D13).
     /// </summary>
-    public const string BaselineAdminScope = "workflow.admin";
+    public const string Administration = "workflow.admin";
 
     /// <summary>
     /// The scope that opens the privilege of the deployment (D13).
     /// </summary>
-    public const string BaselinePlatformAdminScope = "workflow.platform.admin";
+    public const string Deployment = "workflow.platform.admin";
 }

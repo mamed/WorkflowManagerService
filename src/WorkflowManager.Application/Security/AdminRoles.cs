@@ -46,5 +46,5 @@ public sealed class ListAdminRolesHandler : IRequestHandler<ListAdminRolesReques
     public Task<ListAdminRolesResponse> HandleAsync(
         ListAdminRolesRequest request,
         CancellationToken cancellationToken) =>
-        Task.FromResult(new ListAdminRolesResponse(SystemRoles.All));
+        Task.FromResult(new ListAdminRolesResponse(RoleName.All));
 }

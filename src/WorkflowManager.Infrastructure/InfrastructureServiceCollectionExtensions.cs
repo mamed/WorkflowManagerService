@@ -99,9 +99,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ICheckpointRepository, CheckpointRepository>();
         services.AddScoped<IApprovalRepository, ApprovalRepository>();
         services.AddScoped<IAclRepository, AclRepository>();
-        services.AddScoped<IAdminAclRepository, AclRepository>();
+        services.AddScoped<IAdminAclRepository, AdminAclRepository>();
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
-        services.AddScoped<IAdminUserGroupRepository, UserGroupRepository>();
+        services.AddScoped<IAdminUserGroupRepository, AdminUserGroupRepository>();
         services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IAuditReader, AuditReader>();

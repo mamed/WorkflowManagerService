@@ -59,11 +59,24 @@ public sealed class SystemSettingsRepository(WorkflowManagerDbContext context) :
 
         // The tenant never wrote its settings: the row is created with the version that
         // follows the version of the defaults.
-        var entity = settings.ToEntity();
-        entity.Version = expectedVersion + 1;
+        //
+        // The insert is **one statement**, and it writes the row only when the row is
+        // not there: two writes of the same tenant at the same time cannot both create
+        // it, and the one that comes second writes no row and is told that the
+        // precondition of the caller was not met.
+        var inserted = await context.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO workflow_mgr.system_settings
+                ("TenantId", "RetentionAuditYears", "RetentionExportsDays", "RetentionQuarantineDays",
+                 "DefaultTimeZone", "UpdatedBy", "UpdatedAtUtc", "Version")
+            VALUES
+                ({settings.TenantId}, {settings.RetentionAuditYears}, {settings.RetentionExportsDays},
+                 {settings.RetentionQuarantineDays}, {settings.DefaultTimeZone}, {settings.UpdatedBy},
+                 {settings.UpdatedAtUtc}, {expectedVersion + 1})
+            ON CONFLICT ("TenantId") DO NOTHING
+            """,
+            cancellationToken);
 
-        context.SystemSettings.Add(entity);
-
-        return true;
+        return inserted == 1;
     }
 }
