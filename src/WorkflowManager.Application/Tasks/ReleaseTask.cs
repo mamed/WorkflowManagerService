@@ -15,19 +15,10 @@ namespace WorkflowManager.Application.Tasks;
 /// release.
 /// </remarks>
 public sealed record ReleaseTaskRequest
-    : IRequest<ReleaseTaskResponse>, IValidatableRequest, IAuthorizableRequest
+    : TaskWriteRequestBase, IRequest<ReleaseTaskResponse>, IAuthorizableRequest
 {
-    /// <summary>The tenant the caller belongs to. It comes from the token.</summary>
-    public string TenantId { get; init; } = string.Empty;
-
-    /// <summary>The caller that gives the task back.</summary>
-    public string UserId { get; init; } = string.Empty;
-
     /// <summary>The task that is given back.</summary>
     public Guid TaskId { get; init; }
-
-    /// <summary>The key of the write (D11).</summary>
-    public string IdempotencyKey { get; init; } = string.Empty;
 
     public string Action => "task.released";
 
@@ -48,34 +39,12 @@ public sealed record ReleaseTaskRequest
             ["assignee_user_id"] = UserId,
         };
 
-    public IEnumerable<ValidationFailure> Validate()
-    {
-        if (string.IsNullOrWhiteSpace(TenantId))
-        {
-            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
-        }
 
-        if (string.IsNullOrWhiteSpace(UserId))
-        {
-            yield return new ValidationFailure(nameof(UserId), "A caller is required.");
-        }
-
-        if (TaskId == Guid.Empty)
-        {
-            yield return new ValidationFailure(nameof(TaskId), "A task is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(IdempotencyKey))
-        {
-            yield return new ValidationFailure(nameof(IdempotencyKey), "A key of idempotency is required.");
-        }
-        else if (IdempotencyKey.Length > 128)
-        {
-            yield return new ValidationFailure(
-                nameof(IdempotencyKey),
-                "A key of idempotency is at most 128 characters long.");
-        }
-    }
+    /// <summary>
+    /// The rules of the request that are its own.
+    /// </summary>
+    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite() =>
+        [];
 }
 
 /// <summary>The task, as it is after the release.</summary>

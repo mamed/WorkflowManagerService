@@ -233,7 +233,8 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "ApproverUserId", "Decision");
 
-                    b.HasIndex("TenantId", "TaskId", "StageNo");
+                    b.HasIndex("TenantId", "TaskId", "StageNo", "ApproverUserId")
+                        .IsUnique();
 
                     b.ToTable("approval_steps", "workflow_mgr");
                 });

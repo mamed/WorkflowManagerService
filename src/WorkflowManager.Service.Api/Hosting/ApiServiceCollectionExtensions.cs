@@ -180,6 +180,16 @@ public static class ApiServiceCollectionExtensions
                     "Tasks:SlaWarningWindowHours",
                     TaskSlaPolicy.DefaultWarningWindowHours);
 
+                if (window <= 0)
+                {
+                    // A window of no hours makes every task with a deadline late before
+                    // it is late: the deployment is refused at the start-up and not at
+                    // the first task that is read.
+                    throw new InvalidOperationException(
+                        "The window of the warning of the service level of the tasks " +
+                        "('Tasks:SlaWarningWindowHours') must be more than zero.");
+                }
+
                 return new TaskSlaPolicy(TimeSpan.FromHours(window));
             }));
         services.AddWorkflowManagerInfrastructure(

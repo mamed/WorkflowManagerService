@@ -73,8 +73,11 @@ public sealed class ApprovalStepEntityConfiguration : IEntityTypeConfiguration<A
 
         // The stages of a task are read together, and the stage is unique for a task, a
         // number of stage and an officer: a stage that is decided by several officers
-        // has one row per officer.
-        builder.HasIndex(step => new { step.TenantId, step.TaskId, step.StageNo });
+        // has one row per officer. The index is **unique**, or a stage that is raised
+        // twice would carry two rows for one officer and the count of the approvals
+        // would be wrong.
+        builder.HasIndex(step => new { step.TenantId, step.TaskId, step.StageNo, step.ApproverUserId })
+            .IsUnique();
 
         // The queue of the approvals of an officer is read by the officer.
         builder.HasIndex(step => new { step.TenantId, step.ApproverUserId, step.Decision });

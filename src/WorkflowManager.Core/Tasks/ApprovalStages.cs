@@ -55,6 +55,31 @@ public static class ApprovalStages
         IsSatisfied(rows) || IsRefused(rows) || IsReturned(rows);
 
     /// <summary>
+    /// The mode of a stage: the mode its rows carry.
+    /// </summary>
+    /// <remarks>
+    /// The rows of one stage share their mode, and the mode is read in **one** place:
+    /// a rule that reads it in two ways is a rule that answers two different things for
+    /// a stage whose rows disagree.
+    /// </remarks>
+    public static ApprovalMode ModeOf(IReadOnlyList<ApprovalStep> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        return rows.Count == 0 ? ApprovalMode.Sequential : rows[0].Mode;
+    }
+
+    /// <summary>
+    /// The number of approvals a stage needs.
+    /// </summary>
+    public static int RequiredCountOf(IReadOnlyList<ApprovalStep> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        return rows.Count == 0 ? 1 : rows.Max(row => row.RequiredCount);
+    }
+
+    /// <summary>
     /// Whether the stage collected the approvals it needs.
     /// </summary>
     /// <remarks>
@@ -73,34 +98,55 @@ public static class ApprovalStages
             return false;
         }
 
-        var mode = rows[0].Mode;
         var approved = rows.Count(row => row.Decision == ApprovalDecision.Approved);
 
-        if (mode == ApprovalMode.Parallel)
+        if (ModeOf(rows) == ApprovalMode.Parallel)
         {
             // Every officer of the stage has to approve: one approval of three is not a
             // parallel stage that passed.
             return approved == rows.Count;
         }
 
-        var required = rows.Max(row => row.RequiredCount);
-
-        return approved >= required;
+        return approved >= RequiredCountOf(rows);
     }
 
     /// <summary>
     /// Whether the stage was refused.
-    /// </summary>
+    /// </remarks>
     /// <remarks>
-    /// A quorum stage is not refused by one refusal: the quorum is a count, and the
-    /// refusal of one officer is one approval that was not given.
+    /// A stage is refused when the approvals it needs can no longer be collected: a
+    /// refusal of a mode that is decided by one officer refuses the stage at once, and a
+    /// **quorum** is refused when the approvals that are left cannot reach the count it
+    /// asks for. One refusal does not refuse a quorum — the quorum may still be
+    /// collected — and a quorum whose approvals can no longer be collected is refused,
+    /// or the task would wait for ever.
     /// </remarks>
     public static bool IsRefused(IReadOnlyList<ApprovalStep> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
 
-        return rows.Any(row => row.Decision == ApprovalDecision.Rejected)
-            && rows.Any(row => row.Mode != ApprovalMode.Quorum);
+        if (rows.Count == 0)
+        {
+            return false;
+        }
+
+        var rejected = rows.Count(row => row.Decision == ApprovalDecision.Rejected);
+
+        if (rejected == 0)
+        {
+            return false;
+        }
+
+        if (ModeOf(rows) != ApprovalMode.Quorum)
+        {
+            return true;
+        }
+
+        // The quorum can no longer be collected: the approvals that are left are fewer
+        // than the count the stage asks for.
+        var possible = rows.Count(row => row.Decision != ApprovalDecision.Rejected);
+
+        return possible < RequiredCountOf(rows);
     }
 
     /// <summary>

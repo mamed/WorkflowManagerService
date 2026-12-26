@@ -16,14 +16,8 @@ namespace WorkflowManager.Application.Tasks;
 /// stage that is not open is refused by the rule of the stages.
 /// </remarks>
 public sealed record ListApprovalsRequest
-    : IRequest<ListApprovalsResponse>, IValidatableRequest, IAuthorizableRequest
+    : TaskRequestBase, IRequest<ListApprovalsResponse>, IAuthorizableRequest
 {
-    /// <summary>The tenant the caller belongs to. It comes from the token.</summary>
-    public string TenantId { get; init; } = string.Empty;
-
-    /// <summary>The caller whose approvals are read.</summary>
-    public string UserId { get; init; } = string.Empty;
-
     /// <summary>
     /// Whether the stages of a level the caller may not see by default are part of the
     /// page.
@@ -45,18 +39,9 @@ public sealed record ListApprovalsRequest
 
     public ResourceScope Scope => ResourceScope.Tenant;
 
-    public IEnumerable<ValidationFailure> Validate()
-    {
-        if (string.IsNullOrWhiteSpace(TenantId))
-        {
-            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(UserId))
-        {
-            yield return new ValidationFailure(nameof(UserId), "A caller is required.");
-        }
-    }
+    /// <inheritdoc />
+    protected override IEnumerable<ValidationFailure> ValidateOwn() =>
+        [];
 }
 
 /// <summary>A page of the approvals that wait for the caller.</summary>

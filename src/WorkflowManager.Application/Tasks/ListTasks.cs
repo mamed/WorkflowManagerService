@@ -15,14 +15,8 @@ namespace WorkflowManager.Application.Tasks;
 /// of the team takes one out of it.
 /// </remarks>
 public sealed record ListTasksRequest
-    : IRequest<ListTasksResponse>, IValidatableRequest, IAuthorizableRequest
+    : TaskRequestBase, IRequest<ListTasksResponse>, IAuthorizableRequest
 {
-    /// <summary>The tenant the caller belongs to. It comes from the token.</summary>
-    public string TenantId { get; init; } = string.Empty;
-
-    /// <summary>The caller whose queue is read.</summary>
-    public string UserId { get; init; } = string.Empty;
-
     /// <summary>
     /// Whether the tasks of a level the caller may not see by default are part of the
     /// page.
@@ -44,18 +38,9 @@ public sealed record ListTasksRequest
 
     public ResourceScope Scope => ResourceScope.Tenant;
 
-    public IEnumerable<ValidationFailure> Validate()
-    {
-        if (string.IsNullOrWhiteSpace(TenantId))
-        {
-            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(UserId))
-        {
-            yield return new ValidationFailure(nameof(UserId), "A caller is required.");
-        }
-    }
+    /// <inheritdoc />
+    protected override IEnumerable<ValidationFailure> ValidateOwn() =>
+        [];
 }
 
 /// <summary>A page of the queue of the caller.</summary>

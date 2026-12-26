@@ -15,14 +15,8 @@ namespace WorkflowManager.Application.Tasks;
 /// the code of the quorum: the stage before it did not collect the approvals it needs.
 /// </remarks>
 public sealed record DecideApprovalRequest
-    : IRequest<DecideApprovalResponse>, IValidatableRequest, IAuthorizableRequest
+    : TaskWriteRequestBase, IRequest<DecideApprovalResponse>, IAuthorizableRequest
 {
-    /// <summary>The tenant the caller belongs to. It comes from the token.</summary>
-    public string TenantId { get; init; } = string.Empty;
-
-    /// <summary>The caller that decides the stage.</summary>
-    public string UserId { get; init; } = string.Empty;
-
     /// <summary>The stage that is decided.</summary>
     public Guid ApprovalId { get; init; }
 
@@ -31,9 +25,6 @@ public sealed record DecideApprovalRequest
 
     /// <summary>The reason of the decision, when the officer wrote one.</summary>
     public string? Comment { get; init; }
-
-    /// <summary>The key of the write (D11).</summary>
-    public string IdempotencyKey { get; init; } = string.Empty;
 
     /// <summary>
     /// The record of the trail says which decision was taken.
@@ -68,23 +59,12 @@ public sealed record DecideApprovalRequest
             ["decision"] = Decision.ToWire(),
         };
 
-    public IEnumerable<ValidationFailure> Validate()
+    /// <summary>
+    /// The rules of the decision: a decision of a stage is an approval, a refusal or a
+    /// return, and the reason of it is bounded.
+    /// </summary>
+    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite()
     {
-        if (string.IsNullOrWhiteSpace(TenantId))
-        {
-            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(UserId))
-        {
-            yield return new ValidationFailure(nameof(UserId), "A caller is required.");
-        }
-
-        if (ApprovalId == Guid.Empty)
-        {
-            yield return new ValidationFailure(nameof(ApprovalId), "An approval is required.");
-        }
-
         if (Decision == ApprovalDecision.Pending)
         {
             yield return new ValidationFailure(
@@ -98,17 +78,6 @@ public sealed record DecideApprovalRequest
                 nameof(Comment),
                 $"The reason of a decision is at most {ApprovalStep.CommentMaxLength} characters long.");
         }
-
-        if (string.IsNullOrWhiteSpace(IdempotencyKey))
-        {
-            yield return new ValidationFailure(nameof(IdempotencyKey), "A key of idempotency is required.");
-        }
-        else if (IdempotencyKey.Length > 128)
-        {
-            yield return new ValidationFailure(
-                nameof(IdempotencyKey),
-                "A key of idempotency is at most 128 characters long.");
-        }
     }
 }
 
@@ -120,6 +89,7 @@ public sealed record DecideApprovalResponse(ApprovalStepView Approval);
 /// </summary>
 public sealed class DecideApprovalHandler(
     IApprovalStepRepository repository,
+    IAclEvaluator aclEvaluator,
     IClock clock)
     : IRequestHandler<DecideApprovalRequest, DecideApprovalResponse>
 {
@@ -132,6 +102,18 @@ public sealed class DecideApprovalHandler(
         var step = await repository.FindAsync(request.ApprovalId, request.TenantId, cancellationToken)
             ?? throw new ResourceNotFoundException($"Approval {request.ApprovalId} does not exist.");
 
+        // The stage of a level the caller may not see is refused without saying whether
+        // it exists: the officer of a stage of a level he is not cleared for does not
+        // decide it.
+        await TaskClearance.EnsureVisibleAsync(
+            aclEvaluator,
+            step.Classification,
+            request.UserId,
+            request.TenantId,
+            "ApprovalStep",
+            request.ApprovalId.ToString(),
+            cancellationToken);
+
         var stages = await repository.ListForTaskAsync(step.TaskId, step.TenantId, cancellationToken);
 
         var current = ApprovalStages.CurrentStageOf(stages);
@@ -143,10 +125,17 @@ public sealed class DecideApprovalHandler(
             throw new ApprovalStageClosedException("The stage was decided already.");
         }
 
-        if (step.StageNo != current.StageNo)
+        if (step.StageNo < current.StageNo)
         {
-            // The stage the caller wants to decide is not the open one. A stage that
-            // comes later waits for the stage before it, and the answer says so with the
+            // The stage was closed already: a second decision on it would rewrite the
+            // record of the first one.
+            throw new ApprovalStageClosedException("The stage was decided already.");
+        }
+
+        if (step.StageNo > current.StageNo)
+        {
+            // The stage the caller wants to decide is not open yet: the stage before it
+            // did not collect the approvals it needs, and the answer says so with the
             // code of the quorum.
             var rows = ApprovalStages.RowsOfStage(stages, current.StageNo);
 
@@ -154,7 +143,7 @@ public sealed class DecideApprovalHandler(
                 "The stage before this one did not collect the approvals it needs.",
                 current.StageNo,
                 ApprovalStages.ApprovedCountOf(rows),
-                rows.Max(row => row.RequiredCount));
+                ApprovalStages.RequiredCountOf(rows));
         }
 
         var now = clock.UtcNow;

@@ -76,9 +76,16 @@ public sealed class ApprovalStageService(IApprovalStepRepository approvals)
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(stage);
 
-        var raised = new List<ApprovalStep>(stage.ApproverUserIds.Count);
+        // A stage that is decided by **one** officer has one row: a row per officer of a
+        // stage that one decision closes would leave officers rows that are pending for
+        // ever, and the queue of the approvals would show work that is already decided.
+        var approvers = stage.Mode.IsCollective()
+            ? stage.ApproverUserIds
+            : stage.ApproverUserIds.Take(1).ToArray();
 
-        foreach (var approver in stage.ApproverUserIds)
+        var raised = new List<ApprovalStep>(approvers.Count);
+
+        foreach (var approver in approvers)
         {
             var step = ApprovalStep.Create(
                 task.TenantId,

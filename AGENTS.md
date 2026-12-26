@@ -1144,15 +1144,20 @@ In the `cms` profile:
   **one level**: the row carries the moment of the escalation, and a task that was
   escalated is not escalated again.
 - **The stages of an approval open one after the other**: the stage that is open is the
-  first stage that is not closed yet, and a decision on a stage that is not open is
-  refused with the code `ApprovalQuorumNotMet` (a `409`). The four modes are the ones
-  of the baseline: `sequential` (one officer, one stage), `parallel` (several officers
-  at the same stage, and **all** of them have to approve), `quorum` (several officers,
-  and the required count of them has to approve — one refusal does not refuse the
-  stage) and `conditional` (one officer, and the stage applies only to a task that is
+  first stage that is not closed yet. A decision on a stage that is not open is refused:
+  a stage that comes **later** waits for the stage before it (`ApprovalQuorumNotMet`, a
+  `409`), and a stage that was decided **already** is closed (`ApprovalStageClosed`, a
+  `422`).
+- **The four modes of a stage** (the ones of the baseline): `sequential` (one officer,
+  one stage), `parallel` (several officers at the same stage, and **all** of them have
+  to approve), `quorum` (several officers, and the required count of them has to
+  approve) and `conditional` (one officer, and the stage applies only to a task that is
   not of the default level). The mode says what the stage takes: a parallel stage is
   satisfied by **every** approval of its officers, and a quorum stage by the count it
-  asks for.
+  asks for — the count the context does not name is a **majority**. A quorum whose
+  approvals can no longer be collected is **refused**, or the task would wait for ever.
+- **A stage that is decided by one officer has one row**: a row per officer of a stage
+  that one decision closes would leave officers rows that are pending for ever.
 - **A stage that is decided by several officers has one row per officer**, and the rows
   of one stage share their number of stage. The baseline names the unique index
   `(task_id, stage_no)`, and the rows of the officers of a stage need the officer in it
@@ -1174,11 +1179,15 @@ In the `cms` profile:
   and a task that is not in the queue the caller asked for is a `404`. The decision of a
   stage that is already closed is a `422`, and a stage that is not open is a `409` with
   the code `ApprovalQuorumNotMet`.
-- **The permissions are two new keys** — `Workflow.Task.Read` (the queues) and
-  `Workflow.Task.Claim` (the claim, the release and the completion) — in the domain and
-  in the contract of the clients, and the two catalogues are pinned to each other by a
-  test. The decision of a stage uses the key of the approvals of the platform
-  (`Workflow.Approval.Decide`).
+- **The permissions are three new keys** — `Workflow.Task.Read` (the queues),
+  `Workflow.Task.Claim` (the claim, the release and the completion) and
+  `Workflow.Task.ReadRestricted` (the clearance over the tasks of a level the caller may
+  not see) — in the domain and in the contract of the clients, and the two catalogues
+  are pinned to each other by a test. The decision of a stage uses the key of the
+  approvals of the platform (`Workflow.Approval.Decide`).
+- **The level of a task is a default-deny** (§4.5): the queues, the read of one task and
+  the read of one stage all ask the same question (`TaskClearance`), and a task of a
+  level the caller may not see is neither listed nor counted.
 - **The routes of the platform** (the wire names of the CMS, `snake_case`):
   `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST /api/v1/tasks/{task_id}/claim`,
   `POST /api/v1/tasks/{task_id}/release`, `POST /api/v1/tasks/{task_id}/complete`,

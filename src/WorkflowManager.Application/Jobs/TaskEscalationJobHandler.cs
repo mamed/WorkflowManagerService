@@ -130,6 +130,12 @@ public sealed class TaskEscalationJobHandler(
             // to, and the round carries on.
             return;
         }
+        catch (TaskAlreadyEscalatedException)
+        {
+            // Another round escalated the task between the list and the write: the task
+            // is escalated once, and the round carries on.
+            return;
+        }
 
         await scopedTasks.SaveAsync(current, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);

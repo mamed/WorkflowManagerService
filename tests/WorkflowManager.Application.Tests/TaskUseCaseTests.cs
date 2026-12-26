@@ -257,6 +257,31 @@ public class TaskUseCaseTests
         Assert.Equal(1, response.TotalCount);
     }
 
+    [Fact]
+    public async Task The_read_of_a_stage_of_a_level_the_caller_may_not_see_is_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var task = Given(host, assigneeUserId: "user-1");
+        var stage = GivenStage(
+            host,
+            task,
+            stageNo: 1,
+            approver: "user-1",
+            classification: CorrespondenceClassification.Restricted);
+
+        // The stage never appears in the queue of the caller, and the read of it says
+        // nothing either.
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(
+            () => ReadApprovalAsync(host, stage.Id));
+
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(
+            () => DecideAsync(host, stage.Id, ApprovalDecision.Approved));
+    }
+
     /// <summary>Grants the permissions the tasks need to the officer of the test.</summary>
     private static void Grant(TestHost host)
     {
@@ -311,7 +336,8 @@ public class TaskUseCaseTests
         TestHost host,
         CmsTask task,
         int stageNo,
-        string approver)
+        string approver,
+        CorrespondenceClassification? classification = null)
     {
         var step = ApprovalStep.Create(
             "tenant-1",
@@ -321,7 +347,7 @@ public class TaskUseCaseTests
             ApprovalMode.Sequential,
             1,
             approver,
-            task.Classification,
+            classification ?? task.Classification,
             "user-1",
             TestHost.Now);
 
@@ -400,6 +426,17 @@ public class TaskUseCaseTests
                 ApprovalId = approvalId,
                 Decision = decision,
                 IdempotencyKey = "a-key-of-the-write",
+            },
+            CancellationToken.None);
+
+    /// <summary>Reads one stage of an approval.</summary>
+    private static Task<ReadApprovalResponse> ReadApprovalAsync(TestHost host, Guid approvalId) =>
+        host.Dispatcher.SendAsync<ReadApprovalRequest, ReadApprovalResponse>(
+            new ReadApprovalRequest
+            {
+                TenantId = "tenant-1",
+                UserId = "user-1",
+                ApprovalId = approvalId,
             },
             CancellationToken.None);
 

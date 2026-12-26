@@ -72,10 +72,11 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                 columns: new[] { "TenantId", "ApproverUserId", "Decision" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_approval_steps_TenantId_TaskId_StageNo",
+                name: "IX_approval_steps_TenantId_TaskId_StageNo_ApproverUserId",
                 schema: "workflow_mgr",
                 table: "approval_steps",
-                columns: new[] { "TenantId", "TaskId", "StageNo" });
+                columns: new[] { "TenantId", "TaskId", "StageNo", "ApproverUserId" },
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_cms_tasks_TenantId_AssigneeGroupId_Status",

@@ -88,6 +88,24 @@ public class ApprovalStepTests
     }
 
     [Fact]
+    public void A_quorum_whose_approvals_can_no_longer_be_collected_is_refused()
+    {
+        var first = Given(stageNo: 1, mode: ApprovalMode.Quorum, requiredCount: 2, approver: "user-1");
+        var second = Given(stageNo: 1, mode: ApprovalMode.Quorum, requiredCount: 2, approver: "user-2");
+        var third = Given(stageNo: 1, mode: ApprovalMode.Quorum, requiredCount: 2, approver: "user-3");
+
+        first.Decide("user-1", ApprovalDecision.Rejected, null, Now);
+        second.Decide("user-2", ApprovalDecision.Rejected, null, Now);
+
+        var rows = ApprovalStages.RowsOfStage([first, second, third], 1);
+
+        // The quorum of two can no longer be collected: one approval of three is left,
+        // and the stage is refused — or the task would wait for ever.
+        Assert.True(ApprovalStages.IsRefused(rows));
+        Assert.True(ApprovalStages.IsClosed(rows));
+    }
+
+    [Fact]
     public void One_refusal_does_not_refuse_a_quorum_stage()
     {
         var first = Given(stageNo: 1, mode: ApprovalMode.Quorum, requiredCount: 1, approver: "user-1");

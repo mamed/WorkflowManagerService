@@ -10,14 +10,8 @@ namespace WorkflowManager.Application.Tasks;
 /// Reads one task of the queue of the caller.
 /// </summary>
 public sealed record ReadTaskRequest
-    : IRequest<ReadTaskResponse>, IValidatableRequest, IAuthorizableRequest
+    : TaskRequestBase, IRequest<ReadTaskResponse>, IAuthorizableRequest
 {
-    /// <summary>The tenant the caller belongs to. It comes from the token.</summary>
-    public string TenantId { get; init; } = string.Empty;
-
-    /// <summary>The caller that reads the task.</summary>
-    public string UserId { get; init; } = string.Empty;
-
     /// <summary>The task that is read.</summary>
     public Guid TaskId { get; init; }
 
@@ -31,23 +25,9 @@ public sealed record ReadTaskRequest
 
     public ResourceScope Scope => ResourceScope.Tenant;
 
-    public IEnumerable<ValidationFailure> Validate()
-    {
-        if (string.IsNullOrWhiteSpace(TenantId))
-        {
-            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(UserId))
-        {
-            yield return new ValidationFailure(nameof(UserId), "A caller is required.");
-        }
-
-        if (TaskId == Guid.Empty)
-        {
-            yield return new ValidationFailure(nameof(TaskId), "A task is required.");
-        }
-    }
+    /// <inheritdoc />
+    protected override IEnumerable<ValidationFailure> ValidateOwn() =>
+        [];
 }
 
 /// <summary>The task that was read.</summary>
@@ -75,16 +55,14 @@ public sealed class ReadTaskHandler(
         // The task of a level the caller may not see is refused without saying whether it
         // exists: the answer of a queue never tells the caller about the tasks he may
         // not see.
-        if (!new TaskLevelFilter(IncludeRestricted: false).Allows(task.Classification))
-        {
-            await TaskClearance.EnsureClearedAsync(
-                aclEvaluator,
-                request.UserId,
-                request.TenantId,
-                "Task",
-                request.TaskId.ToString(),
-                cancellationToken);
-        }
+        await TaskClearance.EnsureVisibleAsync(
+            aclEvaluator,
+            task.Classification,
+            request.UserId,
+            request.TenantId,
+            "Task",
+            request.TaskId.ToString(),
+            cancellationToken);
 
         return new ReadTaskResponse(TaskView.Of(task, clock.UtcNow, slaPolicy));
     }

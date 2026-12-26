@@ -12,7 +12,7 @@ using WorkflowManager.Infrastructure.Persistence;
 namespace WorkflowManager.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(WorkflowManagerDbContext))]
-    [Migration("20261226193834_AddCmsTasksAndApprovalSteps")]
+    [Migration("20261226202353_AddCmsTasksAndApprovalSteps")]
     partial class AddCmsTasksAndApprovalSteps
     {
         /// <inheritdoc />
@@ -236,7 +236,8 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "ApproverUserId", "Decision");
 
-                    b.HasIndex("TenantId", "TaskId", "StageNo");
+                    b.HasIndex("TenantId", "TaskId", "StageNo", "ApproverUserId")
+                        .IsUnique();
 
                     b.ToTable("approval_steps", "workflow_mgr");
                 });
