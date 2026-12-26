@@ -167,13 +167,6 @@ public static class TaskContext
                 $"A stage that waits for {approvers.Length} officers cannot ask for {required} approvals.");
         }
 
-        if (required > approvers.Length)
-        {
-            // A stage that waits for more approvals than it has officers can never be
-            // satisfied, and the task that waits for it would wait for ever.
-            required = approvers.Length;
-        }
-
         return new ApprovalStageAssignment(
             stageNo,
             mode,

@@ -185,6 +185,25 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     CorrelationId = correlationId,
                 });
 
+            case TaskContextRefusedException refusedContext:
+                // The context of a step names something the platform does not accept: the
+                // payload of the request is refused, and not the service that read it.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = refusedContext.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case ApprovalStageRefusedException refusedStage:
+                // The stage of an approval is refused by the rule of the stages.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = refusedStage.Message,
+                    CorrelationId = correlationId,
+                });
+
             case TaskAwaitingApprovalException awaiting:
                 // The task waits for the approval of its stage: the work is not over
                 // while the approval of it is not given. The code of it is its own.

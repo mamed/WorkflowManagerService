@@ -39,7 +39,18 @@ public sealed class CmsApprovalRaiser(
             return RaisedWork.Nothing;
         }
 
-        var stage = TaskContext.StageOf(context);
+        ApprovalStageAssignment? stage;
+
+        try
+        {
+            stage = TaskContext.StageOf(context);
+        }
+        catch (TaskContextRefusedException refused)
+        {
+            // The context of the step names something the platform does not accept: the
+            // stage is not raised, and the trail says why.
+            return NotRaised.Of("approval.not_raised", stepKey, refused.Message);
+        }
 
         if (stage is null)
         {
@@ -66,7 +77,12 @@ public sealed class CmsApprovalRaiser(
 
         if (task is null)
         {
-            return NotRaised.Of("approval.not_raised", stepKey, "the context of the step names no stage");
+            // The task of the stage is not there, or it is the task of another workflow:
+            // the stage is not raised for it.
+            return NotRaised.Of(
+                "approval.not_raised",
+                stepKey,
+                "the task of the stage is not there, or it is the task of another workflow");
         }
 
         if (stage.Mode == ApprovalMode.Conditional

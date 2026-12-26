@@ -241,14 +241,14 @@ public sealed class AdvanceWorkflowStepHandler(
             context[key] = value;
         }
 
-        request = request with { Context = context };
+        var stepContext = context;
 
         // The decision of the platform is committed first, and the engine is driven
         // afterwards: the engine writes its own tables with its own transaction, and a
         // commit that was refused after the engine ran left the two apart.
         await drives.DriveAsync(
             instance,
-            PendingEngineDrive.AdvanceTo(request.StepKey, request.Context, clock.UtcNow),
+            PendingEngineDrive.AdvanceTo(request.StepKey, stepContext, clock.UtcNow),
             cancellationToken);
 
         return new AdvanceWorkflowStepResponse(

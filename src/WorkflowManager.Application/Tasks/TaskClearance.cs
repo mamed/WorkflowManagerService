@@ -14,9 +14,10 @@ namespace WorkflowManager.Application.Tasks;
 /// see is neither listed nor counted, and the caller is refused without being told
 /// whether such a task exists.
 /// <para>
-/// The rule lives here and in no other place: the queues, the read of one task and the
-/// read of one stage all ask the same question, and a copy of the rule is a copy that
-/// drifts.
+/// The **question** is asked here and in no other place: the queues, the read of one
+/// task and the read of one stage all ask it, and a copy of the question is a copy that
+/// drifts. The rule of the level itself lives in the domain (`TaskLevelFilter`), and
+/// the permission that answers it is the one of the clearance.
 /// </para>
 /// </remarks>
 internal static class TaskClearance

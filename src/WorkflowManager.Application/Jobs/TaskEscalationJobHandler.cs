@@ -159,7 +159,9 @@ public sealed class TaskEscalationJobHandler(
         await auditWriter.WriteAsync(
             AuditEvent.Create(
                 tenantId: task.TenantId,
-                correlationId: string.Empty,
+                // The job has no request of its own, and the record of the trail wants
+                // an id: the id of the round is one.
+                correlationId: Guid.NewGuid().ToString("D"),
                 action: "approval.escalated",
                 resourceType: "Task",
                 resourceId: task.Id.ToString(),
