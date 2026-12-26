@@ -13,4 +13,10 @@ public static class RecordVersion
 {
     /// <summary>The version of a record that was never changed.</summary>
     public const int Initial = 1;
+
+    /// <summary>
+    /// The version that follows the given one: a record changes by taking the next
+    /// version, and the caller that read the record wrote against the one it read.
+    /// </summary>
+    public static int Next(int version) => version + 1;
 }

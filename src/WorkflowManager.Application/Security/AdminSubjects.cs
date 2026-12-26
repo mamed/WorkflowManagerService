@@ -13,7 +13,11 @@ namespace WorkflowManager.Application.Security;
 /// The user of the record, when the row was read to learn the kind. It is null when the
 /// caller named the kind, and when the record is a group.
 /// </param>
-internal sealed record ResolvedSubject(SubjectType Kind, User? User);
+/// <param name="Group">
+/// The group of the record, when the row was read to learn the kind. It is null when the
+/// caller named the kind, and when the record is a user.
+/// </param>
+internal sealed record ResolvedSubject(SubjectType Kind, User? User, Group? Group);
 
 /// <summary>
 /// The records of the administration: a user or a group, and the rules that read them.
@@ -33,6 +37,10 @@ internal static class AdminSubjects
     /// The rule lives here and in no other place: the read, the change and the removal
     /// of a record all ask it, and none of them re-derives it.
     /// </para>
+    /// <para>
+    /// An id that names no record is refused here, and in one place: the caller of a
+    /// record that is not there is told that it is not there, whichever route he asked.
+    /// </para>
     /// </remarks>
     public static async Task<ResolvedSubject> ResolveAsync(
         IAdminSubjectRepository subjects,
@@ -44,16 +52,22 @@ internal static class AdminSubjects
         // The kind the caller names is the kind that is read.
         if (kind is { } named)
         {
-            return new ResolvedSubject(named, null);
+            return new ResolvedSubject(named, null, null);
         }
 
         // The caller named no kind: the user is looked for first, and the group is the
         // one that is left.
         var user = await subjects.GetUserAsync(tenantId, subjectId, cancellationToken);
 
-        return new ResolvedSubject(
-            user is null ? SubjectType.Group : SubjectType.User,
-            user);
+        if (user is not null)
+        {
+            return new ResolvedSubject(SubjectType.User, user, null);
+        }
+
+        var group = await subjects.GetGroupAsync(tenantId, subjectId, cancellationToken)
+            ?? throw new KeyNotFoundException($"The subject '{subjectId}' does not exist.");
+
+        return new ResolvedSubject(SubjectType.Group, null, group);
     }
 
     /// <summary>
@@ -72,7 +86,11 @@ internal static class AdminSubjects
 
         if (resolved.Kind == SubjectType.Group)
         {
-            return await ReadGroupAsync(subjects, grants, tenantId, subjectId, cancellationToken);
+            var group = resolved.Group
+                ?? await subjects.GetGroupAsync(tenantId, subjectId, cancellationToken)
+                ?? throw new KeyNotFoundException($"The subject '{subjectId}' does not exist.");
+
+            return await ViewOfGroupAsync(grants, group, cancellationToken);
         }
 
         var user = resolved.User
@@ -80,41 +98,6 @@ internal static class AdminSubjects
             ?? throw new KeyNotFoundException($"The subject '{subjectId}' does not exist.");
 
         return await ViewOfUserAsync(subjects, directory, user, cancellationToken);
-    }
-
-    /// <summary>The user the id names, with its roles.</summary>
-    public static async Task<AdminUserView> ReadUserAsync(
-        IAdminSubjectRepository subjects,
-        IDirectoryReader directory,
-        string tenantId,
-        string userId,
-        CancellationToken cancellationToken)
-    {
-        var user = await subjects.GetUserAsync(tenantId, userId, cancellationToken)
-            ?? throw new KeyNotFoundException($"The subject '{userId}' does not exist.");
-
-        return await ViewOfUserAsync(subjects, directory, user, cancellationToken);
-    }
-
-    /// <summary>The group the id names, with its members.</summary>
-    public static async Task<AdminGroupView> ReadGroupAsync(
-        IAdminSubjectRepository subjects,
-        IAdminGrantRepository grants,
-        string tenantId,
-        string groupId,
-        CancellationToken cancellationToken)
-    {
-        var group = await subjects.GetGroupAsync(tenantId, groupId, cancellationToken)
-            ?? throw new KeyNotFoundException($"The subject '{groupId}' does not exist.");
-
-        var members = await grants.ListGroupMembersAsync(tenantId, [groupId], cancellationToken);
-
-        return AdminSubjectMapper.From(
-            group,
-            members
-                .Select(member => member.UserId)
-                .OrderBy(member => member, StringComparer.Ordinal)
-                .ToArray());
     }
 
     /// <summary>The record of a user, with the roles it holds.</summary>
@@ -136,8 +119,21 @@ internal static class AdminSubjects
 
         return AdminSubjectMapper.From(
             user,
-            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+            AdminSubjectMapper.RolesOf(AdminSubjectMapper.RolesByUser(roles), user.UserId),
             UnitsOf(managed, user.UserId));
+    }
+
+    /// <summary>The record of a group, with the members it holds.</summary>
+    private static async Task<AdminGroupView> ViewOfGroupAsync(
+        IAdminGrantRepository grants,
+        Group group,
+        CancellationToken cancellationToken)
+    {
+        var members = await grants.ListGroupMembersAsync(group.TenantId, [group.GroupId], cancellationToken);
+
+        return AdminSubjectMapper.From(
+            group,
+            AdminSubjectMapper.MembersOf(AdminSubjectMapper.MemberIdsByGroup(members), group.GroupId));
     }
 
     /// <summary>

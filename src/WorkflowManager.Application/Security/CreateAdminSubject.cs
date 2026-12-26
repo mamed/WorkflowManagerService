@@ -74,19 +74,12 @@ public sealed record CreateAdminSubjectRequest
             yield return new ValidationFailure(nameof(DisplayName), "A name is required.");
         }
 
-        if (Kind == SubjectType.Group && Roles.Count > 0)
+        if (SubjectRecord.IsSubjectKind(Kind))
         {
-            yield return new ValidationFailure(nameof(Roles), "A group holds no roles of its own.");
-        }
-
-        if (Kind == SubjectType.User && Members.Count > 0)
-        {
-            yield return new ValidationFailure(nameof(Members), "A user holds no members of its own.");
-        }
-
-        if (Kind == SubjectType.User && Description is not null)
-        {
-            yield return new ValidationFailure(nameof(Description), "A user has no description: the description belongs to the group.");
+            foreach (var failure in AdminSubjectRules.CheckCreate(Kind, Roles, Members, Description))
+            {
+                yield return failure;
+            }
         }
     }
 }
@@ -133,10 +126,9 @@ public sealed class CreateAdminSubjectHandler(
 
             return new CreateAdminSubjectResponse(AdminSubjectMapper.From(
                 group,
-                members
-                .Select(member => member.UserId)
-                .OrderBy(member => member, StringComparer.Ordinal)
-                .ToArray()));
+                AdminSubjectMapper.MembersOf(
+                    AdminSubjectMapper.MemberIdsByGroup(members),
+                    groupId)));
         }
 
         AdminGrants.EnsureRolesAreKnown(request.Roles);
@@ -183,7 +175,7 @@ public sealed class CreateAdminSubjectHandler(
 
         return new CreateAdminSubjectResponse(AdminSubjectMapper.From(
             user,
-            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+            AdminSubjectMapper.RolesOf(AdminSubjectMapper.RolesByUser(roles), userId),
             // The projection of the identity provider knows nothing of the person yet:
             // the units the person manages come with the projection.
             []));

@@ -22,8 +22,18 @@ public sealed class FakeSystemSettingsRepository : ISystemSettingsRepository
         // does: a write of a version that is not the one of the row changes nothing.
         var current = Settings.GetValueOrDefault(settings.TenantId);
 
-        if (current is not null && current.Version != expectedVersion)
+        if (current is not null)
         {
+            if (current.Version != expectedVersion)
+            {
+                return Task.FromResult(false);
+            }
+        }
+        else if (expectedVersion != RecordVersion.Initial)
+        {
+            // A tenant that never wrote its settings has the defaults, and the defaults
+            // are at the initial version: a write that names another version names no
+            // row, so the precondition of the caller was not met.
             return Task.FromResult(false);
         }
 
@@ -35,7 +45,7 @@ public sealed class FakeSystemSettingsRepository : ISystemSettingsRepository
             settings.DefaultTimeZone,
             settings.UpdatedBy,
             settings.UpdatedAtUtc,
-            expectedVersion + 1);
+            settings.Version);
 
         return Task.FromResult(true);
     }

@@ -192,8 +192,9 @@ public sealed class UpdateAdminSettingsHandler(
         // constants of the domain: the answer does not need a row to read them from.
         var current = await settingsRepository.GetAsync(request.TenantId, cancellationToken);
 
-        // The settings carry the version they are written under: the aggregate holds the
-        // version of the record, and the answer of the write reports it.
+        // The settings take the version that follows the one the caller read: the
+        // aggregate holds the version of the record, and the answer of the write and
+        // the row of the store report the same number.
         var settings = SystemSettings.Create(
             request.TenantId,
             request.RetentionAuditYears ?? current?.RetentionAuditYears ?? SystemSettings.DefaultRetentionAuditYears,
@@ -202,7 +203,7 @@ public sealed class UpdateAdminSettingsHandler(
             request.DefaultTimeZone ?? current?.DefaultTimeZone ?? SystemSettings.DefaultZone,
             actorContext.UserId ?? string.Empty,
             now,
-            expectedVersion + 1);
+            expectedVersion);
 
         var written = await settingsRepository.TrySaveAsync(settings, expectedVersion, cancellationToken);
 

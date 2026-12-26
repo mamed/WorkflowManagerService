@@ -777,6 +777,10 @@ In the `cms` profile:
   and a user that the administration disabled is refused every permission. The check
   costs **one indexed read of the row of the caller**, and the scope of the request
   remembers it, so a request that asks for more than one permission reads the row once.
+  The verdict is remembered **per scoped instance**: a new scope reads the row again,
+  because a user that the administration disabled in between has to be refused by the
+  next scope. The hub of the live connections opens a scope **per invocation**, so a
+  connection that lives for ever does not keep the verdict of a caller that changed.
 - **A rule of the deny-overrides names a subject that has to be there**: a user or a
   group of the tenant, or a role the platform knows. Both effects are refused — a rule
   that names nothing is a rule that never fires, and the administration would believe in
@@ -787,6 +791,14 @@ In the `cms` profile:
   the tenant** (`/api/v1/acl`): the list of a resource is published and edited as a whole
   by the editor of that resource, and a rule of another list is refused with a `409`.
   Every rule of the list carries the list it belongs to, its scope and its inheritance.
+- **The two writes of `/api/v1/acl` are two different writes**: `PUT` publishes the
+  **whole** list of one resource (the body is the list, and an entry that the body does
+  not carry is an entry of the list no more), and `POST` adds **one** rule to the list of
+  the tenant — the editor of the permissions of the deny-overrides. `POST` is a route of
+  the administration that the frozen contract does not declare (the amendment `A-13` of
+  the CMS writes it down for the owner of the plan). **Neither of the two reads a key of
+  a write**: the store of the replay is the one of the backend-for-frontend (`D37`), and
+  the platform answers the call it is given.
 - **The records of the administration carry a version** (`users`, `groups` and
   `system_settings`): the version travels in the standard `ETag` header of the answer
   and in the `etag` of the body, and the three changing routes read it back in the
@@ -795,18 +807,35 @@ In the `cms` profile:
   row: the write carries the version in its own `WHERE`.
 - **The writer of the settings is the caller**: the request cannot say who it was, and
   the handler reads the actor.
+- **The version of the settings grows by one** (`RecordVersion.Next`): the defaults of a
+  tenant that never wrote them are the version 1, and the **first** write of the settings
+  is the version 2. The row that is written carries the version it was given, and the
+  repository does not recompute it — a repository that adds one to the version it was
+  asked for writes a version that no one asked for.
 - **The removal is not guarded by the version**: the contract of the CMS declares the
   `If-Match` on the three routes that change a record, and the removal is not one of
   them. The change and the removal of a record are two rules, and the code says which
   one is which.
 - **The stores of the administration are stores of their own**
-  (`AdminAclRepository`, `AdminUserGroupRepository`): the store of the chain reading and
-  the store of the identity stay where they were.
+  (`AdminAclRepository`, and the four stores of the identity and of the records): the
+  store of the chain reading and the store of the identity stay where they were.
 - **The ports of the administration are split by concern** (`IAdminSubjectRepository`,
-  `IAdminGrantRepository`, `IAdminRecordRepository`) and the identity of the callers is a
-  port of its own (`IIdentityStore`): the ports of the administration derive from it, and
-  every one of them resolves to the same store, so a consumer of the identity and a
-  consumer of the administration share the rows and the scope.
+  `IAdminGrantRepository`, `IAdminRecordRepository`), and the identity of the callers is
+  split in two as well: `IIdentityReader` reads it and `IIdentityWriter` writes it, so
+  a consumer that only reads the identity cannot write it. The four focused stores
+  (`UserGroupRepository` — sealed — `AdminSubjectRepository`, `AdminGrantRepository` and
+  `AdminRecordRepository`) sit over one internal helper, `IdentityStore`, and every one
+  of them resolves to the same rows and the same scope.
+- **The fields of a record belong to its kind** (`AdminSubjectRules`): a group holds no
+  roles of its own, it is never disabled and it is described; a user holds no members of
+  its own, it has no description and it may be disabled. The create and the change refuse
+  the same field with the same sentence, and the refusal names the field the caller
+  wrote.
+- **The kind of a record is resolved in one place** (`AdminSubjects.ResolveAsync`): the
+  caller names it in `?kind=user|group` and the platform reads the kind it was given; a
+  caller that names no kind gets the user that carries the id, and the group is the one
+  that is left — the two namespaces are apart by construction. An id that names no record
+  is refused with a `404`, and the refusal does not say whether the record ever was.
 - **A disabled user stays disabled**: the state of a record belongs to the administration,
   and the sync of the identity provider does not enable a user again — nor does it lower
   the version of the record.
@@ -1012,6 +1041,7 @@ Nothing is known to be broken; what remains is a Flutter app in its own reposito
 - `develop` is the base branch, `master` the release target. Never commit straight to `develop`.
 - The repo is registered in `/home/fekry/Projects/.hermes/youtrack-map.json`: project `0-28`, board `201-35`, VCS processor `468-35`. `gitwf start` and `yt-project` resolve that mapping themselves, so the map is never edited by hand.
 - **The remote is `github.com/mamed/WorkflowManagerService`**; `develop` and `master` are pushed and track it. `gitwf test` (the suite *and* the `codecheck` gate) and `gitwf finish` / `gitwf promote` (the merges, each behind the same gate) all run on this repo. The merges go **through a pull request**, so the feature branch outlives the merge until it is deleted by hand.
+- **The mechanical gate carries a baseline of the findings that were already there** (`.codecheck-baseline.json`): **36 findings of the format of `dotnet format`**, all of them in the files that the older stories left behind. After the baseline, only a **new** finding fails the gate. The baseline is never regenerated to make a gate pass, no threshold is lowered, and no test is deleted to go green.
 - The branch that carries phases 2 to 8 (`feature/phases-2-8`) was made by hand before the tooling was there, so it has no issue key; every branch made afterwards is `feature/<ISSUE-ID>` (`feature/WM-3` for the work of issue `WM-3`).
 - **The semantic gate finds real defects.** It caught a regression of the change that let the clients hear the events: the helper that reads the claims of the token returned an empty string instead of nothing, and the refusal of a caller without a tenant - which throws when the tenant is missing - never fired. The reads filtered on an empty tenant and the writes stored rows of an empty tenant.
 - `gitwf`, `yt-project`, `codecheck` and `design-review` are all installed on this host. **`design-review` was patched for this host**: it hands the diff to the reviewer through the **standard input** (a single argument of the operating system is limited to 128 kilobytes, and the diff of this repository is far larger), it passes the **model** explicitly (the `claude` CLI refuses to run without one; `unrecognized_model` on stderr is only a warning), it reads the **working tree** when there is uncommitted work (the diff of `base...HEAD` alone would show nothing), and it takes a `--scope` that limits the review to a path. A review of one file takes about four minutes on the local model and the whole change of the release about nine, so the budget has to be generous — the default of 600 seconds is not enough. A refusal without its reasons is not actionable, so the tool prints the findings of the reviewer when it fails. **The tool hangs on a wide scope**: a scoped review of the application layer ran for over an hour without a word, and a review of the whole change of WM-55 timed out after 1300 seconds. A narrow scope answers in a few minutes — the reviews of `src/WorkflowManager.Core/Auditing` and of `src/WorkflowManager.UI.Web` both answered with a verdict — so the semantic gate runs with a `--scope` that names the changed area. The counting of the tool is unreliable: a review whose findings are all minor is reported as a failure, and the verdict of the reviewer is in the text.

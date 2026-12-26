@@ -6,8 +6,9 @@ namespace WorkflowManager.Core.Abstractions;
 /// <remarks>
 /// A user that the administration disabled holds nothing, and the state of the caller is
 /// in the row of the caller. The port is its own: the rule belongs to the evaluation,
-/// and the evaluation reads the row at the point of the decision — a verdict that is
-/// remembered for the life of a connection is a verdict that outlives the disable.
+/// and the evaluation reads the row at the point of the decision. The implementation is
+/// scoped to the request and may remember the verdict for the length of the scope: a
+/// new scope reads the row again, and a connection holds no scope of its own.
 /// </remarks>
 public interface ICallerStateReader
 {

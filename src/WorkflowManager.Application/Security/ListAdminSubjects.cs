@@ -117,14 +117,12 @@ public sealed class ListAdminSubjectsHandler(
                 users.Select(user => user.UserId).ToArray(),
                 cancellationToken);
 
+        var byUser = AdminSubjectMapper.RolesByUser(roles);
+
         return users
             .Select(user => AdminSubjectMapper.From(
                 user,
-                roles
-                    .Where(role => role.UserId == user.UserId)
-                    .Select(role => role.RoleId)
-                    .OrderBy(role => role, StringComparer.Ordinal)
-                    .ToArray(),
+                AdminSubjectMapper.RolesOf(byUser, user.UserId),
                 AdminSubjects.UnitsOf(managed, user.UserId)))
             .ToArray();
     }
@@ -144,14 +142,12 @@ public sealed class ListAdminSubjectsHandler(
                 groups.Select(group => group.GroupId).ToArray(),
                 cancellationToken);
 
+        var byGroup = AdminSubjectMapper.MemberIdsByGroup(members);
+
         return groups
             .Select(group => AdminSubjectMapper.From(
                 group,
-                members
-                    .Where(member => member.GroupId == group.GroupId)
-                    .Select(member => member.UserId)
-                    .OrderBy(member => member, StringComparer.Ordinal)
-                    .ToArray()))
+                AdminSubjectMapper.MembersOf(byGroup, group.GroupId)))
             .ToArray();
     }
 
@@ -194,24 +190,19 @@ public sealed class ListAdminSubjectsHandler(
             ? new Dictionary<string, IReadOnlyList<Guid>>()
             : await directory.ListManagedOrgUnitsAsync(tenantId, userIds, cancellationToken);
 
+        var byUser = AdminSubjectMapper.RolesByUser(roles);
+        var byGroup = AdminSubjectMapper.MemberIdsByGroup(members);
+
         return records
             .Select<SubjectRecord, AdminSubjectView>(subject => subject switch
             {
                 UserRecord user => AdminSubjectMapper.From(
                     user,
-                    roles
-                        .Where(role => role.UserId == user.Id)
-                        .Select(role => role.RoleId)
-                        .OrderBy(role => role, StringComparer.Ordinal)
-                        .ToArray(),
+                    AdminSubjectMapper.RolesOf(byUser, user.Id),
                     AdminSubjects.UnitsOf(managed, user.Id)),
                 GroupRecord group => AdminSubjectMapper.From(
                     group,
-                    members
-                        .Where(member => member.GroupId == group.Id)
-                        .Select(member => member.UserId)
-                        .OrderBy(member => member, StringComparer.Ordinal)
-                        .ToArray()),
+                    AdminSubjectMapper.MembersOf(byGroup, group.Id)),
                 _ => throw new InvalidOperationException(
                     $"The kind '{subject.Kind}' is not one of the administration."),
             })

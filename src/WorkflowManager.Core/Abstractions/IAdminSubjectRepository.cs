@@ -11,7 +11,7 @@ namespace WorkflowManager.Core.Abstractions;
 /// — <see cref="IAdminRecordRepository"/> — and the grants have one too:
 /// <see cref="IAdminGrantRepository"/>.
 /// </remarks>
-public interface IAdminSubjectRepository : IIdentityStore
+public interface IAdminSubjectRepository : IIdentityReader
 {
     /// <summary>One group of the tenant, or null when the tenant has no group of that id.</summary>
     Task<Group?> GetGroupAsync(string tenantId, string groupId, CancellationToken cancellationToken);

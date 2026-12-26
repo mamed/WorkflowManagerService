@@ -26,9 +26,10 @@ public sealed class AclAuthorizationService(
         // disabled, and the platform has to believe it: a caller that the administration
         // disabled would otherwise keep every permission it had before.
         //
-        // The row of the caller is read at the point of the decision: the check costs
-        // one indexed read of it, and a verdict that is remembered would outlive the
-        // disable that made it wrong.
+        // The row of the caller is read at the point of the decision: the scope of the
+        // request remembers the verdict for the length of the scope, and a new scope
+        // reads the row again — a verdict that is remembered for the life of a
+        // connection would outlive the disable that made it wrong.
         if (!await callerState.IsActiveAsync(request.TenantId, request.UserId, cancellationToken))
         {
             return PermissionDecision.Deny($"The user '{request.UserId}' is disabled.");

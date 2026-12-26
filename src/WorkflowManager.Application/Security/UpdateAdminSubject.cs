@@ -98,6 +98,14 @@ public sealed record UpdateAdminSubjectRequest
         {
             yield return new ValidationFailure(nameof(ExpectedVersion), "The version of the record is required.");
         }
+
+        if (Kind is { } namedKind && SubjectRecord.IsSubjectKind(namedKind))
+        {
+            foreach (var failure in AdminSubjectRules.CheckUpdate(namedKind, Roles, Members, Enabled, Description))
+            {
+                yield return failure;
+            }
+        }
     }
 }
 
@@ -131,9 +139,14 @@ public sealed class UpdateAdminSubjectHandler(
             request.Kind,
             cancellationToken);
 
+        // A field that the kind of the record does not hold is refused before the write:
+        // a record that says a change that did not happen is a record that lies.
+        AdminSubjectRules.EnsureUpdateIsValid(resolved.Kind, request);
+
         if (resolved.Kind == SubjectType.Group)
         {
-            var group = await subjects.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
+            var group = resolved.Group
+                ?? await subjects.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
                 ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
 
             return await UpdateGroupAsync(request, group, expectedVersion, now, cancellationToken);
@@ -154,17 +167,6 @@ public sealed class UpdateAdminSubjectHandler(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (request.Members is not null)
-        {
-            // A user holds no members of its own: the members are the ones of a
-            // group. The write is refused, and the record of the refusal says why —
-            // a record that says a change that did not happen is a record that lies.
-            throw new ValidationException(
-            [
-                new ValidationFailure("Members", "A user holds no members of its own."),
-            ]);
-        }
-
         if (request.Roles is not null)
         {
             AdminGrants.EnsureRolesAreKnown(request.Roles);
@@ -208,7 +210,9 @@ public sealed class UpdateAdminSubjectHandler(
 
         return new UpdateAdminSubjectResponse(AdminSubjectMapper.From(
             updated,
-            roles.Select(role => role.RoleId).OrderBy(role => role, StringComparer.Ordinal).ToArray(),
+            AdminSubjectMapper.RolesOf(
+                AdminSubjectMapper.RolesByUser(roles),
+                request.SubjectId),
             AdminSubjects.UnitsOf(managed, request.SubjectId)));
     }
 
@@ -220,18 +224,6 @@ public sealed class UpdateAdminSubjectHandler(
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        if (request.Roles is not null || request.Enabled is not null)
-        {
-            // A group holds no roles of its own and it is never disabled: it is removed
-            // instead. The write is refused, and the record of the refusal says why.
-            throw new ValidationException(
-            [
-                new ValidationFailure(
-                    request.Roles is not null ? "Roles" : nameof(request.Enabled),
-                    "A group holds no roles of its own and it is never disabled."),
-            ]);
-        }
-
         if (request.Members is not null)
         {
             await AdminGrants.EnsureMembersAreUsersAsync(
@@ -274,9 +266,8 @@ public sealed class UpdateAdminSubjectHandler(
 
         return new UpdateAdminSubjectResponse(AdminSubjectMapper.From(
             updated,
-            members
-                .Select(member => member.UserId)
-                .OrderBy(member => member, StringComparer.Ordinal)
-                .ToArray()));
+            AdminSubjectMapper.MembersOf(
+                AdminSubjectMapper.MemberIdsByGroup(members),
+                request.SubjectId)));
     }
 }

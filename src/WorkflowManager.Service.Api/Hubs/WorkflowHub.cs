@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
 using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -18,9 +19,15 @@ namespace WorkflowManager.Service.Api.Hubs;
 /// invocation runs in the scope of the connection, and the actor of the request is filled
 /// in the scope of the request. The two are not the same, so a hub that read the actor
 /// would join no group at all, and the client would hear nothing.
+/// <para>
+/// The scope of a connection lives as long as the connection, so the evaluation is
+/// resolved from a scope opened for the invocation: the state that the evaluation
+/// remembers — the verdict of the state of the caller — serves the invocation and is
+/// gone with it, and the next invocation reads the row again.
+/// </para>
 /// </remarks>
 [Authorize]
-public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IAclEvaluator aclEvaluator) : Hub
+public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IServiceScopeFactory scopeFactory) : Hub
 {
     /// <summary>The prefix of the group that carries the events of one tenant.</summary>
     public const string TenantGroupPrefix = "tenant:";
@@ -107,16 +114,32 @@ public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IAclEvaluator aclEv
             return;
         }
 
-        var mayRead = await MayReadTheTenantAsync(userId, tenantId);
+        // The scope of a connection lives as long as the connection, so the evaluation
+        // is resolved from a scope opened for this invocation: a verdict that the reader
+        // of the caller state remembers serves the invocation and is gone with it.
+        var hasUser = !string.IsNullOrWhiteSpace(userId);
+        bool mayRead;
+        var mayJoin = false;
+
+        await using (var scope = scopeFactory.CreateAsyncScope())
+        {
+            var evaluator = scope.ServiceProvider.GetRequiredService<IAclEvaluator>();
+            mayRead = await MayReadTheTenantAsync(evaluator, userId, tenantId);
+
+            if (hasUser)
+            {
+                mayJoin = await MayJoinTheUserGroupAsync(evaluator, userId!, tenantId, mayRead);
+            }
+        }
 
         if (mayRead)
         {
             await change(TenantGroupPrefix + tenantId, Context.ConnectionId);
         }
 
-        if (!string.IsNullOrWhiteSpace(userId) && await MayJoinTheUserGroupAsync(userId, tenantId, mayRead))
+        if (mayJoin)
         {
-            await change(UserGroup(tenantId, userId), Context.ConnectionId);
+            await change(UserGroup(tenantId, userId!), Context.ConnectionId);
         }
     }
 
@@ -129,14 +152,18 @@ public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IAclEvaluator aclEv
     /// decide it - and the permission to read the workflows of the tenant is enough for
     /// it as well. A caller with neither hears nothing.
     /// </remarks>
-    private async Task<bool> MayJoinTheUserGroupAsync(string userId, string tenantId, bool mayRead)
+    private async Task<bool> MayJoinTheUserGroupAsync(
+        IAclEvaluator evaluator,
+        string userId,
+        string tenantId,
+        bool mayRead)
     {
         if (mayRead)
         {
             return true;
         }
 
-        var decision = await aclEvaluator.EvaluateAsync(
+        var decision = await evaluator.EvaluateAsync(
             new PermissionRequest
             {
                 UserId = userId,
@@ -164,9 +191,12 @@ public sealed class WorkflowHub(ILogger<WorkflowHub> logger, IAclEvaluator aclEv
     /// are the workflows of the tenant, so a caller without the permission to read them
     /// does not hear them.
     /// </summary>
-    private async Task<bool> MayReadTheTenantAsync(string? userId, string tenantId)
+    private async Task<bool> MayReadTheTenantAsync(
+        IAclEvaluator evaluator,
+        string? userId,
+        string tenantId)
     {
-        var decision = await aclEvaluator.EvaluateAsync(
+        var decision = await evaluator.EvaluateAsync(
             new PermissionRequest
             {
                 UserId = userId ?? string.Empty,

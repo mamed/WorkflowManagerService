@@ -65,8 +65,8 @@ public sealed class SystemSettingsRepository(WorkflowManagerDbContext context) :
             return false;
         }
 
-        // The tenant never wrote its settings: the row is created with the version that
-        // follows the version of the defaults.
+        // The tenant never wrote its settings: the row is created with the version the
+        // settings carry, which is the version that follows the defaults.
         //
         // The insert is **one statement**, and it writes the row only when the row is
         // not there: two writes of the same tenant at the same time cannot both create
@@ -88,7 +88,7 @@ public sealed class SystemSettingsRepository(WorkflowManagerDbContext context) :
                 settings.DefaultTimeZone,
                 settings.UpdatedBy,
                 settings.UpdatedAtUtc,
-                expectedVersion + 1,
+                settings.Version,
             ],
             cancellationToken);
 

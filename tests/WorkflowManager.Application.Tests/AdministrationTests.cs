@@ -532,6 +532,76 @@ public class AdministrationTests
     }
 
     [Fact]
+    public async Task The_description_of_a_user_is_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        // The description belongs to the group: a user that carries one is refused, and
+        // the refusal names the field the caller wrote.
+        var refusal = await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<CreateAdminSubjectRequest, CreateAdminSubjectResponse>(
+                new CreateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    Kind = SubjectType.User,
+                    DisplayName = "Aida Mostafa",
+                    Description = "What the person is for",
+                },
+                CancellationToken.None));
+
+        Assert.Equal("Description", Assert.Single(refusal.Failures).Field);
+        Assert.Empty(host.Users.Users);
+    }
+
+    [Fact]
+    public async Task The_description_of_a_user_is_refused_by_the_change_too()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        var created = await CreateUserAsync(host, "Aida Mostafa");
+
+        // The kind of the record is not named here: the change resolves the kind of the
+        // record it changes and refuses the field that the kind does not hold.
+        var refusal = await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<UpdateAdminSubjectRequest, UpdateAdminSubjectResponse>(
+                new UpdateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    SubjectId = created.Subject.Id,
+                    Description = "What the person is for",
+                    ExpectedVersion = created.Subject.Version,
+                },
+                CancellationToken.None));
+
+        Assert.Equal("Description", Assert.Single(refusal.Failures).Field);
+    }
+
+    [Fact]
+    public async Task A_record_that_is_not_there_is_refused_by_the_read()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        // The id names no record of the tenant, and the kind is not named either: the
+        // read looks for the user, and then for the group, and it finds neither. The
+        // refusal is the same one whichever route asked — it says that the record is
+        // not there and not whether it ever was.
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            host.Dispatcher.SendAsync<GetAdminSubjectRequest, GetAdminSubjectResponse>(
+                new GetAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    SubjectId = "the-subject-that-is-not-there",
+                },
+                CancellationToken.None));
+    }
+
+    [Fact]
     public async Task The_permissions_of_the_administrator_are_the_catalogue_of_the_platform()
     {
         using var host = new TestHost();

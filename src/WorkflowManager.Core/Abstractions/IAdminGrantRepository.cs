@@ -7,10 +7,10 @@ namespace WorkflowManager.Core.Abstractions;
 /// </summary>
 /// <remarks>
 /// The port is the reading of the grants. The roles of the users are a part of the
-/// identity — <see cref="IIdentityStore"/> — and the writes of the grants are a part of
-/// the writes of the records — <see cref="IAdminRecordRepository"/>.
+/// identity — <see cref="IIdentityReader"/> — and the writes of the grants are a part
+/// of the writes of the records — <see cref="IAdminRecordRepository"/>.
 /// </remarks>
-public interface IAdminGrantRepository : IIdentityStore
+public interface IAdminGrantRepository
 {
     /// <summary>
     /// The members of the groups of the tenant that are in the given ids — in one read,

@@ -30,9 +30,13 @@
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Sinks.PostgreSQL" />
     <!--
-      The version of YamlDotNet is pinned by the packages of this file, and the code of
-      the assembly does not use it: the pin is a transitive pin and not a dependency of
-      the assembly.
+      The version of YamlDotNet is pinned by the central package management
+      (Directory.Packages.props, 18.1.2), and the reason is written down there: the
+      OpenAPI reader of FastEndpoints.Swagger (NSwag) pulls YamlDotNet in, and the
+      version it pulls has a known vulnerability — the recursive hashing of a node can
+      exhaust the stack. The pin is a transitive pin and not a dependency of the
+      assembly: the code of the assembly does not use YamlDotNet, and the pin is here so
+      that the vulnerable version never reaches the deployment.
     -->
     <PackageTransitive Include="YamlDotNet" />
   </ItemGroup>

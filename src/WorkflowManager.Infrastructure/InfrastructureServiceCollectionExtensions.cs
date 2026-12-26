@@ -100,16 +100,14 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IApprovalRepository, ApprovalRepository>();
         services.AddScoped<IAclRepository, AclRepository>();
         services.AddScoped<IAdminAclRepository, AdminAclRepository>();
-        // The store of the administration is the store of the identity with the
-        // administration added to it, and every port of the identity resolves to the same
-        // object: a consumer of the identity and a consumer of the administration share
-        // the rows and the scope.
-        services.AddScoped<AdminUserGroupRepository>();
-        services.AddScoped<IUserGroupRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
-        services.AddScoped<IIdentityStore>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
-        services.AddScoped<IAdminSubjectRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
-        services.AddScoped<IAdminGrantRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
-        services.AddScoped<IAdminRecordRepository>(provider => provider.GetRequiredService<AdminUserGroupRepository>());
+        // The ports of the identity and of the administration are four stores over the
+        // scoped context of the request, and the rows of the identity are shared through
+        // IdentityStore: a consumer of the identity and a consumer of the administration
+        // see the same rows in the same unit of work.
+        services.AddScoped<IUserGroupRepository, UserGroupRepository>();
+        services.AddScoped<IAdminSubjectRepository, AdminSubjectRepository>();
+        services.AddScoped<IAdminGrantRepository, AdminGrantRepository>();
+        services.AddScoped<IAdminRecordRepository, AdminRecordRepository>();
         services.AddScoped<ICallerStateReader, CallerStateReader>();
         services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
         services.AddScoped<IAuditWriter, AuditWriter>();

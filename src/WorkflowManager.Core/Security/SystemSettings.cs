@@ -69,12 +69,12 @@ public sealed class SystemSettings
     }
 
     /// <summary>
-    /// The settings of a tenant, with the version they are written under.
+    /// The settings of a tenant, changed from the version the caller wrote against.
     /// </summary>
-    /// <param name="version">
-    /// The version the row is written under: it is the version that was read plus one,
-    /// and the aggregate carries it — the answer of the write reports the version of
-    /// the record, and it does not make one up.
+    /// <param name="expectedVersion">
+    /// The version the caller read and wrote against: the record takes the next one,
+    /// and the aggregate carries it — the answer of the write and the row of the store
+    /// report the version of the record, and neither makes one up.
     /// </param>
     public static SystemSettings Create(
         string tenantId,
@@ -84,7 +84,7 @@ public sealed class SystemSettings
         string defaultTimeZone,
         string updatedBy,
         DateTimeOffset updatedAtUtc,
-        int version)
+        int expectedVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultTimeZone);
@@ -113,7 +113,7 @@ public sealed class SystemSettings
             DefaultTimeZone = defaultTimeZone.Trim(),
             UpdatedBy = updatedBy?.Trim() ?? string.Empty,
             UpdatedAtUtc = updatedAtUtc,
-            Version = version,
+            Version = RecordVersion.Next(expectedVersion),
         };
     }
 

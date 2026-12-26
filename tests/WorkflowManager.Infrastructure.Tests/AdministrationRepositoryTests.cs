@@ -30,6 +30,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     {
         using var host = new IntegrationTestHost();
         var repository = host.Get<IAdminRecordRepository>();
+        var reader = host.Get<IAdminSubjectRepository>();
 
         var user = User.Create(
             "user-records",
@@ -42,7 +43,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
         await repository.SaveUserAsync(user, CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        var loaded = await repository.GetUserAsync(TenantId, "user-records", CancellationToken.None);
+        var loaded = await reader.GetUserAsync(TenantId, "user-records", CancellationToken.None);
 
         Assert.NotNull(loaded);
         Assert.Equal(RecordVersion.Initial, loaded!.Version);
@@ -53,6 +54,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     {
         using var host = new IntegrationTestHost();
         var repository = host.Get<IAdminRecordRepository>();
+        var reader = host.Get<IAdminSubjectRepository>();
 
         await WriteUserAsync(host, repository);
 
@@ -66,7 +68,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
 
         Assert.True(written);
 
-        var loaded = await repository.GetUserAsync(TenantId, "user-records", CancellationToken.None);
+        var loaded = await reader.GetUserAsync(TenantId, "user-records", CancellationToken.None);
 
         Assert.NotNull(loaded);
         Assert.Equal("The new name", loaded!.DisplayName);
@@ -78,6 +80,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     {
         using var host = new IntegrationTestHost();
         var repository = host.Get<IAdminRecordRepository>();
+        var reader = host.Get<IAdminSubjectRepository>();
 
         await WriteUserAsync(host, repository);
 
@@ -93,7 +96,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
 
         Assert.False(written);
 
-        var loaded = await repository.GetUserAsync(TenantId, "user-records", CancellationToken.None);
+        var loaded = await reader.GetUserAsync(TenantId, "user-records", CancellationToken.None);
 
         Assert.NotNull(loaded);
         Assert.Equal("The user", loaded!.DisplayName);
@@ -106,13 +109,14 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     {
         using var host = new IntegrationTestHost();
         var repository = host.Get<IAdminRecordRepository>();
+        var reader = host.Get<IAdminSubjectRepository>();
 
         await WriteUserAsync(host, repository);
 
         await repository.DisableUserAsync(TenantId, "user-records", CancellationToken.None);
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
 
-        var loaded = await repository.GetUserAsync(TenantId, "user-records", CancellationToken.None);
+        var loaded = await reader.GetUserAsync(TenantId, "user-records", CancellationToken.None);
 
         Assert.NotNull(loaded);
         Assert.False(loaded!.IsActive);
@@ -196,7 +200,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
                 "Africa/Cairo",
                 "user-records",
                 new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
-                RecordVersion.Initial + 1),
+                RecordVersion.Initial),
             RecordVersion.Initial,
             CancellationToken.None);
 
@@ -226,7 +230,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
                 "Africa/Cairo",
                 "user-records",
                 new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
-                RecordVersion.Initial + 1),
+                RecordVersion.Initial),
             RecordVersion.Initial,
             CancellationToken.None);
 
@@ -241,7 +245,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
                 "Africa/Cairo",
                 "user-records",
                 new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
-                RecordVersion.Initial + 1),
+                RecordVersion.Initial),
             RecordVersion.Initial,
             CancellationToken.None);
 
@@ -308,6 +312,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
     {
         using var host = new IntegrationTestHost();
         var repository = host.Get<IAdminRecordRepository>();
+        var reader = host.Get<IAdminSubjectRepository>();
 
         await repository.SaveUserAsync(
             User.Create("user-a", string.Empty, "user-a", "a@example.gov", "A", TenantId),
@@ -329,7 +334,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
             new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
             CancellationToken.None);
 
-        var roles = await repository.ListUserRolesAsync(TenantId, ["user-a"], CancellationToken.None);
+        var roles = await reader.ListUserRolesAsync(TenantId, ["user-a"], CancellationToken.None);
 
         // The answer of the request does not show what the request removed.
         Assert.Empty(roles);
@@ -349,7 +354,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
             "Africa/Cairo",
             "user-records",
             new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
-            RecordVersion.Initial + 1);
+            RecordVersion.Initial);
 
         // The first write creates the row of a tenant that never wrote its settings.
         Assert.True(await repository.TrySaveAsync(
@@ -386,7 +391,7 @@ public class AdministrationRepositoryTests : IAsyncLifetime
             "Africa/Cairo",
             "user-records",
             new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero),
-            RecordVersion.Initial + 1);
+            RecordVersion.Initial);
 
         // The tenant never wrote its settings, and the caller sent a version that names
         // no row: the write is refused and no row is created.

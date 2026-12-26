@@ -7,11 +7,13 @@ namespace WorkflowManager.Core.Abstractions;
 /// </summary>
 /// <remarks>
 /// The port is the reading of the identity and the writing of what the provider says
-/// about the caller. The identity itself is a port of its own — <see cref="IIdentityStore"/>
-/// — and the administration of the tenant has a port of its own for each of its
-/// concerns.
+/// about the caller. The two halves are the ports of their own —
+/// <see cref="IIdentityReader"/> and <see cref="IIdentityWriter"/> — and this port is
+/// both of them, which is why the caller that reads the identity of a caller and the
+/// provider that writes it may share one implementation. The administration of the
+/// tenant has a port of its own for each of its concerns.
 /// </remarks>
-public interface IUserGroupRepository : IIdentityStore
+public interface IUserGroupRepository : IIdentityReader, IIdentityWriter
 {
     /// <summary>
     /// Every group of the tenant. The list is not bounded, because the parent chain of a

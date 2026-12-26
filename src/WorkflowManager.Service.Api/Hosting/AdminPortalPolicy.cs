@@ -20,17 +20,22 @@ public static class AdminPortalPolicy
     public const string Name = "WorkflowAdminPortal";
 
     /// <summary>
-    /// The roles of the administration. They are the four names of the baseline (D13)
-    /// and the two names the platform uses itself, and every one of them lives in the
-    /// domain: a name that is written here and nowhere else drifts from the name the
-    /// evaluation knows.
+    /// The roles of the administration. They are the two roles the domain names —
+    /// <see cref="RoleName.Administrator"/> and <see cref="RoleName.PlatformOperator"/> —
+    /// and the two names the frozen baseline names (D13) that resolve to them
+    /// (<c>Administrator</c> and <c>PlatformOperator</c>). The list is exactly
+    /// <see cref="RoleName.Names"/>: a name that is written here and nowhere else drifts
+    /// from the name the evaluation knows, and the evaluation reads the catalogue of the
+    /// domain and not a list of its own.
     /// </summary>
     public static IReadOnlyList<string> RoleNames { get; } =
         RoleName.Names.OrderBy(name => name, StringComparer.Ordinal).ToArray();
 
     /// <summary>
     /// The scopes that open the door. A scope is not a role: it is not grantable, and it
-    /// is checked for what it is.
+    /// is checked for what it is. The list is exactly the two scopes the domain names —
+    /// <see cref="AdminScope.Administration"/> and <see cref="AdminScope.Deployment"/> —
+    /// and the domain holds them in <see cref="AdminScope.All"/>.
     /// </summary>
     public static IReadOnlyList<string> ScopeNames { get; } =
         AdminScope.All.OrderBy(scope => scope, StringComparer.Ordinal).ToArray();

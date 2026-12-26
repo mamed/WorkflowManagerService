@@ -12,6 +12,29 @@ namespace WorkflowManager.Service.Api.Endpoints;
 /// <summary>
 /// The access control lists of the platform.
 /// </summary>
+/// <remarks>
+/// The two writes of this group are two different writes, and the difference matters to
+/// a caller that retries.
+/// <para>
+/// <c>PUT /api/v1/acl</c> publishes the **whole** list of one resource: the entries of
+/// the body are the entries of the list, and an entry that the body does not carry is
+/// an entry of the list no more. It is a replacement, and the replacement of the list
+/// of a resource is the write of the resource itself.
+/// </para>
+/// <para>
+/// <c>POST /api/v1/acl</c> adds **one** rule to the list of the tenant — the editor of
+/// the permissions of the deny-overrides. It is an addition and not a replacement, and
+/// it is a route of the administration that the frozen contract does not declare: the
+/// amendment <c>A-13</c> writes it down for the owner of the plan.
+/// </para>
+/// <para>
+/// Neither of the two reads a key of a write. The store of the replay is the one of the
+/// backend-for-frontend (D37): the backend-for-frontend sends the key of the write and
+/// keeps the answer of the first one, so a call that is tried again is answered with
+/// the answer it got the first time. The platform does not keep that store and does not
+/// consume the key: it is the boundary of the browser that owns the retry.
+/// </para>
+/// </remarks>
 public static class AclEndpoints
 {
     public static void MapAclEndpoints(this IEndpointRouteBuilder routes)
@@ -21,6 +44,10 @@ public static class AclEndpoints
             .RequireAuthorization()
             .RequireRateLimiting("api");
 
+        // The publication of the whole list of one resource: the body holds every entry
+        // of the list, and an entry that the body does not carry is gone. The write
+        // carries no key of a write — the store of the replay is the one of the
+        // backend-for-frontend (D37).
         group.MapPut("/", async (
             SaveAccessControlListRequest request,
             IRequestDispatcher dispatcher,
@@ -140,6 +167,10 @@ public static class AclEndpoints
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
 
+        // The addition of one rule to the list of the tenant. It is a route that the
+        // frozen contract does not declare: the amendment A-13 writes it down for the
+        // owner of the plan. The write carries no key of a write — the store of the
+        // replay is the one of the backend-for-frontend (D37).
         group.MapPost("/", async (
             AdminAclEntryCreateRequest request,
             IRequestDispatcher dispatcher,

@@ -11,7 +11,7 @@ namespace WorkflowManager.Core.Abstractions;
 /// its own — <see cref="IAdminSubjectRepository"/> — and the reading of the grants has
 /// one too: <see cref="IAdminGrantRepository"/>.
 /// </remarks>
-public interface IAdminRecordRepository : IIdentityStore
+public interface IAdminRecordRepository : IIdentityWriter
 {
     /// <summary>
     /// Replaces the members of one group of the tenant: the members that are not in the

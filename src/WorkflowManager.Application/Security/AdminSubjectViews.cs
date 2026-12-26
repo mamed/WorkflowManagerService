@@ -46,6 +46,40 @@ public sealed record AdminGroupView(
 /// </remarks>
 internal static class AdminSubjectMapper
 {
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Empty =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal).AsReadOnly();
+
+    /// <summary>The roles of nobody and the members of nobody: the page of no record.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> None => Empty;
+
+    /// <summary>
+    /// The roles of the users of one read, by user: the rows of one user are sorted and
+    /// told apart, so a role granted twice is one role of the record.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> RolesByUser(
+        IEnumerable<UserRole> roles) =>
+        Sorted(roles, role => role.UserId, role => role.RoleId);
+
+    /// <summary>
+    /// The members of the groups of one read, by group: the rows of one group are sorted
+    /// and told apart, so a member listed twice is one member of the record.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> MemberIdsByGroup(
+        IEnumerable<GroupMember> members) =>
+        Sorted(members, member => member.GroupId, member => member.UserId);
+
+    /// <summary>The roles a user holds in the read, or none when the read found none.</summary>
+    public static IReadOnlyList<string> RolesOf(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> roles,
+        string userId) =>
+        roles.TryGetValue(userId, out var held) ? held : [];
+
+    /// <summary>The members a group holds in the read, or none when the read found none.</summary>
+    public static IReadOnlyList<string> MembersOf(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> members,
+        string groupId) =>
+        members.TryGetValue(groupId, out var held) ? held : [];
+
     /// <summary>The record of a user, with the roles it holds.</summary>
     public static AdminUserView From(
         User user,
@@ -67,4 +101,39 @@ internal static class AdminSubjectMapper
     /// <summary>The record of a group of a page, with the members it holds.</summary>
     public static AdminGroupView From(GroupRecord group, IReadOnlyList<string> members) =>
         new(group.Id, group.DisplayName, members, group.Description, group.Version);
+
+    /// <summary>
+    /// The rows of one read, grouped by their owner: the values of an owner are told
+    /// apart and sorted in the ordinal order, so the order of the read does not show in
+    /// the record.
+    /// </summary>
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> Sorted<TRow>(
+        IEnumerable<TRow> rows,
+        Func<TRow, string> owner,
+        Func<TRow, string> value)
+    {
+        var grouped = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        foreach (var row in rows)
+        {
+            var key = owner(row);
+
+            if (!grouped.TryGetValue(key, out var values))
+            {
+                values = [];
+                grouped[key] = values;
+            }
+
+            values.Add(value(row));
+        }
+
+        return grouped
+            .ToDictionary(
+                pair => pair.Key,
+                pair => (IReadOnlyList<string>)pair.Value
+                    .Distinct(StringComparer.Ordinal)
+                    .OrderBy(item => item, StringComparer.Ordinal)
+                    .ToArray(),
+                StringComparer.Ordinal);
+    }
 }

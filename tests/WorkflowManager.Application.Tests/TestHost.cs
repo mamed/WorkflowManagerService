@@ -36,7 +36,6 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<FakeUserGroupRepository>(provider =>
             new FakeUserGroupRepository(provider.GetRequiredService<FakeAclRepository>()));
         services.AddSingleton<IUserGroupRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
-        services.AddSingleton<IIdentityStore>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
         services.AddSingleton<IAdminSubjectRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
         services.AddSingleton<IAdminGrantRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
         services.AddSingleton<IAdminRecordRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
