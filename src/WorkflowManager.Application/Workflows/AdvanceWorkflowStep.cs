@@ -227,13 +227,16 @@ public sealed class AdvanceWorkflowStepHandler(
         // of the step, and the records of it travel with the answer.
         var raised = await RaiseWorkAsync(instance, request, previousStepKey, cancellationToken);
 
-        // The context the raisers published travels with the step: the identity of a
-        // task raised by one step is what the step that raises its approval reads. The
-        // published keys are **added** to the context of the step and they do not
+        // The context the raisers published belongs to the **workflow**: the identity of
+        // a task raised by one step is what the step that raises its approval reads, and
+        // the caller of the advance cannot name it — the identity is the platform's.
+        instance.PublishContext(raised.Context);
+
+        // The published keys are **added** to the context of the step and they do not
         // replace it: the context of the step carries the work of the step.
         var context = new Dictionary<string, string?>(request.Context, StringComparer.Ordinal);
 
-        foreach (var (key, value) in raised.Context)
+        foreach (var (key, value) in instance.PublishedContext)
         {
             context[key] = value;
         }

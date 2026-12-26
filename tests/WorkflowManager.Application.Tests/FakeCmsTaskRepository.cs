@@ -68,22 +68,6 @@ public sealed class FakeCmsTaskRepository : ICmsTaskRepository
         return Task.FromResult(Page(all, page));
     }
 
-    public Task<IReadOnlyList<CmsTask>> ListForInstanceAsync(
-        Guid instanceId,
-        string tenantId,
-        CancellationToken cancellationToken)
-    {
-        IReadOnlyList<CmsTask> tasks = Tasks.Values
-            .Where(task =>
-                task.WorkflowInstanceId == instanceId &&
-                string.Equals(task.TenantId, tenantId, StringComparison.Ordinal))
-            .OrderByDescending(task => task.CreatedAtUtc)
-            .ThenByDescending(task => task.Id)
-            .ToArray();
-
-        return Task.FromResult(tasks);
-    }
-
     public Task<IReadOnlyList<CmsTask>> ListBreachedAsync(
         DateTimeOffset now,
         int batchSize,

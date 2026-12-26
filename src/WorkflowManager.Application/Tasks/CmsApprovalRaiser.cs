@@ -56,13 +56,14 @@ public sealed class CmsApprovalRaiser(
             new Dictionary<string, string?>(StringComparer.Ordinal));
         }
 
-        // The task of the stage is the one the context names, and it is the task of the
-        // instance when the context names none: the identity of a task is minted by the
-        // platform, and the caller cannot name it.
-        var taskId = TaskContext.ApprovalTaskIdOf(context);
+        // The task of the stage is the one the context names, and it is the one the
+        // steps of the workflow published when the task was raised: the identity of a
+        // task is minted by the platform, and the caller cannot name it.
+        var taskId = TaskContext.ApprovalTaskIdOf(context)
+            ?? TaskContext.ApprovalTaskIdOf(instance.PublishedContext);
 
         var task = taskId is null
-            ? (await tasks.ListForInstanceAsync(instance.Id, instance.TenantId, cancellationToken)).FirstOrDefault()
+            ? null
             : await tasks.FindAsync(taskId.Value, instance.TenantId, cancellationToken);
 
         if (task is null)

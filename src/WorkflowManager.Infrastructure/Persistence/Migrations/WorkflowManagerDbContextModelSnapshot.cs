@@ -1527,6 +1527,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PendingDriveRequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("PublishedContext")
+                        .HasColumnType("jsonb");
+
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
                         .HasColumnType("integer");

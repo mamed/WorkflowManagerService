@@ -183,7 +183,8 @@ public sealed class ApprovalStepRepository(WorkflowManagerDbContext context) : I
             .AsNoTracking()
             .Where(step => step.TenantId == tenantId)
             .Where(step => step.ApproverUserId == approverUserId)
-            .Where(step => step.Decision == ApprovalDecisions.Pending);
+            .Where(step => step.Decision == ApprovalDecisions.Pending
+                || step.Decision == ApprovalDecisions.Returned);
     }
 
     /// <summary>

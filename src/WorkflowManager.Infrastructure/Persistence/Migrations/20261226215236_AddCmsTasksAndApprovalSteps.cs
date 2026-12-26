@@ -11,6 +11,13 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<string>(
+                name: "PublishedContext",
+                schema: "workflow_mgr",
+                table: "workflow_instances",
+                type: "jsonb",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "approval_steps",
                 schema: "workflow_mgr",
@@ -107,6 +114,11 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
             migrationBuilder.DropTable(
                 name: "cms_tasks",
                 schema: "workflow_mgr");
+
+            migrationBuilder.DropColumn(
+                name: "PublishedContext",
+                schema: "workflow_mgr",
+                table: "workflow_instances");
         }
     }
 }

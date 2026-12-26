@@ -12,7 +12,7 @@ using WorkflowManager.Infrastructure.Persistence;
 namespace WorkflowManager.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(WorkflowManagerDbContext))]
-    [Migration("20261226202353_AddCmsTasksAndApprovalSteps")]
+    [Migration("20261226215236_AddCmsTasksAndApprovalSteps")]
     partial class AddCmsTasksAndApprovalSteps
     {
         /// <inheritdoc />
@@ -1529,6 +1529,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("PendingDriveRequestedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PublishedContext")
+                        .HasColumnType("jsonb");
 
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
