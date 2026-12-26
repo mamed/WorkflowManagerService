@@ -1,6 +1,7 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Tasks;
 using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Tasks;
@@ -36,12 +37,34 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
             return RaisedWork.Nothing;
         }
 
-        var assignment = TaskContext.TaskOf(
-            context,
-            instance.TenantId,
-            instance.Id,
-            instance.InitiatedByUserId,
-            clock.UtcNow);
+        TaskAssignment assignment;
+
+        try
+        {
+            assignment = TaskContext.TaskOf(
+                context,
+                instance.TenantId,
+                instance.Id,
+                instance.InitiatedByUserId,
+                clock.UtcNow) ?? throw new TaskLevelRefusedException(
+                    "The context of the step names no task.");
+        }
+        catch (TaskLevelRefusedException refused)
+        {
+            // The level of the task is one the platform does not know: the task is not
+            // raised, and the trail says why.
+            return new RaisedWork(
+            [
+                new AuditRecord(
+                    "task.not_raised",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["step_key"] = stepKey,
+                        ["reason"] = refused.Message,
+                    }),
+            ],
+            new Dictionary<string, string?>(StringComparer.Ordinal));
+        }
 
         if (assignment is null)
         {

@@ -38,18 +38,14 @@ public static class WorkflowActivityCatalogue
     ];
 
     /// <summary>
-    /// The name of an activity is the key of the step it raises.
+    /// The activity that raises a task for an officer.
     /// </summary>
     /// <remarks>
-    /// The convention is the one of the §2.1: the name of an activity is the key of the
-    /// step of the workflow, and the step that runs under that name is the step that
+    /// The **name** of an activity is the key of the step it raises: the convention is
+    /// the one of the §2.1, and the step that runs under that name is the step that
     /// raises the work of the activity. A definition whose activity carries another name
     /// raises nothing, and the trail says so.
     /// </remarks>
-
-    /// <summary>
-    /// The activity that raises a task for an officer.
-    /// </summary>
     /// <remarks>
     /// The activity carries no parameters of its own: the parameters of the task are
     /// read from the context of the step, and the keys are named by the layer that

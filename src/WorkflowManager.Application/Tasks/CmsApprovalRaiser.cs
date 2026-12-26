@@ -110,7 +110,7 @@ public sealed class CmsApprovalRaiser(
                 clock.UtcNow,
                 cancellationToken);
         }
-        catch (ArgumentException refused)
+        catch (ApprovalStageRefusedException refused)
         {
             // The stage is refused by its own rule: the trail says why, and the work of
             // the step is not raised.

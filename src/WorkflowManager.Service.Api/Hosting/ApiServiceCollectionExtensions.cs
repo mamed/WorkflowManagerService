@@ -173,25 +173,22 @@ public static class ApiServiceCollectionExtensions
         // deployment that wants another window writes another one. The registration of
         // the Application layer is **replaced**, and not shadowed: the window of the
         // deployment is the window the platform uses.
+        var slaWindow = configuration.GetValue(
+            "Tasks:SlaWarningWindowHours",
+            TaskSlaPolicy.DefaultWarningWindowHours);
+
+        if (slaWindow <= 0)
+        {
+            // A window of no hours makes every task with a deadline late before it is
+            // late: the deployment is refused **while the container is built**, and not
+            // at the first task that is read.
+            throw new InvalidOperationException(
+                "The window of the warning of the service level of the tasks " +
+                "('Tasks:SlaWarningWindowHours') must be more than zero.");
+        }
+
         services.Replace(
-            ServiceDescriptor.Singleton(provider =>
-            {
-                var window = configuration.GetValue(
-                    "Tasks:SlaWarningWindowHours",
-                    TaskSlaPolicy.DefaultWarningWindowHours);
-
-                if (window <= 0)
-                {
-                    // A window of no hours makes every task with a deadline late before
-                    // it is late: the deployment is refused at the start-up and not at
-                    // the first task that is read.
-                    throw new InvalidOperationException(
-                        "The window of the warning of the service level of the tasks " +
-                        "('Tasks:SlaWarningWindowHours') must be more than zero.");
-                }
-
-                return new TaskSlaPolicy(TimeSpan.FromHours(window));
-            }));
+            ServiceDescriptor.Singleton(new TaskSlaPolicy(TimeSpan.FromHours(slaWindow))));
         services.AddWorkflowManagerInfrastructure(
             connectionString,
             aiManagerEnabled ? ReadAiManagerOptions(configuration) : null,

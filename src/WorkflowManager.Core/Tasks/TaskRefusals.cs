@@ -49,6 +49,38 @@ public sealed class TaskApprovalRefusedException : Exception
 }
 
 /// <summary>
+/// The level of the task is one the platform does not know.
+/// </summary>
+/// <remarks>
+/// The level of a task decides who may see it, and a level that is not known is **not**
+/// the default level: the default level is the one every officer may see, and a level
+/// that was misspelled would hide nothing. The level is refused, and the trail says so.
+/// </remarks>
+public sealed class TaskLevelRefusedException : Exception
+{
+    public TaskLevelRefusedException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
+/// The stage of an approval is refused by the rule of the stages.
+/// </summary>
+/// <remarks>
+/// A stage that is decided by one officer waits for one officer, and a stage that names
+/// several would tell the officers that wait for it that they wait for a stage that
+/// never waits for them.
+/// </remarks>
+public sealed class ApprovalStageRefusedException : Exception
+{
+    public ApprovalStageRefusedException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
 /// The task is held by another officer, or by nobody at all.
 /// </summary>
 /// <remarks>

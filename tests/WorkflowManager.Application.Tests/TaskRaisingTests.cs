@@ -297,6 +297,41 @@ public class TaskRaisingTests
     }
 
     [Fact]
+    public async Task A_level_the_platform_does_not_know_raises_no_task()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var definition = AddDefinition(host);
+        var started = await StartAsync(host, definition);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["task.title"] = "Read the item and answer it",
+                    ["task.assignee_user_id"] = "user-2",
+                    ["task.classification"] = "Secre",
+                },
+            },
+            CancellationToken.None);
+
+        // The level of a task decides who may see it, and a level that is not known must
+        // not be the one that everybody sees.
+        Assert.Empty(host.Tasks.Tasks.Values);
+
+        var record = Assert.Single(response.AdditionalAuditRecords);
+
+        Assert.Equal("task.not_raised", record.Action);
+    }
+
+    [Fact]
     public async Task A_stage_that_does_not_move_raises_no_work_again()
     {
         using var host = new TestHost();

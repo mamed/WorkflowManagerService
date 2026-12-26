@@ -121,10 +121,10 @@ public sealed class CmsTask
     /// The task belongs to a **team** (the queue it is in) and it is held by **at most
     /// one officer**: a task of a team that a member takes keeps its team — it is still
     /// the work of the team — and gains a holder.
-    /// </remarks>
-    /// <remarks>
+    /// <para>
     /// The identity of the task is minted here and not by the caller: the domain mints
     /// the identity of everything it owns.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The title is empty, or the tenant or the officer who raised the task is empty.
@@ -162,8 +162,8 @@ public sealed class CmsTask
             title.Trim(),
             correspondenceId,
             workflowInstanceId,
-            assigneeUserId?.Trim(),
-            assigneeGroupId?.Trim(),
+            TheNameOf(assigneeUserId),
+            TheNameOf(assigneeGroupId),
             // A task that is given to an officer is held by that officer from the start:
             // a task of nobody is open, and a task that was given is claimed.
             assigneeUserId is null ? CmsTaskStatus.Open : CmsTaskStatus.Claimed,
@@ -175,6 +175,17 @@ public sealed class CmsTask
             null,
             0);
     }
+
+    /// <summary>
+    /// The name of an officer or of a team, and nothing when there is none.
+    /// </summary>
+    /// <remarks>
+    /// A name of white space is no name: a task that is held by nobody is a task of
+    /// nobody, and a task whose holder is the empty string is a task of nobody with a
+    /// holder.
+    /// </remarks>
+    private static string? TheNameOf(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
     /// The row of the task, as it comes back from the store.

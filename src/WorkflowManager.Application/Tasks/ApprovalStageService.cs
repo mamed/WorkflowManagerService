@@ -31,21 +31,13 @@ public sealed class ApprovalStageService(IApprovalStepRepository approvals)
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(stage);
 
+        // The rule of the stage is the rule of the domain: a stage that is decided by
+        // one officer waits for one officer.
+        ApprovalStages.EnsureTheApproversFitTheMode(stage.Mode, stage.ApproverUserIds.Count);
+
         // A stage that is decided by **one** officer has one row: a row per officer of a
         // stage that one decision closes would leave officers rows that are pending for
         // ever, and the queue of the approvals would show work that is already decided.
-        //
-        // A stage that is decided by one officer and that names several is **refused**:
-        // the names that are dropped would be officers who are told that a stage waits
-        // for them and that it never does.
-        if (!stage.Mode.IsCollective() && stage.ApproverUserIds.Count > 1)
-        {
-            throw new ArgumentException(
-                "A stage that is decided by one officer waits for one officer, and the " +
-                "context names several.",
-                nameof(stage));
-        }
-
         var approvers = stage.Mode.IsCollective()
             ? stage.ApproverUserIds
             : stage.ApproverUserIds.Take(1).ToArray();

@@ -70,10 +70,35 @@ public sealed record RaisedWork(
 /// lookup that each raiser answered for itself would be a lookup that every raiser
 /// carries, and a copy of it would drift.
 /// </remarks>
-public sealed class WorkRaiserRegistry(IEnumerable<IWorkRaiser> raisers)
+public sealed class WorkRaiserRegistry
 {
-    private readonly IReadOnlyDictionary<string, IWorkRaiser> _byActivity =
-        raisers.ToDictionary(raiser => raiser.ActivityType, StringComparer.Ordinal);
+    private readonly IReadOnlyDictionary<string, IWorkRaiser> _byActivity;
+
+    /// <summary>
+    /// The raisers of the platform, one per activity of the catalogue of §2.1.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Two raisers claim the same activity: the deployment is broken, and the registry
+    /// names the activity that is claimed twice.
+    /// </exception>
+    public WorkRaiserRegistry(IEnumerable<IWorkRaiser> raisers)
+    {
+        ArgumentNullException.ThrowIfNull(raisers);
+
+        var byActivity = new Dictionary<string, IWorkRaiser>(StringComparer.Ordinal);
+
+        foreach (var raiser in raisers)
+        {
+            if (!byActivity.TryAdd(raiser.ActivityType, raiser))
+            {
+                throw new InvalidOperationException(
+                    $"Two raisers claim the activity '{raiser.ActivityType}': the " +
+                    "work of an activity is raised by one raiser.");
+            }
+        }
+
+        _byActivity = byActivity;
+    }
 
     /// <summary>
     /// The raiser of an activity, and nothing when the platform knows no raiser for it.

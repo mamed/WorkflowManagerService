@@ -40,8 +40,8 @@ public sealed class CmsTaskRepository(WorkflowManagerDbContext context) : ICmsTa
         ArgumentNullException.ThrowIfNull(page);
 
         // The queue of the officer is one reading: the tasks the officer holds and the
-        // tasks nobody holds yet. The tasks of a team are not in it: they are in the
-        // queue of the team.
+        // tasks nobody holds yet. A task of a team that the officer took is in it as
+        // well — it is his work — and it is in the queue of the team too.
         var query = context.CmsTasks
             .AsNoTracking()
             .Where(task => task.TenantId == tenantId)

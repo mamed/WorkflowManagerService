@@ -62,6 +62,53 @@ public static class ApprovalStages
         IsSatisfied(rows) || IsRefused(rows);
 
     /// <summary>
+    /// The number of the approvals a stage needs when the caller names none.
+    /// </summary>
+    /// <remarks>
+    /// A quorum is a majority by definition, and a parallel stage is decided by every
+    /// officer of it: a stage that collects one approval of three is not a quorum.
+    /// </remarks>
+    /// <param name="mode">The mode of the stage.</param>
+    /// <param name="approvers">The officers the stage waits for.</param>
+    public static int RequiredCountFor(ApprovalMode mode, int approvers)
+    {
+        if (mode == ApprovalMode.Parallel)
+        {
+            return approvers;
+        }
+
+        if (mode == ApprovalMode.Quorum)
+        {
+            return (approvers / 2) + 1;
+        }
+
+        return 1;
+    }
+
+    /// <summary>
+    /// Makes sure the officers a stage names fit its mode.
+    /// </summary>
+    /// <remarks>
+    /// A stage that is decided by one officer waits for one officer: a stage that names
+    /// several would tell the officers that wait for it that they wait for a stage that
+    /// never waits for them.
+    /// </remarks>
+    /// <param name="mode">The mode of the stage.</param>
+    /// <param name="approvers">The officers the stage waits for.</param>
+    /// <exception cref="ApprovalStageRefusedException">
+    /// The stage names more officers than its mode allows.
+    /// </exception>
+    public static void EnsureTheApproversFitTheMode(ApprovalMode mode, int approvers)
+    {
+        if (!mode.IsCollective() && approvers > 1)
+        {
+            throw new ApprovalStageRefusedException(
+                "A stage that is decided by one officer waits for one officer, and the " +
+                "context names several.");
+        }
+    }
+
+    /// <summary>
     /// The mode of a stage: the mode its rows carry.
     /// </summary>
     /// <remarks>

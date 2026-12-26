@@ -130,7 +130,7 @@ public static class TaskContext
         // the mode asks for: all of them for a parallel stage, the majority for a quorum
         // stage, and one for the modes that are decided by one officer.
         var required = NumberOf(context, ApprovalRequiredCountKey)
-            ?? TheCountOfTheMode(mode, approvers.Length);
+            ?? ApprovalStages.RequiredCountFor(mode, approvers.Length);
 
         if (required < 1)
         {
@@ -149,28 +149,6 @@ public static class TaskContext
             mode,
             required,
             approvers);
-    }
-
-    /// <summary>
-    /// The number of the approvals a stage needs when the context names none.
-    /// </summary>
-    /// <remarks>
-    /// A quorum is a majority by definition, and a parallel stage is decided by every
-    /// officer of it: a stage that collects one approval of three is not a quorum.
-    /// </remarks>
-    private static int TheCountOfTheMode(ApprovalMode mode, int approvers)
-    {
-        if (mode == ApprovalMode.Parallel)
-        {
-            return approvers;
-        }
-
-        if (mode == ApprovalMode.Quorum)
-        {
-            return (approvers / 2) + 1;
-        }
-
-        return 1;
     }
 
     /// <summary>
@@ -237,18 +215,31 @@ public static class TaskContext
     /// The level of sensitivity the context asks for.
     /// </summary>
     /// <remarks>
-    /// A context that names no level asks for the default level, and a context that names
-    /// a level the platform does not know asks for the default level as well: a task of
-    /// the default level is the safe one, and a level that was misspelled is not a level
-    /// that protects more.
+    /// A context that names no level asks for the default level. A context that names a
+    /// level the platform does not know is **refused**: the default level is the one
+    /// every officer may see, and a level that was misspelled would hide nothing. The
+    /// level of a task decides who may see it, and a level that is not known must not be
+    /// the one that everybody sees.
     /// </remarks>
+    /// <exception cref="TaskLevelRefusedException">
+    /// The context names a level the platform does not know.
+    /// </exception>
     private static CorrespondenceClassification ClassificationOf(
         IReadOnlyDictionary<string, string?> context)
     {
         var value = Value(context, ClassificationKey);
 
-        return value is not null && CorrespondenceClassifications.TryParse(value, out var classification)
-            ? classification
-            : CorrespondenceClassification.Normal;
+        if (value is null)
+        {
+            return CorrespondenceClassification.Normal;
+        }
+
+        if (!CorrespondenceClassifications.TryParse(value, out var classification))
+        {
+            throw new TaskLevelRefusedException(
+                $"The level of a task is one of Normal, Secret and Restricted, and '{value}' is not one of them.");
+        }
+
+        return classification;
     }
 }
