@@ -32,14 +32,15 @@ public static class RoleName
     public const string PlatformOperator = "Workflow.Platform.Operator";
 
     /// <summary>
-    /// The name of the administrator that the frozen baseline names (D13). It resolves to
-    /// the role of the administrator: the identity provider may write either of them.
+    /// The name of the administrator that the frozen baseline names (D13). It is an
+    /// alias of <see cref="Administrator"/>: the identity provider may write either of
+    /// them.
     /// </summary>
     public const string BaselineAdministrator = "Administrator";
 
     /// <summary>
     /// The name of the operator of the platform that the frozen baseline names (D13). It
-    /// resolves to the role of the operator of the platform.
+    /// is an alias of <see cref="PlatformOperator"/>.
     /// </summary>
     public const string BaselinePlatformOperator = "PlatformOperator";
 
@@ -72,7 +73,8 @@ public static class RoleName
             StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The catalogue of the roles: every name a token may carry and a tenant may grant.
+    /// The catalogue of the roles: the two roles of the platform and the names that
+    /// resolve to them.
     /// </summary>
     /// <remarks>
     /// It is the one catalogue: the policy of the door, the grant validation and the
@@ -84,32 +86,24 @@ public static class RoleName
     [
         new SystemRoleView(
             Administrator,
-            TenantPermissions.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
-            System: true),
-        new SystemRoleView(
-            BaselineAdministrator,
-            TenantPermissions.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
-            System: true),
+            [BaselineAdministrator],
+            TenantPermissions.OrderBy(value => value, StringComparer.Ordinal).ToArray()),
         new SystemRoleView(
             PlatformOperator,
-            DeploymentPrivileges.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
-            System: true),
-        new SystemRoleView(
-            BaselinePlatformOperator,
-            DeploymentPrivileges.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
-            System: true),
+            [BaselinePlatformOperator],
+            DeploymentPrivileges.OrderBy(value => value, StringComparer.Ordinal).ToArray()),
     ];
 
     /// <summary>
-    /// The names that resolve to a role: the names of the catalogue.
+    /// The names that resolve to a role: the name of every role and its aliases.
     /// </summary>
     public static IReadOnlySet<string> Names { get; } =
-        All.Select(role => role.Name).ToHashSet(StringComparer.Ordinal);
+        All.SelectMany(role => role.Names).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The permissions the role holds.
     /// </summary>
-    /// <param name="roleName">The name of the role.</param>
+    /// <param name="roleName">The name of the role, or one of its aliases.</param>
     /// <remarks>
     /// A role the platform does not know derives nothing: the tenant writes it for
     /// itself, and the platform does not know its rights until the tenant grants them
@@ -128,7 +122,7 @@ public static class RoleName
     /// </summary>
     private static SystemRoleView? Resolve(string roleName) =>
         All.FirstOrDefault(role =>
-            string.Equals(role.Name, roleName, StringComparison.Ordinal));
+            role.Names.Contains(roleName, StringComparer.Ordinal));
 
     /// <summary>The permissions of a role the platform does not know: none of them.</summary>
     private static readonly IReadOnlySet<string> UnknownRole =

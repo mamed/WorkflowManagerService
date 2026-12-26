@@ -101,6 +101,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IAclRepository, AclRepository>();
         services.AddScoped<IAdminAclRepository, AdminAclRepository>();
         services.AddScoped<IUserGroupRepository, UserGroupRepository>();
+        services.AddScoped<IIdentityStore>(provider => provider.GetRequiredService<IUserGroupRepository>());
         services.AddScoped<IAdminUserGroupRepository, AdminUserGroupRepository>();
         services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
         services.AddScoped<IAuditWriter, AuditWriter>();

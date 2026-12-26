@@ -57,6 +57,14 @@ public sealed class SystemSettingsRepository(WorkflowManagerDbContext context) :
             return false;
         }
 
+        // The tenant never wrote its settings, and the caller sent a version that is not
+        // the initial one: the compare-and-set is only meaningful once a row exists, and
+        // a version that names no row is a precondition that was not met.
+        if (expectedVersion != RecordVersion.Initial)
+        {
+            return false;
+        }
+
         // The tenant never wrote its settings: the row is created with the version that
         // follows the version of the defaults.
         //

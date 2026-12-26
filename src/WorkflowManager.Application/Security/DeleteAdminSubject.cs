@@ -89,14 +89,16 @@ public sealed class DeleteAdminSubjectHandler(IAdminUserGroupRepository reposito
         DeleteAdminSubjectRequest request,
         CancellationToken cancellationToken)
     {
-        var subject = await AdminSubjects.ReadAsync(
+        // The removal asks the kind of the record and nothing else: the roles and the
+        // members of the record are of no use to it.
+        var resolved = await AdminSubjects.ResolveAsync(
             repository,
             request.TenantId,
             request.SubjectId,
             request.Kind,
             cancellationToken);
 
-        if (subject.Kind == SubjectType.User)
+        if (resolved.Kind == SubjectType.User)
         {
             await repository.DisableUserAsync(request.TenantId, request.SubjectId, cancellationToken);
 

@@ -71,11 +71,13 @@ public sealed record AdminSubjectPageDto(
     [property: JsonPropertyName("total_count")] int TotalCount,
     [property: JsonPropertyName("has_more")] bool HasMore);
 
-/// <summary>One role the platform knows.</summary>
+/// <summary>
+/// One role the platform knows, with the names that resolve to it.
+/// </summary>
 public sealed record AdminRoleDto(
     [property: JsonPropertyName("name")] string Name,
-    [property: JsonPropertyName("permissions")] IReadOnlyList<string> Permissions,
-    [property: JsonPropertyName("system")] bool System);
+    [property: JsonPropertyName("aliases")] IReadOnlyList<string> Aliases,
+    [property: JsonPropertyName("permissions")] IReadOnlyList<string> Permissions);
 
 /// <summary>The roles the platform knows.</summary>
 public sealed record AdminRoleListDto(

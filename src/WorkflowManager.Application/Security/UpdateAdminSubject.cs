@@ -112,7 +112,16 @@ public sealed class UpdateAdminSubjectHandler(
                 new ValidationFailure(nameof(request.ExpectedVersion), "The version of the record is required."),
             ]);
 
-        if (request.Kind == SubjectType.Group)
+        // The kind of the record is asked of the one place that knows it: the read, the
+        // change and the removal of a record do not each re-derive it.
+        var resolved = await AdminSubjects.ResolveAsync(
+            repository,
+            request.TenantId,
+            request.SubjectId,
+            request.Kind,
+            cancellationToken);
+
+        if (resolved.Kind == SubjectType.Group)
         {
             var group = await repository.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
                 ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
@@ -120,27 +129,11 @@ public sealed class UpdateAdminSubjectHandler(
             return await UpdateGroupAsync(request, group, expectedVersion, now, cancellationToken);
         }
 
-        if (request.Kind == SubjectType.User)
-        {
-            var user = await repository.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken)
-                ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
-
-            return await UpdateUserAsync(request, user, expectedVersion, now, cancellationToken);
-        }
-
-        // The caller named no kind: the user is looked for first, and the group is the
-        // one that is left.
-        var named = await repository.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken);
-
-        if (named is not null)
-        {
-            return await UpdateUserAsync(request, named, expectedVersion, now, cancellationToken);
-        }
-
-        var other = await repository.GetGroupAsync(request.TenantId, request.SubjectId, cancellationToken)
+        var user = resolved.User
+            ?? await repository.GetUserAsync(request.TenantId, request.SubjectId, cancellationToken)
             ?? throw new KeyNotFoundException($"The subject '{request.SubjectId}' does not exist.");
 
-        return await UpdateGroupAsync(request, other, expectedVersion, now, cancellationToken);
+        return await UpdateUserAsync(request, user, expectedVersion, now, cancellationToken);
     }
 
     /// <summary>The change of a user: its roles, its name and its state.</summary>
@@ -164,7 +157,7 @@ public sealed class UpdateAdminSubjectHandler(
 
         if (request.Roles is not null)
         {
-            await AdminGrants.EnsureRolesAreKnownAsync(request.Roles);
+            AdminGrants.EnsureRolesAreKnown(request.Roles);
         }
 
         var written = await repository.TryUpdateUserAsync(

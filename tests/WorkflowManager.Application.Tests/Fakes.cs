@@ -730,18 +730,20 @@ public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
     {
         var key = (tenantId, userId);
 
-        if (Users.TryGetValue(key, out var user))
+        if (!Users.TryGetValue(key, out var user))
         {
-            Users[key] = User.Restore(
-                user.UserId,
-                user.ExternalSubjectId,
-                user.Username,
-                user.Email,
-                user.DisplayName,
-                user.TenantId,
-                false,
-                user.Version + 1);
+            throw new KeyNotFoundException($"The subject '{userId}' does not exist.");
         }
+
+        Users[key] = User.Restore(
+            user.UserId,
+            user.ExternalSubjectId,
+            user.Username,
+            user.Email,
+            user.DisplayName,
+            user.TenantId,
+            false,
+            user.Version + 1);
 
         return Task.CompletedTask;
     }

@@ -323,6 +323,39 @@ public class AdministrationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task A_rule_carries_the_scope_and_the_inheritance_in_lowercase()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+        await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
+
+        // The surface of the administration is lowercase snake_case throughout.
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "user", display_name = "Aida Mostafa" }));
+
+        var subject = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+
+        var added = await client.PostAsync(
+            "/api/v1/acl/",
+            JsonContent.Create(new
+            {
+                key = "Workflow.Admin.Manage",
+                effect = "allow",
+                subject_type = "user",
+                subject_id = subject.GetProperty("id").GetString(),
+            }));
+
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await added.Content.ReadAsStringAsync());
+
+        Assert.Equal("tenant", body.GetProperty("scope").GetString());
+        Assert.Equal("explicit", body.GetProperty("inheritance").GetString());
+    }
+
+    [PostgresFact]
     public async Task The_settings_of_the_tenant_are_read_and_written()
     {
         using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);

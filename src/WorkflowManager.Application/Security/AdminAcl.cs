@@ -158,6 +158,7 @@ public sealed record AddAdminAclEntryResponse(AdminAclEntryView Entry);
 
 public sealed class AddAdminAclEntryHandler(
     IAdminAclRepository aclRepository,
+    IAdminUserGroupRepository userGroupRepository,
     PermissionRegistry permissionRegistry)
     : IRequestHandler<AddAdminAclEntryRequest, AddAdminAclEntryResponse>
 {
@@ -177,6 +178,18 @@ public sealed class AddAdminAclEntryHandler(
                 new ValidationFailure(nameof(request.Key), $"The permission '{request.Key}' is not one the platform knows."),
             ]);
         }
+
+        // The rule names a subject, and the subject has to be there: a rule that names a
+        // user or a group that is not in the tenant, or a role the platform does not
+        // know, never fires — and the administration would believe in it for ever. Both
+        // effects are refused: a rule that names nothing is a rule that never fires,
+        // whatever it allows or denies.
+        await AdminAclEntries.EnsureSubjectIsKnownAsync(
+            userGroupRepository,
+            request.TenantId,
+            request.SubjectType,
+            request.SubjectId,
+            cancellationToken);
 
         var entry = AccessControlEntry.Create(
             request.SubjectType,
@@ -269,10 +282,45 @@ public sealed class DeleteAdminAclEntryHandler(IAdminAclRepository aclRepository
 }
 
 /// <summary>
-/// The one place a rule of the administration is assembled.
+/// The one place a rule of the administration is assembled, and the one place the subject
+/// of a rule is checked.
 /// </summary>
 internal static class AdminAclEntries
 {
+    /// <summary>
+    /// Refuses a subject that is not there: a user or a group of the tenant, or a role
+    /// the platform knows.
+    /// </summary>
+    public static async Task EnsureSubjectIsKnownAsync(
+        IAdminUserGroupRepository repository,
+        string tenantId,
+        SubjectType subjectType,
+        string subjectId,
+        CancellationToken cancellationToken)
+    {
+        var known = subjectType switch
+        {
+            SubjectType.User =>
+                await repository.GetUserAsync(tenantId, subjectId, cancellationToken) is not null,
+            SubjectType.Group =>
+                await repository.GetGroupAsync(tenantId, subjectId, cancellationToken) is not null,
+            SubjectType.SystemRole => RoleName.IsKnown(subjectId),
+            _ => false,
+        };
+
+        if (known)
+        {
+            return;
+        }
+
+        throw new ValidationException(
+        [
+            new ValidationFailure(
+                nameof(subjectId),
+                $"The subject '{subjectId}' is not one the tenant knows."),
+        ]);
+    }
+
     /// <summary>The rule, with the identity of the list it belongs to.</summary>
     public static AdminAclEntryView ToView(TenantAclEntry entry) =>
         new(

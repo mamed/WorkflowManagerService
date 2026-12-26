@@ -36,6 +36,7 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<FakeUserGroupRepository>(provider =>
             new FakeUserGroupRepository(provider.GetRequiredService<FakeAclRepository>()));
         services.AddSingleton<IUserGroupRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
+        services.AddSingleton<IIdentityStore>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
         services.AddSingleton<IAdminUserGroupRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
         services.AddSingleton<ISystemSettingsRepository, FakeSystemSettingsRepository>();
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();

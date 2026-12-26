@@ -340,13 +340,18 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
         // A user is disabled and not deleted: the trail of the tenant names the user, and
         // a deleted user would leave a hole in it. The write carries the version of the
         // row in its own statement, so it cannot undo a change that moved the row on.
-        await context.Users
+        var rows = await context.Users
             .Where(user => user.TenantId == tenantId && user.UserId == userId)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(user => user.IsActive, false)
                     .SetProperty(user => user.Version, user => user.Version + 1),
                 cancellationToken);
+
+        if (rows == 0)
+        {
+            throw new KeyNotFoundException($"The subject '{userId}' does not exist.");
+        }
     }
 
     public async Task RemoveGroupAsync(
@@ -385,9 +390,11 @@ public sealed class AdminUserGroupRepository(WorkflowManagerDbContext context) :
                     stored => stored.TenantId == tenantId && stored.GroupId == groupId,
                     cancellationToken);
 
-        if (entity is not null)
+        if (entity is null)
         {
-            context.Groups.Remove(entity);
+            throw new KeyNotFoundException($"The subject '{groupId}' does not exist.");
         }
+
+        context.Groups.Remove(entity);
     }
 }

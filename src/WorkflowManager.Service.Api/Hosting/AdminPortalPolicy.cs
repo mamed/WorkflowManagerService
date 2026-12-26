@@ -1,6 +1,5 @@
 using System.Security.Claims;
-using WorkflowManager.Client.Contracts.Security;
-using WorkflowManager.Service.Api.Hosting;
+using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Service.Api.Hosting;
 
@@ -28,8 +27,8 @@ public static class AdminPortalPolicy
     /// </summary>
     public static IReadOnlyList<string> RoleNames { get; } =
     [
-        .. Core.Security.RoleName.Names.OrderBy(name => name, StringComparer.Ordinal),
-        .. Core.Security.AdminScope.All.OrderBy(scope => scope, StringComparer.Ordinal),
+        .. RoleName.Names.OrderBy(name => name, StringComparer.Ordinal),
+        .. AdminScope.All.OrderBy(scope => scope, StringComparer.Ordinal),
     ];
 
     public static bool IsSatisfiedBy(ClaimsPrincipal? user)

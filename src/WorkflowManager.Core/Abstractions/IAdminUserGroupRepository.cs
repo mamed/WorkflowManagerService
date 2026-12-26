@@ -8,14 +8,12 @@ namespace WorkflowManager.Core.Abstractions;
 /// <remarks>
 /// The port is the administration: it creates the records, changes their roles, their
 /// members, their name and their state, and it reads them one page at a time. The
-/// reading of the identity of a caller is a port of its own:
+/// identity of the records is a port of its own — <see cref="IIdentityStore"/> — and
+/// the reading of the identity of a caller is a port of its own:
 /// <see cref="IUserGroupRepository"/>.
 /// </remarks>
-public interface IAdminUserGroupRepository
+public interface IAdminUserGroupRepository : IIdentityStore
 {
-    /// <summary>One user of the tenant, or null when the tenant has no user of that id.</summary>
-    Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken);
-
     /// <summary>One group of the tenant, or null when the tenant has no group of that id.</summary>
     Task<Group?> GetGroupAsync(string tenantId, string groupId, CancellationToken cancellationToken);
 
@@ -53,12 +51,6 @@ public interface IAdminUserGroupRepository
     /// <summary>How many groups the tenant has.</summary>
     Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken);
 
-    /// <summary>The roles of one user of the tenant.</summary>
-    Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
-        string tenantId,
-        string userId,
-        CancellationToken cancellationToken);
-
     /// <summary>The roles of several users of one tenant, in one read.</summary>
     Task<IReadOnlyList<UserRole>> ListUserRolesAsync(
         string tenantId,
@@ -75,21 +67,6 @@ public interface IAdminUserGroupRepository
     Task<IReadOnlyList<GroupMember>> ListGroupMembersAsync(
         string tenantId,
         IReadOnlyCollection<string> groupIds,
-        CancellationToken cancellationToken);
-
-    Task SaveUserAsync(User user, CancellationToken cancellationToken);
-
-    Task SaveGroupAsync(Group group, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Replaces the roles of a user within one tenant: the roles that are not in the list
-    /// are taken away, and the ones that are in it are written.
-    /// </summary>
-    Task ReplaceUserRolesAsync(
-        string tenantId,
-        string userId,
-        IReadOnlyCollection<string> roleIds,
-        DateTimeOffset grantedAtUtc,
         CancellationToken cancellationToken);
 
     /// <summary>

@@ -122,7 +122,7 @@ public sealed class CreateAdminSubjectHandler(
                 .ToArray()));
         }
 
-        await AdminGrants.EnsureRolesAreKnownAsync(request.Roles);
+        AdminGrants.EnsureRolesAreKnown(request.Roles);
 
         var userId = Guid.NewGuid().ToString("D");
 
@@ -131,10 +131,25 @@ public sealed class CreateAdminSubjectHandler(
         // identity of its own. Until then, this row is the placeholder the administration
         // manages — the roles and the state of the person live here, and the person
         // itself is known by the mail the administration gave.
+        // The name of a user is a name and not the id of the record: a name that carries
+        // no letter and no digit is no name at all, and the write of it would fail in the
+        // database instead of being refused here.
+        var username = User.DeriveUsername(request.Email, request.DisplayName);
+
+        if (string.IsNullOrWhiteSpace(username))
+        {
+            throw new ValidationException(
+            [
+                new ValidationFailure(
+                    nameof(request.DisplayName),
+                    "The name of the user carries no letter and no digit: give the user a mail or a name."),
+            ]);
+        }
+
         var user = User.Create(
             userId,
             externalSubjectId: string.Empty,
-            username: User.DeriveUsername(request.Email, request.DisplayName),
+            username: username,
             email: request.Email,
             displayName: request.DisplayName,
             tenantId: request.TenantId);

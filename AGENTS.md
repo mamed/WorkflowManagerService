@@ -759,9 +759,11 @@ In the `cms` profile:
   the API asks the domain for them, and a test pins the domain, the contract and the
   host to each other.
 - **There is one catalogue of the roles** (`RoleName.All`): the policy of the door, the
-  grant validation and the route that publishes the roles all read it. The **scopes** of
-  the door are scopes and not roles (`AdminScope`): they open a door, they are not
-  grantable, and a tenant may not hold one as a role.
+  grant validation and the route that publishes the roles all read it. The catalogue holds
+  the **two** roles of the platform and the names that resolve to them (the aliases of
+  D13), and not two names for each of them. The **scopes** of the door are scopes and not
+  roles (`AdminScope`): they open a door, they are not grantable, and a tenant may not
+  hold one as a role.
 - **The names are compared with the ordinal rule**: a name that is not one of them is a
   name the platform does not know, and a grant of it is refused at the boundary instead
   of being stored and left without firing.
@@ -772,7 +774,15 @@ In the `cms` profile:
   never fires. There is **one** list of the privileges of the deployment
   (`RoleName.DeploymentPrivileges`), and the two roles are derived from it.
 - **A disabled user holds nothing**: the evaluation reads the row of the caller first,
-  and a user that the administration disabled is refused every permission.
+  and a user that the administration disabled is refused every permission. The check
+  costs **one indexed read of the row of the caller**, and the scope of the request
+  remembers it, so a request that asks for more than one permission reads the row once.
+- **A rule of the deny-overrides names a subject that has to be there**: a user or a
+  group of the tenant, or a role the platform knows. Both effects are refused — a rule
+  that names nothing is a rule that never fires, and the administration would believe in
+  it for ever.
+- **The scope and the inheritance of a rule are lowercase**, like the rest of the
+  surface of the administration (`tenant`, `explicit`, `hierarchical`).
 - **The rules of the deny-overrides of the administration are the rules of the list of
   the tenant** (`/api/v1/acl`): the list of a resource is published and edited as a whole
   by the editor of that resource, and a rule of another list is refused with a `409`.

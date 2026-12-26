@@ -367,6 +367,33 @@ public class AdministrationRepositoryTests : IAsyncLifetime
         Assert.Equal(RecordVersion.Initial + 1, loaded!.Version);
     }
 
+    [PostgresFact]
+    public async Task A_write_of_the_settings_with_a_version_that_is_not_the_initial_one_creates_no_row()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<ISystemSettingsRepository>();
+
+        var settings = SystemSettings.Create(
+            TenantId,
+            7,
+            SystemSettings.DefaultRetentionExportsDays,
+            SystemSettings.DefaultRetentionQuarantineDays,
+            "Africa/Cairo",
+            "user-records",
+            new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero));
+
+        // The tenant never wrote its settings, and the caller sent a version that names
+        // no row: the write is refused and no row is created.
+        Assert.False(await repository.TrySaveAsync(
+            settings,
+            RecordVersion.Initial + 98,
+            CancellationToken.None));
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        Assert.Null(await repository.GetAsync(TenantId, CancellationToken.None));
+    }
+
     private static async Task WriteUserAsync(
         IntegrationTestHost host,
         IAdminUserGroupRepository repository)

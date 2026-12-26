@@ -14,6 +14,17 @@ public sealed class AclAuthorizationService(
     IEnumerable<IAclExtensionProvider> extensionProviders)
     : IAclEvaluator
 {
+    /// <summary>
+    /// The state of the callers this scope has already read.
+    /// </summary>
+    /// <remarks>
+    /// A disabled user holds nothing, and the state of the caller is in the row of the
+    /// caller: the check costs one indexed read of that row. The scope remembers it, so
+    /// a request that asks for more than one permission reads the row once, and not once
+    /// for every question.
+    /// </remarks>
+    private readonly Dictionary<(string TenantId, string UserId), bool> _callers = [];
+
     public async Task<PermissionDecision> EvaluateAsync(
         PermissionRequest request,
         CancellationToken cancellationToken)
@@ -23,12 +34,7 @@ public sealed class AclAuthorizationService(
         // A disabled user holds nothing. The administration says that the person is
         // disabled, and the platform has to believe it: a caller that the administration
         // disabled would otherwise keep every permission it had before.
-        var caller = await userGroupRepository.GetUserAsync(
-            request.TenantId,
-            request.UserId,
-            cancellationToken);
-
-        if (caller is { IsActive: false })
+        if (!await IsActiveAsync(request, cancellationToken))
         {
             return PermissionDecision.Deny($"The user '{request.UserId}' is disabled.");
         }
@@ -69,6 +75,34 @@ public sealed class AclAuthorizationService(
         }
 
         return PermissionEvaluator.Evaluate(request, platformChain, domainChain, memberships, roleIds);
+    }
+
+    /// <summary>
+    /// Whether the caller is active: the state of the row of the caller, read once per
+    /// scope.
+    /// </summary>
+    private async Task<bool> IsActiveAsync(PermissionRequest request, CancellationToken cancellationToken)
+    {
+        var key = (request.TenantId, request.UserId);
+
+        if (_callers.TryGetValue(key, out var active))
+        {
+            return active;
+        }
+
+        var caller = await userGroupRepository.GetUserAsync(
+            request.TenantId,
+            request.UserId,
+            cancellationToken);
+
+        // A caller that the platform has no row for is not disabled: the row of a
+        // caller comes with the identity of the provider, and a caller without one is
+        // not a disabled caller.
+        active = caller?.IsActive ?? true;
+
+        _callers[key] = active;
+
+        return active;
     }
 
     private async Task<AccessControlList?> BuildDomainListAsync(

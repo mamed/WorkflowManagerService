@@ -202,6 +202,6 @@ public static class AclEndpoints
                 : entry.SubjectType == CoreSecurity.SubjectType.SystemRole ? "role" : "user",
             entry.SubjectId,
             entry.AclId,
-            entry.Scope.ToString(),
-            entry.Inheritance.ToString());
+            entry.Scope.ToString().ToLowerInvariant(),
+            entry.Inheritance.ToString().ToLowerInvariant());
 }

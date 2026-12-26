@@ -75,6 +75,28 @@ public class AdministrationTests
     }
 
     [Fact]
+    public async Task A_user_whose_name_carries_no_letter_is_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        // The name of a user is a name and not the id of the record: a name that carries
+        // no letter and no digit would fail in the database instead of being refused.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<CreateAdminSubjectRequest, CreateAdminSubjectResponse>(
+                new CreateAdminSubjectRequest
+                {
+                    TenantId = "tenant-1",
+                    Kind = SubjectType.User,
+                    DisplayName = "!!!",
+                },
+                CancellationToken.None));
+
+        Assert.Empty(host.Users.Users);
+    }
+
+    [Fact]
     public async Task A_created_group_holds_the_members_it_was_given()
     {
         using var host = new TestHost();
@@ -622,6 +644,10 @@ public class AdministrationTests
         _ = host.Actor;
         GrantAdmin(host);
 
+        // The rule names a group, and the group has to be there: a rule that names
+        // nothing never fires.
+        var group = await CreateGroupAsync(host, "The registry");
+
         var added = await host.Dispatcher.SendAsync<
             AddAdminAclEntryRequest,
             AddAdminAclEntryResponse>(
@@ -631,7 +657,7 @@ public class AdministrationTests
                 Key = "Workflow.Admin.Manage",
                 Effect = AclEffect.Deny,
                 SubjectType = SubjectType.Group,
-                SubjectId = "group-1",
+                SubjectId = group.Subject.Id,
             },
             CancellationToken.None);
 
@@ -706,6 +732,58 @@ public class AdministrationTests
     }
 
     [Fact]
+    public async Task A_rule_that_names_a_subject_that_is_not_there_is_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+        GrantAdmin(host);
+
+        // A rule that names nothing never fires, and the administration would believe
+        // in it for ever: both effects are refused.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<AddAdminAclEntryRequest, AddAdminAclEntryResponse>(
+                new AddAdminAclEntryRequest
+                {
+                    TenantId = "tenant-1",
+                    Key = "Workflow.Admin.Manage",
+                    Effect = AclEffect.Allow,
+                    SubjectType = SubjectType.User,
+                    SubjectId = "user-that-is-not-there",
+                },
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<AddAdminAclEntryRequest, AddAdminAclEntryResponse>(
+                new AddAdminAclEntryRequest
+                {
+                    TenantId = "tenant-1",
+                    Key = "Workflow.Admin.Manage",
+                    Effect = AclEffect.Deny,
+                    SubjectType = SubjectType.Group,
+                    SubjectId = "group-that-is-not-there",
+                },
+                CancellationToken.None));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            host.Dispatcher.SendAsync<AddAdminAclEntryRequest, AddAdminAclEntryResponse>(
+                new AddAdminAclEntryRequest
+                {
+                    TenantId = "tenant-1",
+                    Key = "Workflow.Admin.Manage",
+                    Effect = AclEffect.Allow,
+                    SubjectType = SubjectType.SystemRole,
+                    SubjectId = "the-role-that-is-not-there",
+                },
+                CancellationToken.None));
+
+        // No rule was written: the rules of the tenant are the ones that were granted
+        // before, and not one more.
+        Assert.DoesNotContain(
+            host.Acls.Lists.SelectMany(list => list.Entries),
+            entry => entry.SubjectId.Contains("not-there", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task The_list_of_the_permissions_holds_the_rules_of_the_list_of_the_tenant_only()
     {
         using var host = new TestHost();
@@ -720,6 +798,8 @@ public class AdministrationTests
             SubjectType.Group,
             PermissionKey.WorkflowAclManage);
 
+        var user = await CreateUserAsync(host, "Aida Mostafa");
+
         await host.Dispatcher.SendAsync<AddAdminAclEntryRequest, AddAdminAclEntryResponse>(
             new AddAdminAclEntryRequest
             {
@@ -727,7 +807,7 @@ public class AdministrationTests
                 Key = "Workflow.Admin.Manage",
                 Effect = AclEffect.Allow,
                 SubjectType = SubjectType.User,
-                SubjectId = "user-2",
+                SubjectId = user.Subject.Id,
             },
             CancellationToken.None);
 
@@ -740,7 +820,7 @@ public class AdministrationTests
         // The rule of the list of the tenant is in the list, and the rule of the list of
         // the resource is not: that list has its own editor.
         var entry = Assert.Single(listed.Items);
-        Assert.Equal("user-2", entry.SubjectId);
+        Assert.Equal(user.Subject.Id, entry.SubjectId);
     }
 
     [Fact]
@@ -847,8 +927,15 @@ public class AdministrationTests
             new ListAdminRolesRequest { TenantId = "tenant-1" },
             CancellationToken.None);
 
-        Assert.Contains(response.Items, role => role.Name == RoleName.Administrator && role.System);
-        Assert.Contains(response.Items, role => role.Name == RoleName.PlatformOperator && role.System);
+        // The catalogue holds the two roles of the platform and the names that resolve
+        // to them: the same role is not in it twice.
+        Assert.Equal(2, response.Items.Count);
+
+        var administrator = Assert.Single(response.Items, role => role.Name == RoleName.Administrator);
+        var operatorRole = Assert.Single(response.Items, role => role.Name == RoleName.PlatformOperator);
+
+        Assert.Contains(RoleName.BaselineAdministrator, administrator.Aliases);
+        Assert.Contains(RoleName.BaselinePlatformOperator, operatorRole.Aliases);
     }
 
     [Fact]

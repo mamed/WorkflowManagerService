@@ -20,7 +20,7 @@ internal static class AdminGrants
     public static bool IsKnownRole(string roleId) => RoleName.IsKnown(roleId);
 
     /// <summary>Refuses a role the tenant does not know.</summary>
-    public static Task EnsureRolesAreKnownAsync(IReadOnlyCollection<string> roleIds)
+    public static void EnsureRolesAreKnown(IReadOnlyCollection<string> roleIds)
     {
         foreach (var roleId in roleIds)
         {
@@ -34,8 +34,6 @@ internal static class AdminGrants
                 new ValidationFailure(nameof(roleIds), $"The role '{roleId}' is not one the tenant knows."),
             ]);
         }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>Refuses a member that is not a user of the tenant.</summary>

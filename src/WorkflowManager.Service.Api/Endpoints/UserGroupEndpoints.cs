@@ -309,15 +309,12 @@ public static class UserGroupEndpoints
                 response.Items
                     .Select(role => new AdminRoleDto(
                         role.Name,
-                        role.Permissions,
-                        role.System))
+                        role.Aliases,
+                        role.Permissions))
                     .ToArray()));
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
     }
-
-    private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
-        (long)pageNumber * pageSize < totalCount;
 
     private static AdminSubjectDto ToSubjectDto(AppSecurity.AdminSubjectView subject) => subject switch
     {
