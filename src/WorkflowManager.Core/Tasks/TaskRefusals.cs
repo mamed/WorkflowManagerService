@@ -49,16 +49,17 @@ public sealed class TaskApprovalRefusedException : Exception
 }
 
 /// <summary>
-/// The level of the task is one the platform does not know.
+/// The context of a step names something the platform does not accept.
 /// </summary>
 /// <remarks>
-/// The level of a task decides who may see it, and a level that is not known is **not**
-/// the default level: the default level is the one every officer may see, and a level
-/// that was misspelled would hide nothing. The level is refused, and the trail says so.
+/// The context of a step is the input of the caller, and it is read at the boundary of
+/// the input: a title that is too long, a stage that is numbered below one, or a level
+/// that is not known are refused there, and the work of the step is not raised. The
+/// refusal is a fact of the domain and not a failure of the service.
 /// </remarks>
-public sealed class TaskLevelRefusedException : Exception
+public sealed class TaskContextRefusedException : Exception
 {
-    public TaskLevelRefusedException(string message)
+    public TaskContextRefusedException(string message)
         : base(message)
     {
     }

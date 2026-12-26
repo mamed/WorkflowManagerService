@@ -179,7 +179,7 @@ public class TaskEndpointTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var taskId = GivenTask(assigneeUserId: "user-1");
         var approvalId = GivenStage(taskId, approverUserId: "user-1", stageNo: 1);
 
-        var response = await client.GetAsync("/api/v1/approvals");
+        var response = await client.GetAsync("/api/v1/approval-steps");
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.True(
@@ -197,7 +197,7 @@ public class TaskEndpointTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("pending", approval.GetProperty("decision").GetString());
         Assert.Equal("sequential", approval.GetProperty("mode").GetString());
 
-        var decide = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/approvals/{approvalId}/decide")
+        var decide = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/approval-steps/{approvalId}/decide")
         {
             Content = JsonContent.Create(new { decision = "approved" }),
         };
@@ -228,7 +228,7 @@ public class TaskEndpointTests : IClassFixture<ApiFactory>, IAsyncLifetime
         GivenStage(taskId, approverUserId: "user-1", stageNo: 1);
         var second = GivenStage(taskId, approverUserId: "user-1", stageNo: 2);
 
-        var decide = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/approvals/{second}/decide")
+        var decide = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/approval-steps/{second}/decide")
         {
             Content = JsonContent.Create(new { decision = "approved" }),
         };

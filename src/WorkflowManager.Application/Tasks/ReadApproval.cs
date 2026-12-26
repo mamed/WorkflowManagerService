@@ -20,7 +20,10 @@ public sealed record ReadApprovalRequest
 
     public string ResourceId => ApprovalId.ToString();
 
-    public string RequiredPermission => PermissionKey.WorkflowApprovalDecide.Value;
+    /// <summary>
+    /// The stage is read, and the reading asks the permission of the readings.
+    /// </summary>
+    public string RequiredPermission => PermissionKey.WorkflowTaskRead.Value;
 
     public ResourceScope Scope => ResourceScope.Tenant;
 

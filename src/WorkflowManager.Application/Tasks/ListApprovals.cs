@@ -35,7 +35,11 @@ public sealed record ListApprovalsRequest
     /// <summary>The list is about the caller, so the caller is the resource of it.</summary>
     public string ResourceId => UserId;
 
-    public string RequiredPermission => PermissionKey.WorkflowApprovalDecide.Value;
+    /// <summary>
+    /// The queue of the approvals is a reading, and it asks the permission of the
+    /// readings: the permission of the decision is for the decision.
+    /// </summary>
+    public string RequiredPermission => PermissionKey.WorkflowTaskRead.Value;
 
     public ResourceScope Scope => ResourceScope.Tenant;
 

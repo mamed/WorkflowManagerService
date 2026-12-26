@@ -41,18 +41,37 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
 
         try
         {
-            assignment = TaskContext.TaskOf(
+            var read = TaskContext.TaskOf(
                 context,
                 instance.TenantId,
                 instance.Id,
                 instance.InitiatedByUserId,
-                clock.UtcNow) ?? throw new TaskLevelRefusedException(
-                    "The context of the step names no task.");
+                clock.UtcNow);
+
+            if (read is null)
+            {
+                // The context of the step names no officer: a task of nobody is a task
+                // in the queue of the officer, and the platform does not guess who the
+                // work is for.
+                return new RaisedWork(
+                [
+                    new AuditRecord(
+                        "task.not_raised",
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["step_key"] = stepKey,
+                            ["reason"] = "the context of the step names no officer",
+                        }),
+                ],
+                new Dictionary<string, string?>(StringComparer.Ordinal));
+            }
+
+            assignment = read;
         }
-        catch (TaskLevelRefusedException refused)
+        catch (TaskContextRefusedException refused)
         {
-            // The level of the task is one the platform does not know: the task is not
-            // raised, and the trail says why.
+            // The context of the step names something the platform does not accept: the
+            // task is not raised, and the trail says why.
             return new RaisedWork(
             [
                 new AuditRecord(

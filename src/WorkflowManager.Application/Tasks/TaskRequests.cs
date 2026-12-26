@@ -1,4 +1,5 @@
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Core.Idempotency;
 
 namespace WorkflowManager.Application.Tasks;
 
@@ -75,11 +76,11 @@ public abstract record TaskWriteRequestBase : TaskRequestBase
         {
             yield return new ValidationFailure(nameof(IdempotencyKey), "A key of idempotency is required.");
         }
-        else if (IdempotencyKey.Length > 128)
+        else if (IdempotencyKey.Length > IdempotencyKeyLimits.MaxLength)
         {
             yield return new ValidationFailure(
                 nameof(IdempotencyKey),
-                "A key of idempotency is at most 128 characters long.");
+                $"A key of idempotency is at most {IdempotencyKeyLimits.MaxLength} characters long.");
         }
     }
 

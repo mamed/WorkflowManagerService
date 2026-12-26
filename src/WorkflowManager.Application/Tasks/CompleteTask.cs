@@ -82,18 +82,20 @@ public sealed class CompleteTaskHandler(
         // nobody approved.
         var stages = await approvals.ListForTaskAsync(task.Id, task.TenantId, cancellationToken);
 
+        if (stages.Any(stage => ApprovalStages.IsRefused(ApprovalStages.RowsOfStage(stages, stage.StageNo))))
+        {
+            // The approval of the task was refused: the work of the task was not
+            // approved, and the task is not completed. The refusal is told before the
+            // stage that waits — a refused stage is closed, and the stage after it is
+            // the one that would be named.
+            throw new TaskApprovalRefusedException(
+                "The approval of the task was refused.");
+        }
+
         if (ApprovalStages.CurrentStageOf(stages) is not null)
         {
             throw new TaskAwaitingApprovalException(
                 "The task waits for the approval of its stage.");
-        }
-
-        if (stages.Any(stage => ApprovalStages.IsRefused(ApprovalStages.RowsOfStage(stages, stage.StageNo))))
-        {
-            // The approval of the task was refused: the work of the task was not
-            // approved, and the task is not completed.
-            throw new TaskApprovalRefusedException(
-                "The approval of the task was refused.");
         }
 
         task.Complete(request.UserId, now);

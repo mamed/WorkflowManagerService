@@ -24,7 +24,10 @@ public static class ApprovalStepEndpoints
 {
     public static void MapApprovalStepEndpoints(this IEndpointRouteBuilder routes)
     {
-        var group = routes.MapGroup("/api/v1/approvals")
+        // The stages of the approvals have their **own** prefix: the prefix
+        // `/api/v1/approvals` belongs to the gates of the engine, and one path space
+        // that serves two resources is one path space that a reader cannot read.
+        var group = routes.MapGroup("/api/v1/approval-steps")
             .WithTags("Tasks and approvals")
             .RequireAuthorization()
             .RequireRateLimiting("api");

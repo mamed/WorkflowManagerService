@@ -56,15 +56,23 @@ public sealed class CmsApprovalRaiser(
             new Dictionary<string, string?>(StringComparer.Ordinal));
         }
 
-        // The task of the stage is the one the context names, and it is the one the
-        // steps of the workflow published when the task was raised: the identity of a
-        // task is minted by the platform, and the caller cannot name it.
-        var taskId = TaskContext.ApprovalTaskIdOf(context)
-            ?? TaskContext.ApprovalTaskIdOf(instance.PublishedContext);
+        // The task of the stage is the one the steps of the workflow published when the
+        // task was raised: the identity of a task is minted by the platform. The context
+        // of the step may name one as well — the caller of the advance writes it — and
+        // the task it names has to be a task **of this workflow**: a caller may not
+        // point the approval of a workflow at the task of another one.
+        var taskId = TaskContext.ApprovalTaskIdOf(instance.PublishedContext)
+            ?? TaskContext.ApprovalTaskIdOf(context);
 
         var task = taskId is null
             ? null
             : await tasks.FindAsync(taskId.Value, instance.TenantId, cancellationToken);
+
+        if (task is not null && task.WorkflowInstanceId != instance.Id)
+        {
+            // The task is of another workflow: the stage is not raised for it.
+            task = null;
+        }
 
         if (task is null)
         {

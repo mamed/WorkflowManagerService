@@ -85,6 +85,12 @@ public static class TaskContext
             return null;
         }
 
+        if (title.Length > CmsTask.TitleMaxLength)
+        {
+            throw new TaskContextRefusedException(
+                $"The title of a task is at most {CmsTask.TitleMaxLength} characters long.");
+        }
+
         return new TaskAssignment(
             tenantId,
             title,
@@ -129,12 +135,21 @@ public static class TaskContext
         // needs a **majority** of them. The count the context does not name is the count
         // the mode asks for: all of them for a parallel stage, the majority for a quorum
         // stage, and one for the modes that are decided by one officer.
+        var stageNo = NumberOf(context, ApprovalStageNoKey) ?? 1;
+
+        if (stageNo < 1)
+        {
+            throw new TaskContextRefusedException(
+                "The stages of a task are numbered from one.");
+        }
+
         var required = NumberOf(context, ApprovalRequiredCountKey)
             ?? ApprovalStages.RequiredCountFor(mode, approvers.Length);
 
         if (required < 1)
         {
-            required = 1;
+            throw new TaskContextRefusedException(
+                "A stage of an approval needs at least one approval.");
         }
 
         if (required > approvers.Length)
@@ -145,7 +160,7 @@ public static class TaskContext
         }
 
         return new ApprovalStageAssignment(
-            NumberOf(context, ApprovalStageNoKey) ?? 1,
+            stageNo,
             mode,
             required,
             approvers);
@@ -221,7 +236,7 @@ public static class TaskContext
     /// level of a task decides who may see it, and a level that is not known must not be
     /// the one that everybody sees.
     /// </remarks>
-    /// <exception cref="TaskLevelRefusedException">
+    /// <exception cref="TaskContextRefusedException">
     /// The context names a level the platform does not know.
     /// </exception>
     private static CorrespondenceClassification ClassificationOf(
@@ -236,7 +251,7 @@ public static class TaskContext
 
         if (!CorrespondenceClassifications.TryParse(value, out var classification))
         {
-            throw new TaskLevelRefusedException(
+            throw new TaskContextRefusedException(
                 $"The level of a task is one of Normal, Secret and Restricted, and '{value}' is not one of them.");
         }
 
