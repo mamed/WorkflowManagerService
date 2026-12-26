@@ -144,10 +144,26 @@ public class WorkflowDefinitionPublicationTests
     {
         var definition = ADraft();
 
-        definition.SubmitForApproval(Now);
+        definition.SubmitForApproval("the-author", Now);
 
         Assert.Throws<DomainConflictException>(() =>
             definition.EditDraft([WorkflowActivity.Create("Timer", "the wait")]));
+    }
+
+    [Fact]
+    public void Only_the_author_of_a_definition_may_submit_it()
+    {
+        var definition = ADraft();
+
+        // Somebody else submits the draft of the author, and then approves it: the
+        // publication would have one eye and not two.
+        var refusal = Assert.Throws<DomainConflictException>(() =>
+            definition.SubmitForApproval("somebody-else", Now));
+
+        Assert.Contains("two eyes", refusal.Message, StringComparison.Ordinal);
+
+        // The draft did not move: it is still a draft.
+        Assert.Equal(WorkflowDefinitionStatus.Draft, definition.Status);
     }
 
     [Fact]
@@ -155,7 +171,7 @@ public class WorkflowDefinitionPublicationTests
     {
         var definition = ADraft();
 
-        definition.SubmitForApproval(Now);
+        definition.SubmitForApproval("the-author", Now);
 
         var refusal = Assert.Throws<DomainConflictException>(() =>
             definition.Approve("THE-AUTHOR", Now));
@@ -168,7 +184,7 @@ public class WorkflowDefinitionPublicationTests
     {
         var definition = ADraft();
 
-        definition.SubmitForApproval(Now);
+        definition.SubmitForApproval("the-author", Now);
         definition.Approve("the-approver", Now);
 
         Assert.Equal(WorkflowDefinitionStatus.Active, definition.Status);
@@ -182,7 +198,7 @@ public class WorkflowDefinitionPublicationTests
     {
         var definition = ADraft();
 
-        definition.SubmitForApproval(Now);
+        definition.SubmitForApproval("the-author", Now);
         definition.Approve("the-approver", Now);
 
         Assert.Throws<DomainConflictException>(() =>
@@ -194,7 +210,7 @@ public class WorkflowDefinitionPublicationTests
     {
         var definition = ADraft();
 
-        definition.SubmitForApproval(Now);
+        definition.SubmitForApproval("the-author", Now);
         definition.Refuse("The wait is too long.");
 
         Assert.Equal(WorkflowDefinitionStatus.Draft, definition.Status);
@@ -206,7 +222,7 @@ public class WorkflowDefinitionPublicationTests
     {
         var definition = ADraft();
 
-        definition.SubmitForApproval(Now);
+        definition.SubmitForApproval("the-author", Now);
         definition.Refuse("The wait is too long.");
 
         Assert.Equal(Now, definition.CreatedAtUtc);
@@ -237,7 +253,7 @@ public class WorkflowDefinitionPublicationTests
     {
         var definition = ADraft();
 
-        definition.SubmitForApproval(Now);
+        definition.SubmitForApproval("the-author", Now);
         definition.Approve("the-approver", Now);
         definition.Deprecate();
 
@@ -308,7 +324,8 @@ public class WorkflowDefinitionPublicationTests
             "tenant-1",
             Now);
 
-        definition.SubmitForApproval(Now);
+        // The author of the draft is "user-1", trimmed: the submission is his.
+        definition.SubmitForApproval("user-1", Now);
 
         var refusal = Assert.Throws<DomainConflictException>(() => definition.Approve("user-1", Now));
 

@@ -24,6 +24,12 @@ public sealed class WorkflowDefinitionEntity
     public int? ServiceLevelMinutes { get; set; }
 
     /// <summary>
+    /// The token of the row: a write that lost the race against another request is
+    /// refused instead of overwriting the change of the other one.
+    /// </summary>
+    public int RowVersion { get; set; }
+
+    /// <summary>
     /// The state of the definition (§2.1): the value the contract of the boundary
     /// declares, and not the number of an enumeration.
     /// </summary>

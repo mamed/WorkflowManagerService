@@ -78,45 +78,6 @@ public static class WorkflowDefinitionEndpoints
             ];
 
     /// <summary>
-    /// A number of the query, under the first of the names that carries it.
-    /// </summary>
-    /// <remarks>
-    /// The names of the query are read in order, and the first one that carries a
-    /// number wins: the name of the frozen contract comes first, and the name the
-    /// platform used before comes second, so a caller that sends the old name is not
-    /// answered with the first page of the list.
-    /// <para>
-    /// A name that carries something that is not a number is a request that cannot be
-    /// read, and it is refused: a caller that asks for a page of "abc" gets the page it
-    /// asked for and not the page of fifty the platform would answer with.
-    /// </para>
-    /// </remarks>
-    private static int? NumberOf(IQueryCollection query, params string[] names)
-    {
-        foreach (var name in names)
-        {
-            var sent = query[name];
-
-            if (sent.Count == 0)
-            {
-                continue;
-            }
-
-            if (!int.TryParse(sent[0], System.Globalization.CultureInfo.InvariantCulture, out var value))
-            {
-                throw new ValidationException(
-                [
-                    new ValidationFailure(name, $"The '{name}' of the query is not a number."),
-                ]);
-            }
-
-            return value;
-        }
-
-        return null;
-    }
-
-    /// <summary>
     /// The ETag of a definition: the hash of its content.
     /// </summary>
     /// <remarks>
@@ -124,8 +85,20 @@ public static class WorkflowDefinitionEndpoints
     /// precondition is where it belongs: a caller reads the header and sends it back in
     /// <c>If-Match</c>, and it does not have to read the hash out of the body.
     /// </remarks>
-    private static void SetETag(HttpContext context, AppWorkflows.WorkflowDefinitionView definition) =>
+    /// <remarks>
+    /// A definition that carries no hash — a definition of the engine, which has no
+    /// envelope — has no version: the header of a version that is not there is a
+    /// validator that means nothing, and it is left out instead.
+    /// </remarks>
+    private static void SetETag(HttpContext context, AppWorkflows.WorkflowDefinitionView definition)
+    {
+        if (string.IsNullOrWhiteSpace(definition.Envelope.ContentSha256))
+        {
+            return;
+        }
+
         context.Response.Headers.ETag = $"\"{definition.Envelope.ContentSha256}\"";
+    }
 
     /// <summary>
     /// The precondition of a write, as the header carries it.
@@ -211,8 +184,8 @@ public static class WorkflowDefinitionEndpoints
                     new AppWorkflows.ListWorkflowDefinitionsRequest
                     {
                         TenantId = actor.TenantOf(),
-                        PageNumber = NumberOf(context.Request.Query, "page_number", "pageNumber") ?? 1,
-                        PageSize = NumberOf(context.Request.Query, "page_size", "pageSize") ?? 50,
+                        PageNumber = EndpointHelpers.NumberOf(context.Request.Query, "page_number", "pageNumber") ?? 1,
+                        PageSize = EndpointHelpers.NumberOf(context.Request.Query, "page_size", "pageSize") ?? 50,
                     },
                     cancellationToken);
 

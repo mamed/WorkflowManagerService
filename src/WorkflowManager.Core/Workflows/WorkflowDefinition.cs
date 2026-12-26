@@ -37,6 +37,25 @@ public sealed class WorkflowDefinition
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
     /// <summary>
+    /// The token of the row of the definition: it grows with every write, so a token
+    /// names one write of it.
+    /// </summary>
+    /// <remarks>
+    /// The hash of the content is the precondition a **caller** sends, and it is read
+    /// before the write. The token is the precondition the **database** checks, and it
+    /// is read in the write itself: two callers that read the same draft and write it
+    /// at the same time are both refused, because the second one writes against a row
+    /// that the first one has moved.
+    /// </remarks>
+    public int RowVersion { get; private set; }
+
+    /// <summary>
+    /// The aggregate learns the token of the row it was written to.
+    /// </summary>
+    /// <param name="rowVersion">The token of the row.</param>
+    public void AcceptRowVersion(int rowVersion) => RowVersion = rowVersion;
+
+    /// <summary>
     /// The state of the definition (§2.1): a draft, a definition that waits for the
     /// approval of somebody else, a published definition, or a deprecated one.
     /// </summary>
@@ -95,11 +114,6 @@ public sealed class WorkflowDefinition
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(level, TimeSpan.Zero, nameof(serviceLevel));
         }
 
-        // A definition of the engine carries no envelope: the envelope of §2.1 belongs
-        // to a draft of a custom workflow, and the draft is built by the factory of the
-        // draft.
-        var content = WorkflowDefinitionEnvelope.Empty;
-
         return new WorkflowDefinition
         {
             Id = Guid.NewGuid(),
@@ -108,16 +122,16 @@ public sealed class WorkflowDefinition
             Name = name.Trim(),
             Description = description?.Trim() ?? string.Empty,
             DefinitionPayload = definitionPayload,
-            // A definition of the CMS is a draft until it is published: a draft that may
-            // be used is a definition that was never approved.
-            IsActive = content.Status == WorkflowDefinitionStatus.Active,
+            // A definition of the engine is active from the start: it has no envelope,
+            // and the envelope of §2.1 belongs to a draft of a custom workflow.
+            IsActive = true,
             TenantId = tenantId.Trim(),
             CreatedAtUtc = createdAtUtc,
             ServiceLevel = serviceLevel,
-            Status = content.Status,
-            Activities = content.Activities,
-            ContentSha256 = content.ContentSha256,
-            Publication = content.Publication,
+            Status = WorkflowDefinitionStatus.Active,
+            Activities = [],
+            ContentSha256 = string.Empty,
+            Publication = WorkflowDefinitionPublication.None,
         };
     }
 
@@ -234,12 +248,26 @@ public sealed class WorkflowDefinition
     /// The draft waits for the decision of somebody else: the four eyes of the
     /// publication (§2.1).
     /// </summary>
+    /// <remarks>
+    /// Only the **author** submits the draft: the publication has two eyes, and the
+    /// eyes are the author and the approver. A caller that is not the author may not
+    /// submit the draft of somebody else — it would carry it to the approval and could
+    /// approve it itself, and the publication would have one eye and not two.
+    /// </remarks>
     /// <exception cref="DomainConflictException">
-    /// The definition is not a draft: a definition that waits already waits.
+    /// The definition is not a draft, or the one who submits it is not the author.
     /// </exception>
-    public void SubmitForApproval(DateTimeOffset atUtc)
+    public void SubmitForApproval(string submitter, DateTimeOffset atUtc)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(submitter);
+
         EnsureIsDraft("it may not be written");
+
+        if (!string.Equals(submitter.Trim(), Publication.Author, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new DomainConflictException(
+                "Only the author of a definition may submit it for approval: the publication has two eyes.");
+        }
 
         Publication = Publication with { SubmittedAtUtc = atUtc };
         Status = WorkflowDefinitionStatus.PendingApproval;
@@ -376,7 +404,8 @@ public sealed class WorkflowDefinition
         string tenantId,
         DateTimeOffset createdAtUtc,
         TimeSpan? serviceLevel = null,
-        WorkflowDefinitionEnvelope? envelope = null)
+        WorkflowDefinitionEnvelope? envelope = null,
+        int rowVersion = 0)
     {
         var status = envelope?.Status ?? WorkflowDefinitionStatus.Active;
 
@@ -403,6 +432,7 @@ public sealed class WorkflowDefinition
             TenantId = tenantId,
             CreatedAtUtc = createdAtUtc,
             ServiceLevel = serviceLevel,
+            RowVersion = rowVersion,
             Status = status,
             Activities = envelope?.Activities ?? [],
             ContentSha256 = envelope?.ContentSha256 ?? string.Empty,

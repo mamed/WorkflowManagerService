@@ -367,10 +367,16 @@ public class WorkflowManagerClientTests
             "https://workflow.example.test/api/v1/workflow-definitions?page_number=2&page_size=10",
             handler.Request!.RequestUri!.AbsoluteUri);
 
-        await client.ListByCorrelationAsync("corr-1", new PageRequest { PageNumber = 3, PageSize = 20 });
+        await client.ListByCorrelationPageAsync("corr-1", new PageRequest { PageNumber = 3, PageSize = 20 });
 
         Assert.Equal(
-            "https://workflow.example.test/api/v1/workflow-instances?correlationId=corr-1&pageNumber=3&pageSize=20",
+            "https://workflow.example.test/api/v1/workflow-instances?correlationId=corr-1&page_number=3&page_size=20",
+            handler.Request.RequestUri!.AbsoluteUri);
+
+        await client.ListInstancePageAsync(new PageRequest { PageNumber = 4, PageSize = 5 });
+
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/workflow-instances?page_number=4&page_size=5",
             handler.Request.RequestUri!.AbsoluteUri);
 
         // A url that does not carry a query starts one.

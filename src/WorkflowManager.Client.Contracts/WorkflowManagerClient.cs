@@ -224,15 +224,67 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             null,
             cancellationToken);
 
+    /// <summary>
+    /// The instances of the tenant, one page at a time.
+    /// </summary>
+    /// <remarks>
+    /// The names of the query are the ones of the frozen contract
+    /// (<c>page_number</c>, <c>page_size</c>), and the page that comes back is the
+    /// page of the contract (<c>items</c>, <c>page_number</c>, <c>page_size</c>,
+    /// <c>total_count</c>, <c>has_more</c>).
+    /// </remarks>
+    /// <param name="page">The page of the list.</param>
+    /// <param name="cancellationToken">The token of the cancellation.</param>
+    public async Task<WorkflowInstancePageDto> ListInstancePageAsync(
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowInstancePageDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/workflow-instances{BuildPageQuery(page, "page_number", "page_size", "?")}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// The instances of one operation, one page at a time.
+    /// </summary>
+    /// <remarks>
+    /// The page of the instances is the page of the contract, and the correlation id
+    /// filters it: the caller that wants the instances of one operation names the
+    /// operation.
+    /// </remarks>
+    /// <param name="correlationId">The correlation of the operation.</param>
+    /// <param name="page">The page of the list.</param>
+    /// <param name="cancellationToken">The token of the cancellation.</param>
+    public async Task<WorkflowInstancePageDto> ListByCorrelationPageAsync(
+        string correlationId,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowInstancePageDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/workflow-instances?correlationId={Uri.EscapeDataString(correlationId)}{BuildPageQuery(page, "page_number", "page_size", "&")}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// The instances of one operation, one page at a time, in the shape the platform
+    /// used before the group of the instances spoke the names of the frozen contract.
+    /// </summary>
+    /// <remarks>
+    /// The shape of the page of the platform is <see cref="PagedResult{T}"/>, and the
+    /// group of the instances answers the page of the contract. The two are the same
+    /// page and they are told apart by the names of the fields; the old shape is kept
+    /// and marked, so a caller that was written against it keeps working and is told
+    /// what to use.
+    /// </remarks>
+    /// <param name="correlationId">The correlation of the operation.</param>
+    /// <param name="page">The page of the list.</param>
+    /// <param name="cancellationToken">The token of the cancellation.</param>
+    [Obsolete("Use ListByCorrelationPageAsync(string, PageRequest?, CancellationToken); the page of the instances carries the names of the frozen contract of the boundary.")]
     public async Task<PagedResult<WorkflowInstanceDto>> ListByCorrelationAsync(
         string correlationId,
         PageRequest? page = null,
         CancellationToken cancellationToken = default) =>
-        await SendAsync<PagedResult<WorkflowInstanceDto>>(
-            HttpMethod.Get,
-            $"{ApiRoot}/workflow-instances?correlationId={Uri.EscapeDataString(correlationId)}{BuildPageQuery(page, "&")}",
-            null,
-            cancellationToken);
+        ToPagedResult(await ListByCorrelationPageAsync(correlationId, page, cancellationToken));
 
     // ---------------------------------------------------------------- approvals
 
@@ -723,6 +775,23 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
     /// here and not in the caller, so the old shape of the SDK stays a fact of the SDK.
     /// </remarks>
     private static PagedResult<WorkflowDefinitionDto> ToPagedResult(WorkflowDefinitionPageDto page) =>
+        new()
+        {
+            Items = page.Items,
+            PageNumber = page.PageNumber,
+            PageSize = page.PageSize,
+            TotalCount = page.TotalCount,
+        };
+
+    /// <summary>
+    /// The page of the instances, in the shape of the platform.
+    /// </summary>
+    /// <remarks>
+    /// The two shapes of the page carry the same four facts: the items, the number of
+    /// the page, the size of the page and the count of the whole. The conversion is
+    /// here and not in the caller, so the old shape of the SDK stays a fact of the SDK.
+    /// </remarks>
+    private static PagedResult<WorkflowInstanceDto> ToPagedResult(WorkflowInstancePageDto page) =>
         new()
         {
             Items = page.Items,

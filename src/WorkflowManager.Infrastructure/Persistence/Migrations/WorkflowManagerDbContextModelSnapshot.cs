@@ -1282,6 +1282,10 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");
 
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<int?>("ServiceLevelMinutes")
                         .HasColumnType("integer");
 

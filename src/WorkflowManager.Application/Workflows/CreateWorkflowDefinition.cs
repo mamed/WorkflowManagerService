@@ -148,6 +148,24 @@ public sealed record CreateWorkflowDefinitionRequest
                 "A draft of a custom workflow carries no key: the platform names it.");
         }
 
+        // A draft of a custom workflow carries no description and no service level: the
+        // envelope of §2.1 holds the activities, the author and the hash, and the two
+        // fields are dropped by the draft. A field that is dropped without a word is a
+        // field that the caller believes it wrote, and it is refused instead.
+        if (IsACustomWorkflow && !string.IsNullOrWhiteSpace(Description))
+        {
+            yield return new ValidationFailure(
+                nameof(Description),
+                "A draft of a custom workflow carries no description: the envelope holds the activities, the author and the hash.");
+        }
+
+        if (IsACustomWorkflow && ServiceLevelMinutes is not null)
+        {
+            yield return new ValidationFailure(
+                nameof(ServiceLevelMinutes),
+                "A draft of a custom workflow carries no service level: the instances of a custom workflow are not late.");
+        }
+
         if (string.IsNullOrWhiteSpace(TenantId))
         {
             yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");

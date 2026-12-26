@@ -1,3 +1,6 @@
+using System.Collections.Frozen;
+using System.Collections.Immutable;
+
 namespace WorkflowManager.Core.Workflows;
 
 /// <summary>
@@ -19,7 +22,11 @@ public static class WorkflowActivityCatalogue
     /// <summary>
     /// The activities a definition may carry, in the order the contract declares them.
     /// </summary>
-    public static readonly IReadOnlyList<string> Allowed =
+    /// <remarks>
+    /// The list is immutable: a catalogue that a caller could change would be a
+    /// catalogue that says one thing to the caller and another thing to the domain.
+    /// </remarks>
+    public static ImmutableArray<string> Allowed { get; } =
     [
         "FlowDecision",
         "FlowSwitch",
@@ -39,7 +46,7 @@ public static class WorkflowActivityCatalogue
     /// part of the refusal, because a refusal that names no reason is a refusal the
     /// operator cannot act on.
     /// </remarks>
-    public static readonly IReadOnlyDictionary<string, string> Forbidden =
+    public static FrozenDictionary<string, string> Forbidden { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["HttpRequest"] = "it reaches the network.",
@@ -61,7 +68,7 @@ public static class WorkflowActivityCatalogue
             ["ChildWorkflow"] = "it starts a definition outside the catalogue.",
             ["InvokeWorkflow"] = "it starts a definition outside the catalogue.",
             ["CallActivity"] = "it starts a definition outside the catalogue.",
-        };
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>
     /// The type of an activity is one the catalogue holds.

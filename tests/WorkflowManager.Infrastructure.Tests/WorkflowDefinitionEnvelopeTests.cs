@@ -35,7 +35,7 @@ public class WorkflowDefinitionEnvelopeTests : IAsyncLifetime
             TenantId,
             DateTimeOffset.UtcNow);
 
-        definition.SubmitForApproval(DateTimeOffset.UtcNow);
+        definition.SubmitForApproval("the-author", DateTimeOffset.UtcNow);
         definition.Approve("the-approver", DateTimeOffset.UtcNow);
 
         await repository.SaveDefinitionAsync(definition, CancellationToken.None);

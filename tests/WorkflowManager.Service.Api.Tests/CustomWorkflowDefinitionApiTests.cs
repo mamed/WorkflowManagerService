@@ -108,6 +108,70 @@ public class CustomWorkflowDefinitionApiTests : IClassFixture<ApiFactory>, IAsyn
     }
 
     [PostgresFact]
+    public async Task A_draft_that_carries_a_description_or_a_service_level_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+
+        // The envelope of §2.1 holds the activities, the author and the hash. A
+        // description and a service level are dropped by the draft, and a field that is
+        // dropped without a word is a field the caller believes it wrote.
+        var withDescription = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            name = "The custom workflow",
+            description = "A description of the custom workflow.",
+            activities = new[] { new { type = "Timer", name = "the wait" } },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, withDescription.StatusCode);
+
+        var withServiceLevel = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            name = "The custom workflow",
+            serviceLevelMinutes = 30,
+            activities = new[] { new { type = "Timer", name = "the wait" } },
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, withServiceLevel.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Only_the_author_may_submit_the_draft_for_the_approval()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write");
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Read");
+
+        var created = await client.PostAsJsonAsync("/api/v1/workflow-definitions", new
+        {
+            name = "The custom workflow",
+            activities = new[] { new { type = "Timer", name = "the wait" } },
+        });
+
+        var id = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync())
+            .GetProperty("id").GetString();
+
+        // Somebody else submits the draft of the author, and could approve it himself:
+        // the publication would have one eye and not two.
+        using var other = _factory.CreateAuthenticatedClient("user-2");
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Definition.Write", "tenant-1", "user-2");
+
+        var submitted = await other.PostAsync($"/api/v1/workflow-definitions/{id}/publish", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, submitted.StatusCode);
+
+        // The draft is still a draft.
+        var read = await client.GetAsync($"/api/v1/workflow-definitions/{id}");
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await read.Content.ReadAsStringAsync());
+
+        Assert.Equal("draft", body.GetProperty("status").GetString());
+    }
+
+    [PostgresFact]
     public async Task Another_caller_may_approve_the_definition_and_it_is_published()
     {
         using var client = _factory.CreateAuthenticatedClient();

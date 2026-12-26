@@ -20,6 +20,7 @@ internal static class WorkflowMappings
             ServiceLevelMinutes = definition.ServiceLevel?.TotalMinutes is { } minutes
                 ? (int)minutes
                 : null,
+            RowVersion = definition.RowVersion,
             Status = definition.Status.ToContractValue(),
             Activities = WorkflowActivitiesJson.ToColumn(definition.Activities),
             ContentSha256 = definition.ContentSha256,
@@ -51,7 +52,8 @@ internal static class WorkflowMappings
                     entity.SubmittedAtUtc,
                     entity.ApprovedBy,
                     entity.ApprovedAtUtc,
-                    entity.RefusalReason)));
+                    entity.RefusalReason)),
+            entity.RowVersion);
 
     public static WorkflowInstanceEntity ToEntity(this WorkflowInstance instance) =>
         new()

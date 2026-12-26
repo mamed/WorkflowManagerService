@@ -343,8 +343,9 @@ public sealed class PublishWorkflowDefinitionHandler(
 
         if (request.Decision is null)
         {
-            // The author submits the draft: the decision is somebody else's.
-            definition.SubmitForApproval(clock.UtcNow);
+            // The author submits the draft: the decision is somebody else's, and only
+            // the author may carry the draft to the decision.
+            definition.SubmitForApproval(request.Actor, clock.UtcNow);
         }
         else if (string.Equals(request.Decision, "approved", StringComparison.Ordinal))
         {

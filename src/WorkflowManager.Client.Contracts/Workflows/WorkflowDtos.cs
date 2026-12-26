@@ -216,38 +216,122 @@ public sealed record CustomWorkflowDefinitionPublishRequest(
     [property: JsonPropertyName("reason")] string? Reason);
 
 /// <summary>
-/// A running workflow.
+/// A running workflow, as the boundary of the CMS reads it.
 /// </summary>
+/// <remarks>
+/// The names of the fields are the ones of the frozen contract of the boundary, and the
+/// fields of the platform are carried beside them: an instance of the platform names the
+/// operation it belongs to and the step it is at, and the CMS does not know them.
+/// <para>
+/// The **state** of an instance is the one of the contract — <c>running</c>,
+/// <c>completed</c> or <c>faulted</c> — and it is carried by an enumeration, so the
+/// SDK speaks one language for the state of a workflow. The state of the engine is
+/// carried beside it (<c>engine_status</c>): the domain knows seven states and the
+/// contract knows three, and the console of the platform reads the seven.
+/// </para>
+/// </remarks>
 public sealed record WorkflowInstanceDto
 {
+    [JsonPropertyName("id")]
     public Guid Id { get; init; }
 
+    [JsonPropertyName("definition_id")]
     public Guid DefinitionId { get; init; }
 
+    [JsonPropertyName("definition_version")]
     public int DefinitionVersion { get; init; }
 
+    /// <summary>
+    /// The correspondence the instance is pinned to, when it is pinned to one.
+    /// </summary>
+    /// <remarks>
+    /// The instance of the platform is pinned to an **external entity** — a type and an
+    /// identifier — and the contract names the correspondence of the CMS. The platform
+    /// answers the identifier of the external entity only when the external entity is a
+    /// correspondence; it never guesses the other way round.
+    /// </remarks>
+    [JsonPropertyName("correspondence_id")]
+    public string? CorrespondenceId { get; init; }
+
+    /// <summary>
+    /// The state of the instance as the contract spells it: <c>running</c>,
+    /// <c>completed</c> or <c>faulted</c>.
+    /// </summary>
+    [JsonPropertyName("status")]
+    [JsonConverter(typeof(WorkflowStateConverter))]
+    public WorkflowStatus Status { get; init; } = WorkflowStatus.Running;
+
+    /// <summary>
+    /// The state of the engine, as the domain spells it — <c>Draft</c>, <c>Running</c>,
+    /// <c>WaitingForApproval</c>, <c>Suspended</c>, <c>Completed</c>, <c>Failed</c> or
+    /// <c>Cancelled</c>.
+    /// </summary>
+    /// <remarks>
+    /// The state of the contract loses three of the seven states of the engine, so the
+    /// engine's own state travels beside it: a caller that reads the state of the
+    /// contract reads what the contract says, and the console of the platform reads the
+    /// state of the engine.
+    /// </remarks>
+    [JsonPropertyName("engine_status")]
+    [JsonConverter(typeof(WorkflowEngineStateConverter))]
+    public WorkflowStatus EngineStatus { get; init; } = WorkflowStatus.Running;
+
+    /// <summary>The moment the instance started.</summary>
+    [JsonPropertyName("started_at_utc")]
+    public DateTimeOffset StartedAtUtc { get; init; }
+
+    /// <summary>The moment the instance reached its end, when it did.</summary>
+    [JsonPropertyName("finished_at_utc")]
+    public DateTimeOffset? FinishedAtUtc { get; init; }
+
+    /// <summary>Groups every record produced by one logical business operation.</summary>
+    [JsonPropertyName("correlation_id")]
     public string CorrelationId { get; init; } = string.Empty;
 
     /// <summary>The type of the owning entity in the calling system, e.g. "Task".</summary>
+    [JsonPropertyName("external_entity_type")]
     public string? ExternalEntityType { get; init; }
 
     /// <summary>The identifier of the owning entity in the calling system, e.g. "1042".</summary>
+    [JsonPropertyName("external_entity_id")]
     public string? ExternalEntityId { get; init; }
 
+    [JsonPropertyName("current_step_key")]
     public string CurrentStepKey { get; init; } = string.Empty;
 
-    public WorkflowStatus Status { get; init; }
-
+    [JsonPropertyName("initiated_by_user_id")]
     public string InitiatedByUserId { get; init; } = string.Empty;
 
+    [JsonPropertyName("tenant_id")]
     public string TenantId { get; init; } = string.Empty;
 
-    public DateTimeOffset CreatedAtUtc { get; init; }
-
-    public DateTimeOffset? CompletedAtUtc { get; init; }
-
+    [JsonPropertyName("failure_reason")]
     public string? FailureReason { get; init; }
+
+    /// <summary>
+    /// The moment the instance started, under the name the platform used before.
+    /// </summary>
+    [Obsolete("The instance carries the names of the contract. Use StartedAtUtc.")]
+    [JsonIgnore]
+    public DateTimeOffset CreatedAtUtc => StartedAtUtc;
+
+    /// <summary>
+    /// The moment the instance reached its end, under the name the platform used before.
+    /// </summary>
+    [Obsolete("The instance carries the names of the contract. Use FinishedAtUtc.")]
+    [JsonIgnore]
+    public DateTimeOffset? CompletedAtUtc => FinishedAtUtc;
 }
+
+/// <summary>
+/// One page of the instances of the tenant.
+/// </summary>
+public sealed record WorkflowInstancePageDto(
+    [property: JsonPropertyName("items")] IReadOnlyList<WorkflowInstanceDto> Items,
+    [property: JsonPropertyName("page_number")] int PageNumber,
+    [property: JsonPropertyName("page_size")] int PageSize,
+    [property: JsonPropertyName("total_count")] int TotalCount,
+    [property: JsonPropertyName("has_more")] bool HasMore);
 
 /// <summary>
 /// A resumable snapshot of a workflow instance.

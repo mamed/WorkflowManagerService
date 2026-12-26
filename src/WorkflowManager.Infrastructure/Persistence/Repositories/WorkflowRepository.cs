@@ -76,13 +76,29 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         if (entity is null)
         {
             context.WorkflowDefinitions.Add(definition.ToEntity());
-        }
-        else
-        {
-            context.Entry(entity).CurrentValues.SetValues(definition.ToEntity());
+            return;
         }
 
-        return;
+        var entry = context.Entry(entity);
+        var token = entity.RowVersion;
+
+        entry.CurrentValues.SetValues(definition.ToEntity());
+
+        // The aggregate carries the token of the row it was loaded with. When the row was
+        // changed by another request in the meantime, the write is compared against the
+        // token of the aggregate: the database changes no row and refuses the write.
+        // Two callers that read the same draft and write it at the same time are both
+        // refused, and the second one does not overwrite the change of the first one.
+        if (definition.RowVersion != token)
+        {
+            entry.Property(stored => stored.RowVersion).OriginalValue = definition.RowVersion;
+        }
+
+        // The token advances with every write, so the next request finds a row it cannot
+        // write. The aggregate learns the new token: the write that follows in this
+        // request is not a write that lost the race.
+        entity.RowVersion = token + 1;
+        definition.AcceptRowVersion(token + 1);
     }
 
     public async Task<WorkflowInstance?> GetInstanceAsync(
@@ -106,13 +122,39 @@ public sealed class WorkflowRepository(WorkflowManagerDbContext context) : IWork
         var entities = await context.WorkflowInstances
             .AsNoTracking()
             .Where(instance => instance.CorrelationId == correlationId && instance.TenantId == tenantId)
-            .OrderBy(instance => instance.CreatedAtUtc)
+            // The two lists of the instances order the same way: the newest first. A
+            // list that is paged and that changes its order between two pages is a list
+            // that cannot be paged.
+            .OrderByDescending(instance => instance.CreatedAtUtc)
             .Skip(page.Offset)
             .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         return entities.Select(entity => entity.ToDomain()).ToArray();
     }
+
+    public async Task<IReadOnlyList<WorkflowInstance>> ListInstancesByTenantAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        var entities = await context.WorkflowInstances
+            .AsNoTracking()
+            .Where(instance => instance.TenantId == tenantId)
+            .OrderByDescending(instance => instance.CreatedAtUtc)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public Task<int> CountInstancesByTenantAsync(
+        string tenantId,
+        CancellationToken cancellationToken) =>
+        context.WorkflowInstances
+            .AsNoTracking()
+            .CountAsync(instance => instance.TenantId == tenantId, cancellationToken);
 
     public Task<int> CountInstancesByCorrelationAsync(
         string tenantId,

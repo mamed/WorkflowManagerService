@@ -16,15 +16,6 @@ public sealed record WorkflowDefinitionEnvelope(
     WorkflowDefinitionPublication Publication)
 {
     /// <summary>
-    /// The envelope of a definition that carries nothing yet.
-    /// </summary>
-    public static WorkflowDefinitionEnvelope Empty { get; } = new(
-        [],
-        WorkflowDefinitionStatus.Active,
-        string.Empty,
-        WorkflowDefinitionPublication.None);
-
-    /// <summary>
     /// The envelope of a draft: the activities it carries and the author that wrote it.
     /// </summary>
     public static WorkflowDefinitionEnvelope Draft(

@@ -23,6 +23,9 @@ public sealed class WorkflowDefinitionEntityConfiguration : IEntityTypeConfigura
         builder.Property(definition => definition.ApprovedBy).HasMaxLength(128);
         builder.Property(definition => definition.ApprovedAtUtc);
         builder.Property(definition => definition.RefusalReason).HasMaxLength(1024);
+        // The token of the row: a write that lost the race against another request is
+        // refused instead of overwriting the change of the other one.
+        builder.Property(definition => definition.RowVersion).IsConcurrencyToken();
         builder.HasIndex(definition => new { definition.Key, definition.TenantId, definition.Version }).IsUnique();
         builder.HasIndex(definition => new { definition.TenantId, definition.IsActive });
     }

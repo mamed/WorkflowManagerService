@@ -1,4 +1,5 @@
 @using WorkflowManager.Client.Contracts.Events
+@using WorkflowManager.Client.Contracts.Workflows
 @page "/instances"
 @implements IDisposable
 @inject WorkflowManagerClient Client
@@ -64,11 +65,11 @@
             </HeaderContent>
             <RowTemplate Context="instance">
                 <MudTd DataLabel="Instance">@instance.Id</MudTd>
-                <MudTd DataLabel="Status">@instance.Status</MudTd>
+                <MudTd DataLabel="Status">@instance.EngineStatus</MudTd>
                 <MudTd DataLabel="Step">@instance.CurrentStepKey</MudTd>
                 <MudTd DataLabel="Entity">@instance.ExternalEntityType @instance.ExternalEntityId</MudTd>
                 <MudTd DataLabel="">
-                    @if (!IsEnded(instance.Status))
+                    @if (!IsEnded(instance))
                     {
                         <MudIconButton Icon="@Icons.Material.Filled.Cancel" Color="Color.Error"
                                        OnClick="@(() => CancelAsync(instance))" />
@@ -163,7 +164,7 @@
 
         try
         {
-            var page = await Client.ListByCorrelationAsync(_correlationId);
+            var page = await Client.ListByCorrelationPageAsync(_correlationId);
             _instances = page.Items;
 
             var first = _instances.FirstOrDefault();
@@ -214,8 +215,13 @@
     /// <summary>
     /// Whether the workflow has ended: an ended workflow cannot be cancelled.
     /// </summary>
-    private static bool IsEnded(WorkflowStatus status) =>
-        status is WorkflowStatus.Completed or WorkflowStatus.Failed or WorkflowStatus.Cancelled;
+    /// <remarks>
+    /// The state of an instance is the word of the contract — <c>running</c>,
+    /// <c>completed</c> or <c>faulted</c> — and the console reads the state of the
+    /// engine beside it.
+    /// </remarks>
+    private static bool IsEnded(WorkflowInstanceDto instance) =>
+        instance.Status is not WorkflowStatus.Running;
 
     private async Task StartAsync()
     {

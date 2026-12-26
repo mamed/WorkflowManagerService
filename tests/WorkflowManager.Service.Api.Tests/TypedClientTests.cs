@@ -165,7 +165,7 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(started.InstanceId, history.InstanceId);
 
         // The instances of the correlation are listed.
-        var instances = await client.ListByCorrelationAsync("corr-client");
+        var instances = await client.ListByCorrelationPageAsync("corr-client");
 
         Assert.Contains(instances.Items, instance => instance.Id == started.InstanceId);
     }

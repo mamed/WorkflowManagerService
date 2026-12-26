@@ -55,6 +55,29 @@ public interface IWorkflowRepository
         string correlationId,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Returns one page of the instances of the tenant.
+    /// </summary>
+    /// <remarks>
+    /// The tenant is the boundary of the list: a caller of another tenant sees nothing.
+    /// The page is the one the caller asked for, and the newest instances come first —
+    /// the list that a caller reads is the list of the work that is running.
+    /// </remarks>
+    /// <param name="tenantId">The tenant the instances belong to.</param>
+    /// <param name="page">The page of the list.</param>
+    /// <param name="cancellationToken">The token of the cancellation.</param>
+    Task<IReadOnlyList<WorkflowInstance>> ListInstancesByTenantAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many instances the tenant has.
+    /// </summary>
+    /// <param name="tenantId">The tenant the instances belong to.</param>
+    /// <param name="cancellationToken">The token of the cancellation.</param>
+    Task<int> CountInstancesByTenantAsync(string tenantId, CancellationToken cancellationToken);
+
     Task SaveInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken);
 
     /// <summary>
