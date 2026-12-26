@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
+using WorkflowManager.Client.Contracts.Administration;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Core.Abstractions;
@@ -57,6 +58,8 @@ public static class UserGroupEndpoints
             return Results.Ok(response);
         });
 
+        // One user of the tenant. The route is one of the administration: the role opens
+        // the door and the permission of the deny-overrides says which door.
         group.MapGet("/users/{userId}", async (
             string userId,
             IRequestDispatcher dispatcher,
@@ -80,8 +83,11 @@ public static class UserGroupEndpoints
                 response.TenantId,
                 response.IsActive,
             });
-        });
+        })
+            .RequireAuthorization(AdminPortalPolicy.Name);
 
+        // The groups of the tenant. The route is one of the administration: the role
+        // opens the door and the permission of the deny-overrides says which door.
         group.MapGet("/groups", async (
             IRequestDispatcher dispatcher,
             IActorContext actor,
@@ -112,7 +118,8 @@ public static class UserGroupEndpoints
                 PageSize = response.PageSize,
                 TotalCount = response.TotalCount,
             });
-        });
+        })
+            .RequireAuthorization(AdminPortalPolicy.Name);
 
         MapAdministration(group);
     }
@@ -175,10 +182,9 @@ public static class UserGroupEndpoints
                 new AppSecurity.CreateAdminSubjectRequest
                 {
                     TenantId = actor.TenantOf(),
-                    Kind = request.Kind == "group"
-                        ? AppSecurity.AdminSubjectKind.Group
-                        : AppSecurity.AdminSubjectKind.User,
+                    Kind = ParseKind(request.Kind) ?? Core.Security.SubjectType.User,
                     DisplayName = request.DisplayName,
+                    Email = request.Email ?? string.Empty,
                     Roles = request.Roles ?? [],
                     Members = request.Members ?? [],
                 },
@@ -192,6 +198,7 @@ public static class UserGroupEndpoints
 
         // One user or one group of the tenant.
         group.MapGet("/{subjectId}", async (
+            HttpContext context,
             string subjectId,
             IRequestDispatcher dispatcher,
             IActorContext actor,
@@ -209,12 +216,19 @@ public static class UserGroupEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(ToSubjectDto(response.Subject));
+            var subject = ToSubjectDto(response.Subject);
+
+            context.Response.Headers.ETag = $"\"{subject.Etag}\"";
+
+            return Results.Ok(subject);
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
 
-        // The change of the roles, of the members or of the state of a user or a group.
+        // The change of the roles, of the members, of the name or of the state of a user
+        // or a group. The change carries the version of the record it changes: a change
+        // that carries a version that is not the one of the row changes no row.
         group.MapPatch("/{subjectId}", async (
+            HttpContext context,
             string subjectId,
             AdminSubjectUpdateRequest request,
             IRequestDispatcher dispatcher,
@@ -222,6 +236,8 @@ public static class UserGroupEndpoints
             CancellationToken cancellationToken,
             [FromQuery(Name = "kind")] string? kind = null) =>
         {
+            var expectedVersion = AdminPreconditions.ExpectedVersion(context.Request);
+
             var response = await dispatcher.SendAsync<
                 AppSecurity.UpdateAdminSubjectRequest,
                 AppSecurity.UpdateAdminSubjectResponse>(
@@ -230,13 +246,19 @@ public static class UserGroupEndpoints
                     TenantId = actor.TenantOf(),
                     SubjectId = subjectId,
                     Kind = ParseKind(kind),
+                    DisplayName = request.DisplayName,
                     Roles = request.Roles,
                     Members = request.Members,
                     Enabled = request.Enabled,
+                    ExpectedVersion = expectedVersion,
                 },
                 cancellationToken);
 
-            return Results.Ok(ToSubjectDto(response.Subject));
+            var subject = ToSubjectDto(response.Subject);
+
+            context.Response.Headers.ETag = $"\"{subject.Etag}\"";
+
+            return Results.Ok(subject);
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
 
@@ -295,23 +317,37 @@ public static class UserGroupEndpoints
     /// not know asks for both as well — a caller that asks for something else must not
     /// be told about nothing.
     /// </summary>
-    private static AppSecurity.AdminSubjectKind? ParseKind(string? kind) =>
+    private static Core.Security.SubjectType? ParseKind(string? kind) =>
         kind?.Trim().ToLowerInvariant() switch
         {
-            "user" => AppSecurity.AdminSubjectKind.User,
-            "group" => AppSecurity.AdminSubjectKind.Group,
+            "user" => Core.Security.SubjectType.User,
+            "group" => Core.Security.SubjectType.Group,
             _ => null,
         };
 
     private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
         (long)pageNumber * pageSize < totalCount;
 
-    private static AdminSubjectDto ToSubjectDto(AppSecurity.AdminSubjectView subject) =>
-        new(
-            subject.Id,
-            subject.Kind == AppSecurity.AdminSubjectKind.Group ? "group" : "user",
-            subject.DisplayName,
-            subject.Roles,
-            subject.Members,
-            subject.Enabled);
+    private static AdminSubjectDto ToSubjectDto(AppSecurity.AdminSubjectView subject) => subject switch
+    {
+        AppSecurity.AdminUserView user => new AdminSubjectDto(
+            user.Id,
+            "user",
+            user.DisplayName,
+            user.Roles,
+            Members: null,
+            user.Enabled,
+            user.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+
+        AppSecurity.AdminGroupView group => new AdminSubjectDto(
+            group.Id,
+            "group",
+            group.DisplayName,
+            Roles: null,
+            group.Members,
+            Enabled: null,
+            group.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+
+        _ => throw new InvalidOperationException($"The kind '{subject.Kind}' is not one of the administration."),
+    };
 }

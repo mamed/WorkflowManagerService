@@ -133,4 +133,27 @@ public static class Roles
     /// not of a tenant: the dashboard of the scheduler shows the jobs of every tenant.
     /// </summary>
     public const string PlatformOperator = "Workflow.Platform.Operator";
+
+    /// <summary>
+    /// The name of the administrator that the frozen baseline names (D13). It is an
+    /// alias of <see cref="Administrator"/>: the identity provider may write either of
+    /// them.
+    /// </summary>
+    public const string BaselineAdministrator = "Administrator";
+
+    /// <summary>
+    /// The name of the operator of the platform that the frozen baseline names (D13). It
+    /// is an alias of <see cref="PlatformOperator"/>.
+    /// </summary>
+    public const string BaselinePlatformOperator = "PlatformOperator";
+
+    /// <summary>
+    /// The scope that opens the administration of a tenant (D13).
+    /// </summary>
+    public const string BaselineAdminScope = "workflow.admin";
+
+    /// <summary>
+    /// The scope that opens the privilege of the deployment (D13).
+    /// </summary>
+    public const string BaselinePlatformAdminScope = "workflow.platform.admin";
 }

@@ -26,9 +26,11 @@ public class UserGroupApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     [PostgresFact]
     public async Task The_identity_of_the_caller_is_written_and_read_back()
     {
-        using var client = _factory.CreateAuthenticatedClient();
+        // The route that reads a user is one of the administration: the role opens the
+        // door and the permission of the deny-overrides says which door.
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
 
-        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Read");
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
 
         var synced = await client.PostAsync("/api/v1/users-groups/sync", null);
 
@@ -53,9 +55,11 @@ public class UserGroupApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     [PostgresFact]
     public async Task The_groups_of_the_tenant_are_listed()
     {
-        using var client = _factory.CreateAuthenticatedClient();
+        // The route that reads the groups is one of the administration: the role opens
+        // the door and the permission of the deny-overrides says which door.
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
 
-        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Read");
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
 
         var groups = await client.GetAsync("/api/v1/users-groups/groups");
 

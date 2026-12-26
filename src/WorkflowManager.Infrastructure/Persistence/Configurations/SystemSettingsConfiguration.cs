@@ -17,5 +17,9 @@ public sealed class SystemSettingsEntityConfiguration : IEntityTypeConfiguration
         builder.Property(settings => settings.TenantId).HasMaxLength(128).IsRequired();
         builder.Property(settings => settings.DefaultTimeZone).HasMaxLength(64).IsRequired();
         builder.Property(settings => settings.UpdatedBy).HasMaxLength(128);
+
+        // The version of the record: it starts at one, and it is the token a caller
+        // sends back in If-Match.
+        builder.Property(settings => settings.Version).HasDefaultValue(1);
     }
 }

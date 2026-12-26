@@ -294,7 +294,7 @@ public sealed class FakeApprovalRepository : IApprovalRepository
     }
 }
 
-public sealed class FakeAclRepository : IAclRepository
+public sealed class FakeAclRepository : IAclRepository, IAdminAclRepository
 {
     public List<AccessControlList> Lists { get; } = [];
 
@@ -369,37 +369,39 @@ public sealed class FakeAclRepository : IAclRepository
     }
 
     /// <summary>
-    /// The entries of the lists of the tenant, one page at a time.
+    /// The rules of the list of the tenant, one page at a time. The rules of the lists of
+    /// the resources are not in it: they are edited by the editor of those lists.
     /// </summary>
-    public Task<IReadOnlyList<AccessControlEntry>> ListEntriesAsync(
+    public Task<IReadOnlyList<TenantAclEntry>> ListTenantEntriesAsync(
         string tenantId,
         PageRequest page,
         CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<AccessControlEntry>>(Lists
-            .Where(list => string.Equals(list.TenantId, tenantId, StringComparison.Ordinal))
-            .SelectMany(list => list.Entries)
+        Task.FromResult<IReadOnlyList<TenantAclEntry>>(TenantList(tenantId)?
+            .Entries
             .OrderBy(entry => entry.PermissionKey.Value, StringComparer.Ordinal)
+            .ThenBy(entry => entry.SubjectId, StringComparer.Ordinal)
             .Skip((int)page.Offset)
             .Take(page.PageSize)
-            .ToArray());
+            .Select(entry => new TenantAclEntry(
+                entry,
+                TenantList(tenantId)!.Id,
+                TenantList(tenantId)!.Scope,
+                TenantList(tenantId)!.Inheritance))
+            .ToArray() ?? []);
 
-    public Task<int> CountEntriesAsync(string tenantId, CancellationToken cancellationToken) =>
-        Task.FromResult(Lists
-            .Where(list => string.Equals(list.TenantId, tenantId, StringComparison.Ordinal))
-            .Sum(list => list.Entries.Count));
+    public Task<int> CountTenantEntriesAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult(TenantList(tenantId)?.Entries.Count ?? 0);
 
     /// <summary>
     /// The entry goes into the list of the tenant, and that list is created when the
     /// tenant has none.
     /// </summary>
-    public Task<AccessControlEntry> AddTenantEntryAsync(
+    public Task<TenantAclEntry> AddTenantEntryAsync(
         string tenantId,
         AccessControlEntry entry,
         CancellationToken cancellationToken)
     {
-        var list = Lists.FirstOrDefault(stored =>
-            string.Equals(stored.TenantId, tenantId, StringComparison.Ordinal) &&
-            stored.ResourceType == "Tenant");
+        var list = TenantList(tenantId);
 
         if (list is null)
         {
@@ -409,25 +411,39 @@ public sealed class FakeAclRepository : IAclRepository
 
         list.AddEntry(entry);
 
-        return Task.FromResult(entry);
+        return Task.FromResult(new TenantAclEntry(entry, list.Id, list.Scope, list.Inheritance));
     }
 
-    public Task<bool> RemoveEntryAsync(Guid entryId, string tenantId, CancellationToken cancellationToken)
+    public Task<AclEntryRemoval> RemoveTenantEntryAsync(
+        string tenantId,
+        Guid entryId,
+        CancellationToken cancellationToken)
     {
-        foreach (var list in Lists.Where(stored =>
-            string.Equals(stored.TenantId, tenantId, StringComparison.Ordinal)))
+        var list = TenantList(tenantId);
+
+        if (list is not null && list.RemoveEntry(entryId))
         {
-            if (list.RemoveEntry(entryId))
-            {
-                return Task.FromResult(true);
-            }
+            return Task.FromResult(AclEntryRemoval.Removed);
         }
 
-        return Task.FromResult(false);
+        var foreign = Lists
+            .Where(stored => string.Equals(stored.TenantId, tenantId, StringComparison.Ordinal))
+            .SelectMany(stored => stored.Entries)
+            .Any(entry => entry.Id == entryId);
+
+        return Task.FromResult(foreign ? AclEntryRemoval.ForeignList : AclEntryRemoval.NotFound);
     }
+
+    /// <summary>The list of the tenant, when the tenant has one.</summary>
+    private AccessControlList? TenantList(string tenantId) =>
+        Lists.FirstOrDefault(stored =>
+            string.Equals(stored.TenantId, tenantId, StringComparison.Ordinal) &&
+            stored.ResourceType == "Tenant" &&
+            string.Equals(stored.ResourceId, tenantId, StringComparison.Ordinal));
 }
 
-public sealed class FakeUserGroupRepository : IUserGroupRepository
+public sealed class FakeUserGroupRepository(FakeAclRepository? acls = null)
+    : IUserGroupRepository, IAdminUserGroupRepository
 {
     /// <summary>
     /// The users of the platform, keyed by the tenant and the user: the same user id may
@@ -500,7 +516,22 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
 
     public Task SaveUserAsync(User user, CancellationToken cancellationToken)
     {
-        Users[(user.TenantId, user.UserId)] = user;
+        var key = (user.TenantId, user.UserId);
+
+        // The version of the record belongs to the administration: the sync of the
+        // identity provider does not lower it.
+        var version = Users.TryGetValue(key, out var stored) ? stored.Version : user.Version;
+
+        Users[key] = User.Restore(
+            user.UserId,
+            user.ExternalSubjectId,
+            user.Username,
+            user.Email,
+            user.DisplayName,
+            user.TenantId,
+            user.IsActive,
+            version);
+
         return Task.CompletedTask;
     }
 
@@ -606,6 +637,56 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
             .ToArray());
 
     /// <summary>
+    /// One page of the users and of the groups of the tenant: the users first, then the
+    /// groups, and inside each of them by name and by id.
+    /// </summary>
+    public Task<IReadOnlyList<SubjectRecord>> ListSubjectsPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        var users = Users
+            .Where(stored => string.Equals(stored.Key.TenantId, tenantId, StringComparison.Ordinal))
+            .Select(stored => stored.Value)
+            .OrderBy(user => user.DisplayName, StringComparer.Ordinal)
+            .ThenBy(user => user.UserId, StringComparer.Ordinal)
+            .ToArray();
+
+        var groups = Groups
+            .Where(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal))
+            .OrderBy(group => group.Name, StringComparer.Ordinal)
+            .ThenBy(group => group.GroupId, StringComparer.Ordinal)
+            .ToArray();
+
+        var records = new List<SubjectRecord>();
+
+        var offset = (int)page.Offset;
+
+        foreach (var user in users.Skip(offset).Take(page.PageSize))
+        {
+            records.Add(new UserRecord(user.UserId, user.DisplayName, user.IsActive, user.Version));
+        }
+
+        if (records.Count < page.PageSize)
+        {
+            var taken = records.Count;
+            var skipped = Math.Max(0, offset - users.Length);
+
+            foreach (var group in groups.Skip(skipped).Take(page.PageSize - taken))
+            {
+                records.Add(new GroupRecord(group.GroupId, group.Name, group.Version));
+            }
+        }
+
+        return Task.FromResult<IReadOnlyList<SubjectRecord>>(records);
+    }
+
+    public Task<int> CountSubjectsAsync(string tenantId, CancellationToken cancellationToken) =>
+        Task.FromResult(
+            Users.Count(stored => string.Equals(stored.Key.TenantId, tenantId, StringComparison.Ordinal))
+            + Groups.Count(group => string.Equals(group.TenantId, tenantId, StringComparison.Ordinal)));
+
+    /// <summary>
     /// One page of the users of the tenant.
     /// </summary>
     public Task<IReadOnlyList<User>> ListUsersPageAsync(
@@ -643,10 +724,9 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
     /// <summary>
     /// A user is disabled and not deleted: the row stays and says it is not active.
     /// </summary>
-    public Task SetUserEnabledAsync(
+    public Task DisableUserAsync(
         string tenantId,
         string userId,
-        bool enabled,
         CancellationToken cancellationToken)
     {
         var key = (tenantId, userId);
@@ -660,10 +740,70 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
                 user.Email,
                 user.DisplayName,
                 user.TenantId,
-                enabled);
+                false,
+                user.Version + 1);
         }
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The write carries the version of the row in its own condition: a write of a
+    /// version that is not the one of the row changes nothing.
+    /// </summary>
+    public Task<bool> TryUpdateUserAsync(
+        string tenantId,
+        string userId,
+        int expectedVersion,
+        string displayName,
+        bool isActive,
+        CancellationToken cancellationToken)
+    {
+        var key = (tenantId, userId);
+
+        if (!Users.TryGetValue(key, out var user) || user.Version != expectedVersion)
+        {
+            return Task.FromResult(false);
+        }
+
+        Users[key] = User.Restore(
+            user.UserId,
+            user.ExternalSubjectId,
+            user.Username,
+            user.Email,
+            displayName,
+            user.TenantId,
+            isActive,
+            user.Version + 1);
+
+        return Task.FromResult(true);
+    }
+
+    /// <summary>The write of a group carries the version of the row in its condition.</summary>
+    public Task<bool> TryUpdateGroupAsync(
+        string tenantId,
+        string groupId,
+        int expectedVersion,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        var index = Groups.FindIndex(group =>
+            string.Equals(group.TenantId, tenantId, StringComparison.Ordinal) &&
+            string.Equals(group.GroupId, groupId, StringComparison.Ordinal));
+
+        if (index < 0 || Groups[index].Version != expectedVersion)
+        {
+            return Task.FromResult(false);
+        }
+
+        Groups[index] = Group.Restore(
+            Groups[index].GroupId,
+            Groups[index].TenantId,
+            name,
+            Groups[index].ParentGroupId,
+            Groups[index].Version + 1);
+
+        return Task.FromResult(true);
     }
 
     public Task RemoveGroupAsync(string tenantId, string groupId, CancellationToken cancellationToken)
@@ -675,6 +815,23 @@ public sealed class FakeUserGroupRepository : IUserGroupRepository
         Memberships.RemoveAll(membership =>
             string.Equals(membership.TenantId, tenantId, StringComparison.Ordinal) &&
             string.Equals(membership.GroupId, groupId, StringComparison.Ordinal));
+
+        // The rules that name the group go with it.
+        foreach (var list in (acls?.Lists ?? []).Where(stored =>
+            string.Equals(stored.TenantId, tenantId, StringComparison.Ordinal)))
+        {
+            var rules = list.Entries
+                .Where(entry =>
+                    entry.SubjectType == SubjectType.Group
+                    && string.Equals(entry.SubjectId, groupId, StringComparison.Ordinal))
+                .Select(entry => entry.Id)
+                .ToArray();
+
+            foreach (var rule in rules)
+            {
+                list.RemoveEntry(rule);
+            }
+        }
 
         return Task.CompletedTask;
     }

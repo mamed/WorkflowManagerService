@@ -747,6 +747,44 @@ In the `cms` profile:
   belong to the backend-for-frontend, and the frozen contract of the web client has no
   path that uploads an enclosure (the amendment A-2 of the CMS).
 
+## The administration of the tenant
+
+- **The administration is opened by the role and decided by the permission** (D13): the
+  four names of the baseline (`Administrator`, `PlatformOperator`, `workflow.admin` and
+  `workflow.platform.admin`) and the two names of the domain open the door, and the
+  permission of the deny-overrides says which door. Every route of `/api/v1/users-groups`
+  and of `/api/v1/system-settings` follows the same rule — the route that reads a user
+  and the route that reads the groups included.
+- **The names of the roles live in one place** (`RoleName` in the domain): the host of
+  the API asks the domain for them, and a test pins the domain, the contract and the
+  host to each other.
+- **A role derives its permissions** (`RoleName.PermissionsOf`): the administrator of a
+  tenant holds every permission of the tenant, and the operator of the platform holds the
+  privileges of the deployment and nothing else. The evaluation applies the derivation,
+  so an entry that hands the dashboard of the scheduler to the administrator of a tenant
+  never fires. There is **one** list of the privileges of the deployment
+  (`RoleName.DeploymentPrivileges`), and the two roles are derived from it.
+- **A disabled user holds nothing**: the evaluation reads the row of the caller first,
+  and a user that the administration disabled is refused every permission.
+- **The rules of the deny-overrides of the administration are the rules of the list of
+  the tenant** (`/api/v1/acl`): the list of a resource is published and edited as a whole
+  by the editor of that resource, and a rule of another list is refused with a `409`.
+  Every rule of the list carries the list it belongs to, its scope and its inheritance.
+- **The records of the administration carry a version** (`users`, `groups` and
+  `system_settings`): the version travels in the standard `ETag` header of the answer
+  and in the `etag` of the body, and the three changing routes read it back in the
+  standard `If-Match` header. A change without the header is a `400`, a change with a
+  version that is not the one of the row is a `412` (`ETagMismatch`), and it changes no
+  row: the write carries the version in its own `WHERE`.
+- **The writer of the settings is the caller**: the request cannot say who it was, and
+  the handler reads the actor.
+- **The grants of the administration name subjects that have to be there**: a role the
+  tenant does not know and a member that is not a user of the tenant are refused, and
+  the rules that name a group go with the group when it is removed.
+- **The shapes of the administration live in `Client.Contracts`** (`Administration/`):
+  the portal talks to the platform only through the contracts, and a shape that is only
+  in the host is a shape the portal has to declare a third time.
+
 ## The delegation of an officer
 
 - **The delegation is a capability, not an ownership** (`M2-T4`): the item stays with

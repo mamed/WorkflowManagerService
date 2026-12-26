@@ -1,6 +1,6 @@
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Client.Contracts.Administration;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Service.Api.Endpoints;
 using WorkflowManager.Service.Api.Hosting;
@@ -132,15 +132,7 @@ public static class AclEndpoints
                 cancellationToken);
 
             return Results.Ok(new AdminAclEntryPageDto(
-                response.Items
-                    .Select(entry => new AdminAclEntryDto(
-                        entry.Id,
-                        entry.Key,
-                        entry.Effect == CoreSecurity.AclEffect.Deny ? "deny" : "allow",
-                        entry.SubjectType == CoreSecurity.SubjectType.Group ? "group"
-                            : entry.SubjectType == CoreSecurity.SubjectType.SystemRole ? "role" : "user",
-                        entry.SubjectId))
-                    .ToArray(),
+                response.Items.Select(ToEntryDto).ToArray(),
                 response.PageNumber,
                 response.PageSize,
                 response.TotalCount,
@@ -174,19 +166,14 @@ public static class AclEndpoints
 
             return Results.Created(
                 $"/api/v1/acl/{response.Entry.Id}",
-                new AdminAclEntryDto(
-                    response.Entry.Id,
-                    response.Entry.Key,
-                    response.Entry.Effect == CoreSecurity.AclEffect.Deny ? "deny" : "allow",
-                    response.Entry.SubjectType == CoreSecurity.SubjectType.Group ? "group"
-                        : response.Entry.SubjectType == CoreSecurity.SubjectType.SystemRole ? "role" : "user",
-                    response.Entry.SubjectId));
+                ToEntryDto(response.Entry));
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
 
         // The removal of a rule. The contract names the id of the rule "acl_id"; it is
         // the id of the rule, because the rules are what the list of the permissions
-        // returns.
+        // returns. The rule has to be one of the list of the tenant: a rule of the list
+        // of a resource belongs to the editor of that resource.
         group.MapDelete("/{aclId:guid}", async (
             Guid aclId,
             IRequestDispatcher dispatcher,
@@ -213,27 +200,19 @@ public static class AclEndpoints
     /// </summary>
     private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
         (long)pageNumber * pageSize < totalCount;
+
+    /// <summary>
+    /// The rule, with the identity of the list it belongs to.
+    /// </summary>
+    private static AdminAclEntryDto ToEntryDto(AppSecurity.AdminAclEntryView entry) =>
+        new(
+            entry.Id,
+            entry.Key,
+            entry.Effect == CoreSecurity.AclEffect.Deny ? "deny" : "allow",
+            entry.SubjectType == CoreSecurity.SubjectType.Group ? "group"
+                : entry.SubjectType == CoreSecurity.SubjectType.SystemRole ? "role" : "user",
+            entry.SubjectId,
+            entry.AclId,
+            entry.Scope.ToString(),
+            entry.Inheritance.ToString());
 }
-
-/// <summary>The rule the administration added.</summary>
-public sealed record AdminAclEntryCreateRequest(
-    [property: JsonPropertyName("key")] string Key,
-    [property: JsonPropertyName("effect")] string Effect,
-    [property: JsonPropertyName("subject_type")] string SubjectType,
-    [property: JsonPropertyName("subject_id")] string SubjectId);
-
-/// <summary>One rule of the permissions of the tenant.</summary>
-public sealed record AdminAclEntryDto(
-    [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("key")] string Key,
-    [property: JsonPropertyName("effect")] string Effect,
-    [property: JsonPropertyName("subject_type")] string SubjectType,
-    [property: JsonPropertyName("subject_id")] string SubjectId);
-
-/// <summary>One page of the rules of the permissions of the tenant.</summary>
-public sealed record AdminAclEntryPageDto(
-    [property: JsonPropertyName("items")] IReadOnlyList<AdminAclEntryDto> Items,
-    [property: JsonPropertyName("page_number")] int PageNumber,
-    [property: JsonPropertyName("page_size")] int PageSize,
-    [property: JsonPropertyName("total_count")] int TotalCount,
-    [property: JsonPropertyName("has_more")] bool HasMore);

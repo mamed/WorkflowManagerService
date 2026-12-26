@@ -1,18 +1,36 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Security;
 
 /// <summary>
 /// One entry of the permissions of the deny-overrides, as the administration sees it.
 /// </summary>
+/// <param name="Id">The id of the rule.</param>
+/// <param name="Key">The permission the rule hands out or takes away.</param>
+/// <param name="Effect">Whether the rule allows or denies.</param>
+/// <param name="SubjectType">Whether the rule is about a user, a group or a role.</param>
+/// <param name="SubjectId">The subject the rule is about.</param>
+/// <param name="AclId">The id of the list the rule belongs to.</param>
+/// <param name="Scope">The scope of the list the rule belongs to.</param>
+/// <param name="Inheritance">Whether the list the rule belongs to inherits from its parent.</param>
+/// <remarks>
+/// The list the rule belongs to is part of the answer: a rule of the list of the tenant
+/// applies to every resource of the tenant, and a rule of the list of a resource applies
+/// to that resource alone. An operator that cannot tell the two apart cannot tell where
+/// a rule fires.
+/// </remarks>
 public sealed record AdminAclEntryView(
     string Id,
     string Key,
     AclEffect Effect,
     SubjectType SubjectType,
-    string SubjectId);
+    string SubjectId,
+    string AclId,
+    ResourceScope Scope,
+    InheritanceMode Inheritance);
 
 /// <summary>
 /// Lists the permissions of the tenant, one page at a time.
@@ -20,6 +38,10 @@ public sealed record AdminAclEntryView(
 /// <remarks>
 /// The evaluation is deny-overrides: one refusal refuses. The list is the editor of the
 /// rules, not a decision: a rule that is in the list is not a permission the caller has.
+/// <para>
+/// The list is the list of the tenant: the rules of the lists of the resources are
+/// edited by the editor of those lists, and they are not in this list.
+/// </para>
 /// </remarks>
 public sealed record ListAdminAclEntriesRequest
     : IRequest<ListAdminAclEntriesResponse>, IValidatableRequest, IAuthorizableRequest
@@ -55,7 +77,7 @@ public sealed record ListAdminAclEntriesResponse(
     int PageSize,
     int TotalCount);
 
-public sealed class ListAdminAclEntriesHandler(IAclRepository aclRepository)
+public sealed class ListAdminAclEntriesHandler(IAdminAclRepository aclRepository)
     : IRequestHandler<ListAdminAclEntriesRequest, ListAdminAclEntriesResponse>
 {
     public async Task<ListAdminAclEntriesResponse> HandleAsync(
@@ -64,21 +86,13 @@ public sealed class ListAdminAclEntriesHandler(IAclRepository aclRepository)
     {
         var page = new PageRequest(request.PageNumber, request.PageSize);
 
-        var entries = await aclRepository.ListEntriesAsync(request.TenantId, page, cancellationToken);
-        var total = await aclRepository.CountEntriesAsync(request.TenantId, cancellationToken);
+        var entries = await aclRepository.ListTenantEntriesAsync(request.TenantId, page, cancellationToken);
 
         return new ListAdminAclEntriesResponse(
-            entries
-                .Select(entry => new AdminAclEntryView(
-                    entry.Id.ToString(),
-                    entry.PermissionKey.Value,
-                    entry.Effect,
-                    entry.SubjectType,
-                    entry.SubjectId))
-                .ToArray(),
+            entries.Select(AdminAclEntries.ToView).ToArray(),
             page.PageNumber,
             page.PageSize,
-            total);
+            await aclRepository.CountTenantEntriesAsync(request.TenantId, cancellationToken));
     }
 }
 
@@ -143,7 +157,7 @@ public sealed record AddAdminAclEntryRequest
 public sealed record AddAdminAclEntryResponse(AdminAclEntryView Entry);
 
 public sealed class AddAdminAclEntryHandler(
-    IAclRepository aclRepository,
+    IAdminAclRepository aclRepository,
     PermissionRegistry permissionRegistry)
     : IRequestHandler<AddAdminAclEntryRequest, AddAdminAclEntryResponse>
 {
@@ -172,12 +186,7 @@ public sealed class AddAdminAclEntryHandler(
 
         var written = await aclRepository.AddTenantEntryAsync(request.TenantId, entry, cancellationToken);
 
-        return new AddAdminAclEntryResponse(new AdminAclEntryView(
-            written.Id.ToString(),
-            written.PermissionKey.Value,
-            written.Effect,
-            written.SubjectType,
-            written.SubjectId));
+        return new AddAdminAclEntryResponse(AdminAclEntries.ToView(written));
     }
 }
 
@@ -186,8 +195,9 @@ public sealed class AddAdminAclEntryHandler(
 /// </summary>
 /// <remarks>
 /// The contract names the id of the entry <c>acl_id</c>; it is the id of the entry, and
-/// the entries are what the list of the permissions returns. A list is removed as a
-/// whole by the list that publishes it.
+/// the entries are what the list of the permissions returns. A rule of another list is
+/// not the caller's to take away: the editor of that list owns it, and the removal is
+/// refused.
 /// </remarks>
 public sealed record DeleteAdminAclEntryRequest
     : IRequest<DeleteAdminAclEntryResponse>, IValidatableRequest, IAuthorizableRequest
@@ -228,20 +238,50 @@ public sealed record DeleteAdminAclEntryRequest
 
 public sealed record DeleteAdminAclEntryResponse(Guid EntryId);
 
-public sealed class DeleteAdminAclEntryHandler(IAclRepository aclRepository)
+public sealed class DeleteAdminAclEntryHandler(IAdminAclRepository aclRepository)
     : IRequestHandler<DeleteAdminAclEntryRequest, DeleteAdminAclEntryResponse>
 {
     public async Task<DeleteAdminAclEntryResponse> HandleAsync(
         DeleteAdminAclEntryRequest request,
         CancellationToken cancellationToken)
     {
-        var removed = await aclRepository.RemoveEntryAsync(request.EntryId, request.TenantId, cancellationToken);
+        var outcome = await aclRepository.RemoveTenantEntryAsync(
+            request.TenantId,
+            request.EntryId,
+            cancellationToken);
 
-        if (!removed)
+        switch (outcome)
         {
-            throw new KeyNotFoundException($"The entry '{request.EntryId}' does not exist.");
-        }
+            case AclEntryRemoval.Removed:
+                return new DeleteAdminAclEntryResponse(request.EntryId);
 
-        return new DeleteAdminAclEntryResponse(request.EntryId);
+            case AclEntryRemoval.ForeignList:
+                // The rule is there, and it belongs to the list of a resource: that list
+                // is published and edited as a whole by the editor of that resource, and
+                // the administration of the tenant does not reach it.
+                throw new DomainConflictException(
+                    $"The entry '{request.EntryId}' belongs to another list, and that list is not the one of the tenant.");
+
+            default:
+                throw new KeyNotFoundException($"The entry '{request.EntryId}' does not exist.");
+        }
     }
+}
+
+/// <summary>
+/// The one place a rule of the administration is assembled.
+/// </summary>
+internal static class AdminAclEntries
+{
+    /// <summary>The rule, with the identity of the list it belongs to.</summary>
+    public static AdminAclEntryView ToView(TenantAclEntry entry) =>
+        new(
+            entry.Entry.Id.ToString(),
+            entry.Entry.PermissionKey.Value,
+            entry.Entry.Effect,
+            entry.Entry.SubjectType,
+            entry.Entry.SubjectId,
+            entry.AclId.ToString(),
+            entry.Scope,
+            entry.Inheritance);
 }

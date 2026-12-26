@@ -15,6 +15,7 @@ internal static class SecurityMappings
             DisplayName = user.DisplayName,
             TenantId = user.TenantId,
             IsActive = user.IsActive,
+            Version = user.Version,
         };
 
     public static User ToDomain(this UserEntity entity) =>
@@ -25,7 +26,8 @@ internal static class SecurityMappings
             entity.Email,
             entity.DisplayName,
             entity.TenantId,
-            entity.IsActive);
+            entity.IsActive,
+            entity.Version);
 
     public static GroupEntity ToEntity(this Group group) =>
         new()
@@ -34,10 +36,16 @@ internal static class SecurityMappings
             TenantId = group.TenantId,
             Name = group.Name,
             ParentGroupId = group.ParentGroupId,
+            Version = group.Version,
         };
 
     public static Group ToDomain(this GroupEntity entity) =>
-        Group.Restore(entity.GroupId, entity.TenantId, entity.Name, entity.ParentGroupId);
+        Group.Restore(
+            entity.GroupId,
+            entity.TenantId,
+            entity.Name,
+            entity.ParentGroupId,
+            entity.Version);
 
     public static GroupMemberEntity ToEntity(this GroupMember membership) =>
         new()

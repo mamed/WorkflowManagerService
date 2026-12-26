@@ -6,7 +6,7 @@ using WorkflowManager.Infrastructure.Persistence.Mappings;
 
 namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 
-public sealed class AclRepository(WorkflowManagerDbContext context) : IAclRepository
+public sealed class AclRepository(WorkflowManagerDbContext context) : IAclRepository, IAdminAclRepository
 {
     /// <summary>
     /// The resource type of a list that covers a whole tenant. Such a list belongs to the
@@ -288,7 +288,19 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
             entity.Inheritance = acl.Inheritance.ToString();
             entity.ParentAclId = acl.ParentAclId;
 
-            context.Aces.RemoveRange(entity.Entries);
+            // The list holds exactly what was sent: a rule that is not in the list any
+            // more is gone, and a rule that is in it keeps its row. The rules are
+            // matched by their id, so a rule that stays is written and not added a
+            // second time.
+            var wanted = acl.Entries.ToDictionary(entry => entry.Id);
+
+            foreach (var existing in entity.Entries.ToArray())
+            {
+                if (!wanted.ContainsKey(existing.Id))
+                {
+                    context.Aces.Remove(existing);
+                }
+            }
 
             foreach (var entry in acl.Entries)
             {
@@ -298,39 +310,71 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
                 // own, without the navigation of the list, so the link has to be set here.
                 ace.AclId = entity.Id;
 
-                context.Aces.Add(ace);
+                var existing = entity.Entries.FirstOrDefault(stored => stored.Id == entry.Id);
+
+                if (existing is null)
+                {
+                    context.Aces.Add(ace);
+                }
+                else
+                {
+                    context.Entry(existing).CurrentValues.SetValues(ace);
+                }
             }
         }
 
         return;
     }
-
-    public async Task<IReadOnlyList<AccessControlEntry>> ListEntriesAsync(
+    public async Task<IReadOnlyList<TenantAclEntry>> ListTenantEntriesAsync(
         string tenantId,
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        // The entries of the tenant, and only of the tenant: a permission of another
-        // tenant is not the caller's to read.
+        // The rules of the list of the tenant, and only of that list: the rules of the
+        // lists of the resources are edited by the editor of those lists.
+        var list = await context.Acls
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                acl => acl.TenantId == tenantId
+                    && acl.ResourceType == TenantResourceType
+                    && acl.ResourceId == tenantId,
+                cancellationToken);
+
+        if (list is null)
+        {
+            return [];
+        }
+
         var entities = await context.Aces
             .AsNoTracking()
-            .Where(ace => context.Acls
-                .Any(acl => acl.Id == ace.AclId && acl.TenantId == tenantId))
+            .Where(ace => ace.AclId == list.Id)
             .OrderBy(ace => ace.PermissionKey)
+            .ThenBy(ace => ace.SubjectId)
             .Skip(page.Offset)
             .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
-        return entities.Select(entity => entity.ToDomain()).ToArray();
+        return entities
+            .Select(entity => new TenantAclEntry(
+                entity.ToDomain(),
+                list.Id,
+                Enum.Parse<ResourceScope>(list.Scope),
+                Enum.Parse<InheritanceMode>(list.Inheritance)))
+            .ToArray();
     }
 
-    public Task<int> CountEntriesAsync(string tenantId, CancellationToken cancellationToken) =>
+    public Task<int> CountTenantEntriesAsync(string tenantId, CancellationToken cancellationToken) =>
         context.Aces
             .AsNoTracking()
-            .CountAsync(ace => context.Acls
-                .Any(acl => acl.Id == ace.AclId && acl.TenantId == tenantId), cancellationToken);
+            .CountAsync(
+                ace => context.Acls.Any(acl =>
+                    acl.Id == ace.AclId
+                    && acl.TenantId == tenantId
+                    && acl.ResourceType == TenantResourceType
+                    && acl.ResourceId == tenantId),
+                cancellationToken);
 
-    public async Task<AccessControlEntry> AddTenantEntryAsync(
+    public async Task<TenantAclEntry> AddTenantEntryAsync(
         string tenantId,
         AccessControlEntry entry,
         CancellationToken cancellationToken)
@@ -339,10 +383,14 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
         // tenant has none: the administration of a tenant that has never had a permission
         // is not an administration that may not add one.
         var acl = context.Acls.Local.FirstOrDefault(stored =>
-                stored.TenantId == tenantId && stored.ResourceType == TenantResourceType)
+                stored.TenantId == tenantId
+                && stored.ResourceType == TenantResourceType
+                && stored.ResourceId == tenantId)
             ?? await context.Acls
                 .FirstOrDefaultAsync(
-                    stored => stored.TenantId == tenantId && stored.ResourceType == TenantResourceType,
+                    stored => stored.TenantId == tenantId
+                        && stored.ResourceType == TenantResourceType
+                        && stored.ResourceId == tenantId,
                     cancellationToken);
 
         if (acl is null)
@@ -362,39 +410,53 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
 
         context.Aces.Add(ace);
 
-        return ace.ToDomain();
+        return new TenantAclEntry(
+            ace.ToDomain(),
+            acl.Id,
+            Enum.Parse<ResourceScope>(acl.Scope),
+            Enum.Parse<InheritanceMode>(acl.Inheritance));
     }
 
-    public async Task<bool> RemoveEntryAsync(
-        Guid entryId,
+    public async Task<AclEntryRemoval> RemoveTenantEntryAsync(
         string tenantId,
+        Guid entryId,
         CancellationToken cancellationToken)
     {
-        // The entry of another tenant is not the caller's to remove: the list it belongs
-        // to is the question.
-        var entity = context.Aces.Local.FirstOrDefault(stored => stored.Id == entryId)
-            ?? await context.Aces
-                .FirstOrDefaultAsync(stored => stored.Id == entryId, cancellationToken);
+        // The list of the tenant is the only list this route reaches: a rule of the list
+        // of a resource is published and edited as a whole by the editor of that
+        // resource.
+        var entity = await context.Acls
+            .Include(acl => acl.Entries)
+            .FirstOrDefaultAsync(
+                acl => acl.TenantId == tenantId
+                    && acl.ResourceType == TenantResourceType
+                    && acl.ResourceId == tenantId,
+                cancellationToken);
 
-        if (entity is null)
+        if (entity is not null)
         {
-            return false;
+            // The list is the aggregate: a rule leaves it through the list and not
+            // through the row that holds it.
+            var list = entity.ToDomain();
+
+            if (list.RemoveEntry(entryId))
+            {
+                await SaveAsync(list, cancellationToken);
+
+                return AclEntryRemoval.Removed;
+            }
         }
 
-        var owner = await context.Acls
+        // The rule is not in the list of the tenant: is it in another list of the
+        // tenant? Then it is not the caller's to take away.
+        var foreign = await context.Aces
             .AsNoTracking()
-            .Where(acl => acl.Id == entity.AclId)
-            .Select(acl => acl.TenantId)
-            .FirstOrDefaultAsync(cancellationToken);
+            .AnyAsync(
+                ace => ace.Id == entryId
+                    && context.Acls.Any(acl => acl.Id == ace.AclId && acl.TenantId == tenantId),
+                cancellationToken);
 
-        if (!string.Equals(owner, tenantId, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        context.Aces.Remove(entity);
-
-        return true;
+        return foreign ? AclEntryRemoval.ForeignList : AclEntryRemoval.NotFound;
     }
 
     /// <summary>

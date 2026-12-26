@@ -30,8 +30,13 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IWorkflowRepository, FakeWorkflowRepository>();
         services.AddSingleton<ICheckpointRepository, FakeCheckpointRepository>();
         services.AddSingleton<IApprovalRepository, FakeApprovalRepository>();
-        services.AddSingleton<IAclRepository, FakeAclRepository>();
-        services.AddSingleton<IUserGroupRepository, FakeUserGroupRepository>();
+        services.AddSingleton<FakeAclRepository>();
+        services.AddSingleton<IAclRepository>(provider => provider.GetRequiredService<FakeAclRepository>());
+        services.AddSingleton<IAdminAclRepository>(provider => provider.GetRequiredService<FakeAclRepository>());
+        services.AddSingleton<FakeUserGroupRepository>(provider =>
+            new FakeUserGroupRepository(provider.GetRequiredService<FakeAclRepository>()));
+        services.AddSingleton<IUserGroupRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
+        services.AddSingleton<IAdminUserGroupRepository>(provider => provider.GetRequiredService<FakeUserGroupRepository>());
         services.AddSingleton<ISystemSettingsRepository, FakeSystemSettingsRepository>();
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
         services.AddSingleton<IWorkflowPayloadValidator, FakeWorkflowPayloadValidator>();

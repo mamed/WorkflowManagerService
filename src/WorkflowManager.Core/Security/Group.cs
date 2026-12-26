@@ -19,6 +19,13 @@ public sealed class Group
     /// <summary>Parent group; null for a root group.</summary>
     public string? ParentGroupId { get; private set; }
 
+    /// <summary>
+    /// The version of the record. It grows with every change of the record, and it is
+    /// the token a caller sends back in <c>If-Match</c>: a write that carries a version
+    /// that is not the one of the row changes no row.
+    /// </summary>
+    public int Version { get; private set; } = RecordVersion.Initial;
+
     public static Group Create(string groupId, string tenantId, string name, string? parentGroupId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(groupId);
@@ -31,6 +38,7 @@ public sealed class Group
             TenantId = tenantId.Trim(),
             Name = name.Trim(),
             ParentGroupId = parentGroupId?.Trim(),
+            Version = RecordVersion.Initial,
         };
     }
     /// <summary>
@@ -40,12 +48,14 @@ public sealed class Group
         string groupId,
         string tenantId,
         string name,
-        string? parentGroupId) =>
+        string? parentGroupId,
+        int version) =>
         new()
         {
             GroupId = groupId,
             TenantId = tenantId,
             Name = name,
             ParentGroupId = parentGroupId,
+            Version = version,
         };
 }

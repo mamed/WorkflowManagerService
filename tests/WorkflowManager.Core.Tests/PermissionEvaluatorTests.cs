@@ -59,6 +59,29 @@ public class PermissionEvaluatorTests
             new HashSet<string>(roles ?? [], StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// The decision for a permission of its own: the helper of the file answers for the
+    /// reading of an instance.
+    /// </summary>
+    private static PermissionDecision EvaluateFor(
+        PermissionKey permission,
+        AccessControlList[] scopeChain,
+        string[]? roles = null) =>
+        PermissionEvaluator.Evaluate(
+            new PermissionRequest
+            {
+                UserId = "user-1",
+                TenantId = "tenant-1",
+                PermissionKey = permission,
+                Scope = ResourceScope.WorkflowInstance,
+                ResourceType = "WorkflowInstance",
+                ResourceId = "instance-1",
+            },
+            scopeChain,
+            [],
+            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<string>(roles ?? [], StringComparer.Ordinal));
+
     [Fact]
     public void Allow_entry_for_the_user_permits_access()
     {
@@ -251,6 +274,67 @@ public class PermissionEvaluatorTests
         var decision = Evaluate([acl], groups: ["group-ops"]);
 
         Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void A_role_that_derives_the_permission_grants_it()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.SystemRole, RoleName.Administrator, AclEffect.Allow)]);
+
+        var decision = Evaluate([acl], roles: [RoleName.Administrator]);
+
+        // The administrator of a tenant derives every permission of the tenant.
+        Assert.True(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void A_role_that_does_not_derive_the_permission_does_not_grant_it()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.SystemRole, RoleName.Administrator, AclEffect.Allow, PermissionKey.WorkflowJobManage)]);
+
+        var decision = EvaluateFor(PermissionKey.WorkflowJobManage, [acl], roles: [RoleName.Administrator]);
+
+        // The administrator of a tenant does not derive the privileges of the
+        // deployment: the dashboard of the scheduler is not one of the rights of a
+        // tenant.
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void The_operator_of_the_platform_does_not_grant_the_permissions_of_the_tenant()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.SystemRole, RoleName.PlatformOperator, AclEffect.Allow, PermissionKey.WorkflowAdminManage)]);
+
+        var decision = EvaluateFor(PermissionKey.WorkflowAdminManage, [acl], roles: [RoleName.PlatformOperator]);
+
+        // The deployment opens the door of the administration, and it is refused inside:
+        // the operator holds the privileges of the deployment and not the rights of a
+        // tenant.
+        Assert.False(decision.IsAllowed);
+    }
+
+    [Fact]
+    public void A_role_that_the_platform_does_not_know_grants_what_it_was_written_with()
+    {
+        var acl = List(
+            ResourceScope.WorkflowInstance,
+            InheritanceMode.Explicit,
+            entries: [Entry(SubjectType.SystemRole, "the-role-of-the-tenant", AclEffect.Allow)]);
+
+        var decision = Evaluate([acl], roles: ["the-role-of-the-tenant"]);
+
+        // A role the tenant wrote for itself derives nothing the platform knows: the
+        // tenant grants it one permission at a time.
+        Assert.True(decision.IsAllowed);
     }
 
     [Fact]

@@ -21,17 +21,19 @@ public static class AdminPortalPolicy
     public const string Name = "WorkflowAdminPortal";
 
     /// <summary>
-    /// The roles of the administration. They are the four names of the baseline (D13),
-    /// and the two names the platform uses itself.
+    /// The roles of the administration. They are the four names of the baseline (D13)
+    /// and the two names the platform uses itself, and every one of them lives in the
+    /// domain: a name that is written here and nowhere else drifts from the name the
+    /// evaluation knows.
     /// </summary>
     public static IReadOnlyList<string> RoleNames { get; } =
     [
-        "Administrator",
-        "PlatformOperator",
-        "workflow.admin",
-        "workflow.platform.admin",
-        Client.Contracts.Security.Roles.Administrator,
-        Client.Contracts.Security.Roles.PlatformOperator,
+        Core.Security.RoleName.BaselineAdministrator,
+        Core.Security.RoleName.BaselinePlatformOperator,
+        Core.Security.RoleName.BaselineAdminScope,
+        Core.Security.RoleName.BaselinePlatformAdminScope,
+        Core.Security.RoleName.Administrator,
+        Core.Security.RoleName.PlatformOperator,
     ];
 
     public static bool IsSatisfiedBy(ClaimsPrincipal? user)

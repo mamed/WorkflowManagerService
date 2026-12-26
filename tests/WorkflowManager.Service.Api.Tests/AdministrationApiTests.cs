@@ -91,9 +91,105 @@ public class AdministrationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("Aida Mostafa", body.GetProperty("display_name").GetString());
         Assert.Equal("Workflow.Admin", body.GetProperty("roles")[0].GetString());
 
+        // The record carries the version of itself: the caller sends it back in If-Match.
+        Assert.Equal("1", body.GetProperty("etag").GetString());
+
         var read = await client.GetAsync($"/api/v1/users-groups/{body.GetProperty("id").GetString()}");
 
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+
+        // The answer of the read carries the version in the standard header as well:
+        // the header is a tag, and a tag is quoted.
+        Assert.Equal("\"1\"", read.Headers.GetValues("ETag").Single());
+    }
+
+    [PostgresFact]
+    public async Task A_change_without_the_version_of_the_record_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "user", display_name = "Aida Mostafa" }));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+        var id = body.GetProperty("id").GetString();
+
+        // The change carries no version: the caller has to say which version it changes.
+        var refused = await client.PatchAsync(
+            $"/api/v1/users-groups/{id}",
+            JsonContent.Create(new { roles = new[] { "Workflow.Admin" } }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task A_change_with_the_version_of_the_record_succeeds_and_grows_it()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "user", display_name = "Aida Mostafa" }));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+        var id = body.GetProperty("id").GetString();
+
+        var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/users-groups/{id}")
+        {
+            Content = JsonContent.Create(new { roles = new[] { "Workflow.Admin" } }),
+        };
+
+        request.Headers.Add("If-Match", "\"1\"");
+
+        var changed = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+
+        var changedBody = JsonSerializer.Deserialize<JsonElement>(await changed.Content.ReadAsStringAsync());
+
+        // The version grows with the change, and the answer carries it in the header and
+        // in the body.
+        Assert.Equal("2", changedBody.GetProperty("etag").GetString());
+        Assert.Equal("\"2\"", changed.Headers.GetValues("ETag").Single());
+    }
+
+    [PostgresFact]
+    public async Task A_change_with_a_version_that_is_not_the_one_of_the_record_changes_nothing()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/users-groups/",
+            JsonContent.Create(new { kind = "user", display_name = "Aida Mostafa", roles = new[] { "Workflow.Admin" } }));
+
+        var body = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+        var id = body.GetProperty("id").GetString();
+
+        var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/users-groups/{id}")
+        {
+            Content = JsonContent.Create(new { roles = new[] { "Workflow.Platform.Operator" } }),
+        };
+
+        request.Headers.Add("If-Match", "\"7\"");
+
+        var refused = await client.SendAsync(request);
+
+        // The record moved on under the hand of the caller: the write changed no row.
+        Assert.Equal(HttpStatusCode.PreconditionFailed, refused.StatusCode);
+
+        var read = await client.GetAsync($"/api/v1/users-groups/{id}");
+
+        var readBody = JsonSerializer.Deserialize<JsonElement>(await read.Content.ReadAsStringAsync());
+
+        Assert.Equal("Workflow.Admin", readBody.GetProperty("roles")[0].GetString());
+        Assert.Equal("1", readBody.GetProperty("etag").GetString());
     }
 
     [PostgresFact]
@@ -110,10 +206,17 @@ public class AdministrationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var before = JsonSerializer.Deserialize<JsonElement>(await read.Content.ReadAsStringAsync());
 
         Assert.Equal(5, before.GetProperty("retention_audit_years").GetInt32());
+        Assert.Equal("1", before.GetProperty("etag").GetString());
 
-        var written = await client.PatchAsync(
-            "/api/v1/system-settings/",
-            JsonContent.Create(new { retention_audit_years = 7, default_time_zone = "Africa/Cairo" }));
+        var request = new HttpRequestMessage(HttpMethod.Patch, "/api/v1/system-settings/")
+        {
+            Content = JsonContent.Create(new { retention_audit_years = 7, default_time_zone = "Africa/Cairo" }),
+        };
+
+        // The header is a tag, and a tag is quoted.
+        request.Headers.Add("If-Match", $"\"{before.GetProperty("etag").GetString()}\"");
+
+        var written = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, written.StatusCode);
 
@@ -122,6 +225,7 @@ public class AdministrationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(7, after.GetProperty("retention_audit_years").GetInt32());
         Assert.Equal("Africa/Cairo", after.GetProperty("default_time_zone").GetString());
         Assert.Equal("user-1", after.GetProperty("updated_by").GetString());
+        Assert.Equal("2", after.GetProperty("etag").GetString());
     }
 
     [PostgresFact]

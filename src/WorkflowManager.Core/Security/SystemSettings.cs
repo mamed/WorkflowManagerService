@@ -42,6 +42,13 @@ public sealed class SystemSettings
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
     /// <summary>
+    /// The version of the record. It grows with every write of the settings, and it is
+    /// the token a caller sends back in <c>If-Match</c>: a write that carries a version
+    /// that is not the one of the row changes no row.
+    /// </summary>
+    public int Version { get; private set; } = RecordVersion.Initial;
+
+    /// <summary>
     /// The settings of a tenant that has never changed them.
     /// </summary>
     public static SystemSettings CreateDefault(string tenantId, DateTimeOffset updatedAtUtc)
@@ -57,6 +64,7 @@ public sealed class SystemSettings
             DefaultTimeZone = DefaultZone,
             UpdatedBy = string.Empty,
             UpdatedAtUtc = updatedAtUtc,
+            Version = RecordVersion.Initial,
         };
     }
 
@@ -96,6 +104,7 @@ public sealed class SystemSettings
             DefaultTimeZone = defaultTimeZone.Trim(),
             UpdatedBy = updatedBy?.Trim() ?? string.Empty,
             UpdatedAtUtc = updatedAtUtc,
+            Version = RecordVersion.Initial,
         };
     }
 
@@ -109,7 +118,8 @@ public sealed class SystemSettings
         int retentionQuarantineDays,
         string defaultTimeZone,
         string updatedBy,
-        DateTimeOffset updatedAtUtc) =>
+        DateTimeOffset updatedAtUtc,
+        int version) =>
         new()
         {
             TenantId = tenantId,
@@ -119,5 +129,6 @@ public sealed class SystemSettings
             DefaultTimeZone = defaultTimeZone,
             UpdatedBy = updatedBy,
             UpdatedAtUtc = updatedAtUtc,
+            Version = version,
         };
 }

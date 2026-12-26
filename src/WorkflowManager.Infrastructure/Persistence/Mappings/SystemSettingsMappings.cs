@@ -15,6 +15,7 @@ public static class SystemSettingsMappings
             DefaultTimeZone = settings.DefaultTimeZone,
             UpdatedBy = settings.UpdatedBy,
             UpdatedAtUtc = settings.UpdatedAtUtc,
+            Version = settings.Version,
         };
 
     public static SystemSettings ToDomain(this SystemSettingsEntity entity) =>
@@ -25,5 +26,6 @@ public static class SystemSettingsMappings
             entity.RetentionQuarantineDays,
             entity.DefaultTimeZone,
             entity.UpdatedBy,
-            entity.UpdatedAtUtc);
+            entity.UpdatedAtUtc,
+            entity.Version);
 }

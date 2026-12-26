@@ -1,4 +1,14 @@
 <Project>
+  <PropertyGroup>
+    <!--
+      The transitive pins are pins: a package that arrives through another one is held
+      at the version this file names, and the projects that use it do not carry it as a
+      dependency of their own. A package that the code of a project does not use is not
+      a dependency of that project.
+    -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
   <ItemGroup Label="Workflow engine">
     <!--
       Elsa 3.5.3 across the board. The persistence package (Elsa.EntityFrameworkCore.PostgreSql)

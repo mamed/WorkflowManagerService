@@ -20,6 +20,19 @@ public sealed class AclAuthorizationService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // A disabled user holds nothing. The administration says that the person is
+        // disabled, and the platform has to believe it: a caller that the administration
+        // disabled would otherwise keep every permission it had before.
+        var caller = await userGroupRepository.GetUserAsync(
+            request.TenantId,
+            request.UserId,
+            cancellationToken);
+
+        if (caller is { IsActive: false })
+        {
+            return PermissionDecision.Deny($"The user '{request.UserId}' is disabled.");
+        }
+
         var returned = await aclRepository.GetScopeChainAsync(
             request.Scope,
             request.ResourceType,

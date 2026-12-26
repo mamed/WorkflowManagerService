@@ -2,6 +2,7 @@ using System.Text.Json;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Core.Jobs;
+using WorkflowManager.Core.Preconditions;
 using WorkflowManager.Core.Workflows;
 using WorkflowManager.Service.Api.Hosting;
 
@@ -132,6 +133,16 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 {
                     Code = "Conflict",
                     Message = conflict.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case PreconditionFailedException precondition:
+                // The record moved on under the hand of the caller: the version it sent
+                // is not the version of the row, and the write changed no row.
+                return (StatusCodes.Status412PreconditionFailed, new ApiError
+                {
+                    Code = "ETagMismatch",
+                    Message = precondition.Message,
                     CorrelationId = correlationId,
                 });
 

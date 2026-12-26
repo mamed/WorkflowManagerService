@@ -5,7 +5,8 @@ using WorkflowManager.Infrastructure.Persistence.Mappings;
 
 namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 
-public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUserGroupRepository
+public sealed class UserGroupRepository(WorkflowManagerDbContext context)
+    : IUserGroupRepository, IAdminUserGroupRepository
 {
     public async Task<User?> GetUserAsync(string tenantId, string userId, CancellationToken cancellationToken)
     {
@@ -116,6 +117,58 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
             userId,
             tenantId);
     }
+
+    public async Task<IReadOnlyList<SubjectRecord>> ListSubjectsPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        // The list of the administration is **one** list: the users first, then the
+        // groups, and inside each of them by name and by id. The page is cut by the
+        // store: a tenant with many users and many groups must not load all of them to
+        // draw its first page.
+        var userCount = await CountUsersAsync(tenantId, cancellationToken);
+
+        var usersInPage = (int)Math.Min(page.PageSize, Math.Max(0, userCount - page.Offset));
+        var groupsInPage = page.PageSize - usersInPage;
+
+        var records = new List<SubjectRecord>(page.PageSize);
+
+        if (usersInPage > 0)
+        {
+            var users = await context.Users
+                .AsNoTracking()
+                .Where(user => user.TenantId == tenantId)
+                .OrderBy(user => user.DisplayName)
+                .ThenBy(user => user.UserId)
+                .Skip(page.Offset)
+                .Take(usersInPage)
+                .ToListAsync(cancellationToken);
+
+            records.AddRange(users.Select(user =>
+                new UserRecord(user.UserId, user.DisplayName, user.IsActive, user.Version)));
+        }
+
+        if (groupsInPage > 0)
+        {
+            var groups = await context.Groups
+                .AsNoTracking()
+                .Where(group => group.TenantId == tenantId)
+                .OrderBy(group => group.Name)
+                .ThenBy(group => group.GroupId)
+                .Take(groupsInPage)
+                .ToListAsync(cancellationToken);
+
+            records.AddRange(groups.Select(group =>
+                new GroupRecord(group.GroupId, group.Name, group.Version)));
+        }
+
+        return records;
+    }
+
+    public async Task<int> CountSubjectsAsync(string tenantId, CancellationToken cancellationToken) =>
+        await CountUsersAsync(tenantId, cancellationToken)
+        + await CountGroupsAsync(tenantId, cancellationToken);
 
     public async Task<IReadOnlyList<User>> ListUsersAsync(
         string tenantId,
@@ -237,27 +290,68 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
             .ToArray();
     }
 
-    public async Task SetUserEnabledAsync(
+    public async Task DisableUserAsync(
         string tenantId,
         string userId,
-        bool enabled,
         CancellationToken cancellationToken)
     {
         // A user is disabled and not deleted: the trail of the tenant names the user, and
-        // a deleted user would leave a hole in it.
-        var entity = context.Users.Local.FirstOrDefault(stored =>
-                stored.TenantId == tenantId && stored.UserId == userId)
-            ?? await context.Users
-                .FirstOrDefaultAsync(
-                    stored => stored.TenantId == tenantId && stored.UserId == userId,
-                    cancellationToken);
+        // a deleted user would leave a hole in it. The write carries the version of the
+        // row in its own statement, so it cannot undo a change that moved the row on.
+        await context.Users
+            .Where(user => user.TenantId == tenantId && user.UserId == userId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(user => user.IsActive, false)
+                    .SetProperty(user => user.Version, user => user.Version + 1),
+                cancellationToken);
+    }
 
-        if (entity is null)
-        {
-            throw new KeyNotFoundException($"The user '{userId}' does not exist.");
-        }
+    public async Task<bool> TryUpdateUserAsync(
+        string tenantId,
+        string userId,
+        int expectedVersion,
+        string displayName,
+        bool isActive,
+        CancellationToken cancellationToken)
+    {
+        // The version of the row is in the statement itself: a write that lost the race
+        // against another one changes no row, and the caller is told that the record
+        // moved on under its hand.
+        var rows = await context.Users
+            .Where(user =>
+                user.TenantId == tenantId
+                && user.UserId == userId
+                && user.Version == expectedVersion)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(user => user.DisplayName, displayName)
+                    .SetProperty(user => user.IsActive, isActive)
+                    .SetProperty(user => user.Version, user => user.Version + 1),
+                cancellationToken);
 
-        entity.IsActive = enabled;
+        return rows == 1;
+    }
+
+    public async Task<bool> TryUpdateGroupAsync(
+        string tenantId,
+        string groupId,
+        int expectedVersion,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        var rows = await context.Groups
+            .Where(group =>
+                group.TenantId == tenantId
+                && group.GroupId == groupId
+                && group.Version == expectedVersion)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(group => group.Name, name)
+                    .SetProperty(group => group.Version, group => group.Version + 1),
+                cancellationToken);
+
+        return rows == 1;
     }
 
     public async Task RemoveGroupAsync(
@@ -265,6 +359,21 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         string groupId,
         CancellationToken cancellationToken)
     {
+        // The rules that name the group go with it: a rule that names a group that is
+        // not there any more never fires, and the administration would believe in it for
+        // ever.
+        var rules = await context.Aces
+            .Where(ace =>
+                ace.SubjectType == SubjectType.Group.ToString()
+                && ace.SubjectId == groupId
+                && context.Acls.Any(acl => acl.Id == ace.AclId && acl.TenantId == tenantId))
+            .ToListAsync(cancellationToken);
+
+        foreach (var rule in rules)
+        {
+            context.Aces.Remove(rule);
+        }
+
         var memberships = await context.GroupMembers
             .Where(membership => membership.TenantId == tenantId && membership.GroupId == groupId)
             .ToListAsync(cancellationToken);
@@ -346,7 +455,15 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         }
         else
         {
-            context.Entry(entity).CurrentValues.SetValues(user.ToEntity());
+            var values = user.ToEntity();
+
+            // The version of the record belongs to the administration: it is the token of
+            // its compare-and-set, and the sync of the identity provider does not lower
+            // it. A caller that holds a version would otherwise see it move under its
+            // hand every time the provider writes the identity.
+            values.Version = entity.Version;
+
+            context.Entry(entity).CurrentValues.SetValues(values);
         }
 
         return;
@@ -367,7 +484,13 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
         }
         else
         {
-            context.Entry(entity).CurrentValues.SetValues(group.ToEntity());
+            var values = group.ToEntity();
+
+            // The version of the record belongs to the administration: the sync of the
+            // identity provider does not lower it.
+            values.Version = entity.Version;
+
+            context.Entry(entity).CurrentValues.SetValues(values);
         }
 
         return;

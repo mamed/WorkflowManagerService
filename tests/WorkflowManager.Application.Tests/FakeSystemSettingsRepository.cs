@@ -13,10 +13,30 @@ public sealed class FakeSystemSettingsRepository : ISystemSettingsRepository
     public Task<SystemSettings?> GetAsync(string tenantId, CancellationToken cancellationToken) =>
         Task.FromResult(Settings.GetValueOrDefault(tenantId));
 
-    public Task SaveAsync(SystemSettings settings, CancellationToken cancellationToken)
+    public Task<bool> TrySaveAsync(
+        SystemSettings settings,
+        int expectedVersion,
+        CancellationToken cancellationToken)
     {
-        Settings[settings.TenantId] = settings;
+        // The write carries the version in its own condition, like the row of the store
+        // does: a write of a version that is not the one of the row changes nothing.
+        var current = Settings.GetValueOrDefault(settings.TenantId);
 
-        return Task.CompletedTask;
+        if (current is not null && current.Version != expectedVersion)
+        {
+            return Task.FromResult(false);
+        }
+
+        Settings[settings.TenantId] = SystemSettings.Restore(
+            settings.TenantId,
+            settings.RetentionAuditYears,
+            settings.RetentionExportsDays,
+            settings.RetentionQuarantineDays,
+            settings.DefaultTimeZone,
+            settings.UpdatedBy,
+            settings.UpdatedAtUtc,
+            expectedVersion + 1);
+
+        return Task.FromResult(true);
     }
 }

@@ -18,4 +18,10 @@ public sealed class SystemSettingsEntity
     public string UpdatedBy { get; set; } = string.Empty;
 
     public DateTimeOffset UpdatedAtUtc { get; set; }
+
+    /// <summary>
+    /// The version of the record: it grows with every write of it, and it is the token a
+    /// caller sends back in If-Match.
+    /// </summary>
+    public int Version { get; set; } = 1;
 }

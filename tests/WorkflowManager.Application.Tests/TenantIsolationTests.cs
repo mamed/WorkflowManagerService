@@ -221,7 +221,10 @@ public class TenantIsolationTests
     {
         using var host = new TestHost();
         _ = host.Actor;
-        Allow(host, PermissionKey.WorkflowInstanceRead);
+
+        // The route that reads a user is one of the administration: the permission of
+        // the deny-overrides says which door.
+        Allow(host, PermissionKey.WorkflowAdminManage);
 
         host.Users.Users[("tenant-2", "user-2")] = User.Create(
             "user-2",

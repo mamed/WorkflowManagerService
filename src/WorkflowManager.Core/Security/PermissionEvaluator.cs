@@ -214,9 +214,35 @@ public static class PermissionEvaluator
         {
             SubjectType.User => string.Equals(entry.SubjectId, request.UserId, StringComparison.Ordinal),
             SubjectType.Group => groupMemberships.Contains(entry.SubjectId),
-            SubjectType.SystemRole => systemRoles.Contains(entry.SubjectId),
+            SubjectType.SystemRole => RoleMatches(entry, systemRoles),
             _ => false,
         };
+
+    /// <summary>
+    /// Whether the subject of the entry is a role the caller holds.
+    /// </summary>
+    /// <remarks>
+    /// A role the platform knows **derives** its permissions, and the entry only fires
+    /// when it hands out one of them: the administrator of a tenant holds every
+    /// permission of the tenant and not the privileges of the deployment, so an entry
+    /// that hands the dashboard of the scheduler to the administrator does not fire. A
+    /// role the tenant wrote for itself derives nothing the platform knows, so the entry
+    /// fires as it was written.
+    /// </remarks>
+    private static bool RoleMatches(AccessControlEntry entry, IReadOnlySet<string> systemRoles)
+    {
+        if (!systemRoles.Contains(entry.SubjectId))
+        {
+            return false;
+        }
+
+        if (!RoleName.IsKnown(entry.SubjectId))
+        {
+            return true;
+        }
+
+        return RoleName.PermissionsOf(entry.SubjectId).Contains(entry.PermissionKey.Value);
+    }
 
     private static (AccessControlList Acl, AccessControlEntry Entry) SelectDecidingEntry(
         List<(AccessControlList Acl, AccessControlEntry Entry)> candidates)

@@ -1,6 +1,6 @@
-using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Preconditions;
 using WorkflowManager.Core.Security;
 
 namespace WorkflowManager.Application.Security;
@@ -14,7 +14,8 @@ public sealed record AdminSettingsView(
     int RetentionQuarantineDays,
     string DefaultTimeZone,
     string UpdatedBy,
-    DateTimeOffset? UpdatedAtUtc);
+    DateTimeOffset? UpdatedAtUtc,
+    int Version);
 
 /// <summary>
 /// Reads the settings of the tenant.
@@ -50,9 +51,7 @@ public sealed record GetAdminSettingsRequest
 
 public sealed record GetAdminSettingsResponse(AdminSettingsView Settings);
 
-public sealed class GetAdminSettingsHandler(
-    ISystemSettingsRepository settingsRepository,
-    IClock clock)
+public sealed class GetAdminSettingsHandler(ISystemSettingsRepository settingsRepository)
     : IRequestHandler<GetAdminSettingsRequest, GetAdminSettingsResponse>
 {
     public async Task<GetAdminSettingsResponse> HandleAsync(
@@ -65,15 +64,14 @@ public sealed class GetAdminSettingsHandler(
 
         if (settings is null)
         {
-            var defaults = SystemSettings.CreateDefault(request.TenantId, clock.UtcNow);
-
             return new GetAdminSettingsResponse(new AdminSettingsView(
-                defaults.RetentionAuditYears,
-                defaults.RetentionExportsDays,
-                defaults.RetentionQuarantineDays,
-                defaults.DefaultTimeZone,
-                defaults.UpdatedBy,
-                UpdatedAtUtc: null));
+                SystemSettings.DefaultRetentionAuditYears,
+                SystemSettings.DefaultRetentionExportsDays,
+                SystemSettings.DefaultRetentionQuarantineDays,
+                SystemSettings.DefaultZone,
+                UpdatedBy: string.Empty,
+                UpdatedAtUtc: null,
+                Version: RecordVersion.Initial));
         }
 
         return new GetAdminSettingsResponse(new AdminSettingsView(
@@ -82,20 +80,27 @@ public sealed class GetAdminSettingsHandler(
             settings.RetentionQuarantineDays,
             settings.DefaultTimeZone,
             settings.UpdatedBy,
-            settings.UpdatedAtUtc));
+            settings.UpdatedAtUtc,
+            settings.Version));
     }
 }
 
 /// <summary>
 /// Writes the settings of the tenant.
 /// </summary>
+/// <remarks>
+/// The writer of the settings is the caller, and the request cannot say who it was: the
+/// handler reads it from the actor of the request, so no other caller of the dispatcher
+/// can write somebody else's name into the settings of the tenant.
+/// <para>
+/// The write carries the version of the settings it changes: a write that carries a
+/// version that is not the one of the row changes no row.
+/// </para>
+/// </remarks>
 public sealed record UpdateAdminSettingsRequest
     : IRequest<UpdateAdminSettingsResponse>, IValidatableRequest, IAuthorizableRequest
 {
     public string TenantId { get; init; } = string.Empty;
-
-    /// <summary>The officer who writes the settings; the caller of the administration.</summary>
-    public string UpdatedBy { get; init; } = string.Empty;
 
     public int? RetentionAuditYears { get; init; }
 
@@ -104,6 +109,12 @@ public sealed record UpdateAdminSettingsRequest
     public int? RetentionQuarantineDays { get; init; }
 
     public string? DefaultTimeZone { get; init; }
+
+    /// <summary>
+    /// The version of the settings the caller saw. A write that carries no version is
+    /// refused: the caller has to say which version it changes.
+    /// </summary>
+    public int? ExpectedVersion { get; init; }
 
     public string Action => "Workflow.Admin.Settings.Write";
 
@@ -150,6 +161,11 @@ public sealed record UpdateAdminSettingsRequest
         {
             yield return new ValidationFailure(nameof(DefaultTimeZone), "A time zone is required.");
         }
+
+        if (ExpectedVersion is null)
+        {
+            yield return new ValidationFailure(nameof(ExpectedVersion), "The version of the settings is required.");
+        }
     }
 }
 
@@ -157,6 +173,7 @@ public sealed record UpdateAdminSettingsResponse(AdminSettingsView Settings);
 
 public sealed class UpdateAdminSettingsHandler(
     ISystemSettingsRepository settingsRepository,
+    IActorContext actorContext,
     IClock clock)
     : IRequestHandler<UpdateAdminSettingsRequest, UpdateAdminSettingsResponse>
 {
@@ -165,20 +182,31 @@ public sealed class UpdateAdminSettingsHandler(
         CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
+        var expectedVersion = request.ExpectedVersion
+            ?? throw new ValidationException(
+            [
+                new ValidationFailure(nameof(request.ExpectedVersion), "The version of the settings is required."),
+            ]);
 
-        var current = await settingsRepository.GetAsync(request.TenantId, cancellationToken)
-            ?? SystemSettings.CreateDefault(request.TenantId, now);
+        // A tenant that never wrote its settings has the defaults, and the defaults are
+        // constants of the domain: the answer does not need a row to read them from.
+        var current = await settingsRepository.GetAsync(request.TenantId, cancellationToken);
 
         var settings = SystemSettings.Create(
             request.TenantId,
-            request.RetentionAuditYears ?? current.RetentionAuditYears,
-            request.RetentionExportsDays ?? current.RetentionExportsDays,
-            request.RetentionQuarantineDays ?? current.RetentionQuarantineDays,
-            request.DefaultTimeZone ?? current.DefaultTimeZone,
-            string.IsNullOrWhiteSpace(request.UpdatedBy) ? current.UpdatedBy : request.UpdatedBy,
+            request.RetentionAuditYears ?? current?.RetentionAuditYears ?? SystemSettings.DefaultRetentionAuditYears,
+            request.RetentionExportsDays ?? current?.RetentionExportsDays ?? SystemSettings.DefaultRetentionExportsDays,
+            request.RetentionQuarantineDays ?? current?.RetentionQuarantineDays ?? SystemSettings.DefaultRetentionQuarantineDays,
+            request.DefaultTimeZone ?? current?.DefaultTimeZone ?? SystemSettings.DefaultZone,
+            actorContext.UserId ?? string.Empty,
             now);
 
-        await settingsRepository.SaveAsync(settings, cancellationToken);
+        var written = await settingsRepository.TrySaveAsync(settings, expectedVersion, cancellationToken);
+
+        if (!written)
+        {
+            throw new PreconditionFailedException("SystemSettings", request.TenantId, expectedVersion);
+        }
 
         return new UpdateAdminSettingsResponse(new AdminSettingsView(
             settings.RetentionAuditYears,
@@ -186,43 +214,7 @@ public sealed class UpdateAdminSettingsHandler(
             settings.RetentionQuarantineDays,
             settings.DefaultTimeZone,
             settings.UpdatedBy,
-            settings.UpdatedAtUtc));
+            settings.UpdatedAtUtc,
+            expectedVersion + 1));
     }
-}
-
-/// <summary>
-/// Lists the roles the platform knows.
-/// </summary>
-public sealed record ListAdminRolesRequest
-    : IRequest<ListAdminRolesResponse>, IValidatableRequest, IAuthorizableRequest
-{
-    public string TenantId { get; init; } = string.Empty;
-
-    public string Action => "Workflow.Admin.Roles.List";
-
-    public string ResourceType => "Role";
-
-    public string ResourceId => "roles";
-
-    public string RequiredPermission => PermissionKey.WorkflowAdminManage.Value;
-
-    public ResourceScope Scope => ResourceScope.Tenant;
-
-    public IEnumerable<ValidationFailure> Validate()
-    {
-        if (string.IsNullOrWhiteSpace(TenantId))
-        {
-            yield return new ValidationFailure(nameof(TenantId), "A tenant is required.");
-        }
-    }
-}
-
-public sealed record ListAdminRolesResponse(IReadOnlyList<AdminRoleView> Items);
-
-public sealed class ListAdminRolesHandler : IRequestHandler<ListAdminRolesRequest, ListAdminRolesResponse>
-{
-    public Task<ListAdminRolesResponse> HandleAsync(
-        ListAdminRolesRequest request,
-        CancellationToken cancellationToken) =>
-        Task.FromResult(new ListAdminRolesResponse(SystemRoles.All));
 }

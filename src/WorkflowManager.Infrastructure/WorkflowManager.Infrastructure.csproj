@@ -29,7 +29,12 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Sinks.PostgreSQL" />
-    <PackageReference Include="YamlDotNet" />
+    <!--
+      The version of YamlDotNet is pinned by the packages of this file, and the code of
+      the assembly does not use it: the pin is a transitive pin and not a dependency of
+      the assembly.
+    -->
+    <PackageTransitive Include="YamlDotNet" />
   </ItemGroup>
 
   <PropertyGroup>

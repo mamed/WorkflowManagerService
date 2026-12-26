@@ -13,5 +13,13 @@ public interface ISystemSettingsRepository
     /// </summary>
     Task<SystemSettings?> GetAsync(string tenantId, CancellationToken cancellationToken);
 
-    Task SaveAsync(SystemSettings settings, CancellationToken cancellationToken);
+    /// <summary>
+    /// Writes the settings of the tenant and grows its version — but only when the row
+    /// is at the version the caller sent. It answers whether the row was written: a
+    /// write of zero rows is a precondition that was not met and not a change.
+    /// </summary>
+    Task<bool> TrySaveAsync(
+        SystemSettings settings,
+        int expectedVersion,
+        CancellationToken cancellationToken);
 }

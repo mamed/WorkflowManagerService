@@ -1,5 +1,6 @@
-using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 using WorkflowManager.Application.Requests;
+using WorkflowManager.Client.Contracts.Administration;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Service.Api.Endpoints;
 using WorkflowManager.Service.Api.Hosting;
@@ -26,6 +27,7 @@ public static class SystemSettingsEndpoints
             .RequireRateLimiting("api");
 
         group.MapGet("/", async (
+            HttpContext context,
             IRequestDispatcher dispatcher,
             IActorContext actor,
             CancellationToken cancellationToken) =>
@@ -39,22 +41,31 @@ public static class SystemSettingsEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(ToDto(response.Settings));
+            var settings = ToDto(response.Settings);
+
+            context.Response.Headers.ETag = $"\"{settings.Etag}\"";
+
+            return Results.Ok(settings);
         });
 
+        // The write of the settings. It carries the version of the settings it changes:
+        // a write that carries a version that is not the one of the row changes no row.
         group.MapPatch("/", async (
+            HttpContext context,
             AdminSettingsUpdateRequest request,
             IRequestDispatcher dispatcher,
             IActorContext actor,
             CancellationToken cancellationToken) =>
         {
+            var expectedVersion = AdminPreconditions.ExpectedVersion(context.Request);
+
             var response = await dispatcher.SendAsync<
                 AppSecurity.UpdateAdminSettingsRequest,
                 AppSecurity.UpdateAdminSettingsResponse>(
                 new AppSecurity.UpdateAdminSettingsRequest
                 {
                     TenantId = actor.TenantOf(),
-                    UpdatedBy = actor.UserOf(),
+                    ExpectedVersion = expectedVersion,
                     RetentionAuditYears = request.RetentionAuditYears,
                     RetentionExportsDays = request.RetentionExportsDays,
                     RetentionQuarantineDays = request.RetentionQuarantineDays,
@@ -62,7 +73,11 @@ public static class SystemSettingsEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(ToDto(response.Settings));
+            var settings = ToDto(response.Settings);
+
+            context.Response.Headers.ETag = $"\"{settings.Etag}\"";
+
+            return Results.Ok(settings);
         });
     }
 
@@ -73,21 +88,6 @@ public static class SystemSettingsEndpoints
             settings.RetentionQuarantineDays,
             settings.DefaultTimeZone,
             settings.UpdatedBy,
-            settings.UpdatedAtUtc);
+            settings.UpdatedAtUtc,
+            settings.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }
-
-/// <summary>The fields of the settings the administration changed.</summary>
-public sealed record AdminSettingsUpdateRequest(
-    [property: JsonPropertyName("retention_audit_years")] int? RetentionAuditYears,
-    [property: JsonPropertyName("retention_exports_days")] int? RetentionExportsDays,
-    [property: JsonPropertyName("retention_quarantine_days")] int? RetentionQuarantineDays,
-    [property: JsonPropertyName("default_time_zone")] string? DefaultTimeZone);
-
-/// <summary>The settings of the tenant, as the contract of the CMS carries them.</summary>
-public sealed record AdminSettingsDto(
-    [property: JsonPropertyName("retention_audit_years")] int RetentionAuditYears,
-    [property: JsonPropertyName("retention_exports_days")] int RetentionExportsDays,
-    [property: JsonPropertyName("retention_quarantine_days")] int RetentionQuarantineDays,
-    [property: JsonPropertyName("default_time_zone")] string DefaultTimeZone,
-    [property: JsonPropertyName("updated_by")] string UpdatedBy,
-    [property: JsonPropertyName("updated_at_utc")] DateTimeOffset? UpdatedAtUtc);

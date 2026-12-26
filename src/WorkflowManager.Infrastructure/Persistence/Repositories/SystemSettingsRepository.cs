@@ -19,22 +19,51 @@ public sealed class SystemSettingsRepository(WorkflowManagerDbContext context) :
         return entity?.ToDomain();
     }
 
-    public async Task SaveAsync(SystemSettings settings, CancellationToken cancellationToken)
+    public async Task<bool> TrySaveAsync(
+        SystemSettings settings,
+        int expectedVersion,
+        CancellationToken cancellationToken)
     {
-        // The tracked row comes first: settings that were written in this unit of work
-        // are not in the database yet, so the query alone would add them a second time.
-        var entity = context.SystemSettings.Local.FirstOrDefault(stored =>
-                stored.TenantId == settings.TenantId)
-            ?? await context.SystemSettings
-                .FirstOrDefaultAsync(stored => stored.TenantId == settings.TenantId, cancellationToken);
+        // The version of the row is in the statement itself: a write that lost the race
+        // against another one changes no row, and the caller is told that the settings
+        // moved on under its hand.
+        var updated = await context.SystemSettings
+            .Where(stored =>
+                stored.TenantId == settings.TenantId
+                && stored.Version == expectedVersion)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(stored => stored.RetentionAuditYears, settings.RetentionAuditYears)
+                    .SetProperty(stored => stored.RetentionExportsDays, settings.RetentionExportsDays)
+                    .SetProperty(stored => stored.RetentionQuarantineDays, settings.RetentionQuarantineDays)
+                    .SetProperty(stored => stored.DefaultTimeZone, settings.DefaultTimeZone)
+                    .SetProperty(stored => stored.UpdatedBy, settings.UpdatedBy)
+                    .SetProperty(stored => stored.UpdatedAtUtc, settings.UpdatedAtUtc)
+                    .SetProperty(stored => stored.Version, stored => stored.Version + 1),
+                cancellationToken);
 
-        if (entity is null)
+        if (updated == 1)
         {
-            context.SystemSettings.Add(settings.ToEntity());
+            return true;
         }
-        else
+
+        // The row is there, and it is not at the version the caller sent: the caller has
+        // to read it again before it writes it.
+        var exists = await context.SystemSettings
+            .AnyAsync(stored => stored.TenantId == settings.TenantId, cancellationToken);
+
+        if (exists)
         {
-            context.Entry(entity).CurrentValues.SetValues(settings.ToEntity());
+            return false;
         }
+
+        // The tenant never wrote its settings: the row is created with the version that
+        // follows the version of the defaults.
+        var entity = settings.ToEntity();
+        entity.Version = expectedVersion + 1;
+
+        context.SystemSettings.Add(entity);
+
+        return true;
     }
 }

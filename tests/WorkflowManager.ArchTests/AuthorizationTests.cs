@@ -110,14 +110,37 @@ public class AuthorizationTests
         {
             Core.Security.RoleName.Administrator,
             Core.Security.RoleName.PlatformOperator,
+            Core.Security.RoleName.BaselineAdministrator,
+            Core.Security.RoleName.BaselinePlatformOperator,
+            Core.Security.RoleName.BaselineAdminScope,
+            Core.Security.RoleName.BaselinePlatformAdminScope,
         };
 
         var contract = new[]
         {
             Client.Contracts.Security.Roles.Administrator,
             Client.Contracts.Security.Roles.PlatformOperator,
+            Client.Contracts.Security.Roles.BaselineAdministrator,
+            Client.Contracts.Security.Roles.BaselinePlatformOperator,
+            Client.Contracts.Security.Roles.BaselineAdminScope,
+            Client.Contracts.Security.Roles.BaselinePlatformAdminScope,
         };
 
         Assert.Equal(domain, contract);
+    }
+
+    /// <summary>
+    /// The names of the roles live in one place — the domain — and the host of the API
+    /// asks the domain for them: a name that is written in the host and in the domain
+    /// drifts, and the door that the name opens is then the wrong one.
+    /// </summary>
+    [Fact]
+    public void The_host_of_the_administration_asks_the_domain_for_the_names_of_the_roles()
+    {
+        var domain = Core.Security.RoleName.All.OrderBy(name => name, StringComparer.Ordinal);
+
+        var host = Service.Api.Hosting.AdminPortalPolicy.RoleNames.OrderBy(name => name, StringComparer.Ordinal);
+
+        Assert.Equal(domain, host);
     }
 }

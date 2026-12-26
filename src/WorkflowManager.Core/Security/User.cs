@@ -6,6 +6,11 @@ namespace WorkflowManager.Core.Security;
 /// </summary>
 public sealed class User
 {
+    /// <summary>
+    /// The version of a record that was never changed: the first version of every row.
+    /// </summary>
+    public const int InitialVersion = RecordVersion.Initial;
+
     private User()
     {
     }
@@ -23,6 +28,13 @@ public sealed class User
     public string TenantId { get; private set; } = string.Empty;
 
     public bool IsActive { get; private set; }
+
+    /// <summary>
+    /// The version of the record. It grows with every change of the record, and it is
+    /// the token a caller sends back in <c>If-Match</c>: a write that carries a version
+    /// that is not the one of the row changes no row.
+    /// </summary>
+    public int Version { get; private set; } = InitialVersion;
 
     public static User Create(
         string userId,
@@ -45,8 +57,58 @@ public sealed class User
             DisplayName = displayName?.Trim() ?? string.Empty,
             TenantId = tenantId.Trim(),
             IsActive = isActive,
+            Version = InitialVersion,
         };
     }
+
+    /// <summary>
+    /// The name a user of the administration is given: the name of the mail of the person
+    /// when the administration gave one, and the name of the person otherwise.
+    /// </summary>
+    /// <remarks>
+    /// A name that is the id of the record says nothing to a human: the administration
+    /// shows the name of a person beside the things that person may do.
+    /// </remarks>
+    public static string DeriveUsername(string email, string displayName)
+    {
+        var fromMail = email?.Trim();
+
+        if (!string.IsNullOrWhiteSpace(fromMail))
+        {
+            var at = fromMail.IndexOf('@', StringComparison.Ordinal);
+
+            if (at > 0)
+            {
+                return fromMail[..at];
+            }
+
+            return fromMail;
+        }
+
+        return Slug(displayName);
+    }
+
+    /// <summary>
+    /// The name of a person without the spaces and the marks that a name of a user may
+    /// not carry.
+    /// </summary>
+    private static string Slug(string displayName)
+    {
+        var trimmed = displayName?.Trim() ?? string.Empty;
+
+        if (trimmed.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var slug = new string(trimmed
+            .Where(character => char.IsLetterOrDigit(character) || character is '.' or '_' or '-')
+            .Select(character => char.ToLowerInvariant(character))
+            .ToArray());
+
+        return slug;
+    }
+
     /// <summary>
     /// Rebuilds a user from persisted state. A repository reads a row and restores the record
     /// instead of creating a new one.
@@ -58,7 +120,8 @@ public sealed class User
         string email,
         string displayName,
         string tenantId,
-        bool isActive) =>
+        bool isActive,
+        int version) =>
         new()
         {
             UserId = userId,
@@ -68,5 +131,6 @@ public sealed class User
             DisplayName = displayName,
             TenantId = tenantId,
             IsActive = isActive,
+            Version = version,
         };
 }
