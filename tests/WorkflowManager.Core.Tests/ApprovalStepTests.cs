@@ -120,6 +120,24 @@ public class ApprovalStepTests
     }
 
     [Fact]
+    public void A_quorum_stage_is_satisfied_by_the_count_it_needs()
+    {
+        // A quorum of three officers needs two approvals: one approval of three is not a
+        // quorum.
+        var first = Given(stageNo: 1, mode: ApprovalMode.Quorum, requiredCount: 2, approver: "user-1");
+        var second = Given(stageNo: 1, mode: ApprovalMode.Quorum, requiredCount: 2, approver: "user-2");
+        var third = Given(stageNo: 1, mode: ApprovalMode.Quorum, requiredCount: 2, approver: "user-3");
+
+        first.Decide("user-1", ApprovalDecision.Approved, null, Now);
+
+        Assert.False(ApprovalStages.IsSatisfied(ApprovalStages.RowsOfStage([first, second, third], 1)));
+
+        second.Decide("user-2", ApprovalDecision.Approved, null, Now);
+
+        Assert.True(ApprovalStages.IsSatisfied(ApprovalStages.RowsOfStage([first, second, third], 1)));
+    }
+
+    [Fact]
     public void A_parallel_stage_needs_every_approval_of_its_officers()
     {
         var first = Given(stageNo: 1, mode: ApprovalMode.Parallel, requiredCount: 3, approver: "user-1");

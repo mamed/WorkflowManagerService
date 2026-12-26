@@ -22,11 +22,19 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
     public async Task<IReadOnlyList<AuditRecord>> RaiseAsync(
         WorkflowInstance instance,
         string stepKey,
+        string previousStepKey,
         IReadOnlyDictionary<string, string?> context,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(context);
+
+        if (string.Equals(previousStepKey, stepKey, StringComparison.Ordinal))
+        {
+            // The instance did not move: the work of the step was raised when it moved
+            // the first time, and a step that runs again does not raise the work again.
+            return [];
+        }
 
         var assignment = TaskContext.TaskOf(
             context,

@@ -1,6 +1,7 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Tasks;
 using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Tasks;
@@ -86,7 +87,7 @@ public sealed class ListApprovalsHandler(
                 request.UserId,
                 request.TenantId,
                 "ApprovalStep",
-                request.UserId,
+                TaskQueues.OfTheApprovals,
                 cancellationToken);
         }
 

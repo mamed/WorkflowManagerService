@@ -35,7 +35,7 @@ internal static class TaskClearance
             {
                 UserId = userId,
                 TenantId = tenantId,
-                PermissionKey = PermissionKey.WorkflowCorrespondenceReadRestricted,
+                PermissionKey = PermissionKey.WorkflowTaskReadRestricted,
                 Scope = ResourceScope.Tenant,
                 ResourceType = resourceType,
                 ResourceId = resourceId,
@@ -45,7 +45,7 @@ internal static class TaskClearance
         if (!decision.IsAllowed)
         {
             throw new AuthorizationDeniedException(
-                PermissionKey.WorkflowCorrespondenceReadRestricted.Value,
+                PermissionKey.WorkflowTaskReadRestricted.Value,
                 resourceType,
                 resourceId);
         }

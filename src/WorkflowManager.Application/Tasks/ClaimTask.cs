@@ -119,17 +119,24 @@ public sealed class ClaimTaskHandler(
         // the team, and a task that belongs to nobody is taken out of the queue of the
         // officer. A task taken out of the wrong queue is a request that names the wrong
         // thing, and the answer says so.
-        if (request.FromTeamQueue && !task.IsTeamTask)
+        //
+        // A task that the officer **holds** is in his queue whichever queue it was taken
+        // from: the second claim of the holder is the officer picking the work up, and
+        // it is allowed on both routes.
+        if (!task.IsHeldBy(request.UserId))
         {
-            throw new TaskNotInQueueException("The task does not belong to a team.");
+            if (request.FromTeamQueue && !task.IsTeamTask)
+            {
+                throw new TaskNotInQueueException("The task does not belong to a team.");
+            }
+
+            if (!request.FromTeamQueue && task.IsTeamTask)
+            {
+                throw new TaskNotInQueueException("The task belongs to a team.");
+            }
         }
 
-        if (!request.FromTeamQueue && task.IsTeamTask)
-        {
-            throw new TaskNotInQueueException("The task belongs to a team.");
-        }
-
-        if (request.FromTeamQueue)
+        if (request.FromTeamQueue && !task.IsHeldBy(request.UserId))
         {
             // The task belongs to a team, and only an officer of that team may take it
             // out of its queue: the queue of a team is the queue of its members.

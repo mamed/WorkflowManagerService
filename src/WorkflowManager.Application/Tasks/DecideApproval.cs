@@ -136,11 +136,18 @@ public sealed class DecideApprovalHandler(
 
         var current = ApprovalStages.CurrentStageOf(stages);
 
-        // A stage that is not the open one is refused before the decision is taken: the
-        // stage before it did not collect the approvals it needs, and the answer says so
-        // with the code of the quorum.
-        if (current is not null && step.StageNo > current.StageNo)
+        if (current is null)
         {
+            // Every stage of the task is closed: this one is closed too, and a decision
+            // on a closed stage would rewrite the record of the first one.
+            throw new ApprovalStageClosedException("The stage was decided already.");
+        }
+
+        if (step.StageNo != current.StageNo)
+        {
+            // The stage the caller wants to decide is not the open one. A stage that
+            // comes later waits for the stage before it, and the answer says so with the
+            // code of the quorum.
             var rows = ApprovalStages.RowsOfStage(stages, current.StageNo);
 
             throw new ApprovalQuorumNotMetException(

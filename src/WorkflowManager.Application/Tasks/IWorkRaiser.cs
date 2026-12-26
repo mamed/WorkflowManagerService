@@ -28,12 +28,14 @@ public interface IWorkRaiser
     /// </summary>
     /// <param name="instance">The instance of the workflow the step belongs to.</param>
     /// <param name="stepKey">The key of the step that ran.</param>
+    /// <param name="previousStepKey">The key of the step the instance was at.</param>
     /// <param name="context">The context of the step, as the engine carried it.</param>
     /// <param name="cancellationToken">The token of the cancellation.</param>
     /// <returns>The records of the trail, in the order they happened.</returns>
     Task<IReadOnlyList<AuditRecord>> RaiseAsync(
         WorkflowInstance instance,
         string stepKey,
+        string previousStepKey,
         IReadOnlyDictionary<string, string?> context,
         CancellationToken cancellationToken);
 }

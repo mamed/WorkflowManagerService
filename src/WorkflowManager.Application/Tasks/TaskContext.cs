@@ -121,11 +121,11 @@ internal static class TaskContext
 
         // A stage that is decided by several officers needs as many approvals as the
         // mode asks for: a parallel stage needs **all** of them, and a quorum stage
-        // needs the count the context names. The count the context does not name is
-        // the count of the officers of the stage for a parallel stage, and one for the
-        // other modes.
+        // needs a **majority** of them. The count the context does not name is the count
+        // the mode asks for: all of them for a parallel stage, the majority for a quorum
+        // stage, and one for the modes that are decided by one officer.
         var required = NumberOf(context, ApprovalRequiredCountKey)
-            ?? (mode == ApprovalMode.Parallel ? approvers.Length : 1);
+            ?? TheCountOfTheMode(mode, approvers.Length);
 
         if (required < 1)
         {
@@ -137,6 +137,28 @@ internal static class TaskContext
             mode,
             required,
             approvers);
+    }
+
+    /// <summary>
+    /// The number of the approvals a stage needs when the context names none.
+    /// </summary>
+    /// <remarks>
+    /// A quorum is a majority by definition, and a parallel stage is decided by every
+    /// officer of it: a stage that collects one approval of three is not a quorum.
+    /// </remarks>
+    private static int TheCountOfTheMode(ApprovalMode mode, int approvers)
+    {
+        if (mode == ApprovalMode.Parallel)
+        {
+            return approvers;
+        }
+
+        if (mode == ApprovalMode.Quorum)
+        {
+            return (approvers / 2) + 1;
+        }
+
+        return 1;
     }
 
     /// <summary>The task the stage belongs to, as the context names it.</summary>

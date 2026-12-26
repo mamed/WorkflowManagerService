@@ -118,6 +118,11 @@ public sealed class CmsTask
     /// A task of the queue of an officer.
     /// </summary>
     /// <remarks>
+    /// The task belongs to a **team** (the queue it is in) and it is held by **at most
+    /// one officer**: a task of a team that a member takes keeps its team — it is still
+    /// the work of the team — and gains a holder.
+    /// </remarks>
+    /// <remarks>
     /// The identity of the task is minted here and not by the caller: the domain mints
     /// the identity of everything it owns.
     /// </remarks>
@@ -149,13 +154,6 @@ public sealed class CmsTask
             throw new ArgumentException(
                 $"The title of a task is at most {TitleMaxLength} characters long.",
                 nameof(title));
-        }
-
-        if (assigneeUserId is not null && assigneeGroupId is not null)
-        {
-            throw new ArgumentException(
-                "A task belongs to an officer or to a team, and not to both.",
-                nameof(assigneeUserId));
         }
 
         return new CmsTask(
@@ -374,7 +372,7 @@ public sealed class CmsTask
 
         if (string.Equals(AssigneeUserId, managerUserId, StringComparison.Ordinal))
         {
-            throw new TaskNotHeldException("The manager of the task already holds it.");
+            throw new TaskEscalationRefusedException("The manager of the task already holds it.");
         }
 
         if (EscalatedAtUtc is not null)

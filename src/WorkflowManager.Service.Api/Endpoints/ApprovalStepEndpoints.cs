@@ -21,9 +21,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 /// </remarks>
 public static class ApprovalStepEndpoints
 {
-    /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapApprovalStepEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/approvals")
@@ -55,7 +52,7 @@ public static class ApprovalStepEndpoints
                 response.PageNumber,
                 response.PageSize,
                 response.TotalCount,
-                HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
         });
 
         group.MapGet("/{approvalId:guid}", async (
@@ -92,7 +89,7 @@ public static class ApprovalStepEndpoints
                     ApprovalId = approvalId,
                     Decision = ReadDecision(body.Decision),
                     Comment = body.Comment,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -120,10 +117,6 @@ public static class ApprovalStepEndpoints
                 "A decision of a stage is approved, rejected or returned."),
         ]);
     }
-
-    /// <summary>Whether another page follows this one.</summary>
-    private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
-        (long)pageNumber * pageSize < totalCount;
 
     /// <summary>The stage, as the contract of the CMS carries it.</summary>
     private static ApprovalStepDto ToDto(ApprovalStepView approval) =>

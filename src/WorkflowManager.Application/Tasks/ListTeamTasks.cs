@@ -89,7 +89,7 @@ public sealed class ListTeamTasksHandler(
                 request.UserId,
                 request.TenantId,
                 "Task",
-                request.UserId,
+                TaskQueues.OfTheTeams,
                 cancellationToken);
         }
 

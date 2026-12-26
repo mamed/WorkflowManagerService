@@ -33,7 +33,7 @@ public sealed class TaskEscalationJobHandler(
     : IPlatformInternalJobHandler
 {
     /// <summary>How many tasks one round looks at.</summary>
-    public const int DefaultBatchSize = 100;
+    public const int DefaultBatchSize = PlatformJobs.DefaultTaskEscalationBatchSize;
 
     /// <summary>How many tasks one round looks at at most.</summary>
     public const int MaxBatchSize = 500;
@@ -107,11 +107,31 @@ public sealed class TaskEscalationJobHandler(
         var scopedTasks = item.Resolve<ICmsTaskRepository>();
         var unitOfWork = item.Resolve<IUnitOfWork>();
 
-        var holderUserId = task.AssigneeUserId;
+        // The task is read again in the scope of its own write: the read of the round
+        // and the write of the task see different snapshots, and the write of a task
+        // that was changed in the meantime is refused by the token of the row.
+        var current = await scopedTasks.FindAsync(task.Id, task.TenantId, cancellationToken);
 
-        task.Escalate(manager, now);
+        if (current is null || current.EscalatedAtUtc is not null)
+        {
+            // The task is gone, or it was escalated already: there is nothing to do.
+            return;
+        }
 
-        await scopedTasks.SaveAsync(task, cancellationToken);
+        var holderUserId = current.AssigneeUserId;
+
+        try
+        {
+            current.Escalate(manager, now);
+        }
+        catch (TaskEscalationRefusedException)
+        {
+            // The manager of the task already holds it: there is nobody to hand the task
+            // to, and the round carries on.
+            return;
+        }
+
+        await scopedTasks.SaveAsync(current, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
 
         // The trail says that the task was escalated: the record is written after the
@@ -130,7 +150,6 @@ public sealed class TaskEscalationJobHandler(
                 {
                     ["from_user_id"] = holderUserId ?? string.Empty,
                     ["to_user_id"] = manager,
-                    ["stage_no"] = 0.ToString(CultureInfo.InvariantCulture),
                 }),
             cancellationToken);
     }

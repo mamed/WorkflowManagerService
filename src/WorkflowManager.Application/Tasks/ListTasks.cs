@@ -88,7 +88,7 @@ public sealed class ListTasksHandler(
                 request.UserId,
                 request.TenantId,
                 "Task",
-                request.UserId,
+                TaskQueues.OfTheOfficer,
                 cancellationToken);
         }
 

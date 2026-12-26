@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using OpenTelemetry.Exporter;
 using WorkflowManager.Application;
@@ -169,15 +170,18 @@ public static class ApiServiceCollectionExtensions
 
         // The window of the warning of the service level of the tasks is a value of the
         // deployment: the baseline names the service levels and not the window, and a
-        // deployment that wants another window writes another one.
-        services.AddSingleton(provider =>
-        {
-            var window = configuration.GetValue(
-                "Tasks:SlaWarningWindowHours",
-                TaskSlaPolicy.DefaultWarningWindowHours);
+        // deployment that wants another window writes another one. The registration of
+        // the Application layer is **replaced**, and not shadowed: the window of the
+        // deployment is the window the platform uses.
+        services.Replace(
+            ServiceDescriptor.Singleton(provider =>
+            {
+                var window = configuration.GetValue(
+                    "Tasks:SlaWarningWindowHours",
+                    TaskSlaPolicy.DefaultWarningWindowHours);
 
-            return new TaskSlaPolicy(TimeSpan.FromHours(window));
-        });
+                return new TaskSlaPolicy(TimeSpan.FromHours(window));
+            }));
         services.AddWorkflowManagerInfrastructure(
             connectionString,
             aiManagerEnabled ? ReadAiManagerOptions(configuration) : null,

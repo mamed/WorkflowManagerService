@@ -134,6 +134,8 @@ public sealed class AdvanceWorkflowStepHandler(
             OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
             request);
 
+        var previousStepKey = instance.CurrentStepKey;
+
         instance.AdvanceTo(request.StepKey);
 
         // The AI Manager is asked before the row of the workflow is written: the call is an
@@ -179,7 +181,7 @@ public sealed class AdvanceWorkflowStepHandler(
         // The work of the officers is raised **after** the evaluation: a step that
         // failed fatally raises no work, and a task that was raised is a task that was
         // raised for a step that carried through.
-        var raised = await RaiseWorkAsync(instance, request, cancellationToken);
+        var raised = await RaiseWorkAsync(instance, request, previousStepKey, cancellationToken);
 
         // The row of the workflow is written before the engine is driven: a request that
         // lost the race against another one is refused here, and it never drives a
@@ -254,6 +256,7 @@ public sealed class AdvanceWorkflowStepHandler(
     private async Task<IReadOnlyList<AuditRecord>> RaiseWorkAsync(
         WorkflowInstance instance,
         AdvanceWorkflowStepRequest request,
+        string previousStepKey,
         CancellationToken cancellationToken)
     {
         var definition = await repository.GetDefinitionAsync(instance.DefinitionId, cancellationToken);
@@ -277,6 +280,7 @@ public sealed class AdvanceWorkflowStepHandler(
         return await raiser.RaiseAsync(
             instance,
             request.StepKey,
+            previousStepKey,
             request.Context,
             cancellationToken);
     }

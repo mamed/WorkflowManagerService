@@ -143,6 +143,98 @@ public class TaskRaisingTests
         Assert.Equal("task.not_raised", record.Action);
     }
 
+    [Fact]
+    public async Task A_conditional_stage_of_a_task_of_the_default_level_is_not_raised()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var definition = AddDefinition(host);
+        var started = await StartAsync(host, definition);
+
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["task.title"] = "Read the item and answer it",
+                    ["task.assignee_user_id"] = "user-2",
+                },
+            },
+            CancellationToken.None);
+
+        var task = Assert.Single(host.Tasks.Tasks.Values);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["approval.task_id"] = task.Id.ToString(),
+                    ["approval.mode"] = "conditional",
+                    ["approval.approver_user_ids"] = "user-1",
+                },
+            },
+            CancellationToken.None);
+
+        // A conditional stage applies only to a task that is not of the default level.
+        Assert.Empty(host.ApprovalSteps.Steps);
+
+        var record = Assert.Single(response.AdditionalAuditRecords);
+
+        Assert.Equal("approval.not_raised", record.Action);
+    }
+
+    [Fact]
+    public async Task A_step_that_does_not_move_raises_no_work_again()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var definition = AddDefinition(host);
+        var started = await StartAsync(host, definition);
+
+        var context = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["task.title"] = "Read the item and answer it",
+            ["task.assignee_user_id"] = "user-2",
+        };
+
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = context,
+            },
+            CancellationToken.None);
+
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = context,
+            },
+            CancellationToken.None);
+
+        // The work of the step was raised when the instance moved the first time, and a
+        // step that runs again does not raise it again.
+        Assert.Single(host.Tasks.Tasks.Values);
+    }
+
     private static void Grant(TestHost host)
     {
         AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceStart);

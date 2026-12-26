@@ -12,9 +12,15 @@ public class TaskTests
     private static readonly DateTimeOffset Now = new(2026, 12, 17, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void A_task_belongs_to_an_officer_or_to_a_team_and_not_to_both()
+    public void A_task_of_a_team_keeps_its_team_when_an_officer_takes_it()
     {
-        Assert.Throws<ArgumentException>(() => Given(assigneeUserId: "user-1", assigneeGroupId: "group-1"));
+        var task = Given(assigneeUserId: null, assigneeGroupId: "group-1");
+
+        task.Claim("user-1", Now);
+
+        // The task is still the work of the team, and it is held by one officer.
+        Assert.Equal("group-1", task.AssigneeGroupId);
+        Assert.True(task.IsHeldBy("user-1"));
     }
 
     [Fact]

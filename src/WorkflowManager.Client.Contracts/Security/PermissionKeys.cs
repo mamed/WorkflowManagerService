@@ -67,6 +67,9 @@ public static class PermissionKeys
     /// <summary>The permission to take a task, to give it back and to complete it.</summary>
     public const string WorkflowTaskClaim = "Workflow.Task.Claim";
 
+    /// <summary>The permission to read the tasks of a level the caller may not see by default.</summary>
+    public const string WorkflowTaskReadRestricted = "Workflow.Task.ReadRestricted";
+
     /// <summary>The permission to administer the users and the groups of the tenant.</summary>
     public const string WorkflowAdminManage = "Workflow.Admin.Manage";
 
@@ -117,6 +120,7 @@ public static class PermissionKeys
         WorkflowDelegationRead,
         WorkflowTaskRead,
         WorkflowTaskClaim,
+        WorkflowTaskReadRestricted,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];

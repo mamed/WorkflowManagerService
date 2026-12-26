@@ -53,6 +53,17 @@ public sealed class TaskNotHeldException : Exception
 }
 
 /// <summary>
+/// The escalation of the task is refused: the manager of the task already holds it.
+/// </summary>
+public sealed class TaskEscalationRefusedException : Exception
+{
+    public TaskEscalationRefusedException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
 /// The task was escalated already.
 /// </summary>
 /// <remarks>

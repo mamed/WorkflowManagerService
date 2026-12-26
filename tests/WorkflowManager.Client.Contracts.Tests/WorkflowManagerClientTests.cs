@@ -541,6 +541,7 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowDelegationRead,
             PermissionKeys.WorkflowTaskRead,
             PermissionKeys.WorkflowTaskClaim,
+            PermissionKeys.WorkflowTaskReadRestricted,
             PermissionKeys.WorkflowAdminManage,
             PermissionKeys.WorkflowSettingsManage,
         };

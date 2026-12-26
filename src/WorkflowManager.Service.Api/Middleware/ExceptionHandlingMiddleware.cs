@@ -217,6 +217,16 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     CorrelationId = correlationId,
                 });
 
+            case TaskEscalationRefusedException refusedEscalation:
+                // The manager of the task already holds it: there is nobody to hand the
+                // task to.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskEscalationRefused",
+                    Message = refusedEscalation.Message,
+                    CorrelationId = correlationId,
+                });
+
             case TaskAlreadyEscalatedException escalated:
                 // The task was escalated already: the escalation climbs one level and not
                 // the whole chart of the organisation.
@@ -249,10 +259,13 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 });
 
             case ApprovalNotDecidedByCallerException notDecided:
-                // The stage waits for another officer.
+                // The stage waits for another officer. The caller holds the permission of
+                // the decision and may not decide **this** stage: the code of the
+                // refusal is its own, and the answer of the boundary is the refusal of
+                // the caller either way.
                 return (StatusCodes.Status403Forbidden, new ApiError
                 {
-                    Code = "PermissionDenied",
+                    Code = "ApprovalNotDecidedByCaller",
                     Message = notDecided.Message,
                     CorrelationId = correlationId,
                 });

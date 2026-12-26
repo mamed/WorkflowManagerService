@@ -1,6 +1,7 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Correspondences;
 using WorkflowManager.Core.Tasks;
 using WorkflowManager.Core.Workflows;
 
@@ -24,11 +25,19 @@ public sealed class CmsApprovalRaiser(
     public async Task<IReadOnlyList<AuditRecord>> RaiseAsync(
         WorkflowInstance instance,
         string stepKey,
+        string previousStepKey,
         IReadOnlyDictionary<string, string?> context,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(context);
+
+        if (string.Equals(previousStepKey, stepKey, StringComparison.Ordinal))
+        {
+            // The instance did not move: the work of the step was raised when it moved
+            // the first time, and a step that runs again does not raise the work again.
+            return [];
+        }
 
         var stage = TaskContext.StageOf(context);
         var taskId = TaskContext.ApprovalTaskIdOf(context);
@@ -59,6 +68,23 @@ public sealed class CmsApprovalRaiser(
                     {
                         ["step_key"] = stepKey,
                         ["reason"] = "the task of the stage is not there",
+                    }),
+            ];
+        }
+
+        if (stage.Mode == ApprovalMode.Conditional
+            && task.Classification == CorrespondenceClassification.Normal)
+        {
+            // A conditional stage applies only to a task that is not of the default
+            // level: a task of the default level skips it.
+            return
+            [
+                new AuditRecord(
+                    "approval.not_raised",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["step_key"] = stepKey,
+                        ["reason"] = "the task is of the default level",
                     }),
             ];
         }

@@ -181,6 +181,45 @@ public class TaskUseCaseTests
     }
 
     [Fact]
+    public async Task A_decision_on_a_stage_that_is_closed_is_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var task = Given(host, assigneeUserId: "user-1");
+        var stage = GivenStage(host, task, stageNo: 1, approver: "user-1");
+
+        await DecideAsync(host, stage.Id, ApprovalDecision.Approved);
+
+        // The stage is closed, and a second decision on it would rewrite the record of
+        // the first one.
+        await Assert.ThrowsAsync<ApprovalStageClosedException>(
+            () => DecideAsync(host, stage.Id, ApprovalDecision.Rejected));
+    }
+
+    [Fact]
+    public async Task The_officer_who_holds_a_task_of_a_team_may_pick_the_work_up()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var task = Given(host, assigneeUserId: null, assigneeGroupId: "group-1");
+
+        task.Claim("user-1", TestHost.Now);
+
+        // The task is in the queue of the officer because the officer holds it, and the
+        // second claim is the officer picking the work up.
+        var response = await ClaimAsync(host, task.Id);
+
+        Assert.Equal(CmsTaskStatus.InProgress, response.Task.Status);
+        Assert.Equal("group-1", task.AssigneeGroupId);
+    }
+
+    [Fact]
     public async Task The_queue_of_the_approvals_holds_the_stages_that_wait_for_the_officer()
     {
         using var host = new TestHost();

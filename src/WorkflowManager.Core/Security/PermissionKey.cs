@@ -179,6 +179,17 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowTaskClaim = Create("Workflow.Task.Claim");
 
     /// <summary>
+    /// The permission to read the tasks of a level the caller may not see by default.
+    /// </summary>
+    /// <remarks>
+    /// The rule of the total order (§4.5): a task of a level the caller may not see is
+    /// excluded from the queues, and it is only read when the caller is cleared and asks
+    /// for it on that call. The clearance is a permission of its own, because the level of
+    /// a task is the level of the task and not the level of an item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowTaskReadRestricted = Create("Workflow.Task.ReadRestricted");
+
+    /// <summary>
     /// The permission to administer the users and the groups of the tenant.
     /// </summary>
     /// <remarks>
@@ -242,6 +253,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowDelegationRead,
         WorkflowTaskRead,
         WorkflowTaskClaim,
+        WorkflowTaskReadRestricted,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];

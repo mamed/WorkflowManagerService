@@ -25,9 +25,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 /// </remarks>
 public static class TaskEndpoints
 {
-    /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapTaskEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1")
@@ -59,7 +56,7 @@ public static class TaskEndpoints
                 response.PageNumber,
                 response.PageSize,
                 response.TotalCount,
-                HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
         });
 
         group.MapGet("/tasks/{taskId:guid}", async (
@@ -94,7 +91,7 @@ public static class TaskEndpoints
                     UserId = actor.UserOf(),
                     TaskId = taskId,
                     FromTeamQueue = false,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -114,7 +111,7 @@ public static class TaskEndpoints
                     TenantId = actor.TenantOf(),
                     UserId = actor.UserOf(),
                     TaskId = taskId,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -134,7 +131,7 @@ public static class TaskEndpoints
                     TenantId = actor.TenantOf(),
                     UserId = actor.UserOf(),
                     TaskId = taskId,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -165,7 +162,7 @@ public static class TaskEndpoints
                 response.PageNumber,
                 response.PageSize,
                 response.TotalCount,
-                HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
         });
 
         group.MapPost("/team-tasks/{taskId:guid}/claim", async (
@@ -182,17 +179,13 @@ public static class TaskEndpoints
                     UserId = actor.UserOf(),
                     TaskId = taskId,
                     FromTeamQueue = true,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
             return Results.Ok(ToDto(response.Task));
         });
     }
-
-    /// <summary>Whether another page follows this one.</summary>
-    private static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
-        (long)pageNumber * pageSize < totalCount;
 
     /// <summary>The task, as the contract of the CMS carries it.</summary>
     private static TaskDto ToDto(TaskView task) =>
