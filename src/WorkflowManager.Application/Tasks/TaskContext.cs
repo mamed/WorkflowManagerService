@@ -119,7 +119,13 @@ internal static class TaskContext
             ? parsed
             : ApprovalMode.Sequential;
 
-        var required = NumberOf(context, ApprovalRequiredCountKey) ?? 1;
+        // A stage that is decided by several officers needs as many approvals as the
+        // mode asks for: a parallel stage needs **all** of them, and a quorum stage
+        // needs the count the context names. The count the context does not name is
+        // the count of the officers of the stage for a parallel stage, and one for the
+        // other modes.
+        var required = NumberOf(context, ApprovalRequiredCountKey)
+            ?? (mode == ApprovalMode.Parallel ? approvers.Length : 1);
 
         if (required < 1)
         {

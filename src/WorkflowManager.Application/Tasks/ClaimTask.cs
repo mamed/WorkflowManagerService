@@ -101,6 +101,7 @@ public sealed record ClaimTaskResponse(TaskView Task);
 /// </summary>
 public sealed class ClaimTaskHandler(
     ICmsTaskRepository repository,
+    IUserGroupRepository groups,
     TaskSlaPolicy slaPolicy,
     IClock clock)
     : IRequestHandler<ClaimTaskRequest, ClaimTaskResponse>
@@ -126,6 +127,21 @@ public sealed class ClaimTaskHandler(
         if (!request.FromTeamQueue && task.IsTeamTask)
         {
             throw new TaskNotInQueueException("The task belongs to a team.");
+        }
+
+        if (request.FromTeamQueue)
+        {
+            // The task belongs to a team, and only an officer of that team may take it
+            // out of its queue: the queue of a team is the queue of its members.
+            var memberships = await groups.GetEffectiveGroupMembershipsAsync(
+                request.TenantId,
+                request.UserId,
+                cancellationToken);
+
+            if (task.AssigneeGroupId is not { } team || !memberships.Contains(team))
+            {
+                throw new TaskNotInQueueException("The task does not belong to a team of the caller.");
+            }
         }
 
         var now = clock.UtcNow;

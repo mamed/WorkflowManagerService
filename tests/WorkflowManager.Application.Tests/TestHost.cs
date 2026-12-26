@@ -3,6 +3,7 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Tasks;
 
 namespace WorkflowManager.Application.Tests;
 
@@ -27,6 +28,10 @@ public sealed class TestHost : IDisposable
         services.AddLogging();
 
         services.AddSingleton<IClock>(new FakeClock(Now));
+
+        // The window of the warning of the service level: the host reads it in a
+        // deployment, and the tests use the window of the house.
+        services.AddSingleton(TaskSlaPolicy.Default);
         services.AddSingleton<IWorkflowRepository, FakeWorkflowRepository>();
         services.AddSingleton<ICheckpointRepository, FakeCheckpointRepository>();
         services.AddSingleton<IApprovalRepository, FakeApprovalRepository>();

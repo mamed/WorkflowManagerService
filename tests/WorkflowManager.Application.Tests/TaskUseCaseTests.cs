@@ -74,6 +74,28 @@ public class TaskUseCaseTests
     }
 
     [Fact]
+    public async Task The_claim_of_a_task_of_a_team_needs_the_membership_of_the_caller()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var task = Given(host, assigneeUserId: null, assigneeGroupId: "group-1");
+
+        // The officer belongs to no team: the queue of the team is not his queue.
+        await Assert.ThrowsAsync<TaskNotInQueueException>(
+            () => ClaimFromTeamAsync(host, task.Id));
+
+        host.Users.Groups.Add(Group.Create("group-1", "tenant-1", "The team of the officer"));
+        host.Users.Memberships.Add(GroupMember.Create("tenant-1", "group-1", "user-1", TestHost.Now));
+
+        var response = await ClaimFromTeamAsync(host, task.Id);
+
+        Assert.Equal("user-1", response.Task.AssigneeUserId);
+    }
+
+    [Fact]
     public async Task The_claim_of_a_task_of_a_team_is_refused_in_the_queue_of_the_officer()
     {
         using var host = new TestHost();
@@ -114,7 +136,7 @@ public class TaskUseCaseTests
 
         var task = Given(host, assigneeUserId: "user-2");
 
-        await Assert.ThrowsAsync<TaskRefusedException>(() => CompleteAsync(host, task.Id));
+        await Assert.ThrowsAsync<TaskNotHeldException>(() => CompleteAsync(host, task.Id));
     }
 
     [Fact]
@@ -297,6 +319,19 @@ public class TaskUseCaseTests
                 TenantId = "tenant-1",
                 UserId = "user-1",
                 TaskId = taskId,
+                IdempotencyKey = "a-key-of-the-write",
+            },
+            CancellationToken.None);
+
+    /// <summary>Takes a task out of the queue of the teams of the officer.</summary>
+    private static Task<ClaimTaskResponse> ClaimFromTeamAsync(TestHost host, Guid taskId) =>
+        host.Dispatcher.SendAsync<ClaimTaskRequest, ClaimTaskResponse>(
+            new ClaimTaskRequest
+            {
+                TenantId = "tenant-1",
+                UserId = "user-1",
+                TaskId = taskId,
+                FromTeamQueue = true,
                 IdempotencyKey = "a-key-of-the-write",
             },
             CancellationToken.None);

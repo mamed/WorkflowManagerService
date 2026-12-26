@@ -120,6 +120,27 @@ public class ApprovalStepTests
     }
 
     [Fact]
+    public void A_parallel_stage_needs_every_approval_of_its_officers()
+    {
+        var first = Given(stageNo: 1, mode: ApprovalMode.Parallel, requiredCount: 3, approver: "user-1");
+        var second = Given(stageNo: 1, mode: ApprovalMode.Parallel, requiredCount: 3, approver: "user-2");
+        var third = Given(stageNo: 1, mode: ApprovalMode.Parallel, requiredCount: 3, approver: "user-3");
+
+        first.Decide("user-1", ApprovalDecision.Approved, null, Now);
+        second.Decide("user-2", ApprovalDecision.Approved, null, Now);
+
+        var rows = ApprovalStages.RowsOfStage([first, second, third], 1);
+
+        // One approval of three is not a parallel stage that passed: the stage waits
+        // for the third officer.
+        Assert.False(ApprovalStages.IsSatisfied(rows));
+
+        third.Decide("user-3", ApprovalDecision.Approved, null, Now);
+
+        Assert.True(ApprovalStages.IsSatisfied(ApprovalStages.RowsOfStage([first, second, third], 1)));
+    }
+
+    [Fact]
     public void A_return_closes_the_stage_and_does_not_refuse_it()
     {
         var step = Given(stageNo: 1, mode: ApprovalMode.Conditional, approver: "user-1");

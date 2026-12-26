@@ -32,4 +32,14 @@ public sealed record TaskLevelFilter(bool IncludeRestricted)
     /// <summary>Whether a task of this level is part of the queue.</summary>
     public bool Allows(CorrespondenceClassification classification) =>
         AllowedLevels.Contains(classification);
+
+    /// <summary>
+    /// The levels of the tasks the caller may see, as the store writes them.
+    /// </summary>
+    /// <remarks>
+    /// The store reads the rule from here and does not write it again: a store that
+    /// spelled the rule out would be a third copy of it, and a copy of a rule drifts.
+    /// </remarks>
+    public IReadOnlyList<string> AllowedLevelNames =>
+        [.. AllowedLevels.Select(level => level.ToWire())];
 }

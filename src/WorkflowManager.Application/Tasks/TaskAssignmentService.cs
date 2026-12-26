@@ -61,9 +61,11 @@ public sealed class ApprovalStageService(IApprovalStepRepository approvals)
     /// <summary>
     /// Raises one stage of the approval of a task.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// The stage waits for no officer.
-    /// </exception>
+    /// <remarks>
+    /// The stage waits for at least one officer: the caller of the service reads the
+    /// officers out of the context of the step, and the domain refuses a stage that
+    /// waits for nobody.
+    /// </remarks>
     public async Task<IReadOnlyList<ApprovalStep>> RaiseAsync(
         CmsTask task,
         ApprovalStageAssignment stage,
@@ -73,13 +75,6 @@ public sealed class ApprovalStageService(IApprovalStepRepository approvals)
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(stage);
-
-        if (stage.ApproverUserIds.Count == 0)
-        {
-            throw new ArgumentException(
-                "A stage of an approval waits for at least one officer.",
-                nameof(stage));
-        }
 
         var raised = new List<ApprovalStep>(stage.ApproverUserIds.Count);
 

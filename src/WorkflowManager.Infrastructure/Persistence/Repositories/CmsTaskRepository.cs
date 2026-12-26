@@ -187,10 +187,12 @@ public sealed class CmsTaskRepository(WorkflowManagerDbContext context) : ICmsTa
     /// </remarks>
     private static IQueryable<CmsTaskEntity> Visible(
         IQueryable<CmsTaskEntity> filtered,
-        bool includeRestricted) =>
-        includeRestricted
-            ? filtered
-            : filtered.Where(task => task.Classification == CorrespondenceClassifications.Normal);
+        bool includeRestricted)
+    {
+        var levels = new TaskLevelFilter(includeRestricted).AllowedLevelNames;
+
+        return filtered.Where(task => levels.Contains(task.Classification));
+    }
 
     /// <summary>
     /// The order of a queue: the task that is due first comes first, and the task

@@ -1128,7 +1128,9 @@ In the `cms` profile:
   tasks nobody holds and the ones the officer holds, and the queue of the team
   (`/api/v1/team-tasks`) holds the tasks of the teams the officer belongs to. A task of
   a team is taken out of the queue of the team, and a task that belongs to nobody is
-  taken out of the queue of the officer.
+  taken out of the queue of the officer. Only an officer **of the team** may take a task
+  out of the queue of that team: the claim checks the membership of the caller, and a
+  task that is not in the queue the caller asked for is a `404`.
 - **The state of the service level is computed and not stored**: a deadline passes
   without a write, so a stored state would lie between two writes. The window of the
   warning is a value of the deployment (`TaskSlaPolicy`), and the baseline names the
@@ -1136,7 +1138,8 @@ In the `cms` profile:
 - **The escalation hands the task to the manager of the officer who holds it**: the job
   `task.escalation` reads the tasks whose deadline has passed, asks the directory for
   the manager of the officer and hands the task over. The trail carries
-  `approval.escalated`. A task whose officer has no manager in the directory stays with
+  `approval.escalated` — the action is the one of the baseline (Annex A), and not a
+  name of the house. A task whose officer has no manager in the directory stays with
   the officer: the platform never chooses a manager of its own. The escalation climbs
   **one level**: the row carries the moment of the escalation, and a task that was
   escalated is not escalated again.
@@ -1144,10 +1147,12 @@ In the `cms` profile:
   first stage that is not closed yet, and a decision on a stage that is not open is
   refused with the code `ApprovalQuorumNotMet` (a `409`). The four modes are the ones
   of the baseline: `sequential` (one officer, one stage), `parallel` (several officers
-  at the same stage, and all of them have to approve), `quorum` (several officers, and
-  the required count of them has to approve — one refusal does not refuse the stage) and
-  `conditional` (one officer, and the stage applies only to a task that is not of the
-  default level).
+  at the same stage, and **all** of them have to approve), `quorum` (several officers,
+  and the required count of them has to approve — one refusal does not refuse the
+  stage) and `conditional` (one officer, and the stage applies only to a task that is
+  not of the default level). The mode says what the stage takes: a parallel stage is
+  satisfied by **every** approval of its officers, and a quorum stage by the count it
+  asks for.
 - **A stage that is decided by several officers has one row per officer**, and the rows
   of one stage share their number of stage. The baseline names the unique index
   `(task_id, stage_no)`, and the rows of the officers of a stage need the officer in it

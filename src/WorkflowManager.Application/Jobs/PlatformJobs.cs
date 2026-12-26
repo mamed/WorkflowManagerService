@@ -30,7 +30,6 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
     /// <summary>How many workflows one round of the check looks at.</summary>
     public const int DefaultSlaCheckBatchSize = 100;
 
-    /// <summary>How often the gates that waited for their deadline are ended, in cron.</summary>
     /// <summary>How often the tasks that are late are escalated, in cron.</summary>
     public const string DefaultTaskEscalationCron = "*/10 * * * * *";
 

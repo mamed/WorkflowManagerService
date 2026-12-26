@@ -139,8 +139,10 @@ public sealed class ApprovalStepRepository(WorkflowManagerDbContext context) : I
     /// </summary>
     private static IQueryable<ApprovalStepEntity> Visible(
         IQueryable<ApprovalStepEntity> filtered,
-        bool includeRestricted) =>
-        includeRestricted
-            ? filtered
-            : filtered.Where(step => step.Classification == CorrespondenceClassifications.Normal);
+        bool includeRestricted)
+    {
+        var levels = new TaskLevelFilter(includeRestricted).AllowedLevelNames;
+
+        return filtered.Where(step => levels.Contains(step.Classification));
+    }
 }

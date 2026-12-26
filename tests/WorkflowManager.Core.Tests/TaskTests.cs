@@ -79,7 +79,7 @@ public class TaskTests
         task.Claim("user-1", Now);
         task.Complete("user-1", Now);
 
-        Assert.Throws<TaskRefusedException>(() => task.Claim("user-2", Now.AddMinutes(1)));
+        Assert.Throws<TaskClosedException>(() => task.Claim("user-2", Now.AddMinutes(1)));
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class TaskTests
 
         task.Claim("user-1", Now);
 
-        Assert.Throws<TaskRefusedException>(() => task.Release("user-2", Now));
+        Assert.Throws<TaskNotHeldException>(() => task.Release("user-2", Now));
 
         task.Release("user-1", Now);
 
@@ -104,7 +104,7 @@ public class TaskTests
 
         task.Claim("user-1", Now);
 
-        Assert.Throws<TaskRefusedException>(() => task.Complete("user-2", Now));
+        Assert.Throws<TaskNotHeldException>(() => task.Complete("user-2", Now));
 
         task.Complete("user-1", Now);
 

@@ -22,15 +22,45 @@ public sealed class TaskAlreadyClaimedException : Exception
 }
 
 /// <summary>
-/// The task is there, and the state of it forbids what the caller asks.
+/// The task is over, and nothing more will happen to it.
 /// </summary>
 /// <remarks>
-/// A task that is over cannot be claimed, released or completed, and a task that is not
-/// the caller's cannot be released or completed by the caller.
+/// The refusal is a conflict and not a failure: the task is there, and the state of it
+/// forbids what the caller asks. The platform answers with a code of its own, so the
+/// backend-for-frontend can tell this refusal from the other ones.
 /// </remarks>
-public sealed class TaskRefusedException : Exception
+public sealed class TaskClosedException : Exception
 {
-    public TaskRefusedException(string message)
+    public TaskClosedException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
+/// The task is held by another officer, or by nobody at all.
+/// </summary>
+/// <remarks>
+/// Only the officer who holds the task may give it back or complete it, and a task that
+/// nobody holds is not the caller's to finish.
+/// </remarks>
+public sealed class TaskNotHeldException : Exception
+{
+    public TaskNotHeldException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
+/// The task was escalated already.
+/// </summary>
+/// <remarks>
+/// The escalation climbs one level and not the whole chart of the organisation.
+/// </remarks>
+public sealed class TaskAlreadyEscalatedException : Exception
+{
+    public TaskAlreadyEscalatedException(string message)
         : base(message)
     {
     }

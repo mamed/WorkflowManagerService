@@ -302,9 +302,8 @@ public static class ApplicationServiceCollectionExtensions
 
         // The tasks of the officers of the CMS and the stages of their approvals.
         // The window of the warning of the service level is a value of the deployment,
-        // and the host reads it: the Application layer knows nothing of the
-        // configuration of a deployment.
-        services.TryAddSingleton(TaskSlaPolicy.Default);
+        // and the **host** reads it: the Application layer knows nothing of the
+        // configuration of a deployment, and the policy is registered in one place only.
         services.AddScoped<TaskAssignmentService>();
         services.AddScoped<ApprovalStageService>();
 

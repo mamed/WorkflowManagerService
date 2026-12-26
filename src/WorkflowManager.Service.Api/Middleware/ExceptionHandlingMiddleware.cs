@@ -195,14 +195,35 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     CorrelationId = correlationId,
                 });
 
-            case TaskRefusedException refused:
-                // The state of the task forbids what the caller asks: the payload was
-                // fine, and the task is what says no. The refusal is a conflict, and the
-                // contract of the CMS declares a conflict for these routes.
+            case TaskClosedException closed:
+                // The task is over, and nothing more will happen to it: the payload was
+                // fine, and the state of the task is what says no. The refusal is a
+                // conflict, and the contract of the CMS declares a conflict for these
+                // routes.
                 return (StatusCodes.Status409Conflict, new ApiError
                 {
-                    Code = "Conflict",
-                    Message = refused.Message,
+                    Code = "TaskClosed",
+                    Message = closed.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskNotHeldException notHeld:
+                // The task is held by another officer, or by nobody: the payload was
+                // fine, and the state of the task is what says no.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskNotHeld",
+                    Message = notHeld.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskAlreadyEscalatedException escalated:
+                // The task was escalated already: the escalation climbs one level and not
+                // the whole chart of the organisation.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskAlreadyEscalated",
+                    Message = escalated.Message,
                     CorrelationId = correlationId,
                 });
 

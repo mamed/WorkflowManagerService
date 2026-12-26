@@ -107,12 +107,8 @@ public sealed class CompleteTaskHandler(
         // nobody approved.
         var stages = await approvals.ListForTaskAsync(task.Id, task.TenantId, cancellationToken);
 
-        var open = ApprovalStages.CurrentStageOf(stages);
-
-        if (open is not null)
+        if (ApprovalStages.CurrentStageOf(stages) is not null)
         {
-            var rows = ApprovalStages.RowsOfStage(stages, open.StageNo);
-
             throw new TaskAwaitingApprovalException(
                 "The task waits for the approval of its stage.");
         }

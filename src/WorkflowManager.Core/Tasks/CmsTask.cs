@@ -231,9 +231,11 @@ public sealed class CmsTask
     /// <exception cref="TaskAlreadyClaimedException">
     /// Another officer holds the task.
     /// </exception>
-    /// <exception cref="TaskRefusedException">
-    /// The task is over, or it belongs to a team and the caller is not taking it out of
-    /// the queue of the team.
+    /// <exception cref="TaskClosedException">
+    /// The task is over.
+    /// </exception>
+    /// <exception cref="TaskAlreadyClaimedException">
+    /// Another officer holds the task.
     /// </exception>
     public void Claim(string actorUserId, DateTimeOffset now)
     {
@@ -241,7 +243,7 @@ public sealed class CmsTask
 
         if (Status is CmsTaskStatus.Completed or CmsTaskStatus.Cancelled)
         {
-            throw new TaskRefusedException("A task that is over cannot be claimed.");
+            throw new TaskClosedException("A task that is over cannot be claimed.");
         }
 
         if (AssigneeUserId is not null && !string.Equals(AssigneeUserId, actorUserId, StringComparison.Ordinal))
@@ -276,8 +278,11 @@ public sealed class CmsTask
     /// is already in the queue, and a task that another officer holds is not the caller's
     /// to release.
     /// </remarks>
-    /// <exception cref="TaskRefusedException">
-    /// The task is not held by the caller, or it is over.
+    /// <exception cref="TaskClosedException">
+    /// The task is over.
+    /// </exception>
+    /// <exception cref="TaskNotHeldException">
+    /// The task is not held by the caller.
     /// </exception>
     public void Release(string actorUserId, DateTimeOffset now)
     {
@@ -285,17 +290,17 @@ public sealed class CmsTask
 
         if (Status is CmsTaskStatus.Completed or CmsTaskStatus.Cancelled)
         {
-            throw new TaskRefusedException("A task that is over cannot be released.");
+            throw new TaskClosedException("A task that is over cannot be released.");
         }
 
         if (AssigneeUserId is null)
         {
-            throw new TaskRefusedException("The task is not held by anybody.");
+            throw new TaskNotHeldException("The task is not held by anybody.");
         }
 
         if (!string.Equals(AssigneeUserId, actorUserId, StringComparison.Ordinal))
         {
-            throw new TaskRefusedException("The task is held by another officer.");
+            throw new TaskNotHeldException("The task is held by another officer.");
         }
 
         AssigneeUserId = null;
@@ -310,8 +315,11 @@ public sealed class CmsTask
     /// Only the officer who holds the task may complete it, and a task that is over is
     /// not completed twice.
     /// </remarks>
-    /// <exception cref="TaskRefusedException">
-    /// The task is not held by the caller, or it is over.
+    /// <exception cref="TaskClosedException">
+    /// The task is over.
+    /// </exception>
+    /// <exception cref="TaskNotHeldException">
+    /// The task is not held by the caller.
     /// </exception>
     public void Complete(string actorUserId, DateTimeOffset now)
     {
@@ -319,17 +327,17 @@ public sealed class CmsTask
 
         if (Status is CmsTaskStatus.Completed or CmsTaskStatus.Cancelled)
         {
-            throw new TaskRefusedException("A task that is over cannot be completed.");
+            throw new TaskClosedException("A task that is over cannot be completed.");
         }
 
         if (AssigneeUserId is null)
         {
-            throw new TaskRefusedException("The task is not held by anybody.");
+            throw new TaskNotHeldException("The task is not held by anybody.");
         }
 
         if (!string.Equals(AssigneeUserId, actorUserId, StringComparison.Ordinal))
         {
-            throw new TaskRefusedException("The task is held by another officer.");
+            throw new TaskNotHeldException("The task is held by another officer.");
         }
 
         Status = CmsTaskStatus.Completed;
@@ -346,8 +354,14 @@ public sealed class CmsTask
     /// escalated **once**: the marker of the escalation stops it from climbing the chart
     /// of the organisation.
     /// </remarks>
-    /// <exception cref="TaskRefusedException">
-    /// The task is over, or the manager is the officer who already holds it.
+    /// <exception cref="TaskClosedException">
+    /// The task is over.
+    /// </exception>
+    /// <exception cref="TaskNotHeldException">
+    /// The manager of the task already holds it.
+    /// </exception>
+    /// <exception cref="TaskAlreadyEscalatedException">
+    /// The task was escalated already.
     /// </exception>
     public void Escalate(string managerUserId, DateTimeOffset now)
     {
@@ -355,19 +369,19 @@ public sealed class CmsTask
 
         if (Status is CmsTaskStatus.Completed or CmsTaskStatus.Cancelled)
         {
-            throw new TaskRefusedException("A task that is over cannot be escalated.");
+            throw new TaskClosedException("A task that is over cannot be escalated.");
         }
 
         if (string.Equals(AssigneeUserId, managerUserId, StringComparison.Ordinal))
         {
-            throw new TaskRefusedException("The manager of the task already holds it.");
+            throw new TaskNotHeldException("The manager of the task already holds it.");
         }
 
         if (EscalatedAtUtc is not null)
         {
             // The task was escalated already: the escalation climbs one level and not
             // the whole chart of the organisation.
-            throw new TaskRefusedException("The task was escalated already.");
+            throw new TaskAlreadyEscalatedException("The task was escalated already.");
         }
 
         AssigneeUserId = managerUserId.Trim();

@@ -58,9 +58,11 @@ public static class ApprovalStages
     /// Whether the stage collected the approvals it needs.
     /// </summary>
     /// <remarks>
-    /// A quorum stage is satisfied by the count of approvals it asks for, and one
-    /// refusal does not refuse it: the quorum may still be collected. The other modes
-    /// are satisfied by their approvals alone, and a refusal refuses the stage.
+    /// The mode of the stage says what it takes: a **parallel** stage is satisfied when
+    /// **all** of its officers approved, a **quorum** stage when the count of approvals
+    /// it asks for was collected — and one refusal does not refuse it, because the
+    /// quorum may still be collected. The other modes are satisfied by their approval
+    /// alone, and a refusal refuses the stage.
     /// </remarks>
     public static bool IsSatisfied(IReadOnlyList<ApprovalStep> rows)
     {
@@ -71,8 +73,17 @@ public static class ApprovalStages
             return false;
         }
 
-        var required = rows.Max(row => row.RequiredCount);
+        var mode = rows[0].Mode;
         var approved = rows.Count(row => row.Decision == ApprovalDecision.Approved);
+
+        if (mode == ApprovalMode.Parallel)
+        {
+            // Every officer of the stage has to approve: one approval of three is not a
+            // parallel stage that passed.
+            return approved == rows.Count;
+        }
+
+        var required = rows.Max(row => row.RequiredCount);
 
         return approved >= required;
     }
