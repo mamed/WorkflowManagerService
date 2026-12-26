@@ -46,15 +46,17 @@ public sealed record AdminAclEntryCreateRequest(
 /// <c>ETag</c> header of the answer, and the body carries it as well, so a client that
 /// only reads the body can still send it back in <c>If-Match</c>.
 /// </para>
+/// <para>
+/// A group has no enabled state, so the record of a group carries no <c>enabled</c>: a
+/// field that does not apply to the record is not in the answer.
+/// </para>
 /// </remarks>
 public sealed record AdminSubjectDto(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("display_name")] string DisplayName,
-    [property: JsonPropertyName("roles"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? Roles,
-    [property: JsonPropertyName("members"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? Members,
+    [property: JsonPropertyName("roles")] IReadOnlyList<string> Roles,
+    [property: JsonPropertyName("members")] IReadOnlyList<string> Members,
     [property: JsonPropertyName("enabled"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     bool? Enabled,
     [property: JsonPropertyName("etag")] string Etag);

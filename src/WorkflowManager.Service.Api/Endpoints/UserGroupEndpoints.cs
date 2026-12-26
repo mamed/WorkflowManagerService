@@ -335,7 +335,7 @@ public static class UserGroupEndpoints
             "user",
             user.DisplayName,
             user.Roles,
-            Members: null,
+            Members: [],
             user.Enabled,
             user.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
 
@@ -343,7 +343,7 @@ public static class UserGroupEndpoints
             group.Id,
             "group",
             group.DisplayName,
-            Roles: null,
+            Roles: [],
             group.Members,
             Enabled: null,
             group.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
