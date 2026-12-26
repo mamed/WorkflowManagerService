@@ -110,9 +110,11 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     [PostgresFact]
     public async Task The_groups_of_the_tenant_are_answered_with_the_page_that_was_asked_for()
     {
-        using var client = _factory.CreateAuthenticatedClient();
+        // The route that reads the groups is one of the administration: the role opens
+        // the door and the permission of the deny-overrides says which door.
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
 
-        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Read");
+        await ApiTestData.GrantPermissionAsync("Workflow.Admin.Manage");
 
         var response = await client.GetAsync("/api/v1/users-groups/groups?pageSize=7");
 

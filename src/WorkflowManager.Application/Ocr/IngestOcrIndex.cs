@@ -69,7 +69,7 @@ public sealed record IngestOcrIndexRequest
     /// the pages is the caller's data and never reaches the trail (Annex E).
     /// </remarks>
     public IReadOnlyDictionary<string, string> AuditDetails() =>
-        new Dictionary<string, string>( StringComparer.Ordinal)
+        new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["indexed_count"] = Entries.Count.ToString(),
         };

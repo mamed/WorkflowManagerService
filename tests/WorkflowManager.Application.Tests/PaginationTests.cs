@@ -123,12 +123,15 @@ public class PaginationTests
     {
         using var host = new TestHost();
         _ = host.Actor;
+
+        // The route that reads the groups is one of the administration: the permission of
+        // the deny-overrides says which door.
         AclTestData.Grant(
             host.Acls,
             "tenant-1",
             "user-1",
             SubjectType.User,
-            PermissionKey.WorkflowInstanceRead);
+            PermissionKey.WorkflowAdminManage);
 
         host.Users.Groups.Add(Group.Create("devs", "tenant-1", "Devs"));
         host.Users.Groups.Add(Group.Create("seniors", "tenant-1", "Seniors"));

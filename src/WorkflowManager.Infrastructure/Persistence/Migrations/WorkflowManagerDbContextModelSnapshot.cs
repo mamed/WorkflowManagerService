@@ -759,6 +759,11 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -767,6 +772,11 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<string>("ParentGroupId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.HasKey("TenantId", "GroupId");
 
@@ -1071,6 +1081,44 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.ToTable("ref_number_sequences", "workflow_mgr");
                 });
 
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.SystemSettingsEntity", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("DefaultTimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("RetentionAuditYears")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RetentionExportsDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("RetentionQuarantineDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("system_settings", "workflow_mgr");
+                });
+
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.TransferEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1144,6 +1192,11 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.HasKey("TenantId", "UserId");
 

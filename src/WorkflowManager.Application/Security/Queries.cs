@@ -20,7 +20,11 @@ public sealed record GetUserRequest
 
     public string ResourceId => UserId;
 
-    public string RequiredPermission => PermissionKey.WorkflowInstanceRead.Value;
+    /// <summary>
+    /// The route that reads a user is one of the administration: the role of the caller
+    /// opens the door and the permission of the deny-overrides says which door.
+    /// </summary>
+    public string RequiredPermission => PermissionKey.WorkflowAdminManage.Value;
 
     public ResourceScope Scope => ResourceScope.Tenant;
 
@@ -89,7 +93,11 @@ public sealed record ListGroupsRequest
 
     public string ResourceId => "groups";
 
-    public string RequiredPermission => PermissionKey.WorkflowInstanceRead.Value;
+    /// <summary>
+    /// The route that reads the groups is one of the administration: the role of the
+    /// caller opens the door and the permission of the deny-overrides says which door.
+    /// </summary>
+    public string RequiredPermission => PermissionKey.WorkflowAdminManage.Value;
 
     public ResourceScope Scope => ResourceScope.Tenant;
 
@@ -110,7 +118,7 @@ public sealed record ListGroupsResponse(
     int PageSize,
     int TotalCount);
 
-public sealed class ListGroupsHandler(IUserGroupRepository userGroupRepository)
+public sealed class ListGroupsHandler(IUserGroupRepository identity)
     : IRequestHandler<ListGroupsRequest, ListGroupsResponse>
 {
     public async Task<ListGroupsResponse> HandleAsync(
@@ -119,12 +127,15 @@ public sealed class ListGroupsHandler(IUserGroupRepository userGroupRepository)
     {
         var page = new PageRequest(request.PageNumber, request.PageSize);
 
-        var groups = await userGroupRepository.ListGroupsPageAsync(
+        // The groups are read through the identity and not through the store of the
+        // administration: the list of the groups is a read of the identity, and the
+        // administration of the records reads the same rows through the same port.
+        var groups = await identity.ListGroupsPageAsync(
             request.TenantId,
             page,
             cancellationToken);
 
-        var total = await userGroupRepository.CountGroupsAsync(request.TenantId, cancellationToken);
+        var total = await identity.CountGroupsAsync(request.TenantId, cancellationToken);
 
         var items = groups
             .Select(group => new GroupView(group.GroupId, group.Name, group.ParentGroupId))

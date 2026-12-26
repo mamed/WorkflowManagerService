@@ -8,12 +8,6 @@ namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 
 public sealed class AclRepository(WorkflowManagerDbContext context) : IAclRepository
 {
-    /// <summary>
-    /// The resource type of a list that covers a whole tenant. Such a list belongs to the
-    /// tenant itself, so it is matched on the tenant id and not on a resource id.
-    /// </summary>
-    public const string TenantResourceType = "Tenant";
-
     private const string ApprovalTaskResourceType = "ApprovalTask";
 
     private const string WorkflowInstanceResourceType = "WorkflowInstance";
@@ -133,7 +127,7 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
         }
 
         // The tenant applies to every resource of that tenant.
-        chain.Add(new ResourceKey(TenantResourceType, tenantId));
+        chain.Add(new ResourceKey(AclResourceTypes.Tenant, tenantId));
 
         return chain;
     }
@@ -266,44 +260,8 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
     private static string Key(string resourceType, string resourceId) =>
         $"{resourceType}:{resourceId}";
 
-    public async Task SaveAsync(AccessControlList acl, CancellationToken cancellationToken)
-    {
-        // The tracked row comes first: a list that was added in this unit of work is not
-        // in the database yet, so the query alone would add it a second time.
-        var entity = context.Acls.Local.FirstOrDefault(stored => stored.Id == acl.Id)
-            ?? await context.Acls
-                .Include(stored => stored.Entries)
-                .FirstOrDefaultAsync(stored => stored.Id == acl.Id, cancellationToken);
-
-        if (entity is null)
-        {
-            context.Acls.Add(acl.ToEntity());
-        }
-        else
-        {
-            entity.ResourceType = acl.ResourceType;
-            entity.ResourceId = acl.ResourceId;
-            entity.TenantId = acl.TenantId;
-            entity.Scope = acl.Scope.ToString();
-            entity.Inheritance = acl.Inheritance.ToString();
-            entity.ParentAclId = acl.ParentAclId;
-
-            context.Aces.RemoveRange(entity.Entries);
-
-            foreach (var entry in acl.Entries)
-            {
-                var ace = entry.ToEntity();
-
-                // The row carries the list it belongs to: the entries are added on their
-                // own, without the navigation of the list, so the link has to be set here.
-                ace.AclId = entity.Id;
-
-                context.Aces.Add(ace);
-            }
-        }
-
-        return;
-    }
+    public Task SaveAsync(AccessControlList acl, CancellationToken cancellationToken) =>
+        AclStore.SaveAsync(context, acl, cancellationToken);
 
     /// <summary>
     /// Orders the scopes from the narrowest to the widest. The domain scope belongs to the

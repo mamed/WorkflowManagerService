@@ -252,6 +252,13 @@ public static class ApiServiceCollectionExtensions
             options.AddPolicy(PlatformOperatorPolicy.Name, policy => policy
                 .RequireAuthenticatedUser()
                 .RequireAssertion(context => PlatformOperatorPolicy.IsSatisfiedBy(context.User)));
+
+            // The administration of a tenant: the users, the groups, the permissions and
+            // the settings. The service principal of the backend-for-frontend carries
+            // none of these roles (D13).
+            options.AddPolicy(AdminPortalPolicy.Name, policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context => AdminPortalPolicy.IsSatisfiedBy(context.User)));
         });
 
         var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];

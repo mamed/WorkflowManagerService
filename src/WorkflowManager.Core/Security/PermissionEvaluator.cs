@@ -214,9 +214,43 @@ public static class PermissionEvaluator
         {
             SubjectType.User => string.Equals(entry.SubjectId, request.UserId, StringComparison.Ordinal),
             SubjectType.Group => groupMemberships.Contains(entry.SubjectId),
-            SubjectType.SystemRole => systemRoles.Contains(entry.SubjectId),
+            SubjectType.SystemRole => RoleMatches(entry, systemRoles),
             _ => false,
         };
+
+    /// <summary>
+    /// Whether the subject of the entry is a role the caller holds.
+    /// </summary>
+    /// <remarks>
+    /// A role the platform knows **derives** its permissions, and the entry only fires
+    /// when it hands out one of them: the administrator of a tenant holds every
+    /// permission of the tenant and not the privileges of the deployment, so an entry
+    /// that hands the dashboard of the scheduler to the administrator does not fire. A
+    /// role the tenant wrote for itself derives nothing the platform knows, so the entry
+    /// fires as it was written.
+    /// </remarks>
+    private static bool RoleMatches(AccessControlEntry entry, IReadOnlySet<string> systemRoles)
+    {
+        // The entry names a role and the caller holds a role: the names are resolved to
+        // the role they name, so a caller that holds the alias of a role holds the role,
+        // and the entry that names the role fires for it.
+        var subject = RoleName.CanonicalName(entry.SubjectId);
+
+        var held = systemRoles.Any(role =>
+            string.Equals(RoleName.CanonicalName(role), subject, StringComparison.Ordinal));
+
+        if (!held)
+        {
+            return false;
+        }
+
+        if (!RoleName.IsKnown(entry.SubjectId))
+        {
+            return true;
+        }
+
+        return RoleName.PermissionsOf(entry.SubjectId).Contains(entry.PermissionKey.Value);
+    }
 
     private static (AccessControlList Acl, AccessControlEntry Entry) SelectDecidingEntry(
         List<(AccessControlList Acl, AccessControlEntry Entry)> candidates)

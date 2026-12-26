@@ -1,0 +1,294 @@
+{
+  "pass": false,
+  "findings": [
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Notes/NoteView.cs",
+      "line": 1,
+      "message": "IMPORTS: Fix imports ordering.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Ocr/IngestOcrIndex.cs",
+      "line": 72,
+      "message": "WHITESPACE: Fix whitespace formatting. Delete 1 characters.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Ocr/PutOcrJobPages.cs",
+      "line": 237,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\n'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 52,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 53,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 54,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 55,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 56,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 58,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 59,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 60,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 61,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 62,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 63,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 64,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 65,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 66,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 68,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 69,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 72,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 73,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 74,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 75,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 76,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 78,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 79,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 80,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 81,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 82,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 83,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 84,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 85,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 87,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Application/Transfers/TransferTargetResolver.cs",
+      "line": 88,
+      "message": "WHITESPACE: Fix whitespace formatting. Insert '\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/src/WorkflowManager.Client.Contracts/WorkflowManagerClient.cs",
+      "line": 1,
+      "message": "IMPORTS: Fix imports ordering.",
+      "severity": "error",
+      "pre_existing": false
+    },
+    {
+      "tool": "dotnet format",
+      "file": "/home/fekry/Projects/WorkflowManagerService/tests/WorkflowManager.Infrastructure.Tests/LogRedactionTests.cs",
+      "line": 164,
+      "message": "WHITESPACE: Fix whitespace formatting. Replace 4 characters with '\\n\\s\\s\\s\\s'.",
+      "severity": "error",
+      "pre_existing": false
+    }
+  ],
+  "summary": "36 findings"
+}

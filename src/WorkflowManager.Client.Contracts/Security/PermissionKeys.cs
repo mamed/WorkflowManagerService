@@ -60,6 +60,12 @@ public static class PermissionKeys
     /// <summary>The permission to read the delegations of the caller.</summary>
     public const string WorkflowDelegationRead = "Workflow.Delegation.Read";
 
+    /// <summary>The permission to administer the users and the groups of the tenant.</summary>
+    public const string WorkflowAdminManage = "Workflow.Admin.Manage";
+
+    /// <summary>The permission to read and write the settings of the tenant.</summary>
+    public const string WorkflowSettingsManage = "Workflow.Settings.Manage";
+
     /// <summary>
     /// Every permission the platform knows, in the order a surface offers them.
     /// </summary>
@@ -101,6 +107,8 @@ public static class PermissionKeys
         WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,
+        WorkflowAdminManage,
+        WorkflowSettingsManage,
     ];
 }
 
@@ -111,7 +119,13 @@ public static class PermissionKeys
 /// </summary>
 public static class Roles
 {
-    /// <summary>The role of the administrator of a tenant.</summary>
+    /// <summary>
+    /// The role of the administrator of a tenant.
+    /// </summary>
+    /// <remarks>
+    /// The name is defined here and once more in the domain, because the contract may not
+    /// reference the domain. A test pins the two to each other.
+    /// </remarks>
     public const string Administrator = "Workflow.Admin";
 
     /// <summary>
@@ -119,4 +133,38 @@ public static class Roles
     /// not of a tenant: the dashboard of the scheduler shows the jobs of every tenant.
     /// </summary>
     public const string PlatformOperator = "Workflow.Platform.Operator";
+
+    /// <summary>
+    /// The name of the administrator that the frozen baseline names (D13). It is an
+    /// alias of <see cref="Administrator"/>: the identity provider may write either of
+    /// them.
+    /// </summary>
+    public const string BaselineAdministrator = "Administrator";
+
+    /// <summary>
+    /// The name of the operator of the platform that the frozen baseline names (D13). It
+    /// is an alias of <see cref="PlatformOperator"/>.
+    /// </summary>
+    public const string BaselinePlatformOperator = "PlatformOperator";
+}
+
+/// <summary>
+/// The scopes that open the doors of the administration.
+/// </summary>
+/// <remarks>
+/// A scope opens a door and it is not a role: it is not grantable, and a user may not
+/// hold one as a role. The scopes live in a class of their own, so a reader of the
+/// vocabulary of the roles cannot mistake one for a role.
+/// </remarks>
+public static class AdminScopes
+{
+    /// <summary>
+    /// The scope that opens the administration of a tenant (D13).
+    /// </summary>
+    public const string Administration = "workflow.admin";
+
+    /// <summary>
+    /// The scope that opens the privilege of the deployment (D13).
+    /// </summary>
+    public const string Deployment = "workflow.platform.admin";
 }

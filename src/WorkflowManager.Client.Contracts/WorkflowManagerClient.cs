@@ -2,11 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using WorkflowManager.Client.Contracts.AI;
-using WorkflowManager.Client.Contracts.Attachments;
 using WorkflowManager.Client.Contracts.Approvals;
+using WorkflowManager.Client.Contracts.Attachments;
 using WorkflowManager.Client.Contracts.Auditing;
-using WorkflowManager.Client.Contracts.Correspondences;
 using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Client.Contracts.Correspondences;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Notes;
 using WorkflowManager.Client.Contracts.ReferenceNumbers;
@@ -215,12 +215,17 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
     /// The list of a scope is one list: publishing it again replaces its entries, so the
     /// list holds exactly what was sent and an entry that is not sent any more is gone.
     /// </remarks>
+    /// <remarks>
+    /// The list is published at the path of the resource it belongs to, which is the
+    /// twin of the read of the same list: the root of the group of the access control
+    /// belongs to the list of the tenant.
+    /// </remarks>
     public async Task<SaveAccessControlListResponse> SaveAccessControlListAsync(
         SaveAccessControlListRequest request,
         CancellationToken cancellationToken = default) =>
         await SendAsync<SaveAccessControlListResponse>(
             HttpMethod.Put,
-            $"{ApiRoot}/acl",
+            $"{ApiRoot}/acl/{Uri.EscapeDataString(request.ResourceType)}/{Uri.EscapeDataString(request.ResourceId)}",
             request,
             cancellationToken);
 

@@ -77,6 +77,82 @@ public class ArchitectureTests
     }
 
     [Fact]
+    public void The_administration_does_not_mint_the_identity_of_a_record()
+    {
+        // The identity of a record is a decision of the domain: the layer that writes
+        // the record says what the record holds, and the domain says what it is called.
+        // The rule is about the administration only: the rest of the application mints
+        // the identity of a work item and of a trace, and that is its own business.
+        var application = LoadAssembly(ApplicationAssembly);
+
+        var minting = Types.InAssembly(application)
+            .That().ResideInNamespace("WorkflowManager.Application.Security")
+            .GetTypes()
+            .Where(type => type
+                .GetMethods(
+                    BindingFlags.Public
+                    | BindingFlags.NonPublic
+                    | BindingFlags.Instance
+                    | BindingFlags.Static
+                    | BindingFlags.DeclaredOnly)
+                .Any(method => CallsGuidNewGuid(method, application)))
+            .Select(type => type.FullName ?? type.Name)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(
+            minting.Length == 0,
+            $"The administration of {ApplicationAssembly} must not mint the identity of a record. " +
+            $"The types that break it: {string.Join(", ", minting)}");
+    }
+
+    /// <summary>
+    /// Reads the body of a method and tells whether it calls <see cref="Guid.NewGuid"/>.
+    /// </summary>
+    /// <remarks>
+    /// The rules of NetArchTest speak of the types and not of the calls they make, so the
+    /// call is read out of the body of the method: a call carries the token of the member
+    /// it calls, and the token is resolved against the module of the assembly.
+    /// </remarks>
+    private static bool CallsGuidNewGuid(MethodInfo method, Assembly assembly)
+    {
+        var body = method.GetMethodBody();
+        var instructions = body?.GetILAsByteArray();
+
+        if (instructions is null || instructions.Length < 5)
+        {
+            return false;
+        }
+
+        for (var index = 0; index + 4 < instructions.Length; index++)
+        {
+            // The opcodes of a call: 0x28 is a call and 0x6F is a call on a value.
+            if (instructions[index] is not (0x28 or 0x6F))
+            {
+                continue;
+            }
+
+            var token = BitConverter.ToInt32(instructions, index + 1);
+
+            try
+            {
+                if (assembly.ManifestModule.ResolveMember(token) is MethodBase called
+                    && called.DeclaringType == typeof(Guid)
+                    && called.Name == nameof(Guid.NewGuid))
+                {
+                    return true;
+                }
+            }
+            catch (ArgumentException)
+            {
+                // The token is not a member of the module: the bytes were an operand.
+            }
+        }
+
+        return false;
+    }
+
+    [Fact]
     public void Client_contracts_must_not_leak_engine_or_orm_types()
     {
         var contracts = LoadAssembly(ContractsAssembly);

@@ -148,6 +148,26 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowDelegationRead = Create("Workflow.Delegation.Read");
 
     /// <summary>
+    /// The permission to administer the users and the groups of the tenant.
+    /// </summary>
+    /// <remarks>
+    /// The administration of the tenant creates the users and the groups, changes their
+    /// roles and their members, and disables them. It is a permission of its own: the
+    /// rights of a caller over the items of the tenant say nothing about the right to
+    /// change the people of the tenant.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowAdminManage = Create("Workflow.Admin.Manage");
+
+    /// <summary>
+    /// The permission to read and write the settings of the tenant.
+    /// </summary>
+    /// <remarks>
+    /// The settings say how long the trail, the exports and the quarantine of the tenant
+    /// are kept, so writing them is a change of the tenant and not a read of it.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowSettingsManage = Create("Workflow.Settings.Manage");
+
+    /// <summary>
     /// Every permission the platform knows.
     /// </summary>
     /// <remarks>
@@ -188,6 +208,8 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,
+        WorkflowAdminManage,
+        WorkflowSettingsManage,
     ];
 
     public bool Equals(PermissionKey? other) =>

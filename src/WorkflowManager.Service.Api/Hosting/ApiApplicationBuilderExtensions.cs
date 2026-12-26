@@ -60,6 +60,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapAuditEndpoints();
         app.MapJobEndpoints();
         app.MapUserGroupEndpoints();
+        app.MapSystemSettingsEndpoints();
         app.MapDirectoryEndpoints();
         app.MapReferenceNumberEndpoints();
         app.MapCorrespondenceEndpoints();
