@@ -74,7 +74,8 @@ public static class TaskContext
 
         if (string.IsNullOrWhiteSpace(title))
         {
-            return null;
+            throw new TaskContextRefusedException(
+                "The context of the step names no title for the task.");
         }
 
         var assignee = Value(context, AssigneeUserIdKey);
@@ -126,9 +127,17 @@ public static class TaskContext
             return null;
         }
 
-        var mode = ApprovalModes.TryParse(Value(context, ApprovalModeKey), out var parsed)
-            ? parsed
-            : ApprovalMode.Sequential;
+        var named = Value(context, ApprovalModeKey);
+        var mode = ApprovalMode.Sequential;
+
+        if (named is not null)
+        {
+            if (!ApprovalModes.TryParse(named, out mode))
+            {
+                throw new TaskContextRefusedException(
+                    $"The mode of an approval is one of sequential, parallel, quorum and conditional, and '{named}' is not one of them.");
+            }
+        }
 
         // A stage that is decided by several officers needs as many approvals as the
         // mode asks for: a parallel stage needs **all** of them, and a quorum stage
@@ -150,6 +159,12 @@ public static class TaskContext
         {
             throw new TaskContextRefusedException(
                 "A stage of an approval needs at least one approval.");
+        }
+
+        if (required > approvers.Length)
+        {
+            throw new TaskContextRefusedException(
+                $"A stage that waits for {approvers.Length} officers cannot ask for {required} approvals.");
         }
 
         if (required > approvers.Length)
@@ -184,6 +199,34 @@ public static class TaskContext
             ? value.Trim()
             : null;
 
+    /// <summary>
+    /// The number of a key, and a refusal when the key carries something else.
+    /// </summary>
+    /// <remarks>
+    /// A number that cannot be read is a number the caller wrote wrong, and a default
+    /// would hide it: a stage that is numbered below one, or a count of approvals that
+    /// is not a number, is refused at the boundary of the input.
+    /// </remarks>
+    private static int? NumberOf(
+        IReadOnlyDictionary<string, string?> context,
+        string key)
+    {
+        var value = Value(context, key);
+
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+        {
+            throw new TaskContextRefusedException(
+                $"The '{key}' of the context is not a number.");
+        }
+
+        return number;
+    }
+
     /// <summary>The moment of a key, and nothing when the context does not carry one.</summary>
     private static DateTimeOffset? MomentOf(IReadOnlyDictionary<string, string?> context, string key)
     {
@@ -194,13 +237,20 @@ public static class TaskContext
             return null;
         }
 
-        return DateTimeOffset.TryParse(
+        if (!DateTimeOffset.TryParse(
             value,
             CultureInfo.InvariantCulture,
             DateTimeStyles.RoundtripKind,
-            out var moment)
-            ? moment
-            : null;
+            out var moment))
+        {
+            // A deadline that cannot be read is a deadline the caller wrote wrong: a
+            // task without a deadline is never late, and a task whose deadline was
+            // misspelled would never be late either.
+            throw new TaskContextRefusedException(
+                $"The '{key}' of the context is not a moment.");
+        }
+
+        return moment;
     }
 
     /// <summary>The identifier of a key, and nothing when the context does not carry one.</summary>
@@ -209,21 +259,6 @@ public static class TaskContext
         var value = Value(context, key);
 
         return value is not null && Guid.TryParse(value, out var id) ? id : null;
-    }
-
-    /// <summary>The number of a key, and nothing when the context does not carry one.</summary>
-    private static int? NumberOf(IReadOnlyDictionary<string, string?> context, string key)
-    {
-        var value = Value(context, key);
-
-        if (value is null)
-        {
-            return null;
-        }
-
-        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
-            ? number
-            : null;
     }
 
     /// <summary>

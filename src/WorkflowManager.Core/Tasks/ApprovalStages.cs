@@ -166,7 +166,7 @@ public static class ApprovalStages
 
     /// <summary>
     /// Whether the stage was refused.
-    /// </remarks>
+    /// </summary>
     /// <remarks>
     /// A stage is refused when the approvals it needs can no longer be collected: a
     /// refusal of a mode that is decided by one officer refuses the stage at once, and a

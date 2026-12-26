@@ -42,6 +42,16 @@ public sealed class ApprovalStageService(IApprovalStepRepository approvals)
             ? stage.ApproverUserIds
             : stage.ApproverUserIds.Take(1).ToArray();
 
+        // The stage number of a task is unique: a stage that is raised twice for the
+        // same number is a stage raised for the wrong work.
+        var existing = await approvals.ListForTaskAsync(task.Id, task.TenantId, cancellationToken);
+
+        if (existing.Any(step => step.StageNo == stage.StageNo))
+        {
+            throw new ApprovalStageRefusedException(
+                $"The task already carries a stage of the number {stage.StageNo}.");
+        }
+
         var raised = new List<ApprovalStep>(approvers.Count);
 
         foreach (var approver in approvers)

@@ -1166,7 +1166,12 @@ In the `cms` profile:
   is `CmsTask` raises the task, and a step whose activity is `CmsApproval` raises the
   stage. The parameters of the task are read from the context of the step
   (`TaskContext`), and the trail carries `task.assigned` and `approval.requested` beside
-  the record of the request. The **raiser** of an activity is a **strategy**: the handler
+  the record of the request. The **name** of the activity is the key of the step it
+  raises, and the identity of a task that is raised travels to the step that raises its
+  approval in the **context of the workflow** — the caller of the advance cannot name
+  it, because the identity is the platform's. A stage attaches to a task of **its own
+  workflow**: a caller may not point the approval of a workflow at the task of another
+  one. The **raiser** of an activity is a **strategy**: the handler
   of the step asks the registry which raiser knows the activity of the step, and a new
   activity of the CMS is a new raiser and not a new branch in the handler. A step whose
   context names no officer raises no work, and the trail carries `task.not_raised`: a
@@ -1191,9 +1196,20 @@ In the `cms` profile:
 - **The routes of the platform** (the wire names of the CMS, `snake_case`):
   `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST /api/v1/tasks/{task_id}/claim`,
   `POST /api/v1/tasks/{task_id}/release`, `POST /api/v1/tasks/{task_id}/complete`,
-  `GET /api/v1/team-tasks`, `POST /api/v1/team-tasks/{task_id}/claim`,
-  `GET /api/v1/approvals`, `GET /api/v1/approvals/{approval_id}` and
-  `POST /api/v1/approvals/{approval_id}/decide`.
+  `GET /api/v1/team-tasks`, `POST /api/v1/team-tasks/{task_id}/claim`, and the stages of
+  the approvals under their **own** prefix — `GET /api/v1/approval-steps`,
+  `GET /api/v1/approval-steps/{approval_id}` and
+  `POST /api/v1/approval-steps/{approval_id}/decide`. The prefix `/api/v1/approvals`
+  belongs to the gates of the engine of the platform, and one path space that serves two
+  resources is one path space that a reader cannot read. The deviation of the paths of
+  the platform from the paths of the contract of the web client is written down by the
+  CMS (the amendment A-17), and the boundary of the BFF translates.
+- **The context of a step is read at the boundary of the input**: a title that is too
+  long, a stage that is numbered below one, a count of approvals that is not a number, a
+  deadline that cannot be read, a mode the platform does not know and a level the
+  platform does not know are refused there, and the work of the step is not raised. A
+  level that is not known is **not** the default level: the default level is the one
+  every officer may see, and a level that was misspelled would hide nothing.
 - **What is not done yet**: the relay of the backend-for-frontend is the work of the CMS
   (the amendment A-17), and the routes of the tasks cannot be called until the identity
   provider lands (`M1-T4`), because the BFF cannot know the caller yet.

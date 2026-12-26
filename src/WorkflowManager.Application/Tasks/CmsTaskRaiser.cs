@@ -53,17 +53,7 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
                 // The context of the step names no officer: a task of nobody is a task
                 // in the queue of the officer, and the platform does not guess who the
                 // work is for.
-                return new RaisedWork(
-                [
-                    new AuditRecord(
-                        "task.not_raised",
-                        new Dictionary<string, string>(StringComparer.Ordinal)
-                        {
-                            ["step_key"] = stepKey,
-                            ["reason"] = "the context of the step names no officer",
-                        }),
-                ],
-                new Dictionary<string, string?>(StringComparer.Ordinal));
+                return NotRaised.Of("task.not_raised", stepKey, "the context of the step names no officer");
             }
 
             assignment = read;
@@ -72,34 +62,14 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
         {
             // The context of the step names something the platform does not accept: the
             // task is not raised, and the trail says why.
-            return new RaisedWork(
-            [
-                new AuditRecord(
-                    "task.not_raised",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["step_key"] = stepKey,
-                        ["reason"] = refused.Message,
-                    }),
-            ],
-            new Dictionary<string, string?>(StringComparer.Ordinal));
+            return NotRaised.Of("task.not_raised", stepKey, refused.Message);
         }
 
         if (assignment is null)
         {
             // The work was skipped, and the trail says so: a step that raises no work
             // is not a step that raised no work.
-            return new RaisedWork(
-            [
-                new AuditRecord(
-                    "task.not_raised",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["step_key"] = stepKey,
-                        ["reason"] = "the context of the step names no officer",
-                    }),
-            ],
-            new Dictionary<string, string?>(StringComparer.Ordinal));
+            return NotRaised.Of("task.not_raised", stepKey, "the context of the step names no officer");
         }
 
         var task = await tasks.AssignAsync(assignment, cancellationToken);

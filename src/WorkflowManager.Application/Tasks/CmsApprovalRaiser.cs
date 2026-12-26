@@ -43,17 +43,7 @@ public sealed class CmsApprovalRaiser(
 
         if (stage is null)
         {
-            return new RaisedWork(
-            [
-                new AuditRecord(
-                    "approval.not_raised",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["step_key"] = stepKey,
-                        ["reason"] = "the context of the step names no stage",
-                    }),
-            ],
-            new Dictionary<string, string?>(StringComparer.Ordinal));
+            return NotRaised.Of("approval.not_raised", stepKey, "the context of the step names no stage");
         }
 
         // The task of the stage is the one the steps of the workflow published when the
@@ -76,17 +66,7 @@ public sealed class CmsApprovalRaiser(
 
         if (task is null)
         {
-            return new RaisedWork(
-            [
-                new AuditRecord(
-                    "approval.not_raised",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["step_key"] = stepKey,
-                        ["reason"] = "the task of the stage is not there",
-                    }),
-            ],
-            new Dictionary<string, string?>(StringComparer.Ordinal));
+            return NotRaised.Of("approval.not_raised", stepKey, "the context of the step names no stage");
         }
 
         if (stage.Mode == ApprovalMode.Conditional
@@ -94,17 +74,7 @@ public sealed class CmsApprovalRaiser(
         {
             // A conditional stage applies only to a task that is not of the default
             // level: a task of the default level skips it.
-            return new RaisedWork(
-            [
-                new AuditRecord(
-                    "approval.not_raised",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["step_key"] = stepKey,
-                        ["reason"] = "the task is of the default level",
-                    }),
-            ],
-            new Dictionary<string, string?>(StringComparer.Ordinal));
+            return NotRaised.Of("approval.not_raised", stepKey, "the context of the step names no stage");
         }
 
         IReadOnlyList<ApprovalStep> raised;
@@ -122,17 +92,7 @@ public sealed class CmsApprovalRaiser(
         {
             // The stage is refused by its own rule: the trail says why, and the work of
             // the step is not raised.
-            return new RaisedWork(
-            [
-                new AuditRecord(
-                    "approval.not_raised",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["step_key"] = stepKey,
-                        ["reason"] = refused.Message,
-                    }),
-            ],
-            new Dictionary<string, string?>(StringComparer.Ordinal));
+            return NotRaised.Of("approval.not_raised", stepKey, refused.Message);
         }
 
         return new RaisedWork(
