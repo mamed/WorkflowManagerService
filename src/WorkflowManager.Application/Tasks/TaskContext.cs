@@ -12,7 +12,7 @@ namespace WorkflowManager.Application.Tasks;
 /// own: the parameters of a task are read from the context of the step, and the keys
 /// are named here and in no other place.
 /// </remarks>
-internal static class TaskContext
+public static class TaskContext
 {
     /// <summary>The key of the title of the task.</summary>
     public const string TitleKey = "task.title";

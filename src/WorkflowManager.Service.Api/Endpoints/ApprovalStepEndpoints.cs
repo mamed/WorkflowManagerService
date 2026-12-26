@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Tasks;
+using WorkflowManager.Client.Contracts.Tasks;
 using WorkflowManager.Core.Correspondences;
 using WorkflowManager.Core.Tasks;
 using WorkflowManager.Service.Api.Endpoints;
@@ -47,12 +48,14 @@ public static class ApprovalStepEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(new ApprovalStepPageDto(
-                response.Items.Select(ToDto).ToArray(),
-                response.PageNumber,
-                response.PageSize,
-                response.TotalCount,
-                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+            return Results.Ok(new ApprovalStepPageDto
+            {
+                Items = [.. response.Items.Select(ToDto)],
+                PageNumber = response.PageNumber,
+                PageSize = response.PageSize,
+                TotalCount = response.TotalCount,
+                HasMore = EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount),
+            });
         });
 
         group.MapGet("/{approvalId:guid}", async (
@@ -120,39 +123,21 @@ public static class ApprovalStepEndpoints
 
     /// <summary>The stage, as the contract of the CMS carries it.</summary>
     private static ApprovalStepDto ToDto(ApprovalStepView approval) =>
-        new(
-            approval.Id,
-            approval.TaskId,
-            approval.StageNo,
-            approval.Mode.ToWire(),
-            approval.RequiredCount,
-            approval.Decision.ToWire(),
-            approval.DecidedBy,
-            approval.Classification.ToWire(),
-            approval.DecidedAtUtc);
+        new()
+        {
+            Id = approval.Id,
+            TaskId = approval.TaskId,
+            StageNo = approval.StageNo,
+            Mode = approval.Mode.ToWire(),
+            RequiredCount = approval.RequiredCount,
+            Decision = approval.Decision.ToWire(),
+            DecidedBy = approval.DecidedBy,
+            Classification = approval.Classification.ToWire(),
+            DecidedAtUtc = approval.DecidedAtUtc,
+        };
 }
 
 /// <summary>The payload of a decision of a stage.</summary>
 public sealed record ApprovalDecisionBody(
     [property: JsonPropertyName("decision")] string? Decision,
     [property: JsonPropertyName("comment")] string? Comment);
-
-/// <summary>The stage of an approval, as the contract of the CMS carries it.</summary>
-public sealed record ApprovalStepDto(
-    [property: JsonPropertyName("id")] Guid Id,
-    [property: JsonPropertyName("task_id")] Guid TaskId,
-    [property: JsonPropertyName("stage_no")] int StageNo,
-    [property: JsonPropertyName("mode")] string Mode,
-    [property: JsonPropertyName("required_count")] int RequiredCount,
-    [property: JsonPropertyName("decision")] string Decision,
-    [property: JsonPropertyName("decided_by")] string? DecidedBy,
-    [property: JsonPropertyName("classification")] string Classification,
-    [property: JsonPropertyName("decided_at_utc")] DateTimeOffset? DecidedAtUtc);
-
-/// <summary>One page of the stages that wait for the officer.</summary>
-public sealed record ApprovalStepPageDto(
-    [property: JsonPropertyName("items")] IReadOnlyList<ApprovalStepDto> Items,
-    [property: JsonPropertyName("page_number")] int PageNumber,
-    [property: JsonPropertyName("page_size")] int PageSize,
-    [property: JsonPropertyName("total_count")] int TotalCount,
-    [property: JsonPropertyName("has_more")] bool HasMore);

@@ -49,6 +49,7 @@ public sealed record ReleaseTaskResponse(TaskView Task);
 /// </summary>
 public sealed class ReleaseTaskHandler(
     ICmsTaskRepository repository,
+    IAclEvaluator aclEvaluator,
     TaskSlaPolicy slaPolicy,
     IClock clock)
     : IRequestHandler<ReleaseTaskRequest, ReleaseTaskResponse>
@@ -61,6 +62,17 @@ public sealed class ReleaseTaskHandler(
 
         var task = await repository.FindAsync(request.TaskId, request.TenantId, cancellationToken)
             ?? throw new ResourceNotFoundException($"Task {request.TaskId} does not exist.");
+
+        // The task of a level the caller may not see is refused without saying whether
+        // it exists: the caller is not cleared for it, and he may not gives back it either.
+        await TaskClearance.EnsureVisibleAsync(
+            aclEvaluator,
+            task.Classification,
+            request.UserId,
+            request.TenantId,
+            "Task",
+            request.TaskId.ToString(),
+            cancellationToken);
 
         var now = clock.UtcNow;
 

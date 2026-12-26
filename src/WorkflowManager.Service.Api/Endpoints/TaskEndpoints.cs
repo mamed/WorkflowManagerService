@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Tasks;
+using WorkflowManager.Client.Contracts.Tasks;
 using WorkflowManager.Core.Correspondences;
 using WorkflowManager.Core.Tasks;
 using WorkflowManager.Service.Api.Endpoints;
@@ -51,12 +52,14 @@ public static class TaskEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(new TaskPageDto(
-                response.Items.Select(ToDto).ToArray(),
-                response.PageNumber,
-                response.PageSize,
-                response.TotalCount,
-                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+            return Results.Ok(new TaskPageDto
+            {
+                Items = [.. response.Items.Select(ToDto)],
+                PageNumber = response.PageNumber,
+                PageSize = response.PageSize,
+                TotalCount = response.TotalCount,
+                HasMore = EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount),
+            });
         });
 
         group.MapGet("/tasks/{taskId:guid}", async (
@@ -157,12 +160,14 @@ public static class TaskEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(new TaskPageDto(
-                response.Items.Select(ToDto).ToArray(),
-                response.PageNumber,
-                response.PageSize,
-                response.TotalCount,
-                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
+            return Results.Ok(new TaskPageDto
+            {
+                Items = [.. response.Items.Select(ToDto)],
+                PageNumber = response.PageNumber,
+                PageSize = response.PageSize,
+                TotalCount = response.TotalCount,
+                HasMore = EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount),
+            });
         });
 
         group.MapPost("/team-tasks/{taskId:guid}/claim", async (
@@ -189,34 +194,16 @@ public static class TaskEndpoints
 
     /// <summary>The task, as the contract of the CMS carries it.</summary>
     private static TaskDto ToDto(TaskView task) =>
-        new(
-            task.Id,
-            task.CorrespondenceId,
-            task.Title,
-            task.Status.ToWire(),
-            task.SlaState.ToWire(),
-            task.AssigneeUserId,
-            task.AssigneeGroupId,
-            task.Classification.ToWire(),
-            task.DueAtUtc);
+        new()
+        {
+            Id = task.Id,
+            CorrespondenceId = task.CorrespondenceId,
+            Title = task.Title,
+            Status = task.Status.ToWire(),
+            SlaState = task.SlaState.ToWire(),
+            AssigneeUserId = task.AssigneeUserId,
+            AssigneeGroupId = task.AssigneeGroupId,
+            Classification = task.Classification.ToWire(),
+            DueAtUtc = task.DueAtUtc,
+        };
 }
-
-/// <summary>The task, as the contract of the CMS carries it.</summary>
-public sealed record TaskDto(
-    [property: JsonPropertyName("id")] Guid Id,
-    [property: JsonPropertyName("correspondence_id")] Guid? CorrespondenceId,
-    [property: JsonPropertyName("title")] string Title,
-    [property: JsonPropertyName("status")] string Status,
-    [property: JsonPropertyName("sla_state")] string SlaState,
-    [property: JsonPropertyName("assignee_user_id")] string? AssigneeUserId,
-    [property: JsonPropertyName("assignee_group_id")] string? AssigneeGroupId,
-    [property: JsonPropertyName("classification")] string Classification,
-    [property: JsonPropertyName("due_at_utc")] DateTimeOffset? DueAtUtc);
-
-/// <summary>One page of the tasks of a queue.</summary>
-public sealed record TaskPageDto(
-    [property: JsonPropertyName("items")] IReadOnlyList<TaskDto> Items,
-    [property: JsonPropertyName("page_number")] int PageNumber,
-    [property: JsonPropertyName("page_size")] int PageSize,
-    [property: JsonPropertyName("total_count")] int TotalCount,
-    [property: JsonPropertyName("has_more")] bool HasMore);

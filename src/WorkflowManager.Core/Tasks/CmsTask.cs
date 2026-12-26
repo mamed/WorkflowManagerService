@@ -384,7 +384,14 @@ public sealed class CmsTask
 
         AssigneeUserId = managerUserId.Trim();
         EscalatedAtUtc = now;
-        Status = CmsTaskStatus.Claimed;
+
+        // The manager takes the task as it was: a task that was in progress is in
+        // progress with the manager.
+        if (Status == CmsTaskStatus.Open)
+        {
+            Status = CmsTaskStatus.Claimed;
+        }
+
         UpdatedAtUtc = now;
     }
 

@@ -49,6 +49,7 @@ public sealed record CompleteTaskResponse(TaskView Task);
 /// </summary>
 public sealed class CompleteTaskHandler(
     ICmsTaskRepository repository,
+    IAclEvaluator aclEvaluator,
     IApprovalStepRepository approvals,
     TaskSlaPolicy slaPolicy,
     IClock clock)
@@ -62,6 +63,17 @@ public sealed class CompleteTaskHandler(
 
         var task = await repository.FindAsync(request.TaskId, request.TenantId, cancellationToken)
             ?? throw new ResourceNotFoundException($"Task {request.TaskId} does not exist.");
+
+        // The task of a level the caller may not see is refused without saying whether
+        // it exists: the caller is not cleared for it, and he may not finishes it either.
+        await TaskClearance.EnsureVisibleAsync(
+            aclEvaluator,
+            task.Classification,
+            request.UserId,
+            request.TenantId,
+            "Task",
+            request.TaskId.ToString(),
+            cancellationToken);
 
         var now = clock.UtcNow;
 
