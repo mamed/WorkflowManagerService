@@ -37,6 +37,22 @@ public sealed class TaskRefusedException : Exception
 }
 
 /// <summary>
+/// The task is not in the queue the caller asked for.
+/// </summary>
+/// <remarks>
+/// The queue of the officer and the queue of the team are two queues, and a task
+/// belongs to one of them: a task of a team is taken out of the queue of the team. The
+/// refusal says that the task is not there, and not that it is somewhere else.
+/// </remarks>
+public sealed class TaskNotInQueueException : Exception
+{
+    public TaskNotInQueueException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
 /// The task waits for the approval of its stage, and it is not over yet.
 /// </summary>
 /// <remarks>

@@ -116,6 +116,9 @@ public sealed class CmsTaskRepository(WorkflowManagerDbContext context) : ICmsTa
             .Where(task => task.DueAtUtc != null && task.DueAtUtc <= now)
             .Where(task => task.Status != CmsTaskStatuses.Completed && task.Status != CmsTaskStatuses.Cancelled)
             .Where(task => task.AssigneeUserId != null)
+            // A task that was escalated already is not escalated again: the escalation
+            // climbs one level and not the whole chart of the organisation.
+            .Where(task => task.EscalatedAtUtc == null)
             .OrderBy(task => task.DueAtUtc)
             .Take(batchSize)
             .ToListAsync(cancellationToken);

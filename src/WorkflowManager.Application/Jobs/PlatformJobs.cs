@@ -31,11 +31,13 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
     public const int DefaultSlaCheckBatchSize = 100;
 
     /// <summary>How often the gates that waited for their deadline are ended, in cron.</summary>
+    /// <summary>How often the tasks that are late are escalated, in cron.</summary>
     public const string DefaultTaskEscalationCron = "*/10 * * * * *";
 
     /// <summary>How many tasks one round of the escalation looks at.</summary>
     public const int DefaultTaskEscalationBatchSize = 100;
 
+    /// <summary>How often the gates that waited for their deadline are ended, in cron.</summary>
     public const string DefaultApprovalExpiryCron = "*/30 * * * * *";
 
     /// <summary>How many gates one round of the expiry looks at.</summary>

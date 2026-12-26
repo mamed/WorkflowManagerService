@@ -47,6 +47,15 @@ public sealed class CmsTaskEntity
     public DateTimeOffset UpdatedAtUtc { get; set; }
 
     /// <summary>
+    /// The moment the task was escalated to the manager of the officer who held it.
+    /// </summary>
+    /// <remarks>
+    /// The marker is what stops the escalation from climbing the chart of the
+    /// organisation: a task that was escalated is escalated once.
+    /// </remarks>
+    public DateTimeOffset? EscalatedAtUtc { get; set; }
+
+    /// <summary>
     /// The token of the row: a write that lost the race against another request is
     /// refused instead of overwriting the change of the other one.
     /// </summary>

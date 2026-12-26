@@ -5,17 +5,18 @@ using WorkflowManager.Core.Tasks;
 namespace WorkflowManager.Application.Tasks;
 
 /// <summary>
-/// Raises the tasks of the officers and the stages of their approvals.
+/// Raises the tasks of the officers.
 /// </summary>
 /// <remarks>
-/// The service is the one place that writes the two tables of the D16 model: a task is
-/// raised in one row and a stage in one row per officer, and the two are written in the
-/// transaction of the request that raised them.
+/// The service is the one place that writes the table of the tasks: a task is raised in
+/// one row, and the write happens in the transaction of the request that raised it.
+/// <para>
+/// The stages of the approvals are raised by the service of the stages: the two pieces
+/// have different callers and different failure modes, and a service that does both
+/// grows into a service that knows both.
+/// </para>
 /// </remarks>
-public sealed class TaskAssignmentService(
-    ICmsTaskRepository tasks,
-    IApprovalStepRepository approvals,
-    IClock clock)
+public sealed class TaskAssignmentService(ICmsTaskRepository tasks)
 {
     /// <summary>
     /// Raises a task for an officer.
@@ -30,7 +31,6 @@ public sealed class TaskAssignmentService(
         ArgumentNullException.ThrowIfNull(assignment);
 
         var task = CmsTask.Create(
-            Guid.NewGuid(),
             assignment.TenantId,
             assignment.Title,
             assignment.CorrespondenceId,
@@ -46,24 +46,32 @@ public sealed class TaskAssignmentService(
 
         return task;
     }
+}
 
+/// <summary>
+/// Raises the stages of the approvals of the tasks.
+/// </summary>
+/// <remarks>
+/// The service is the one place that writes the table of the stages: a stage that is
+/// decided by several officers has one row per officer, and the rows of one stage share
+/// their number of stage.
+/// </remarks>
+public sealed class ApprovalStageService(IApprovalStepRepository approvals)
+{
     /// <summary>
     /// Raises one stage of the approval of a task.
     /// </summary>
-    /// <remarks>
-    /// A stage that is decided by several officers has one row per officer, and the rows
-    /// of one stage share their number of stage: the stage is satisfied when the count
-    /// of approvals it needs is collected.
-    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The stage waits for no officer.
+    /// </exception>
     public async Task<IReadOnlyList<ApprovalStep>> RaiseAsync(
-        Guid taskId,
-        string tenantId,
-        Guid? correspondenceId,
-        CorrespondenceClassification classification,
+        CmsTask task,
         ApprovalStageAssignment stage,
         string createdBy,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(stage);
 
         if (stage.ApproverUserIds.Count == 0)
@@ -73,21 +81,19 @@ public sealed class TaskAssignmentService(
                 nameof(stage));
         }
 
-        var now = clock.UtcNow;
         var raised = new List<ApprovalStep>(stage.ApproverUserIds.Count);
 
         foreach (var approver in stage.ApproverUserIds)
         {
             var step = ApprovalStep.Create(
-                Guid.NewGuid(),
-                tenantId,
-                taskId,
-                correspondenceId,
+                task.TenantId,
+                task.Id,
+                task.CorrespondenceId,
                 stage.StageNo,
                 stage.Mode,
                 stage.RequiredCount,
                 approver,
-                classification,
+                task.Classification,
                 createdBy,
                 now);
 

@@ -139,7 +139,6 @@ public class ApprovalStepTests
         int requiredCount = 1,
         string approver = "user-1") =>
         ApprovalStep.Create(
-            Guid.NewGuid(),
             "tenant-1",
             Guid.NewGuid(),
             null,

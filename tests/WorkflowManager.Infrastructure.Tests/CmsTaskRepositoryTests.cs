@@ -130,7 +130,6 @@ public class CmsTaskRepositoryTests : IAsyncLifetime
         DateTimeOffset? dueAtUtc = null,
         CorrespondenceClassification classification = CorrespondenceClassification.Normal) =>
         CmsTask.Create(
-            Guid.NewGuid(),
             "tenant-1",
             "Read the item and answer it",
             null,

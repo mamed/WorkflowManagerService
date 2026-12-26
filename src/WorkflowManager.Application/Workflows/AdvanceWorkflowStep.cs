@@ -105,8 +105,7 @@ public sealed class AdvanceWorkflowStepHandler(
     IAiManagerClient? aiManager,
     DomainEventOutbox outbox,
     AiManagerInvocationOutbox? aiInvocations,
-    TaskAssignmentService assignments,
-    ICmsTaskRepository tasks,
+    WorkRaiserRegistry raisers,
     IClock clock)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
 {
@@ -136,12 +135,6 @@ public sealed class AdvanceWorkflowStepHandler(
             request);
 
         instance.AdvanceTo(request.StepKey);
-
-        // The activities of the CMS raise the work of the officers: a step whose
-        // activity is a task raises the task, and a step whose activity is an approval
-        // raises the stage. The work is raised in the transaction of the step, so a task
-        // that was raised is a task that was raised with the step that asked for it.
-        var raised = await RaiseWorkAsync(instance, request, cancellationToken);
 
         // The AI Manager is asked before the row of the workflow is written: the call is an
         // external one, and the write holds the row of the workflow - a lock must not be
@@ -182,6 +175,11 @@ public sealed class AdvanceWorkflowStepHandler(
                 };
             }
         }
+
+        // The work of the officers is raised **after** the evaluation: a step that
+        // failed fatally raises no work, and a task that was raised is a task that was
+        // raised for a step that carried through.
+        var raised = await RaiseWorkAsync(instance, request, cancellationToken);
 
         // The row of the workflow is written before the engine is driven: a request that
         // lost the race against another one is refused here, and it never drives a
@@ -248,11 +246,10 @@ public sealed class AdvanceWorkflowStepHandler(
     /// Raises the work of the step, and returns the records it left behind.
     /// </summary>
     /// <remarks>
-    /// A step whose activity is not one of the CMS raises nothing: the step is a step of
-    /// the engine, and the engine does what it does. A step whose activity asks for a
-    /// task and carries no officer in its context raises no task either: a task of
-    /// nobody is a task in the queue of the officer, and the platform does not guess who
-    /// the work is for.
+    /// The step is matched to the activity of the definition by its name, and the raiser
+    /// of that activity raises the work of it. A step whose activity the platform knows
+    /// no raiser for raises nothing: the step is a step of the engine, and the engine
+    /// does what it does.
     /// </remarks>
     private async Task<IReadOnlyList<AuditRecord>> RaiseWorkAsync(
         WorkflowInstance instance,
@@ -270,78 +267,18 @@ public sealed class AdvanceWorkflowStepHandler(
             return [];
         }
 
-        var now = clock.UtcNow;
+        var raiser = raisers.For(activity.Type);
 
-        if (string.Equals(activity.Type, WorkflowActivityCatalogue.CmsTaskActivity, StringComparison.Ordinal))
+        if (raiser is null)
         {
-            var assignment = TaskContext.TaskOf(
-                request.Context,
-                instance.TenantId,
-                instance.Id,
-                instance.InitiatedByUserId,
-                now);
-
-            if (assignment is null)
-            {
-                return [];
-            }
-
-            var task = await assignments.AssignAsync(assignment, cancellationToken);
-
-            return
-            [
-                new AuditRecord(
-                    "task.assigned",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["task_id"] = task.Id.ToString(),
-                        ["assignee_user_id"] = task.AssigneeUserId ?? string.Empty,
-                        ["assignee_group_id"] = task.AssigneeGroupId ?? string.Empty,
-                    }),
-            ];
+            return [];
         }
 
-        if (string.Equals(activity.Type, WorkflowActivityCatalogue.CmsApprovalActivity, StringComparison.Ordinal))
-        {
-            var stage = TaskContext.StageOf(request.Context);
-            var taskId = TaskContext.ApprovalTaskIdOf(request.Context);
-
-            if (stage is null || taskId is null)
-            {
-                return [];
-            }
-
-            var task = await tasks.FindAsync(taskId.Value, instance.TenantId, cancellationToken);
-
-            if (task is null)
-            {
-                return [];
-            }
-
-            var steps = await assignments.RaiseAsync(
-                task.Id,
-                task.TenantId,
-                task.CorrespondenceId,
-                task.Classification,
-                stage,
-                instance.InitiatedByUserId,
-                cancellationToken);
-
-            return
-            [
-                new AuditRecord(
-                    "approval.requested",
-                    new Dictionary<string, string>(StringComparer.Ordinal)
-                    {
-                        ["task_id"] = task.Id.ToString(),
-                        ["stage_no"] = stage.StageNo.ToString(CultureInfo.InvariantCulture),
-                        ["mode"] = stage.Mode.ToWire(),
-                        ["stages"] = steps.Count.ToString(CultureInfo.InvariantCulture),
-                    }),
-            ];
-        }
-
-        return [];
+        return await raiser.RaiseAsync(
+            instance,
+            request.StepKey,
+            request.Context,
+            cancellationToken);
     }
 
     /// <summary>

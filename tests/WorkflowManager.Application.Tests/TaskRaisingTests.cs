@@ -119,7 +119,7 @@ public class TaskRaisingTests
         var definition = AddDefinition(host);
         var started = await StartAsync(host, definition);
 
-        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
             new AdvanceWorkflowStepRequest
             {
                 InstanceId = started.InstanceId,
@@ -135,6 +135,12 @@ public class TaskRaisingTests
         // A task of nobody is a task in the queue of the officer, and the platform does
         // not guess who the work is for.
         Assert.Empty(host.Tasks.Tasks);
+
+        // The trail says that the work was skipped: a step that raises no work is not a
+        // step that raised no work.
+        var record = Assert.Single(response.AdditionalAuditRecords);
+
+        Assert.Equal("task.not_raised", record.Action);
     }
 
     private static void Grant(TestHost host)

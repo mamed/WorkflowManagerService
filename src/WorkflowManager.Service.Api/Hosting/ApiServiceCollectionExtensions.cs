@@ -15,6 +15,7 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Tasks;
 using WorkflowManager.Infrastructure;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
@@ -165,6 +166,18 @@ public static class ApiServiceCollectionExtensions
             storageOptions);
 
         services.AddWorkflowManagerApplication(aiManagerEnabled);
+
+        // The window of the warning of the service level of the tasks is a value of the
+        // deployment: the baseline names the service levels and not the window, and a
+        // deployment that wants another window writes another one.
+        services.AddSingleton(provider =>
+        {
+            var window = configuration.GetValue(
+                "Tasks:SlaWarningWindowHours",
+                TaskSlaPolicy.DefaultWarningWindowHours);
+
+            return new TaskSlaPolicy(TimeSpan.FromHours(window));
+        });
         services.AddWorkflowManagerInfrastructure(
             connectionString,
             aiManagerEnabled ? ReadAiManagerOptions(configuration) : null,

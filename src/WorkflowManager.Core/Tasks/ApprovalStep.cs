@@ -116,12 +116,15 @@ public sealed class ApprovalStep
     /// <summary>
     /// A stage of the approval of a task.
     /// </summary>
+    /// <remarks>
+    /// The identity of the stage is minted here and not by the caller: the domain mints
+    /// the identity of everything it owns.
+    /// </remarks>
     /// <exception cref="ArgumentException">
     /// The number of the stage is below one, the count of the approvals is below one, or
     /// the officer the stage waits for is empty.
     /// </exception>
     public static ApprovalStep Create(
-        Guid id,
         string tenantId,
         Guid taskId,
         Guid? correspondenceId,
@@ -152,7 +155,7 @@ public sealed class ApprovalStep
         }
 
         return new ApprovalStep(
-            id,
+            Guid.NewGuid(),
             tenantId.Trim(),
             taskId,
             correspondenceId,

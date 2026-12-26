@@ -1137,7 +1137,9 @@ In the `cms` profile:
   `task.escalation` reads the tasks whose deadline has passed, asks the directory for
   the manager of the officer and hands the task over. The trail carries
   `approval.escalated`. A task whose officer has no manager in the directory stays with
-  the officer: the platform never chooses a manager of its own.
+  the officer: the platform never chooses a manager of its own. The escalation climbs
+  **one level**: the row carries the moment of the escalation, and a task that was
+  escalated is not escalated again.
 - **The stages of an approval open one after the other**: the stage that is open is the
   first stage that is not closed yet, and a decision on a stage that is not open is
   refused with the code `ApprovalQuorumNotMet` (a `409`). The four modes are the ones
@@ -1154,7 +1156,19 @@ In the `cms` profile:
   is `CmsTask` raises the task, and a step whose activity is `CmsApproval` raises the
   stage. The parameters of the task are read from the context of the step
   (`TaskContext`), and the trail carries `task.assigned` and `approval.requested` beside
-  the record of the request.
+  the record of the request. The **raiser** of an activity is a **strategy**: the handler
+  of the step asks the registry which raiser knows the activity of the step, and a new
+  activity of the CMS is a new raiser and not a new branch in the handler. A step whose
+  context names no officer raises no work, and the trail carries `task.not_raised`: a
+  step that raises no work is not a step that raised no work. The work is raised **after**
+  the evaluation of the step: a step that failed fatally raises no work.
+- **The refusals of the tasks are the codes of the contract of the CMS**: the claim of a
+  task that another officer holds is a `409` with the code `TaskAlreadyClaimed`, the
+  completion of a task that waits for its approval is a `409` with the code
+  `TaskAwaitingApproval`, the state that forbids a release or a completion is a `409`,
+  and a task that is not in the queue the caller asked for is a `404`. The decision of a
+  stage that is already closed is a `422`, and a stage that is not open is a `409` with
+  the code `ApprovalQuorumNotMet`.
 - **The permissions are two new keys** — `Workflow.Task.Read` (the queues) and
   `Workflow.Task.Claim` (the claim, the release and the completion) — in the domain and
   in the contract of the clients, and the two catalogues are pinned to each other by a

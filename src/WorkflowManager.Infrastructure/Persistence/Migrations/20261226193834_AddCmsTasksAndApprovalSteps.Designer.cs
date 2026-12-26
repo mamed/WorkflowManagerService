@@ -12,7 +12,7 @@ using WorkflowManager.Infrastructure.Persistence;
 namespace WorkflowManager.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(WorkflowManagerDbContext))]
-    [Migration("20261226185942_AddCmsTasksAndApprovalSteps")]
+    [Migration("20261226193834_AddCmsTasksAndApprovalSteps")]
     partial class AddCmsTasksAndApprovalSteps
     {
         /// <inheritdoc />
@@ -491,6 +491,9 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(128)");
 
                     b.Property<DateTimeOffset?>("DueAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EscalatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("RowVersion")

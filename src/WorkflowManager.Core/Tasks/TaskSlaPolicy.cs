@@ -15,7 +15,12 @@ public sealed record TaskSlaPolicy(TimeSpan WarningWindow)
     /// <summary>
     /// The window the platform uses when the deployment names none: four hours.
     /// </summary>
-    public static readonly TaskSlaPolicy Default = new(TimeSpan.FromHours(4));
+    public static readonly TaskSlaPolicy Default = new(TimeSpan.FromHours(DefaultWarningWindowHours));
+
+    /// <summary>
+    /// The number of hours the deployment may set as the window of the warning.
+    /// </summary>
+    public const double DefaultWarningWindowHours = 4;
 
     /// <summary>
     /// The state of a task against its deadline, at a moment.

@@ -120,12 +120,12 @@ public sealed class ClaimTaskHandler(
         // thing, and the answer says so.
         if (request.FromTeamQueue && !task.IsTeamTask)
         {
-            throw new TaskRefusedException("The task does not belong to a team.");
+            throw new TaskNotInQueueException("The task does not belong to a team.");
         }
 
         if (!request.FromTeamQueue && task.IsTeamTask)
         {
-            throw new TaskRefusedException("The task belongs to a team.");
+            throw new TaskNotInQueueException("The task belongs to a team.");
         }
 
         var now = clock.UtcNow;

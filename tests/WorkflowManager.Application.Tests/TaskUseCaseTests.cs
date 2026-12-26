@@ -84,8 +84,8 @@ public class TaskUseCaseTests
         var task = Given(host, assigneeUserId: null, assigneeGroupId: "group-1");
 
         // The two queues are two queues: a task of a team is taken out of the queue of
-        // the team.
-        await Assert.ThrowsAsync<TaskRefusedException>(() => ClaimAsync(host, task.Id));
+        // the team, and the refusal says that the task is not there.
+        await Assert.ThrowsAsync<TaskNotInQueueException>(() => ClaimAsync(host, task.Id));
     }
 
     [Fact]
@@ -229,7 +229,6 @@ public class TaskUseCaseTests
         CorrespondenceClassification classification = CorrespondenceClassification.Normal)
     {
         var task = CmsTask.Create(
-            Guid.NewGuid(),
             "tenant-1",
             "Read the item and answer it",
             null,
@@ -254,7 +253,6 @@ public class TaskUseCaseTests
         string approver)
     {
         var step = ApprovalStep.Create(
-            Guid.NewGuid(),
             "tenant-1",
             task.Id,
             task.CorrespondenceId,

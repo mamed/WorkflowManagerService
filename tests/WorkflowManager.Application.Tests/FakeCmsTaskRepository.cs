@@ -78,7 +78,10 @@ public sealed class FakeCmsTaskRepository : ICmsTaskRepository
                 task.DueAtUtc is not null &&
                 task.DueAtUtc <= now &&
                 !task.IsClosed &&
-                task.AssigneeUserId is not null)
+                task.AssigneeUserId is not null &&
+                // A task that was escalated already is not escalated again: the
+                // escalation climbs one level and not the whole chart.
+                task.EscalatedAtUtc is null)
             .OrderBy(task => task.DueAtUtc)
             .Take(batchSize)
             .ToArray();

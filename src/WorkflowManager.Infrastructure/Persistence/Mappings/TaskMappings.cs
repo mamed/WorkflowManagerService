@@ -44,6 +44,7 @@ internal static class TaskMappings
             entity.CreatedBy,
             entity.CreatedAtUtc,
             entity.UpdatedAtUtc,
+            entity.EscalatedAtUtc,
             entity.RowVersion);
     }
 
@@ -65,6 +66,7 @@ internal static class TaskMappings
         entity.CreatedBy = task.CreatedBy;
         entity.CreatedAtUtc = task.CreatedAtUtc;
         entity.UpdatedAtUtc = task.UpdatedAtUtc;
+        entity.EscalatedAtUtc = task.EscalatedAtUtc;
     }
 }
 

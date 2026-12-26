@@ -127,8 +127,7 @@ public static class ApplicationServiceCollectionExtensions
                 provider.GetService<IAiManagerClient>(),
                 provider.GetRequiredService<DomainEventOutbox>(),
                 provider.GetService<AiManagerInvocationOutbox>(),
-                provider.GetRequiredService<TaskAssignmentService>(),
-                provider.GetRequiredService<ICmsTaskRepository>(),
+                provider.GetRequiredService<WorkRaiserRegistry>(),
                 provider.GetRequiredService<IClock>()));
         services.AddScoped<IRequestHandler<RecordCheckpointRequest, RecordCheckpointResponse>,
             RecordCheckpointHandler>();
@@ -302,8 +301,18 @@ public static class ApplicationServiceCollectionExtensions
             ListAiRunsHandler>();
 
         // The tasks of the officers of the CMS and the stages of their approvals.
+        // The window of the warning of the service level is a value of the deployment,
+        // and the host reads it: the Application layer knows nothing of the
+        // configuration of a deployment.
         services.TryAddSingleton(TaskSlaPolicy.Default);
         services.AddScoped<TaskAssignmentService>();
+        services.AddScoped<ApprovalStageService>();
+
+        // The raisers of the work of the officers: one per activity of the catalogue of
+        // §2.1, and the registry that finds them by their activity.
+        services.AddScoped<IWorkRaiser, CmsTaskRaiser>();
+        services.AddScoped<IWorkRaiser, CmsApprovalRaiser>();
+        services.AddScoped<WorkRaiserRegistry>();
         services.AddScoped<IRequestHandler<ListTasksRequest, ListTasksResponse>,
             ListTasksHandler>();
         services.AddScoped<IRequestHandler<ListTeamTasksRequest, ListTeamTasksResponse>,

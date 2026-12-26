@@ -21,7 +21,6 @@ public class TaskTests
     public void A_task_needs_a_title()
     {
         Assert.Throws<ArgumentException>(() => CmsTask.Create(
-            Guid.NewGuid(),
             "tenant-1",
             "   ",
             null,
@@ -154,7 +153,6 @@ public class TaskTests
         string? assigneeGroupId = null,
         DateTimeOffset? dueAtUtc = null) =>
         CmsTask.Create(
-            Guid.NewGuid(),
             "tenant-1",
             "Read the item and answer it",
             null,

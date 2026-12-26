@@ -197,11 +197,23 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
 
             case TaskRefusedException refused:
                 // The state of the task forbids what the caller asks: the payload was
-                // fine, and the task is what says no.
-                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                // fine, and the task is what says no. The refusal is a conflict, and the
+                // contract of the CMS declares a conflict for these routes.
+                return (StatusCodes.Status409Conflict, new ApiError
                 {
-                    Code = "ValidationFailed",
+                    Code = "Conflict",
                     Message = refused.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskNotInQueueException notInQueue:
+                // The task is not in the queue the caller asked for: the queue of the
+                // officer and the queue of the team are two queues, and the refusal
+                // says that the task is not there and not that it is somewhere else.
+                return (StatusCodes.Status404NotFound, new ApiError
+                {
+                    Code = "NotFound",
+                    Message = notInQueue.Message,
                     CorrelationId = correlationId,
                 });
 

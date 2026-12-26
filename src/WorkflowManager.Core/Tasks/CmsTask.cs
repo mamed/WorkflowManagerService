@@ -39,6 +39,7 @@ public sealed class CmsTask
         string createdBy,
         DateTimeOffset createdAtUtc,
         DateTimeOffset updatedAtUtc,
+        DateTimeOffset? escalatedAtUtc,
         int rowVersion)
     {
         Id = id;
@@ -54,6 +55,7 @@ public sealed class CmsTask
         CreatedBy = createdBy;
         CreatedAtUtc = createdAtUtc;
         UpdatedAtUtc = updatedAtUtc;
+        EscalatedAtUtc = escalatedAtUtc;
         RowVersion = rowVersion;
     }
 
@@ -97,6 +99,16 @@ public sealed class CmsTask
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
     /// <summary>
+    /// The moment the task was escalated to the manager of the officer who held it.
+    /// </summary>
+    /// <remarks>
+    /// The marker is what stops the escalation from climbing the chart of the
+    /// organisation: a task that was escalated is escalated once, and the manager of the
+    /// manager is not the next one to answer for it.
+    /// </remarks>
+    public DateTimeOffset? EscalatedAtUtc { get; private set; }
+
+    /// <summary>
     /// The token of the row: a write that lost the race against another request is
     /// refused instead of overwriting the change of the other one.
     /// </summary>
@@ -105,11 +117,14 @@ public sealed class CmsTask
     /// <summary>
     /// A task of the queue of an officer.
     /// </summary>
+    /// <remarks>
+    /// The identity of the task is minted here and not by the caller: the domain mints
+    /// the identity of everything it owns.
+    /// </remarks>
     /// <exception cref="ArgumentException">
     /// The title is empty, or the tenant or the officer who raised the task is empty.
     /// </exception>
     public static CmsTask Create(
-        Guid id,
         string tenantId,
         string title,
         Guid? correspondenceId,
@@ -144,7 +159,7 @@ public sealed class CmsTask
         }
 
         return new CmsTask(
-            id,
+            Guid.NewGuid(),
             tenantId.Trim(),
             title.Trim(),
             correspondenceId,
@@ -159,6 +174,7 @@ public sealed class CmsTask
             createdBy.Trim(),
             now,
             now,
+            null,
             0);
     }
 
@@ -179,6 +195,7 @@ public sealed class CmsTask
         string createdBy,
         DateTimeOffset createdAtUtc,
         DateTimeOffset updatedAtUtc,
+        DateTimeOffset? escalatedAtUtc,
         int rowVersion) =>
         new(
             id,
@@ -194,6 +211,7 @@ public sealed class CmsTask
             createdBy,
             createdAtUtc,
             updatedAtUtc,
+            escalatedAtUtc,
             rowVersion);
 
     /// <summary>
@@ -324,7 +342,9 @@ public sealed class CmsTask
     /// </summary>
     /// <remarks>
     /// The escalation moves the task to the manager: the officer who was late stays the
-    /// one the trail names, and the manager gets the task that is late.
+    /// one the trail names, and the manager gets the task that is late. The task is
+    /// escalated **once**: the marker of the escalation stops it from climbing the chart
+    /// of the organisation.
     /// </remarks>
     /// <exception cref="TaskRefusedException">
     /// The task is over, or the manager is the officer who already holds it.
@@ -343,7 +363,15 @@ public sealed class CmsTask
             throw new TaskRefusedException("The manager of the task already holds it.");
         }
 
+        if (EscalatedAtUtc is not null)
+        {
+            // The task was escalated already: the escalation climbs one level and not
+            // the whole chart of the organisation.
+            throw new TaskRefusedException("The task was escalated already.");
+        }
+
         AssigneeUserId = managerUserId.Trim();
+        EscalatedAtUtc = now;
         Status = CmsTaskStatus.Claimed;
         UpdatedAtUtc = now;
     }
