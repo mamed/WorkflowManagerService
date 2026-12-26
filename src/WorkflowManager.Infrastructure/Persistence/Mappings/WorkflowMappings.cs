@@ -20,6 +20,14 @@ internal static class WorkflowMappings
             ServiceLevelMinutes = definition.ServiceLevel?.TotalMinutes is { } minutes
                 ? (int)minutes
                 : null,
+            Status = definition.Status.ToContractValue(),
+            Activities = WorkflowActivitiesJson.ToColumn(definition.Activities),
+            ContentSha256 = definition.ContentSha256,
+            Author = definition.Publication.Author,
+            SubmittedAtUtc = definition.Publication.SubmittedAtUtc,
+            ApprovedBy = definition.Publication.ApprovedBy,
+            ApprovedAtUtc = definition.Publication.ApprovedAtUtc,
+            RefusalReason = definition.Publication.RefusalReason,
         };
 
     public static WorkflowDefinition ToDomain(this WorkflowDefinitionEntity entity) =>
@@ -33,7 +41,17 @@ internal static class WorkflowMappings
             entity.IsActive,
             entity.TenantId,
             entity.CreatedAtUtc,
-            entity.ServiceLevelMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null);
+            entity.ServiceLevelMinutes is { } minutes ? TimeSpan.FromMinutes(minutes) : null,
+            new WorkflowDefinitionEnvelope(
+                WorkflowActivitiesJson.FromColumn(entity.Activities),
+                entity.Status.ToStatus(),
+                entity.ContentSha256 ?? string.Empty,
+                new WorkflowDefinitionPublication(
+                    entity.Author ?? string.Empty,
+                    entity.SubmittedAtUtc,
+                    entity.ApprovedBy,
+                    entity.ApprovedAtUtc,
+                    entity.RefusalReason)));
 
     public static WorkflowInstanceEntity ToEntity(this WorkflowInstance instance) =>
         new()

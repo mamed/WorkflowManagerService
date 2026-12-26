@@ -15,6 +15,14 @@ public sealed class WorkflowDefinitionEntityConfiguration : IEntityTypeConfigura
         builder.Property(definition => definition.Description).HasMaxLength(1024);
         builder.Property(definition => definition.TenantId).HasMaxLength(128).IsRequired();
         builder.Property(definition => definition.ServiceLevelMinutes);
+        builder.Property(definition => definition.Status).HasMaxLength(32).IsRequired();
+        builder.Property(definition => definition.Activities).HasColumnType("jsonb");
+        builder.Property(definition => definition.ContentSha256).HasMaxLength(64);
+        builder.Property(definition => definition.Author).HasMaxLength(128);
+        builder.Property(definition => definition.SubmittedAtUtc);
+        builder.Property(definition => definition.ApprovedBy).HasMaxLength(128);
+        builder.Property(definition => definition.ApprovedAtUtc);
+        builder.Property(definition => definition.RefusalReason).HasMaxLength(1024);
         builder.HasIndex(definition => new { definition.Key, definition.TenantId, definition.Version }).IsUnique();
         builder.HasIndex(definition => new { definition.TenantId, definition.IsActive });
     }

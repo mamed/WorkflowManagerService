@@ -22,6 +22,47 @@ public sealed class WorkflowDefinitionEntity
 
     /// <summary>The service level of the instances of this definition, in minutes.</summary>
     public int? ServiceLevelMinutes { get; set; }
+
+    /// <summary>
+    /// The state of the definition (§2.1): the value the contract of the boundary
+    /// declares, and not the number of an enumeration.
+    /// </summary>
+    public string Status { get; set; } = "active";
+
+    /// <summary>
+    /// The activities of the definition, as the column carries them.
+    /// </summary>
+    public string? Activities { get; set; }
+
+    /// <summary>
+    /// The hash of the content of the definition (§2.1).
+    /// </summary>
+    public string? ContentSha256 { get; set; }
+
+    /// <summary>
+    /// The author of the definition: the one who may not approve it.
+    /// </summary>
+    public string? Author { get; set; }
+
+    /// <summary>
+    /// The moment the definition waited for the approval of somebody else.
+    /// </summary>
+    public DateTimeOffset? SubmittedAtUtc { get; set; }
+
+    /// <summary>
+    /// The one who approved the definition.
+    /// </summary>
+    public string? ApprovedBy { get; set; }
+
+    /// <summary>
+    /// The moment the definition was approved.
+    /// </summary>
+    public DateTimeOffset? ApprovedAtUtc { get; set; }
+
+    /// <summary>
+    /// The reason of the refusal of the approval.
+    /// </summary>
+    public string? RefusalReason { get; set; }
 }
 
 public sealed class WorkflowInstanceEntity
