@@ -1,0 +1,206 @@
+using System.Globalization;
+using WorkflowManager.Core.Correspondences;
+using WorkflowManager.Core.Tasks;
+
+namespace WorkflowManager.Application.Tasks;
+
+/// <summary>
+/// The context of a step, read as the task and the stage it asks for.
+/// </summary>
+/// <remarks>
+/// The activities <c>CmsTask</c> and <c>CmsApproval</c> carry no parameters of their
+/// own: the parameters of a task are read from the context of the step, and the keys
+/// are named here and in no other place.
+/// </remarks>
+internal static class TaskContext
+{
+    /// <summary>The key of the title of the task.</summary>
+    public const string TitleKey = "task.title";
+
+    /// <summary>The key of the item the task is about.</summary>
+    public const string CorrespondenceIdKey = "task.correspondence_id";
+
+    /// <summary>The key of the officer the task is given to.</summary>
+    public const string AssigneeUserIdKey = "task.assignee_user_id";
+
+    /// <summary>The key of the team the task is given to.</summary>
+    public const string AssigneeGroupIdKey = "task.assignee_group_id";
+
+    /// <summary>The key of the deadline of the task.</summary>
+    public const string DueAtUtcKey = "task.due_at_utc";
+
+    /// <summary>The key of the level of sensitivity of the task.</summary>
+    public const string ClassificationKey = "task.classification";
+
+    /// <summary>The key of the task the stage belongs to.</summary>
+    public const string ApprovalTaskIdKey = "approval.task_id";
+
+    /// <summary>The key of the number of the stage.</summary>
+    public const string ApprovalStageNoKey = "approval.stage_no";
+
+    /// <summary>The key of the mode of the stage.</summary>
+    public const string ApprovalModeKey = "approval.mode";
+
+    /// <summary>The key of the number of approvals the stage needs.</summary>
+    public const string ApprovalRequiredCountKey = "approval.required_count";
+
+    /// <summary>The key of the officers the stage waits for.</summary>
+    public const string ApprovalApproversKey = "approval.approver_user_ids";
+
+    /// <summary>
+    /// The task the context asks for, and nothing when the context does not ask for one.
+    /// </summary>
+    /// <remarks>
+    /// The context of a step that does not raise a task says nothing about a task, and a
+    /// context that carries a title without an officer names no one: the task would
+    /// belong to nobody, and a task of nobody is a task in the queue of the officer.
+    /// </remarks>
+    public static TaskAssignment? TaskOf(
+        IReadOnlyDictionary<string, string?> context,
+        string tenantId,
+        Guid? workflowInstanceId,
+        string createdBy,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var title = Value(context, TitleKey);
+
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            return null;
+        }
+
+        var assignee = Value(context, AssigneeUserIdKey);
+        var group = Value(context, AssigneeGroupIdKey);
+
+        if (string.IsNullOrWhiteSpace(assignee) && string.IsNullOrWhiteSpace(group))
+        {
+            return null;
+        }
+
+        return new TaskAssignment(
+            tenantId,
+            title,
+            GuidOf(context, CorrespondenceIdKey),
+            workflowInstanceId,
+            assignee,
+            group,
+            MomentOf(context, DueAtUtcKey),
+            ClassificationOf(context),
+            createdBy,
+            now);
+    }
+
+    /// <summary>
+    /// The stage the context asks for, and nothing when the context does not ask for one.
+    /// </summary>
+    public static ApprovalStageAssignment? StageOf(
+        IReadOnlyDictionary<string, string?> context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var taskId = GuidOf(context, ApprovalTaskIdKey);
+
+        if (taskId is null)
+        {
+            return null;
+        }
+
+        var approvers = (Value(context, ApprovalApproversKey) ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        if (approvers.Length == 0)
+        {
+            return null;
+        }
+
+        var mode = ApprovalModes.TryParse(Value(context, ApprovalModeKey), out var parsed)
+            ? parsed
+            : ApprovalMode.Sequential;
+
+        var required = NumberOf(context, ApprovalRequiredCountKey) ?? 1;
+
+        if (required < 1)
+        {
+            required = 1;
+        }
+
+        return new ApprovalStageAssignment(
+            NumberOf(context, ApprovalStageNoKey) ?? 1,
+            mode,
+            required,
+            approvers);
+    }
+
+    /// <summary>The task the stage belongs to, as the context names it.</summary>
+    public static Guid? ApprovalTaskIdOf(IReadOnlyDictionary<string, string?> context) =>
+        GuidOf(context, ApprovalTaskIdKey);
+
+    /// <summary>The value of a key, or nothing when the context does not carry it.</summary>
+    private static string? Value(IReadOnlyDictionary<string, string?> context, string key) =>
+        context.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
+            ? value.Trim()
+            : null;
+
+    /// <summary>The moment of a key, and nothing when the context does not carry one.</summary>
+    private static DateTimeOffset? MomentOf(IReadOnlyDictionary<string, string?> context, string key)
+    {
+        var value = Value(context, key);
+
+        if (value is null)
+        {
+            return null;
+        }
+
+        return DateTimeOffset.TryParse(
+            value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind,
+            out var moment)
+            ? moment
+            : null;
+    }
+
+    /// <summary>The identifier of a key, and nothing when the context does not carry one.</summary>
+    private static Guid? GuidOf(IReadOnlyDictionary<string, string?> context, string key)
+    {
+        var value = Value(context, key);
+
+        return value is not null && Guid.TryParse(value, out var id) ? id : null;
+    }
+
+    /// <summary>The number of a key, and nothing when the context does not carry one.</summary>
+    private static int? NumberOf(IReadOnlyDictionary<string, string?> context, string key)
+    {
+        var value = Value(context, key);
+
+        if (value is null)
+        {
+            return null;
+        }
+
+        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : null;
+    }
+
+    /// <summary>
+    /// The level of sensitivity the context asks for.
+    /// </summary>
+    /// <remarks>
+    /// A context that names no level asks for the default level, and a context that names
+    /// a level the platform does not know asks for the default level as well: a task of
+    /// the default level is the safe one, and a level that was misspelled is not a level
+    /// that protects more.
+    /// </remarks>
+    private static CorrespondenceClassification ClassificationOf(
+        IReadOnlyDictionary<string, string?> context)
+    {
+        var value = Value(context, ClassificationKey);
+
+        return value is not null && CorrespondenceClassifications.TryParse(value, out var classification)
+            ? classification
+            : CorrespondenceClassification.Normal;
+    }
+}

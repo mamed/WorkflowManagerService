@@ -31,6 +31,15 @@ public static class WorkflowJobNames
     public const string SlaCheck = "sla.check";
 
     /// <summary>
+    /// The job that escalates the tasks whose deadline has passed.
+    /// </summary>
+    /// <remarks>
+    /// A task that is late is handed to the manager of the officer who holds it, so the
+    /// manager answers for the work that was not done in time.
+    /// </remarks>
+    public const string TaskEscalation = "task.escalation";
+
+    /// <summary>
     /// The job that ends the gates that waited for their deadline.
     /// </summary>
     public const string ApprovalExpiry = "approval.expiry";

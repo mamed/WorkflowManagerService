@@ -1114,6 +1114,62 @@ In the `cms` profile:
   (the amendment A-7 of the CMS), and the delegated routing cannot be called until the
   identity provider lands (`M1-T4`), because the BFF cannot know the caller yet.
 
+## The tasks of the officers and the stages of their approvals
+
+- **The tables are tables of the CMS** (`cms_tasks` and `approval_steps` in the schema
+  `workflow_mgr`, named apart in the published list of the tables as tables of the CMS):
+  the platform stores them and serves them, and the backend-for-frontend relays them.
+- **A task is held by one officer at a time**: the claim is the moment the task changes
+  hands, and the claim of a task that another officer holds is refused with the code
+  `TaskAlreadyClaimed` (a `409`). A task that the officer already holds moves to
+  `in_progress` when he claims it again: the officer takes the task and then picks the
+  work up.
+- **The two queues are two queues**: the queue of the officer (`/api/v1/tasks`) holds the
+  tasks nobody holds and the ones the officer holds, and the queue of the team
+  (`/api/v1/team-tasks`) holds the tasks of the teams the officer belongs to. A task of
+  a team is taken out of the queue of the team, and a task that belongs to nobody is
+  taken out of the queue of the officer.
+- **The state of the service level is computed and not stored**: a deadline passes
+  without a write, so a stored state would lie between two writes. The window of the
+  warning is a value of the deployment (`TaskSlaPolicy`), and the baseline names the
+  service levels without saying how long before the deadline a task is late.
+- **The escalation hands the task to the manager of the officer who holds it**: the job
+  `task.escalation` reads the tasks whose deadline has passed, asks the directory for
+  the manager of the officer and hands the task over. The trail carries
+  `approval.escalated`. A task whose officer has no manager in the directory stays with
+  the officer: the platform never chooses a manager of its own.
+- **The stages of an approval open one after the other**: the stage that is open is the
+  first stage that is not closed yet, and a decision on a stage that is not open is
+  refused with the code `ApprovalQuorumNotMet` (a `409`). The four modes are the ones
+  of the baseline: `sequential` (one officer, one stage), `parallel` (several officers
+  at the same stage, and all of them have to approve), `quorum` (several officers, and
+  the required count of them has to approve — one refusal does not refuse the stage) and
+  `conditional` (one officer, and the stage applies only to a task that is not of the
+  default level).
+- **A stage that is decided by several officers has one row per officer**, and the rows
+  of one stage share their number of stage. The baseline names the unique index
+  `(task_id, stage_no)`, and the rows of the officers of a stage need the officer in it
+  as well; the gap is written down by the CMS (the amendment A-17).
+- **The work is raised by the activities of a custom workflow**: a step whose activity
+  is `CmsTask` raises the task, and a step whose activity is `CmsApproval` raises the
+  stage. The parameters of the task are read from the context of the step
+  (`TaskContext`), and the trail carries `task.assigned` and `approval.requested` beside
+  the record of the request.
+- **The permissions are two new keys** — `Workflow.Task.Read` (the queues) and
+  `Workflow.Task.Claim` (the claim, the release and the completion) — in the domain and
+  in the contract of the clients, and the two catalogues are pinned to each other by a
+  test. The decision of a stage uses the key of the approvals of the platform
+  (`Workflow.Approval.Decide`).
+- **The routes of the platform** (the wire names of the CMS, `snake_case`):
+  `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST /api/v1/tasks/{task_id}/claim`,
+  `POST /api/v1/tasks/{task_id}/release`, `POST /api/v1/tasks/{task_id}/complete`,
+  `GET /api/v1/team-tasks`, `POST /api/v1/team-tasks/{task_id}/claim`,
+  `GET /api/v1/approvals`, `GET /api/v1/approvals/{approval_id}` and
+  `POST /api/v1/approvals/{approval_id}/decide`.
+- **What is not done yet**: the relay of the backend-for-frontend is the work of the CMS
+  (the amendment A-17), and the routes of the tasks cannot be called until the identity
+  provider lands (`M1-T4`), because the BFF cannot know the caller yet.
+
 ## The jobs of the OCR and the runs of the AI of the CMS
 
 - **The tables are tables of the CMS** (`ocr_jobs`, `ocr_pages`, `ocr_search_index` and

@@ -1,0 +1,176 @@
+using WorkflowManager.Application.Requests;
+using WorkflowManager.Application.Workflows;
+using WorkflowManager.Core.Correspondences;
+using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
+
+namespace WorkflowManager.Application.Tests;
+
+/// <summary>
+/// The work the platform raises for the officers: the tasks of the activities
+/// <c>CmsTask</c> and the stages of the activities <c>CmsApproval</c>.
+/// </summary>
+public class TaskRaisingTests
+{
+    [Fact]
+    public async Task A_step_whose_activity_is_a_task_raises_the_task()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var definition = AddDefinition(host);
+        var started = await StartAsync(host, definition);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["task.title"] = "Read the item and answer it",
+                    ["task.assignee_user_id"] = "user-2",
+                },
+            },
+            CancellationToken.None);
+
+        var task = Assert.Single(host.Tasks.Tasks.Values);
+
+        Assert.Equal("Read the item and answer it", task.Title);
+        Assert.Equal("user-2", task.AssigneeUserId);
+        Assert.Equal(started.InstanceId, task.WorkflowInstanceId);
+
+        // The record of the trail says that the task was raised, and it is a record of
+        // its own beside the record of the request.
+        var record = Assert.Single(response.AdditionalAuditRecords);
+
+        Assert.Equal("task.assigned", record.Action);
+    }
+
+    [Fact]
+    public async Task A_step_whose_activity_is_an_approval_raises_the_stage()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var definition = AddDefinition(host);
+        var started = await StartAsync(host, definition);
+
+        // The stage belongs to a task, so the task is raised first.
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["task.title"] = "Read the item and answer it",
+                    ["task.assignee_user_id"] = "user-2",
+                },
+            },
+            CancellationToken.None);
+
+        var task = Assert.Single(host.Tasks.Tasks.Values);
+
+        var response = await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "manager-review",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["approval.task_id"] = task.Id.ToString(),
+                    ["approval.mode"] = "quorum",
+                    ["approval.required_count"] = "2",
+                    ["approval.stage_no"] = "1",
+                    ["approval.approver_user_ids"] = "user-1,user-2",
+                },
+            },
+            CancellationToken.None);
+
+        Assert.Equal(2, host.ApprovalSteps.Steps.Count);
+
+        var stage = host.ApprovalSteps.Steps.Values.First();
+
+        Assert.Equal(task.Id, stage.TaskId);
+        Assert.Equal("user-1", stage.ApproverUserId);
+        Assert.Equal(2, stage.RequiredCount);
+
+        var record = Assert.Single(response.AdditionalAuditRecords);
+
+        Assert.Equal("approval.requested", record.Action);
+    }
+
+    [Fact]
+    public async Task A_step_that_raises_nothing_raises_no_task()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var definition = AddDefinition(host);
+        var started = await StartAsync(host, definition);
+
+        await host.Dispatcher.SendAsync<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>(
+            new AdvanceWorkflowStepRequest
+            {
+                InstanceId = started.InstanceId,
+                StepKey = "read-the-item",
+                TenantId = "tenant-1",
+                Context = new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["task.title"] = "Read the item and answer it",
+                },
+            },
+            CancellationToken.None);
+
+        // A task of nobody is a task in the queue of the officer, and the platform does
+        // not guess who the work is for.
+        Assert.Empty(host.Tasks.Tasks);
+    }
+
+    private static void Grant(TestHost host)
+    {
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceStart);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceAdvance);
+        AclTestData.Grant(host.Acls, "tenant-1", "user-1", SubjectType.User, PermissionKey.WorkflowInstanceRead);
+    }
+
+    /// <summary>
+    /// A definition with a step that raises a task and a step that asks for an approval.
+    /// </summary>
+    private static WorkflowDefinition AddDefinition(TestHost host)
+    {
+        var definition = WorkflowDefinition.Draft(
+            "The work of the officer",
+            [
+                WorkflowActivity.Create(WorkflowActivityCatalogue.CmsTaskActivity, "read-the-item"),
+                WorkflowActivity.Create(WorkflowActivityCatalogue.CmsApprovalActivity, "manager-review"),
+            ],
+            "user-1",
+            "tenant-1",
+            TestHost.Now);
+
+        // The definition of a custom workflow is published before it is started: the
+        // four eyes of the publication (§2.1) are the way a definition becomes active.
+        definition.SubmitForApproval("user-1", TestHost.Now);
+        definition.Approve("user-2", TestHost.Now);
+
+        host.Workflows.Definitions[definition.Id] = definition;
+
+        return definition;
+    }
+
+    private static Task<StartWorkflowResponse> StartAsync(TestHost host, WorkflowDefinition definition) =>
+        host.Dispatcher.SendAsync<StartWorkflowRequest, StartWorkflowResponse>(
+            new StartWorkflowRequest { DefinitionId = definition.Id, TenantId = "tenant-1" },
+            CancellationToken.None);
+}

@@ -77,6 +77,11 @@ public sealed class TestHost : IDisposable
         // The delegations of the officers of the CMS: they are kept in memory.
         services.AddSingleton<IDelegationRepository, FakeDelegationRepository>();
 
+        // The tasks of the officers of the CMS and the stages of their approvals: they
+        // are kept in memory.
+        services.AddSingleton<ICmsTaskRepository, FakeCmsTaskRepository>();
+        services.AddSingleton<IApprovalStepRepository, FakeApprovalStepRepository>();
+
         // The allocation of the reference numbers: the allocator of the platform is
         // replaced by one that keeps the numbers in memory.
         services.AddSingleton<FakeReferenceNumberAllocator>();
@@ -183,6 +188,12 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The delegations of the officers of the CMS.</summary>
     public FakeDelegationRepository Delegations => (FakeDelegationRepository)Get<IDelegationRepository>();
+
+    /// <summary>The tasks of the officers of the CMS.</summary>
+    public FakeCmsTaskRepository Tasks => (FakeCmsTaskRepository)Get<ICmsTaskRepository>();
+
+    /// <summary>The stages of the approvals of the tasks of the CMS.</summary>
+    public FakeApprovalStepRepository ApprovalSteps => (FakeApprovalStepRepository)Get<IApprovalStepRepository>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

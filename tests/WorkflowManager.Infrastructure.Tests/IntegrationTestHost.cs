@@ -62,6 +62,8 @@ public sealed class IntegrationTestHost : IDisposable
         services.AddScoped<IDirectoryWriter, DirectoryWriter>();
         services.AddScoped<IReferenceNumberAllocator, ReferenceNumberAllocator>();
         services.AddScoped<IDelegationRepository, DelegationRepository>();
+        services.AddScoped<ICmsTaskRepository, CmsTaskRepository>();
+        services.AddScoped<IApprovalStepRepository, ApprovalStepRepository>();
         services.AddSingleton<IClock>(new TestClock(new DateTimeOffset(2026, 12, 17, 9, 0, 0, TimeSpan.Zero)));
 
         _provider = services.BuildServiceProvider();

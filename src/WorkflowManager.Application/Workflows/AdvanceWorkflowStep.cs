@@ -1,8 +1,10 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
+using WorkflowManager.Application.Tasks;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Tasks;
 using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Workflows;
@@ -81,7 +83,18 @@ public sealed record AdvanceWorkflowStepResponse(
     Guid InstanceId,
     string CurrentStepKey,
     WorkflowStatus Status,
-    AiEvaluationResult? AiEvaluation = null);
+    AiEvaluationResult? AiEvaluation = null) : ICarriesAuditRecords
+{
+    /// <summary>
+    /// The records of the work the step raised beside the record of the request.
+    /// </summary>
+    /// <remarks>
+    /// A step that raises a task or an approval changes more than one thing, and the
+    /// trail of the platform says each of them: the task that was raised and the stage
+    /// that was asked for are records of their own.
+    /// </remarks>
+    public IReadOnlyList<AuditRecord> AdditionalAuditRecords { get; init; } = [];
+}
 
 /// <summary>
 /// Moves a running instance to its next step.
@@ -92,6 +105,8 @@ public sealed class AdvanceWorkflowStepHandler(
     IAiManagerClient? aiManager,
     DomainEventOutbox outbox,
     AiManagerInvocationOutbox? aiInvocations,
+    TaskAssignmentService assignments,
+    ICmsTaskRepository tasks,
     IClock clock)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
 {
@@ -121,6 +136,12 @@ public sealed class AdvanceWorkflowStepHandler(
             request);
 
         instance.AdvanceTo(request.StepKey);
+
+        // The activities of the CMS raise the work of the officers: a step whose
+        // activity is a task raises the task, and a step whose activity is an approval
+        // raises the stage. The work is raised in the transaction of the step, so a task
+        // that was raised is a task that was raised with the step that asked for it.
+        var raised = await RaiseWorkAsync(instance, request, cancellationToken);
 
         // The AI Manager is asked before the row of the workflow is written: the call is an
         // external one, and the write holds the row of the workflow - a lock must not be
@@ -217,7 +238,110 @@ public sealed class AdvanceWorkflowStepHandler(
             instance.Id,
             instance.CurrentStepKey,
             instance.Status,
-            evaluation);
+            evaluation)
+        {
+            AdditionalAuditRecords = raised,
+        };
+    }
+
+    /// <summary>
+    /// Raises the work of the step, and returns the records it left behind.
+    /// </summary>
+    /// <remarks>
+    /// A step whose activity is not one of the CMS raises nothing: the step is a step of
+    /// the engine, and the engine does what it does. A step whose activity asks for a
+    /// task and carries no officer in its context raises no task either: a task of
+    /// nobody is a task in the queue of the officer, and the platform does not guess who
+    /// the work is for.
+    /// </remarks>
+    private async Task<IReadOnlyList<AuditRecord>> RaiseWorkAsync(
+        WorkflowInstance instance,
+        AdvanceWorkflowStepRequest request,
+        CancellationToken cancellationToken)
+    {
+        var definition = await repository.GetDefinitionAsync(instance.DefinitionId, cancellationToken);
+
+        var activity = definition?.Activities
+            .FirstOrDefault(candidate =>
+                string.Equals(candidate.Name, request.StepKey, StringComparison.Ordinal));
+
+        if (activity is null)
+        {
+            return [];
+        }
+
+        var now = clock.UtcNow;
+
+        if (string.Equals(activity.Type, WorkflowActivityCatalogue.CmsTaskActivity, StringComparison.Ordinal))
+        {
+            var assignment = TaskContext.TaskOf(
+                request.Context,
+                instance.TenantId,
+                instance.Id,
+                instance.InitiatedByUserId,
+                now);
+
+            if (assignment is null)
+            {
+                return [];
+            }
+
+            var task = await assignments.AssignAsync(assignment, cancellationToken);
+
+            return
+            [
+                new AuditRecord(
+                    "task.assigned",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["task_id"] = task.Id.ToString(),
+                        ["assignee_user_id"] = task.AssigneeUserId ?? string.Empty,
+                        ["assignee_group_id"] = task.AssigneeGroupId ?? string.Empty,
+                    }),
+            ];
+        }
+
+        if (string.Equals(activity.Type, WorkflowActivityCatalogue.CmsApprovalActivity, StringComparison.Ordinal))
+        {
+            var stage = TaskContext.StageOf(request.Context);
+            var taskId = TaskContext.ApprovalTaskIdOf(request.Context);
+
+            if (stage is null || taskId is null)
+            {
+                return [];
+            }
+
+            var task = await tasks.FindAsync(taskId.Value, instance.TenantId, cancellationToken);
+
+            if (task is null)
+            {
+                return [];
+            }
+
+            var steps = await assignments.RaiseAsync(
+                task.Id,
+                task.TenantId,
+                task.CorrespondenceId,
+                task.Classification,
+                stage,
+                instance.InitiatedByUserId,
+                cancellationToken);
+
+            return
+            [
+                new AuditRecord(
+                    "approval.requested",
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["task_id"] = task.Id.ToString(),
+                        ["stage_no"] = stage.StageNo.ToString(CultureInfo.InvariantCulture),
+                        ["mode"] = stage.Mode.ToWire(),
+                        ["stages"] = steps.Count.ToString(CultureInfo.InvariantCulture),
+                    }),
+            ];
+        }
+
+        return [];
     }
 
     /// <summary>

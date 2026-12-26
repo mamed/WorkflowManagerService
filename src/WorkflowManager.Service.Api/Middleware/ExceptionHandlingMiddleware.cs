@@ -3,6 +3,7 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Preconditions;
+using WorkflowManager.Core.Tasks;
 using WorkflowManager.Core.Workflows;
 using WorkflowManager.Service.Api.Hosting;
 
@@ -160,6 +161,66 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 {
                     Code = "NotFound",
                     Message = notFound.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskAlreadyClaimedException claimed:
+                // The task is held by another officer: the refusal is a conflict, and the
+                // code of it is its own, so the caller of the platform learns that the
+                // task is taken and not merely that the request failed.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskAlreadyClaimed",
+                    Message = claimed.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case ApprovalQuorumNotMetException quorum:
+                // The stage before the one the caller wants to decide did not collect the
+                // approvals it needs. The code of it is its own.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "ApprovalQuorumNotMet",
+                    Message = quorum.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskAwaitingApprovalException awaiting:
+                // The task waits for the approval of its stage: the work is not over
+                // while the approval of it is not given. The code of it is its own.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskAwaitingApproval",
+                    Message = awaiting.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskRefusedException refused:
+                // The state of the task forbids what the caller asks: the payload was
+                // fine, and the task is what says no.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = refused.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case ApprovalStageClosedException closed:
+                // The stage was decided already: a second decision would rewrite the
+                // record of the first one.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = closed.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case ApprovalNotDecidedByCallerException notDecided:
+                // The stage waits for another officer.
+                return (StatusCodes.Status403Forbidden, new ApiError
+                {
+                    Code = "PermissionDenied",
+                    Message = notDecided.Message,
                     CorrelationId = correlationId,
                 });
 

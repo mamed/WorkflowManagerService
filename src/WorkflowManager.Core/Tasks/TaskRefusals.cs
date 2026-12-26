@@ -1,0 +1,117 @@
+namespace WorkflowManager.Core.Tasks;
+
+/// <summary>
+/// The task is held by another officer, and the caller may not take it.
+/// </summary>
+/// <remarks>
+/// The refusal is a conflict and not a failure: the task is there, and the state of it
+/// forbids what the caller asks. The platform answers with a code of its own, so the
+/// backend-for-frontend can answer the caller with <c>TASK_ALREADY_CLAIMED</c> and not
+/// with a generic conflict.
+/// </remarks>
+public sealed class TaskAlreadyClaimedException : Exception
+{
+    /// <summary>The officer that holds the task.</summary>
+    public string HolderUserId { get; }
+
+    public TaskAlreadyClaimedException(string message, string holderUserId)
+        : base(message)
+    {
+        HolderUserId = holderUserId;
+    }
+}
+
+/// <summary>
+/// The task is there, and the state of it forbids what the caller asks.
+/// </summary>
+/// <remarks>
+/// A task that is over cannot be claimed, released or completed, and a task that is not
+/// the caller's cannot be released or completed by the caller.
+/// </remarks>
+public sealed class TaskRefusedException : Exception
+{
+    public TaskRefusedException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
+/// The task waits for the approval of its stage, and it is not over yet.
+/// </summary>
+/// <remarks>
+/// The refusal is a conflict and not a failure: the task is there, and the state of it
+/// forbids what the caller asks. The platform answers with a code of its own, so the
+/// backend-for-frontend answers the caller with the code its own contract declares for
+/// the route.
+/// </remarks>
+public sealed class TaskAwaitingApprovalException : Exception
+{
+    public TaskAwaitingApprovalException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
+/// The stage of an approval was already decided.
+/// </summary>
+/// <remarks>
+/// A stage that is closed is closed: a second decision on it would rewrite the record of
+/// the first one, and the first one is the truth.
+/// </remarks>
+public sealed class ApprovalStageClosedException : Exception
+{
+    public ApprovalStageClosedException(string message)
+        : base(message)
+    {
+    }
+}
+
+/// <summary>
+/// The stage before the one the caller wants to decide did not collect its approvals.
+/// </summary>
+/// <remarks>
+/// The stages of a task open one after the other, and a stage opens when the stage
+/// before it is satisfied. Deciding on a stage that is not open yet means that the
+/// quorum of the stage before it was not collected, and the platform says so with a code
+/// of its own: the backend-for-frontend answers the caller with
+/// <c>APPROVAL_QUORUM_NOT_MET</c>.
+/// </remarks>
+public sealed class ApprovalQuorumNotMetException : Exception
+{
+    /// <summary>The stage that was expected to be satisfied.</summary>
+    public int StageNo { get; }
+
+    /// <summary>The number of approvals the stage had collected.</summary>
+    public int CollectedCount { get; }
+
+    /// <summary>The number of approvals the stage needs.</summary>
+    public int RequiredCount { get; }
+
+    public ApprovalQuorumNotMetException(
+        string message,
+        int stageNo,
+        int collectedCount,
+        int requiredCount)
+        : base(message)
+    {
+        StageNo = stageNo;
+        CollectedCount = collectedCount;
+        RequiredCount = requiredCount;
+    }
+}
+
+/// <summary>
+/// The caller may not decide this stage of the approval.
+/// </summary>
+/// <remarks>
+/// The stage names the officer it is waiting for, and nobody else may decide it.
+/// </remarks>
+public sealed class ApprovalNotDecidedByCallerException : Exception
+{
+    public ApprovalNotDecidedByCallerException(string message)
+        : base(message)
+    {
+    }
+}
