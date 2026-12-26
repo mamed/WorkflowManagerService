@@ -57,7 +57,7 @@ public class TypedClientTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal(ApiFactory.TenantId, created.TenantId);
 
         // The list reads the same shape.
-        var page = await client.ListDefinitionsAsync();
+        var page = await client.ListDefinitionPageAsync();
 
         var published = page.Items.Single(definition => definition.Id == created.Id);
 

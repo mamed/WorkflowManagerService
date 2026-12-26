@@ -18,6 +18,41 @@ public sealed record WorkflowActivity(string Type, string Name, string? Expressi
     public const int NameMaxLength = 64;
 
     /// <summary>
+    /// The sentence that says why the activity may not be written, or null when it may.
+    /// </summary>
+    /// <remarks>
+    /// The rule of the shape of an activity lives here and nowhere else: the factory that
+    /// writes one and the validation of the requests that carry one read it, so the
+    /// aggregate can never hold an activity the domain says is impossible.
+    /// </remarks>
+    /// <param name="type">The type of the activity.</param>
+    /// <param name="name">The name of the activity.</param>
+    public static string? RefusalOf(string? type, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(type))
+        {
+            return "The type of an activity is required.";
+        }
+
+        if (type.Trim().Length > TypeMaxLength)
+        {
+            return $"The type of an activity is at most {TypeMaxLength} letters long.";
+        }
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "The name of an activity is required.";
+        }
+
+        if (name.Trim().Length > NameMaxLength)
+        {
+            return $"The name of an activity is at most {NameMaxLength} letters long.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The activity, with its type and its name trimmed and its expression kept as it is.
     /// </summary>
     /// <exception cref="ArgumentException">
@@ -25,21 +60,11 @@ public sealed record WorkflowActivity(string Type, string Name, string? Expressi
     /// </exception>
     public static WorkflowActivity Create(string type, string name, string? expression = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(type);
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var refusal = RefusalOf(type, name);
 
-        if (type.Trim().Length > TypeMaxLength)
+        if (refusal is not null)
         {
-            throw new ArgumentException(
-                $"The type of an activity is at most {TypeMaxLength} letters long.",
-                nameof(type));
-        }
-
-        if (name.Trim().Length > NameMaxLength)
-        {
-            throw new ArgumentException(
-                $"The name of an activity is at most {NameMaxLength} letters long.",
-                nameof(name));
+            throw new ArgumentException(refusal, nameof(type));
         }
 
         return new WorkflowActivity(type.Trim(), name.Trim(), expression);

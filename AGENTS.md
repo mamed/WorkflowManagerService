@@ -886,6 +886,191 @@ In the `cms` profile:
   the portal talks to the platform only through the contracts, and a shape that is only
   in the host is a shape the portal has to declare a third time.
 
+## The custom workflows of the CMS (§2.1)
+
+- **The row of a definition is the definition of the CMS**: the table
+  `workflow_mgr.workflow_definitions` is the row of a definition of a custom workflow, and
+  it gains the **envelope** of §2.1 — the state of the definition, the activities it
+  carries, the hash of its content, and the publication (the author, the moment of the
+  submission, the approver, the moment of the approval, the reason of a refusal).
+  The columns are `Status`, `Activities` (jsonb), `ContentSha256`, `Author`,
+  `SubmittedAtUtc`, `ApprovedBy`, `ApprovedAtUtc` and `RefusalReason`, and the migration
+  is `20261226155505_AddWorkflowDefinitionEnvelope`.
+- **The activities are a catalogue, and the catalogue is closed** (`WorkflowActivityCatalogue`):
+  the allowed names are `FlowDecision`, `FlowSwitch`, `SetVariable`, `Timer`,
+  `CmsApproval`, `CmsTask` and `CmsOutboxNotification`, and a name that is not one of
+  them is **refused by name** — the refusal says which activity, and why. The forbidden
+  names are the ones of §2.1 (an HTTP call, a script, code of the operator, a dependency
+  that is injected, a sub-workflow…), and the refusal of one of them is a `422`.
+- **The expressions are a whitelist, not a language** (`WorkflowExpressionPolicy`): a
+  definition may use the pure functions of the whitelist and nothing else — no dotted
+  path, no forbidden word, no call of the host. The rule is one place, and the domain
+  holds it.
+  - **The rule of the dot is the first one and it is stricter than the whitelist on
+    purpose**: an expression that holds a `.` is refused before the whitelist is read, so
+    a call on a member (`Length(a.b)`) and a dot inside a string literal are refused as
+    well. The whitelist is therefore reachable for the **bare** calls only, and the
+    overlap is deliberate: the policy of an expression is a policy of refusal, and the
+    safest reading of a rule that refuses more than it has to is the one that refuses.
+    A definition that needs a member is a definition that needs another activity — the
+    catalogue holds what an activity may do, and not the host.
+- **The state of a definition is a lifecycle** (`WorkflowDefinitionStatus`):
+  `draft → pending_approval → active`, and an active definition may be `deprecated`. A
+  definition of the platform that was published before this story carries no envelope
+  and reads as `active`, so a definition of the engine is not a draft of a custom
+  workflow.
+- **The publication has two eyes** (§2.1): the author submits the draft for approval
+  and may not approve it — the comparison of the name of the approver with the name of
+  the author is in the domain (`WorkflowDefinition.Approve`), and the refusal is a `409`.
+  A **published definition is immutable**: a change of a published definition is refused.
+- **The hash of the content** (`WorkflowContentHash`) is the SHA-256 of the name of the
+  definition and of its activities, and it moves with every change of the draft — so the
+  CMS can tell that a definition changed without reading it twice.
+- **One route serves both kinds of definition** (`/api/v1/workflow-definitions`): a
+  definition that carries the **activities** is a draft of a custom workflow, and a
+  definition that carries the **payload** of the engine is a definition of the platform.
+  The two are the same aggregate and the same row. A draft carries no key of the engine:
+  the platform names it, and the key of a draft is its own id.
+- **A write may name the content it edits** (`If-Match`): the header carries the hash of
+  the content the caller read, and a write whose content has moved is refused with a
+  `412` (`ETagMismatch`). The precondition is **optional** — a caller that holds no hash
+  writes the definition it holds — and the domain holds the rule
+  (`WorkflowDefinition.EnsureContentIs`). The boundary contract of the CMS declares no
+  precondition for this group, so the choice of the header is written down as an
+  amendment in the CMS repository (`docs/phase3/proposed-amendments.md`).
+- **The names of the group of the definitions are snake_case** (`page_number`,
+  `page_size`, `total_count`, `has_more`, `service_level_minutes`, `content_sha256`,
+  `approved_by`, `approved_at_utc`), like the names of the frozen contract of the
+  boundary. The group of the **instances** is still camelCase, and the CMS translates
+  that (the translation is owed by the CMS).
+  - **The shape of the page of the SDK is kept and marked**: the new page is
+    `ListDefinitionPageAsync`, and the old `ListDefinitionsAsync` answers the shape the
+    platform used before (`PagedResult`) and carries `[Obsolete]`. The convention of
+    the repository is to keep the old shape and mark it, and not to remove it: a caller
+    that was written against the old one keeps working and is told what to use.
+- **The route of the publication serves two commands**: a request **without** a decision
+  is the author who submits the draft for approval, and a request **with** a decision is
+  the approver who takes it. The four eyes are about the **approval** — the approver may
+  not be the author — and the submitter may be anybody who holds the permission. The
+  frozen contract of the boundary declares one route with an optional body, so the two
+  commands share a route; the owner of the plan may want two routes, and the amendment is
+  written down in the CMS repository.
+- **The publication is read whole**: the answer of a definition carries the **author**,
+  the moment of the **submission**, the **approver**, the moment of the approval and
+  the **reason of a refusal**, beside the state and the hash of the content. A reader
+  that shows half of the publication cannot tell a draft that waits for the approval
+  from a draft that was refused — and the reason of a refusal is the one thing the
+  author has to read. The frozen contract of the boundary declares only the state, the
+  hash, the names of the activities, the approver and the moment of the approval, so
+  the three facts that are missing from it are **owed by the CMS** as an amendment
+  (the answer of the platform carries them, and the BFF translates them).
+- **The precondition of a write travels in the header**: the answer of a definition
+  carries the hash of its content in the `ETag` header, and the write sends it back in
+  `If-Match`. A caller does not have to read the hash out of the body, and the header
+  is where a precondition belongs. The route of the versions of the engine has no
+  precondition and no header: a definition of the engine carries no envelope and no
+  hash of a content.
+  - **The header has one rule** (`ETagPreconditions` in `Client.Contracts.Common`): the
+    value is quoted, a weak value is prefixed with `W/`, and the value is compared
+    without its decoration. The caller that writes the header and the service that
+    reads it are two sides of the same contract, and two rules would drift.
+- **The SDK carries the three routes of the custom workflows**
+  (`GetDefinitionAsync`, `UpdateCustomWorkflowDefinitionAsync`,
+  `PublishCustomWorkflowDefinitionAsync`): the CMS exercises the four eyes through the
+  contracts and not through a hand-written call, and the two request shapes of the
+  contract (`CustomWorkflowDefinitionCreateRequest`,
+  `CustomWorkflowDefinitionUpdateRequest`) are the ones the boundary reads — the
+  boundary converts in one direction only, from the contract to the application.
+- **The page of the list is read under both spellings**: the names of the frozen
+  contract (`page_number`, `page_size`) come first, and the names the platform used
+  before (`pageNumber`, `pageSize`) are read as well — a caller that sends the old
+  names gets the page it asked for and not the first page of the list.
+  - **A page that cannot be read is refused** with a **400**: a caller that asks for a
+    page of `"abc"` gets a refusal and not the page of fifty the platform would answer
+    with. A number that is not a number is a request that cannot be read, and the two
+    rules of the page (the names it answers to and the number it carries) are one rule
+    each.
+- **The read of a definition answers the names of the activities and the write takes
+  them as objects**: the answer of a definition carries `activities` as a list of names
+  (`"the wait"`), and a change carries them as objects (`{type, name}`). The frozen
+  contract of the boundary declares it so, and the shape of the contract of the web client
+  declares it so as well — the CMS translates the two, and the translation is owed by the
+  CMS.
+  - **The author is stored trimmed**, and the comparison of the four eyes compares the
+    trimmed names: an author that is stored with the spaces around it would not be the
+    author of the draft, and the approver would be able to approve his own definition.
+  - **The read is lossy on purpose, and the hash of the content is not**: the hash is
+    computed over the **type**, the **name** and the **expression** of every activity,
+    and the read carries the names alone. A caller may therefore not rebuild the hash
+    from the answer, and it does not have to: the platform hands out the hash with the
+    answer, and the hash is the **precondition** the caller sends back. The hash is
+    over the **canonical** form of the content — the name that is trimmed — so it does
+    not move on a change that changes nothing.
+- **The approval is a permission of its own** (`Workflow.Definition.Approve`): a request
+  of the publication **without** a decision is the author who submits the draft, and it
+  asks for the permission of the writing; a request **with** a decision is the approver,
+  and it asks for the permission of the approval. The four eyes of §2.1 are therefore
+  two rules and not one — the approver may not be the author, and the approval is a
+  privilege that a tenant may grant to its chiefs and withhold from its operators.
+- **A draft is created under the collection of the definitions** and not under its name:
+  a draft has no key of the engine (the platform names it, and the key of a draft is
+  then its own id), so the record of the creation names `"definitions"`, the way every
+  other creation of the platform names the collection it adds to. A name is not an id:
+  two drafts of a tenant may carry the same name, and a rule that names a draft by its
+  name protects nothing.
+- **The route of the versions of the engine may not publish a draft**
+  (`WorkflowDefinition.CarriesTheEnvelope`): the route of the `PUT` publishes a
+  definition that is active, and it publishes it without the four eyes, so it refuses a
+  definition that carries the envelope of §2.1. The publication of a custom workflow
+  goes through its own route, and only through it.
+- **The state and the flag of the activity are one fact**: `Deprecate` is the one way
+  to say that a definition is not in use — there is no way to say that it is in use
+  again, because a published definition is immutable and a deprecated one is not a
+  draft that may be published a second time. A reader of the envelope never sees a
+  definition that says one thing and is another.
+  - **The rows that were written before the envelope are reconciled**: a row that is not
+    active and says it is active was written by the old `Deactivate`, and it reads as
+    **deprecated**. The **migration** (`20261226170254_BackfillWorkflowDefinitionStatus`)
+    writes the state of the rows that carry the default of the column, and the **domain**
+    reconciles the two facts when a row is read (`WorkflowDefinition.Restore`) — the flag
+    wins over the state, because the flag is what the engine asks and a definition that
+    is not active cannot be started. The migration alone would not be enough: a row that
+    is written while the migration is not applied yet is reconciled by the domain, and
+    the two rules say the same thing.
+- **A draft carries no description and no service level**: the frozen contract of the
+  boundary declares the **name** and the **activities** of a draft and nothing else, so
+  a draft of a custom workflow has an empty description and its instances would have
+  no due date. The three fields are **owed by the CMS** as an amendment; the platform
+  does not guess them, and the portal does not offer them.
+- **The two rules of an activity fail differently, on purpose**: a payload that cannot
+  be read (an activity without a type or without a name) is a **400** and it names the
+  activity (`activities[0]`), and a content that the baseline of §2.1 forbids (an HTTP
+  call, a script, an expression that may not run) is a **422** and it names the
+  activity as well. The two rules are not one rule: the first is about the shape of
+  the request and the second is about the safety of the definition, and the frozen
+  baseline gives the second a status of its own.
+  - **The refusal names the place the activity stands at** (`activities[1]`, and not
+    `activities`): a definition of ten activities is read by the operator, and a refusal
+    that names no place sends him looking for the activity that was the problem. The
+    place is carried by the **domain** (`WorkflowActivityNotAllowedException.Index`),
+    and the rule of the shape of an activity lives in one place
+    (`WorkflowActivity.RefusalOf`).
+- **The kind of a definition is decided once** (`CreateWorkflowDefinitionRequest.IsACustomWorkflow`):
+  a request that carries the activities of the catalogue drafts a custom workflow, and a
+  request that carries the payload of the engine publishes a definition of the platform.
+  A request that carries **both** is refused with a **400** — the platform does not
+  choose for the caller, and one of the two kinds is not dropped silently. A draft that
+  carries a **key** is refused as well: the platform names a draft, and a key that is
+  sent with the activities would be ignored and the caller would never learn that it
+  was.
+- **What is not done yet**: the **composition of the payload of Elsa from the list of the
+  activities** is not written — a draft of a custom workflow carries its activities and
+  not a payload that the engine can run, so **a custom workflow cannot be executed yet**.
+  The **caps of an instance** (the timeout, the loop, the concurrency) are not written
+  down either, and the events of the trail `workflow.started`, `workflow.completed` and
+  `workflow.faulted` are not written yet. The shape of an instance that the CMS reads is
+  owed by the CMS (the group of the instances is still camelCase).
+
 ## The delegation of an officer
 
 - **The delegation is a capability, not an ownership** (`M2-T4`): the item stays with

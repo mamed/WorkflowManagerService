@@ -59,25 +59,114 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             request,
             cancellationToken);
 
-    public async Task<PagedResult<WorkflowDefinitionDto>> ListDefinitionsAsync(
+    /// <summary>
+    /// The definitions of the tenant, one page of them.
+    /// </summary>
+    /// <remarks>
+    /// The group of the definitions speaks the names of the frozen contract of the
+    /// boundary: the page is asked for with <c>page_number</c> and <c>page_size</c>, and
+    /// the answer carries them under the same names. The other groups of the platform
+    /// keep their own camelCase.
+    /// </remarks>
+    public async Task<WorkflowDefinitionPageDto> ListDefinitionPageAsync(
         PageRequest? page = null,
         CancellationToken cancellationToken = default) =>
-        await SendAsync<PagedResult<WorkflowDefinitionDto>>(
+        await SendAsync<WorkflowDefinitionPageDto>(
             HttpMethod.Get,
-            $"{ApiRoot}/workflow-definitions{BuildPageQuery(page)}",
+            $"{ApiRoot}/workflow-definitions{BuildSnakeCasePageQuery(page)}",
             null,
             cancellationToken);
 
-    [Obsolete("Use ListDefinitionsAsync(PageRequest?, CancellationToken); the server derives the tenant from the bearer token.")]
+    [Obsolete("Use ListDefinitionPageAsync(PageRequest?, CancellationToken); the server derives the tenant from the bearer token.")]
+    public async Task<WorkflowDefinitionPageDto> ListDefinitionPageAsync(
+        string tenantId,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowDefinitionPageDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/workflow-definitions?tenantId={Uri.EscapeDataString(tenantId)}{BuildSnakeCasePageQuery(page, "&")}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// The definitions of the tenant, one page of them, in the shape the platform used
+    /// before the group of the definitions spoke the names of the frozen contract.
+    /// </summary>
+    /// <remarks>
+    /// The shape of the page of the platform is <see cref="PagedResult{T}"/>, and the
+    /// group of the definitions answers the page of the contract. The two are the same
+    /// page and they are told apart by the names of the fields; the old shape is kept
+    /// and marked, so a caller that was written against it keeps working and is told
+    /// what to use.
+    /// </remarks>
+    [Obsolete("Use ListDefinitionPageAsync(PageRequest?, CancellationToken); the page of the definitions carries the names of the frozen contract of the boundary.")]
+    public async Task<PagedResult<WorkflowDefinitionDto>> ListDefinitionsAsync(
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        ToPagedResult(await ListDefinitionPageAsync(page, cancellationToken));
+
+    /// <summary>
+    /// The definitions of the tenant, one page of them, in the shape the platform used
+    /// before the group of the definitions spoke the names of the frozen contract.
+    /// </summary>
+    [Obsolete("Use ListDefinitionPageAsync(PageRequest?, CancellationToken); the server derives the tenant from the bearer token.")]
     public async Task<PagedResult<WorkflowDefinitionDto>> ListDefinitionsAsync(
         string tenantId,
         PageRequest? page = null,
         CancellationToken cancellationToken = default) =>
-        await SendAsync<PagedResult<WorkflowDefinitionDto>>(
+        ToPagedResult(await ListDefinitionPageAsync(tenantId, page, cancellationToken));
+
+    /// <summary>
+    /// One definition of a custom workflow, read by its id.
+    /// </summary>
+    public async Task<WorkflowDefinitionDto> GetDefinitionAsync(
+        Guid definitionId,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowDefinitionDto>(
             HttpMethod.Get,
-            $"{ApiRoot}/workflow-definitions?tenantId={Uri.EscapeDataString(tenantId)}{BuildPageQuery(page, "&")}",
+            $"{ApiRoot}/workflow-definitions/{definitionId}",
             null,
             cancellationToken);
+
+    /// <summary>
+    /// The draft of a custom workflow is changed: its activities and its name.
+    /// </summary>
+    /// <remarks>
+    /// The precondition is the hash of the content the caller read: a draft that moved
+    /// since is refused, and the caller sends the hash it holds in <c>If-Match</c>.
+    /// </remarks>
+    public async Task<WorkflowDefinitionDto> UpdateCustomWorkflowDefinitionAsync(
+        Guid definitionId,
+        CustomWorkflowDefinitionUpdateRequest request,
+        string? ifMatch = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowDefinitionDto>(
+            HttpMethod.Patch,
+            $"{ApiRoot}/workflow-definitions/{definitionId}",
+            request,
+            cancellationToken,
+            PreconditionOf(ifMatch));
+
+    /// <summary>
+    /// The publication of a definition of a custom workflow: the four eyes of §2.1.
+    /// </summary>
+    /// <remarks>
+    /// A request **without** a decision is the author who submits the draft for the
+    /// approval, and a request **with** a decision is the approver who takes it. The two
+    /// commands share the route, and the precondition is the hash of the content the
+    /// caller read.
+    /// </remarks>
+    public async Task<WorkflowDefinitionDto> PublishCustomWorkflowDefinitionAsync(
+        Guid definitionId,
+        CustomWorkflowDefinitionPublishRequest? request = null,
+        string? ifMatch = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<WorkflowDefinitionDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/workflow-definitions/{definitionId}/publish",
+            request,
+            cancellationToken,
+            PreconditionOf(ifMatch));
 
     // ---------------------------------------------------------------- workflows
 
@@ -575,15 +664,73 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
     /// ampersand, and one that does not starts it with a question mark. A url that starts
     /// with an ampersand matches no route, and the service answers "not found".
     /// </remarks>
-    private static string BuildPageQuery(PageRequest? page, string separator = "?")
+    private static string BuildPageQuery(PageRequest? page, string separator = "?") =>
+        BuildPageQuery(page, "pageNumber", "pageSize", separator);
+
+    /// <summary>
+    /// The page of a group that speaks the names of the frozen contract of the
+    /// boundary.
+    /// </summary>
+    /// <remarks>
+    /// The group of the definitions speaks the names of the contract
+    /// (<c>page_number</c>, <c>page_size</c>) and the other groups of the platform keep
+    /// their own camelCase. The two are one rule with two spellings, and the rule lives
+    /// here once.
+    /// </remarks>
+    private static string BuildSnakeCasePageQuery(PageRequest? page, string separator = "?") =>
+        BuildPageQuery(page, "page_number", "page_size", separator);
+
+    /// <summary>
+    /// The page of a list, as query parameters, under the names the group speaks.
+    /// </summary>
+    private static string BuildPageQuery(
+        PageRequest? page,
+        string numberName,
+        string sizeName,
+        string separator)
     {
         if (page is null)
         {
             return string.Empty;
         }
 
-        return $"{separator}pageNumber={page.PageNumber}&pageSize={page.PageSize}";
+        return $"{separator}{numberName}={page.PageNumber}&{sizeName}={page.PageSize}";
     }
+
+    /// <summary>
+    /// The header of a precondition, as the header carries it.
+    /// </summary>
+    /// <remarks>
+    /// The rule of the header lives in the contracts
+    /// (<see cref="ETagPreconditions"/>): the caller that writes the header and the
+    /// service that reads it are two sides of the same contract, and two rules would
+    /// drift. A caller that holds no hash sends no header at all.
+    /// </remarks>
+    private static IReadOnlyDictionary<string, string>? PreconditionOf(string? ifMatch) =>
+        string.IsNullOrWhiteSpace(ifMatch)
+            ? null
+            : new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["If-Match"] = ETagPreconditions.Format(ifMatch),
+            };
+
+    /// <summary>
+    /// The page of the definitions, in the shape of the platform.
+    /// </summary>
+    /// <remarks>
+    /// The two shapes of the page carry the same four facts: the items, the number of
+    /// the page, the size of the page and the count of the whole. The conversion is
+    /// here and not in the caller, so the old shape of the SDK stays a fact of the SDK.
+    /// </remarks>
+    private static PagedResult<WorkflowDefinitionDto> ToPagedResult(WorkflowDefinitionPageDto page) =>
+        new()
+        {
+            Items = page.Items,
+            PageNumber = page.PageNumber,
+            PageSize = page.PageSize,
+            TotalCount = page.TotalCount,
+        };
+
 }
 
 /// <summary>

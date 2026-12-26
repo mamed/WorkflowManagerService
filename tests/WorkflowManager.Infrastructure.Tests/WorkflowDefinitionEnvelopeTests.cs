@@ -28,18 +28,11 @@ public class WorkflowDefinitionEnvelopeTests : IAsyncLifetime
         using var host = new IntegrationTestHost();
         var repository = host.Get<IWorkflowRepository>();
 
-        var definition = WorkflowDefinition.Create(
-            "the-key",
-            1,
+        var definition = WorkflowDefinition.Draft(
             "The definition",
-            "The description",
-            "{}",
-            TenantId,
-            DateTimeOffset.UtcNow);
-
-        definition.Draft(
             [WorkflowActivity.Create("FlowDecision", "the branch")],
             "the-author",
+            TenantId,
             DateTimeOffset.UtcNow);
 
         definition.SubmitForApproval(DateTimeOffset.UtcNow);

@@ -80,8 +80,7 @@ public sealed class WorkflowDefinition
         string definitionPayload,
         string tenantId,
         DateTimeOffset createdAtUtc,
-        TimeSpan? serviceLevel = null,
-        WorkflowDefinitionEnvelope? envelope = null)
+        TimeSpan? serviceLevel = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -96,7 +95,10 @@ public sealed class WorkflowDefinition
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(level, TimeSpan.Zero, nameof(serviceLevel));
         }
 
-        var content = envelope ?? WorkflowDefinitionEnvelope.Empty;
+        // A definition of the engine carries no envelope: the envelope of §2.1 belongs
+        // to a draft of a custom workflow, and the draft is built by the factory of the
+        // draft.
+        var content = WorkflowDefinitionEnvelope.Empty;
 
         return new WorkflowDefinition
         {
@@ -119,9 +121,67 @@ public sealed class WorkflowDefinition
         };
     }
 
-    public void Deactivate() => IsActive = false;
+    /// <summary>
+    /// The draft of a definition of a custom workflow (§2.1): the activities it carries,
+    /// the author that wrote it, and the hash of its content.
+    /// </summary>
+    /// <remarks>
+    /// The key of a draft is its own id: the CMS names the definition when it drafts it,
+    /// and the key of the platform is the one the engine knows.
+    /// </remarks>
+    /// <exception cref="WorkflowActivityNotAllowedException">
+    /// One of the activities is not one the catalogue holds (§2.1).
+    /// </exception>
+    public static WorkflowDefinition Draft(
+        string name,
+        IReadOnlyList<WorkflowActivity> activities,
+        string author,
+        string tenantId,
+        DateTimeOffset atUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(author);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
 
-    public void Activate() => IsActive = true;
+        var refusal = WorkflowSafetyPolicy.RefusalAt(activities);
+
+        if (refusal is not null)
+        {
+            throw new WorkflowActivityNotAllowedException(refusal.Value.Index, refusal.Value.Reason);
+        }
+
+        var id = Guid.NewGuid();
+        var envelope = WorkflowDefinitionEnvelope.Draft(activities, author, name);
+
+        return new WorkflowDefinition
+        {
+            Id = id,
+            Key = id.ToString("D"),
+            Version = 1,
+            Name = name.Trim(),
+            Description = string.Empty,
+            DefinitionPayload = string.Empty,
+            IsActive = false,
+            TenantId = tenantId.Trim(),
+            CreatedAtUtc = atUtc,
+            Status = envelope.Status,
+            Activities = envelope.Activities,
+            ContentSha256 = envelope.ContentSha256,
+            Publication = envelope.Publication,
+        };
+    }
+
+    /// <summary>
+    /// Whether the definition carries the envelope of a custom workflow (§2.1).
+    /// </summary>
+    /// <remarks>
+    /// A definition of the engine carries a payload and no envelope, and a definition of a
+    /// custom workflow carries its activities and its publication. The two are told apart
+    /// here, so a route of the engine may not write a definition of a custom workflow and
+    /// publish it without the four eyes.
+    /// </remarks>
+    public bool CarriesTheEnvelope =>
+        Activities.Count > 0 || !string.IsNullOrWhiteSpace(Publication.Author);
 
     /// <summary>
     /// The draft of a definition of a custom workflow: the activities it carries, the
@@ -135,30 +195,6 @@ public sealed class WorkflowDefinition
     /// <exception cref="DomainConflictException">
     /// The definition is published already: a published definition is immutable.
     /// </exception>
-    public void Draft(
-        IReadOnlyList<WorkflowActivity> activities,
-        string author,
-        DateTimeOffset atUtc)
-    {
-        EnsureIsNotPublished();
-
-        ArgumentException.ThrowIfNullOrWhiteSpace(author);
-
-        var refusal = WorkflowSafetyPolicy.RefusalOf(activities);
-
-        if (refusal is not null)
-        {
-            throw new WorkflowActivityNotAllowedException(refusal);
-        }
-
-        Activities = [.. activities];
-        Publication = new WorkflowDefinitionPublication(author.Trim());
-        ContentSha256 = WorkflowContentHash.Of(Name, Activities);
-        Status = WorkflowDefinitionStatus.Draft;
-        IsActive = false;
-        CreatedAtUtc = atUtc;
-    }
-
     /// <summary>
     /// The draft is changed: the activities of the definition and its hash move with it.
     /// </summary>
@@ -166,20 +202,32 @@ public sealed class WorkflowDefinition
     /// The definition is not a draft any more: a definition that waits for the approval
     /// and a published definition are not written.
     /// </exception>
-    public void EditDraft(IReadOnlyList<WorkflowActivity> activities, DateTimeOffset atUtc)
+    public void EditDraft(
+        IReadOnlyList<WorkflowActivity>? activities,
+        string? name = null)
     {
-        EnsureIsDraft("a draft is written");
+        EnsureIsDraft("it may not be written");
 
-        var refusal = WorkflowSafetyPolicy.RefusalOf(activities);
-
-        if (refusal is not null)
+        if (!string.IsNullOrWhiteSpace(name))
         {
-            throw new WorkflowActivityNotAllowedException(refusal);
+            Name = name.Trim();
         }
 
-        Activities = [.. activities];
+        // The draft keeps the activities it has when the change does not name them: a
+        // field that is not in the body is a field that is not written.
+        if (activities is not null)
+        {
+            var refusal = WorkflowSafetyPolicy.RefusalAt(activities);
+
+            if (refusal is not null)
+            {
+                throw new WorkflowActivityNotAllowedException(refusal.Value.Index, refusal.Value.Reason);
+            }
+
+            Activities = [.. activities];
+        }
+
         ContentSha256 = WorkflowContentHash.Of(Name, Activities);
-        CreatedAtUtc = atUtc;
     }
 
     /// <summary>
@@ -191,7 +239,7 @@ public sealed class WorkflowDefinition
     /// </exception>
     public void SubmitForApproval(DateTimeOffset atUtc)
     {
-        EnsureIsDraft("a draft is written");
+        EnsureIsDraft("it may not be written");
 
         Publication = Publication with { SubmittedAtUtc = atUtc };
         Status = WorkflowDefinitionStatus.PendingApproval;
@@ -236,7 +284,7 @@ public sealed class WorkflowDefinition
     /// <exception cref="DomainConflictException">
     /// The definition does not wait for the approval.
     /// </exception>
-    public void Refuse(string reason, DateTimeOffset atUtc)
+    public void Refuse(string reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
 
@@ -253,13 +301,25 @@ public sealed class WorkflowDefinition
         };
 
         Status = WorkflowDefinitionStatus.Draft;
-        CreatedAtUtc = atUtc;
     }
 
     /// <summary>
     /// The definition is not published any more. It is never deleted: the instances that
     /// run it still point at it.
     /// </summary>
+    /// <remarks>
+    /// The state and the flag of the activity are one fact and not two: a definition that
+    /// the envelope calls <c>active</c> is active, and one it calls <c>deprecated</c> is
+    /// not. A reader of the envelope never sees a definition that says one thing and is
+    /// another.
+    /// <para>
+    /// There is no way back: a definition that is deprecated is deprecated for good, and
+    /// the route that publishes the next version of a definition of the engine writes a
+    /// **new** definition instead of waking the old one up. A definition may therefore
+    /// never be published without the approval of somebody else — there is no method
+    /// that turns a draft into an active definition.
+    /// </para>
+    /// </remarks>
     public void Deprecate()
     {
         Status = WorkflowDefinitionStatus.Deprecated;
@@ -273,23 +333,35 @@ public sealed class WorkflowDefinition
     {
         if (Status != WorkflowDefinitionStatus.Draft)
         {
-            throw new DomainConflictException($"The definition is not a draft, and {what} is refused.");
+            throw new DomainConflictException($"The definition is not a draft, and {what}.");
         }
     }
 
     /// <summary>
-    /// The definition is not published: a published definition is immutable, and a
-    /// definition that waits for the approval is not written either.
+    /// The content of the definition is the one the caller held: the hash the caller
+    /// read is the hash the definition carries.
     /// </summary>
-    private void EnsureIsNotPublished()
+    /// <remarks>
+    /// A caller that sends no hash writes the definition it holds — the precondition is
+    /// the caller's business — and a caller that sends a hash that does not match is
+    /// refused, so two callers that read the same draft do not overwrite each other.
+    /// </remarks>
+    /// <exception cref="WorkflowContentChangedException">
+    /// The content of the definition moved since the caller read it.
+    /// </exception>
+    public void EnsureContentIs(string? expectedSha256)
     {
-        if (Status is WorkflowDefinitionStatus.PendingApproval or WorkflowDefinitionStatus.Deprecated
-            || Publication.ApprovedBy is not null)
+        if (string.IsNullOrWhiteSpace(expectedSha256))
         {
-            throw new DomainConflictException(
-                "The definition is published or it waits for the approval, and it may not be written.");
+            return;
+        }
+
+        if (!string.Equals(expectedSha256.Trim(), ContentSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new WorkflowContentChangedException(expectedSha256.Trim(), ContentSha256);
         }
     }
+
     /// <summary>
     /// Rebuilds a definition from persisted state, keeping its identity and version.
     /// </summary>
@@ -304,8 +376,22 @@ public sealed class WorkflowDefinition
         string tenantId,
         DateTimeOffset createdAtUtc,
         TimeSpan? serviceLevel = null,
-        WorkflowDefinitionEnvelope? envelope = null) =>
-        new()
+        WorkflowDefinitionEnvelope? envelope = null)
+    {
+        var status = envelope?.Status ?? WorkflowDefinitionStatus.Active;
+
+        // The state and the flag of the activity are one fact and not two: a row that
+        // is not active and says it is active is a row that was written before the
+        // envelope existed, and it reads as **deprecated**. The flag wins over the
+        // state, because the flag is what the engine asks — a definition that is not
+        // active cannot be started — and the state of a definition of the engine is
+        // always 'active' (the engine has no envelope of its own).
+        if (!isActive && status == WorkflowDefinitionStatus.Active)
+        {
+            status = WorkflowDefinitionStatus.Deprecated;
+        }
+
+        return new WorkflowDefinition
         {
             Id = id,
             Key = key,
@@ -317,9 +403,10 @@ public sealed class WorkflowDefinition
             TenantId = tenantId,
             CreatedAtUtc = createdAtUtc,
             ServiceLevel = serviceLevel,
-            Status = envelope?.Status ?? WorkflowDefinitionStatus.Active,
+            Status = status,
             Activities = envelope?.Activities ?? [],
             ContentSha256 = envelope?.ContentSha256 ?? string.Empty,
             Publication = envelope?.Publication ?? WorkflowDefinitionPublication.None,
         };
+    }
 }

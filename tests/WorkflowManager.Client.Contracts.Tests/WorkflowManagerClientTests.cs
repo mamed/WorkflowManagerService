@@ -173,17 +173,108 @@ public class WorkflowManagerClientTests
     public async Task A_page_is_part_of_the_query()
     {
         var body = JsonSerializer.Serialize(
-            new PagedResult<WorkflowDefinitionDto> { PageNumber = 2, PageSize = 25, TotalCount = 100 },
+            new WorkflowDefinitionPageDto([], 2, 25, 100, false),
             SerializerOptions);
 
         var client = CreateClient(HttpStatusCode.OK, body, out var handler);
 
-        await client.ListDefinitionsAsync(new PageRequest { PageNumber = 2, PageSize = 25 });
+        await client.ListDefinitionPageAsync(new PageRequest { PageNumber = 2, PageSize = 25 });
 
         var uri = handler.Request!.RequestUri!.AbsoluteUri;
         Assert.DoesNotContain("tenantId=", uri, StringComparison.Ordinal);
-        Assert.Contains("pageNumber=2", uri, StringComparison.Ordinal);
-        Assert.Contains("pageSize=25", uri, StringComparison.Ordinal);
+        Assert.Contains("page_number=2", uri, StringComparison.Ordinal);
+        Assert.Contains("page_size=25", uri, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_old_shape_of_the_page_is_kept_and_marked()
+    {
+        var body = JsonSerializer.Serialize(
+            new WorkflowDefinitionPageDto([], 2, 25, 100, true),
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out _);
+
+        // The shape of the page of the platform is the shape a caller that was written
+        // against it expects, and the group of the definitions answers the page of the
+        // contract: the two carry the same four facts.
+#pragma warning disable CS0618
+        var page = await client.ListDefinitionsAsync(new PageRequest { PageNumber = 2, PageSize = 25 });
+#pragma warning restore CS0618
+
+        Assert.Equal(2, page.PageNumber);
+        Assert.Equal(25, page.PageSize);
+        Assert.Equal(100, page.TotalCount);
+        Assert.True(page.HasMore);
+    }
+
+    [Fact]
+    public async Task The_draft_of_a_custom_workflow_is_read_by_its_own_route()
+    {
+        var body = JsonSerializer.Serialize(
+            new WorkflowDefinitionDto { Id = Guid.NewGuid(), Name = "The custom workflow" },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var definitionId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+
+        await client.GetDefinitionAsync(definitionId);
+
+        Assert.Equal(HttpMethod.Get, handler.Request!.Method);
+        Assert.Equal(
+            $"https://workflow.example.test/api/v1/workflow-definitions/{definitionId}",
+            handler.Request.RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task A_change_of_a_draft_carries_the_precondition_of_the_write()
+    {
+        var body = JsonSerializer.Serialize(
+            new WorkflowDefinitionDto { Id = Guid.NewGuid(), Name = "The custom workflow" },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var definitionId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+
+        await client.UpdateCustomWorkflowDefinitionAsync(
+            definitionId,
+            new CustomWorkflowDefinitionUpdateRequest(
+                Name: "The custom workflow, revised",
+                Activities: null),
+            "abc123");
+
+        Assert.Equal(HttpMethod.Patch, handler.Request!.Method);
+        Assert.Equal(
+            $"https://workflow.example.test/api/v1/workflow-definitions/{definitionId}",
+            handler.Request.RequestUri!.AbsoluteUri);
+
+        // The precondition travels in the header the contract names, and it is quoted.
+        Assert.Equal("\"abc123\"", handler.Request.Headers.GetValues("If-Match").Single());
+    }
+
+    [Fact]
+    public async Task The_publication_of_a_draft_carries_the_precondition_of_the_write()
+    {
+        var body = JsonSerializer.Serialize(
+            new WorkflowDefinitionDto { Id = Guid.NewGuid(), Name = "The custom workflow" },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var definitionId = Guid.Parse("55555555-5555-5555-5555-555555555555");
+
+        await client.PublishCustomWorkflowDefinitionAsync(
+            definitionId,
+            new CustomWorkflowDefinitionPublishRequest(Decision: "approved", Reason: null),
+            "abc123");
+
+        Assert.Equal(HttpMethod.Post, handler.Request!.Method);
+        Assert.Equal(
+            $"https://workflow.example.test/api/v1/workflow-definitions/{definitionId}/publish",
+            handler.Request.RequestUri!.AbsoluteUri);
+        Assert.Equal("\"abc123\"", handler.Request.Headers.GetValues("If-Match").Single());
     }
 
     [Fact]
@@ -264,16 +355,16 @@ public class WorkflowManagerClientTests
     public async Task Every_list_of_the_client_asks_for_its_page_the_right_way()
     {
         var body = JsonSerializer.Serialize(
-            new PagedResult<WorkflowDefinitionDto>(),
+            new WorkflowDefinitionPageDto([], 1, 50, 0, false),
             SerializerOptions);
 
         var client = CreateClient(HttpStatusCode.OK, body, out var handler);
 
         // A url that does not carry a query starts one.
-        await client.ListDefinitionsAsync(new PageRequest { PageNumber = 2, PageSize = 10 });
+        await client.ListDefinitionPageAsync(new PageRequest { PageNumber = 2, PageSize = 10 });
 
         Assert.Equal(
-            "https://workflow.example.test/api/v1/workflow-definitions?pageNumber=2&pageSize=10",
+            "https://workflow.example.test/api/v1/workflow-definitions?page_number=2&page_size=10",
             handler.Request!.RequestUri!.AbsoluteUri);
 
         await client.ListByCorrelationAsync("corr-1", new PageRequest { PageNumber = 3, PageSize = 20 });
@@ -413,6 +504,7 @@ public class WorkflowManagerClientTests
         {
             PermissionKeys.WorkflowDefinitionRead,
             PermissionKeys.WorkflowDefinitionWrite,
+            PermissionKeys.WorkflowDefinitionApprove,
             PermissionKeys.WorkflowInstanceStart,
             PermissionKeys.WorkflowInstanceRead,
             PermissionKeys.WorkflowInstanceAdvance,

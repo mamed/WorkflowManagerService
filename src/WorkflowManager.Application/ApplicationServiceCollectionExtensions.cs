@@ -101,6 +101,14 @@ public static class ApplicationServiceCollectionExtensions
             CreateWorkflowDefinitionHandler>();
         services.AddScoped<IRequestHandler<UpdateWorkflowDefinitionRequest, UpdateWorkflowDefinitionResponse>,
             UpdateWorkflowDefinitionHandler>();
+        // The three routes of a draft of a custom workflow (§2.1): the read of one
+        // definition, the change of the draft and the decision about its publication.
+        services.AddScoped<IRequestHandler<GetWorkflowDefinitionRequest, GetWorkflowDefinitionResponse>,
+            GetWorkflowDefinitionHandler>();
+        services.AddScoped<IRequestHandler<EditWorkflowDefinitionRequest, EditWorkflowDefinitionResponse>,
+            EditWorkflowDefinitionHandler>();
+        services.AddScoped<IRequestHandler<PublishWorkflowDefinitionRequest, PublishWorkflowDefinitionResponse>,
+            PublishWorkflowDefinitionHandler>();
         services.AddScoped<IRequestHandler<StartWorkflowRequest, StartWorkflowResponse>,
             StartWorkflowHandler>();
         // The step that asks the AI Manager for an evaluation takes the client and the

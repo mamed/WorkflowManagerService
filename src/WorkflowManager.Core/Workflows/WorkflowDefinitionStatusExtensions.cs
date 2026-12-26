@@ -39,8 +39,6 @@ public static class WorkflowDefinitionStatusExtensions
             "active" => WorkflowDefinitionStatus.Active,
             "deprecated" => WorkflowDefinitionStatus.Deprecated,
             null or "" => WorkflowDefinitionStatus.Active,
-            _ => throw new ArgumentException(
-                $"The state of a definition is not one the platform knows: '{value}'.",
-                nameof(value)),
+            _ => throw new WorkflowDefinitionStatusException(value!),
         };
 }

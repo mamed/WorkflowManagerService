@@ -49,7 +49,29 @@ public sealed record WorkflowDefinitionView(
     bool IsActive,
     int? ServiceLevelMinutes,
     string TenantId,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    WorkflowDefinitionEnvelopeView Envelope);
+
+/// <summary>
+/// The envelope of a definition (§2.1): the state of the definition, the hash of its
+/// content, the names of its activities and the publication of it.
+/// </summary>
+/// <remarks>
+/// The publication is read whole: the one who wrote the draft, the moment it was
+/// submitted, the one who approved it, the moment of the approval and the reason of a
+/// refusal. A reader that shows half of it cannot tell a draft that waits for the
+/// approval from a draft that was refused — and the reason of a refusal is the one
+/// thing the author has to read.
+/// </remarks>
+public sealed record WorkflowDefinitionEnvelopeView(
+    string Status,
+    string ContentSha256,
+    IReadOnlyList<string> Activities,
+    string? Author,
+    DateTimeOffset? SubmittedAtUtc,
+    string? ApprovedBy,
+    DateTimeOffset? ApprovedAtUtc,
+    string? RefusalReason);
 
 public sealed record ListWorkflowDefinitionsResponse(
     IReadOnlyList<WorkflowDefinitionView> Items,
@@ -76,16 +98,7 @@ public sealed class ListWorkflowDefinitionsHandler(IWorkflowRepository repositor
         var total = await repository.CountDefinitionsAsync(request.TenantId, cancellationToken);
 
         var items = definitions
-            .Select(definition => new WorkflowDefinitionView(
-                definition.Id,
-                definition.Key,
-                definition.Version,
-                definition.Name,
-                definition.Description,
-                definition.IsActive,
-                definition.ServiceLevel is { } serviceLevel ? (int)serviceLevel.TotalMinutes : null,
-                definition.TenantId,
-                definition.CreatedAtUtc))
+            .Select(WorkflowDefinitionViews.Of)
             .ToArray();
 
         return new ListWorkflowDefinitionsResponse(

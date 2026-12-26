@@ -19,25 +19,39 @@ public static class WorkflowSafetyPolicy
     /// The refusal names the activity and the reason: the operator reads which activity
     /// was the problem and not only that the definition was refused.
     /// </remarks>
-    public static string? RefusalOf(IEnumerable<WorkflowActivity>? activities)
+    public static string? RefusalOf(IReadOnlyList<WorkflowActivity>? activities) =>
+        RefusalAt(activities)?.Reason;
+
+    /// <summary>
+    /// The refusal of an activity and the place it stands at, or nothing when the
+    /// definition is allowed.
+    /// </summary>
+    /// <remarks>
+    /// The refusal names the activity **and** the index it stands at: a definition of
+    /// ten activities is read by the operator, and a refusal that names no place sends
+    /// him looking for the activity that was the problem.
+    /// </remarks>
+    public static (int Index, string Reason)? RefusalAt(IReadOnlyList<WorkflowActivity>? activities)
     {
         if (activities is null)
         {
             return null;
         }
 
-        foreach (var activity in activities)
+        for (var index = 0; index < activities.Count; index++)
         {
+            var activity = activities[index];
+
             if (!WorkflowActivityCatalogue.IsAllowed(activity.Type))
             {
-                return WorkflowActivityCatalogue.RefusalOf(activity.Type);
+                return (index, WorkflowActivityCatalogue.RefusalOf(activity.Type));
             }
 
             var expression = WorkflowExpressionPolicy.RefusalOf(activity.Expression);
 
             if (expression is not null)
             {
-                return $"The activity '{activity.Name}' carries an expression that is not allowed: {expression}";
+                return (index, $"The activity '{activity.Name}' carries an expression that is not allowed: {expression}");
             }
         }
 
@@ -47,6 +61,6 @@ public static class WorkflowSafetyPolicy
     /// <summary>
     /// The definition is one the platform may hand to the engine.
     /// </summary>
-    public static bool IsAllowed(IEnumerable<WorkflowActivity>? activities) =>
-        RefusalOf(activities) is null;
+    public static bool IsAllowed(IReadOnlyList<WorkflowActivity>? activities) =>
+        RefusalAt(activities) is null;
 }

@@ -34,6 +34,12 @@ public sealed record WorkflowDefinitionEnvelope(
         new(
             activities,
             WorkflowDefinitionStatus.Draft,
-            WorkflowContentHash.Of(name, activities),
-            new WorkflowDefinitionPublication(author));
+            // The hash is computed over the **canonical** form of the content, and the
+            // canonical form of a name is the name that is trimmed: the hash of a draft
+            // is therefore the hash of the same definition after its first change.
+            WorkflowContentHash.Of(name.Trim(), activities),
+            // The author is stored trimmed as well: the comparison of the four eyes
+            // compares the approver that is trimmed, and an author that is stored with
+            // the spaces around it would not be the author of the draft.
+            new WorkflowDefinitionPublication(author.Trim()));
 }

@@ -75,7 +75,7 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         await ApiTestData.GrantPermissionAsync("Workflow.Definition.Read");
 
-        var response = await client.GetAsync("/api/v1/workflow-definitions?pageNumber=0&pageSize=100000");
+        var response = await client.GetAsync("/api/v1/workflow-definitions?page_number=0&page_size=100000");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -84,8 +84,8 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
             SerializerOptions);
 
         // The page number starts at 1 and the page holds at most two hundred rows.
-        Assert.Equal(1, body.GetProperty("pageNumber").GetInt32());
-        Assert.Equal(200, body.GetProperty("pageSize").GetInt32());
+        Assert.Equal(1, body.GetProperty("page_number").GetInt32());
+        Assert.Equal(200, body.GetProperty("page_size").GetInt32());
     }
 
     [PostgresFact]

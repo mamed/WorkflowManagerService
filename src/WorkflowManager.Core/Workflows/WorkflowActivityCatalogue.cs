@@ -70,12 +70,6 @@ public static class WorkflowActivityCatalogue
         type is not null && Allowed.Contains(type, StringComparer.Ordinal);
 
     /// <summary>
-    /// The type of an activity is one the frozen baseline forbids.
-    /// </summary>
-    public static bool IsForbidden(string? type) =>
-        type is not null && Forbidden.ContainsKey(type);
-
-    /// <summary>
     /// The sentence that says why a type is not allowed.
     /// </summary>
     /// <remarks>
