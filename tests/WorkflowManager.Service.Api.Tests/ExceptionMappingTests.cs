@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using WorkflowManager.Core.Jobs;
+using WorkflowManager.Core.Workflows;
 using WorkflowManager.Service.Api.Middleware;
 
 namespace WorkflowManager.Service.Api.Tests;
@@ -25,6 +26,21 @@ public class ExceptionMappingTests
 
         Assert.Equal(PlatformInternalJobException.Field, detail.Field);
         Assert.Contains("outbox.dispatch", detail.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_row_that_carries_a_state_the_platform_does_not_know_is_answered_without_the_value()
+    {
+        var (statusCode, error) = ExceptionHandlingMiddleware.Map(
+            new WorkflowDefinitionStatusException("a_state_nobody_knows"),
+            "corr-1");
+
+        Assert.Equal(StatusCodes.Status500InternalServerError, statusCode);
+        Assert.Equal("InternalError", error.Code);
+
+        // The value of the row is data of the platform: the caller reads a sentence that
+        // says the row is broken, and the operator reads the value in the log.
+        Assert.DoesNotContain("a_state_nobody_knows", error.Message!, StringComparison.Ordinal);
     }
 
     [Fact]

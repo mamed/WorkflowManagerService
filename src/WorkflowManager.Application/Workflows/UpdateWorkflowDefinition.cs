@@ -104,6 +104,18 @@ public sealed class UpdateWorkflowDefinitionHandler(
                 $"No workflow definition with key '{request.Key}' exists for tenant '{request.TenantId}'.");
         }
 
+        // This route publishes the next version of a definition **of the engine**: it
+        // writes a definition that is active, and it writes it without the four eyes.
+        // A definition of a custom workflow (§2.1) is published by its own route — the
+        // draft waits for the approval of somebody else — and this route may not
+        // publish one behind their back.
+        if (current.CarriesTheEnvelope)
+        {
+            throw new DomainConflictException(
+                "A definition of a custom workflow is published through its own route, " +
+                "and not through the route of the versions of the engine.");
+        }
+
         // The payload is a workflow of the engine: a definition that the engine cannot
         // read is refused here, and not when an instance of it is started.
         await DefinitionPayload.RefuseIfUnreadableAsync(
@@ -111,7 +123,9 @@ public sealed class UpdateWorkflowDefinitionHandler(
             request.DefinitionPayload,
             cancellationToken);
 
-        current.Deactivate();
+        // The version that is replaced is deprecated and not deleted: the instances that
+        // run it still point at it.
+        current.Deprecate();
 
         var next = WorkflowDefinition.Create(
             current.Key,
@@ -129,15 +143,6 @@ public sealed class UpdateWorkflowDefinitionHandler(
         await repository.SaveDefinitionAsync(next, cancellationToken);
 
         return new UpdateWorkflowDefinitionResponse(
-            new WorkflowDefinitionView(
-                next.Id,
-                next.Key,
-                next.Version,
-                next.Name,
-                next.Description,
-                next.IsActive,
-                next.ServiceLevel is { } serviceLevel ? (int)serviceLevel.TotalMinutes : null,
-                next.TenantId,
-                next.CreatedAtUtc));
+            WorkflowDefinitionViews.Of(next));
     }
 }

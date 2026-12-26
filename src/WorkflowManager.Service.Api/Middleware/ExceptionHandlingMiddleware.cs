@@ -108,6 +108,42 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     Details = [new ApiErrorDetail(PlatformInternalJobException.Field, platformJob.Message)],
                 });
 
+            case WorkflowDefinitionStatusException:
+                // The row carries a state the platform does not know: the row is broken,
+                // and the operator reads which state it carries in the log of the
+                // failure. The caller reads a sentence that says the row is broken and
+                // not the value of the row: the value is data of the platform, and the
+                // answer of a caller says nothing about the inside of the store.
+                return (StatusCodes.Status500InternalServerError, new ApiError
+                {
+                    Code = "InternalError",
+                    Message = "A workflow definition of the platform is in a state that the platform does not know.",
+                    CorrelationId = correlationId,
+                });
+
+            case WorkflowContentChangedException moved:
+                // The content of the definition moved between the moment the caller read
+                // it and the moment the caller wrote it: the caller holds a draft that
+                // is not there any more.
+                return (StatusCodes.Status412PreconditionFailed, new ApiError
+                {
+                    Code = "ETagMismatch",
+                    Message = moved.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case WorkflowActivityNotAllowedException activity:
+                // The definition carries an activity the catalogue of the frozen baseline
+                // does not hold (§2.1): the payload was read, and the definition is
+                // refused.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = activity.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail($"activities[{activity.Index}]", activity.Reason)],
+                });
+
             case WorkflowDefinitionPayloadException payload:
                 // The definition carries a payload the engine cannot read: the definition is
                 // the problem, not the request that tried to run it.

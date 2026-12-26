@@ -60,7 +60,7 @@ public class ServiceLevelTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var published = definitions.GetProperty("items").EnumerateArray()
             .Single(definition => definition.GetProperty("id").GetString() == definitionId);
 
-        Assert.Equal(30, published.GetProperty("serviceLevelMinutes").GetInt32());
+        Assert.Equal(30, published.GetProperty("service_level_minutes").GetInt32());
 
         // The instance of the definition is due half an hour after it began.
         var started = await client.PostAsJsonAsync("/api/v1/workflow-instances", new

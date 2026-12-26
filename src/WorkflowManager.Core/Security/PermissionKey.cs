@@ -18,6 +18,18 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
 
     public static readonly PermissionKey WorkflowDefinitionRead = Create("Workflow.Definition.Read");
     public static readonly PermissionKey WorkflowDefinitionWrite = Create("Workflow.Definition.Write");
+
+    /// <summary>
+    /// The permission of the **approval** of a definition of a custom workflow.
+    /// </summary>
+    /// <remarks>
+    /// The four eyes of the publication (§2.1) rest on two rules and not on one: the
+    /// approver may not be the author, and the approval is a permission of its own. A
+    /// tenant that grants the writing of a draft to its operators and the approval to its
+    /// chiefs may do so, and the name of the approver is then the second half of the rule
+    /// and not the whole of it.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowDefinitionApprove = Create("Workflow.Definition.Approve");
     public static readonly PermissionKey WorkflowInstanceStart = Create("Workflow.Instance.Start");
     public static readonly PermissionKey WorkflowInstanceRead = Create("Workflow.Instance.Read");
     public static readonly PermissionKey WorkflowInstanceAdvance = Create("Workflow.Instance.Advance");
@@ -180,6 +192,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     [
         WorkflowDefinitionRead,
         WorkflowDefinitionWrite,
+        WorkflowDefinitionApprove,
         WorkflowInstanceStart,
         WorkflowInstanceRead,
         WorkflowInstanceAdvance,

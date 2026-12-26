@@ -47,25 +47,24 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task The_instances_without_a_correlation_id_are_answered_with_a_structured_error()
+    public async Task The_instances_without_a_correlation_id_are_the_instances_of_the_tenant()
     {
         using var client = _factory.CreateAuthenticatedClient();
 
+        await ApiTestData.GrantPermissionAsync("Workflow.Instance.Read");
+
         var response = await client.GetAsync("/api/v1/workflow-instances");
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        // The correlation id is the filter of the list and not its condition: a request
+        // that names none is the list of the instances of the tenant.
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var error = JsonSerializer.Deserialize<JsonElement>(
+        var body = JsonSerializer.Deserialize<JsonElement>(
             await response.Content.ReadAsStringAsync(),
             SerializerOptions);
 
-        Assert.Equal("ValidationFailed", error.GetProperty("code").GetString());
-        Assert.NotEmpty(error.GetProperty("correlationId").GetString()!);
-
-        var detail = error.GetProperty("details")[0];
-
-        Assert.Equal("correlationId", detail.GetProperty("field").GetString());
-        Assert.NotEmpty(detail.GetProperty("message").GetString()!);
+        Assert.Equal(JsonValueKind.Array, body.GetProperty("items").ValueKind);
+        Assert.Equal(0, body.GetProperty("total_count").GetInt32());
     }
 
     [PostgresFact]
@@ -75,7 +74,7 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         await ApiTestData.GrantPermissionAsync("Workflow.Definition.Read");
 
-        var response = await client.GetAsync("/api/v1/workflow-definitions?pageNumber=0&pageSize=100000");
+        var response = await client.GetAsync("/api/v1/workflow-definitions?page_number=0&page_size=100000");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -84,8 +83,8 @@ public class PaginationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
             SerializerOptions);
 
         // The page number starts at 1 and the page holds at most two hundred rows.
-        Assert.Equal(1, body.GetProperty("pageNumber").GetInt32());
-        Assert.Equal(200, body.GetProperty("pageSize").GetInt32());
+        Assert.Equal(1, body.GetProperty("page_number").GetInt32());
+        Assert.Equal(200, body.GetProperty("page_size").GetInt32());
     }
 
     [PostgresFact]

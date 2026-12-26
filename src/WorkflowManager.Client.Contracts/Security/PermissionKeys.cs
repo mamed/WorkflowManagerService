@@ -9,6 +9,7 @@ public static class PermissionKeys
 {
     public const string WorkflowDefinitionRead = "Workflow.Definition.Read";
     public const string WorkflowDefinitionWrite = "Workflow.Definition.Write";
+    public const string WorkflowDefinitionApprove = "Workflow.Definition.Approve";
     public const string WorkflowInstanceStart = "Workflow.Instance.Start";
     public const string WorkflowInstanceRead = "Workflow.Instance.Read";
     public const string WorkflowInstanceAdvance = "Workflow.Instance.Advance";
@@ -79,6 +80,7 @@ public static class PermissionKeys
     [
         WorkflowDefinitionRead,
         WorkflowDefinitionWrite,
+        WorkflowDefinitionApprove,
         WorkflowInstanceStart,
         WorkflowInstanceRead,
         WorkflowInstanceAdvance,

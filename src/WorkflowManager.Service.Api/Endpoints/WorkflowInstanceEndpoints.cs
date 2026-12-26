@@ -4,6 +4,7 @@ using WorkflowManager.Client.Contracts.Workflows;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Service.Api.Endpoints;
 using AppWorkflows = WorkflowManager.Application.Workflows;
+using CoreWorkflows = WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Service.Api.Endpoints;
 
@@ -12,6 +13,51 @@ namespace WorkflowManager.Service.Api.Endpoints;
 /// </summary>
 public static class WorkflowInstanceEndpoints
 {
+    /// <summary>
+    /// The instance in the shape of the contract: the names of the frozen contract, and
+    /// the fields of the platform carried beside them.
+    /// </summary>
+    /// <remarks>
+    /// The **correspondence** of the instance is the identifier of the external entity
+    /// when the external entity is a correspondence whose identifier is one — the
+    /// platform never guesses the other way round.
+    /// </remarks>
+    private static WorkflowInstanceDto ToDto(AppWorkflows.WorkflowInstanceView instance) =>
+        new()
+        {
+            Id = instance.Id,
+            DefinitionId = instance.DefinitionId,
+            DefinitionVersion = instance.DefinitionVersion,
+            CorrespondenceId = TheCorrespondenceOf(instance),
+            // The state of the contract, and the state of the engine beside it.
+            Status = instance.Status.ToContractState(),
+            EngineStatus = instance.Status.ToContract(),
+            StartedAtUtc = instance.CreatedAtUtc,
+            FinishedAtUtc = instance.CompletedAtUtc,
+            CorrelationId = instance.CorrelationId,
+            ExternalEntityType = instance.ExternalEntityType,
+            ExternalEntityId = instance.ExternalEntityId,
+            CurrentStepKey = instance.CurrentStepKey,
+            InitiatedByUserId = instance.InitiatedByUserId,
+            TenantId = instance.TenantId,
+            FailureReason = instance.FailureReason,
+        };
+
+    /// <summary>
+    /// The correspondence the instance is pinned to, when it is pinned to one.
+    /// </summary>
+    /// <param name="instance">The instance of the platform.</param>
+    private static string? TheCorrespondenceOf(AppWorkflows.WorkflowInstanceView instance)
+    {
+        if (!string.Equals(instance.ExternalEntityType, "Correspondence", StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(instance.ExternalEntityId))
+        {
+            return null;
+        }
+
+        return instance.ExternalEntityId;
+    }
+
     public static void MapWorkflowInstanceEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/workflow-instances")
@@ -135,22 +181,20 @@ public static class WorkflowInstanceEndpoints
                 },
                 cancellationToken);
 
-            return Results.Ok(new WorkflowInstanceDto
-            {
-                Id = response.InstanceId,
-                DefinitionId = response.DefinitionId,
-                DefinitionVersion = response.DefinitionVersion,
-                CorrelationId = response.CorrelationId,
-                ExternalEntityType = response.ExternalEntityType,
-                ExternalEntityId = response.ExternalEntityId,
-                CurrentStepKey = response.CurrentStepKey,
-                Status = response.Status.ToContract(),
-                InitiatedByUserId = response.InitiatedByUserId,
-                TenantId = response.TenantId,
-                CreatedAtUtc = response.CreatedAtUtc,
-                CompletedAtUtc = response.CompletedAtUtc,
-                FailureReason = response.FailureReason,
-            });
+            return Results.Ok(ToDto(new AppWorkflows.WorkflowInstanceView(
+                response.InstanceId,
+                response.DefinitionId,
+                response.DefinitionVersion,
+                response.CorrelationId,
+                response.ExternalEntityType,
+                response.ExternalEntityId,
+                response.CurrentStepKey,
+                response.Status,
+                response.InitiatedByUserId,
+                response.TenantId,
+                response.CreatedAtUtc,
+                response.CompletedAtUtc,
+                response.FailureReason)));
         });
 
         group.MapGet("/{instanceId:guid}/checkpoints", async (
@@ -194,56 +238,30 @@ public static class WorkflowInstanceEndpoints
             string? correlationId,
             IRequestDispatcher dispatcher,
             IActorContext actor,
-            CancellationToken cancellationToken,
-            int pageNumber = 1,
-            int pageSize = 50) =>
+            HttpContext context,
+            CancellationToken cancellationToken) =>
         {
-            if (string.IsNullOrWhiteSpace(correlationId))
-            {
-                // A parameter that the query does not carry is a binding failure, and a
-                // binding failure answers with an empty body. The caller learns the
-                // reason from the shape of the error instead.
-                throw new ValidationException(
-                [
-                    new ValidationFailure(nameof(correlationId), "A correlation id is required."),
-                ]);
-            }
-
+            // The group speaks the names of the frozen contract (`page_number`,
+            // `page_size`), and the names the platform used before are read as well.
             var response = await dispatcher
                 .SendAsync<AppWorkflows.ListWorkflowInstancesRequest, AppWorkflows.ListWorkflowInstancesResponse>(
                     new AppWorkflows.ListWorkflowInstancesRequest
                     {
-                        CorrelationId = correlationId,
+                        // The correlation id filters the list when the caller names one,
+                        // and the list is the list of the tenant when it names none.
+                        CorrelationId = correlationId ?? string.Empty,
                         TenantId = actor.TenantOf(),
-                        PageNumber = pageNumber,
-                        PageSize = pageSize,
+                        PageNumber = EndpointHelpers.NumberOf(context.Request.Query, "page_number", "pageNumber") ?? 1,
+                        PageSize = EndpointHelpers.NumberOf(context.Request.Query, "page_size", "pageSize") ?? 50,
                     },
                     cancellationToken);
 
-            return Results.Ok(new PagedResult<WorkflowInstanceDto>
-            {
-                Items = response.Items
-                    .Select(instance => new WorkflowInstanceDto
-                    {
-                        Id = instance.Id,
-                        DefinitionId = instance.DefinitionId,
-                        DefinitionVersion = instance.DefinitionVersion,
-                        CorrelationId = instance.CorrelationId,
-                        ExternalEntityType = instance.ExternalEntityType,
-                        ExternalEntityId = instance.ExternalEntityId,
-                        CurrentStepKey = instance.CurrentStepKey,
-                        Status = instance.Status.ToContract(),
-                        InitiatedByUserId = instance.InitiatedByUserId,
-                        TenantId = instance.TenantId,
-                        CreatedAtUtc = instance.CreatedAtUtc,
-                        CompletedAtUtc = instance.CompletedAtUtc,
-                        FailureReason = instance.FailureReason,
-                    })
-                    .ToArray(),
-                PageNumber = response.PageNumber,
-                PageSize = response.PageSize,
-                TotalCount = response.TotalCount,
-            });
+            return Results.Ok(new WorkflowInstancePageDto(
+                response.Items.Select(ToDto).ToArray(),
+                response.PageNumber,
+                response.PageSize,
+                response.TotalCount,
+                EndpointHelpers.HasMore(response.PageNumber, response.PageSize, response.TotalCount)));
         });
     }
 }
