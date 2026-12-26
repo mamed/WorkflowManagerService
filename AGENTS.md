@@ -195,7 +195,7 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The jobs of the scheduler are proved through the API**: a recurring job is scheduled and its status is read back. The status of a recurring job is looked up among the recurring ones - the storage reads the id of a job as a number, and the id of a recurring job is not one.
 - **The scheduler of the host runs the jobs of the platform** ✓: the test schedules a job of the platform through the API and waits for the state of the job to change. The job is created by the activator of the platform, in a scope of its own.
 - **The list of a scope is one list, and it holds exactly what was sent** ✓: publishing a list replaces its entries, so an entry that is not sent any more is gone and an entry that is sent again is not there twice. Publishing the same scope again publishes the same list, not a second one.
-- **The editor of the access control is in the administration console** ✓: the console reads the chain of a resource, edits the list of the scope (an entry is added, an entry is taken away) and saves it. The typed client of the contracts can publish a list (`SaveAccessControlListAsync`) - it could only read them before.
+- **The editor of the access control is in the administration console** ✓: the console reads the chain of a resource, edits the list of the scope (an entry is added, an entry is taken away) and saves it. The typed client of the contracts can publish a list (`SaveAccessControlListAsync`) - it could only read them before. The console **names the resource before it saves the list of its scope**: the list is published at the path of the resource, and a list that names no resource is a list of no resource.
 - **The editor offers every permission the platform knows** ✓: the dropdown of the permission is the catalogue of the contract, so a permission that the platform knows can always be granted here - it could not before, and two of them (`Workflow.Instance.Cancel` and `Workflow.Audit.Read`) could not be granted through the console at all.
 - **The console shows the invocations of the AI Manager** ✓: the records of the calls the platform made are read next to the trail and are shown — the step that asked, the kind of work, the model that answered and the outcome. The prompt and the answer are the caller's data and are not shown: the record does not carry them.
 - **The access control surface is proved through the API**: the list is saved, read back, and a deny beats an allow of the same chain ✓. A list that does not inherit stands alone: the scopes behind it are not consulted, not even for their denies - that is what the specification says, and it is a sharp edge of the editor.
@@ -787,15 +787,21 @@ In the `cms` profile:
   it for ever.
 - **The scope and the inheritance of a rule are lowercase**, like the rest of the
   surface of the administration (`tenant`, `explicit`, `hierarchical`).
-- **The rules of the deny-overrides of the administration are the rules of the list of
-  the tenant** (`/api/v1/acl`): the list of a resource is published and edited as a whole
-  by the editor of that resource, and a rule of another list is refused with a `409`.
-  Every rule of the list carries the list it belongs to, its scope and its inheritance.
-- **The two writes of `/api/v1/acl` are two different writes**: `PUT` publishes the
-  **whole** list of one resource (the body is the list, and an entry that the body does
-  not carry is an entry of the list no more), and `POST` adds **one** rule to the list of
-  the tenant — the editor of the permissions of the deny-overrides. `POST` is a route of
-  the administration that the frozen contract does not declare (the amendment `A-13` of
+- **The rules of the deny-overrides of the administration live in two lists**: the
+  **rules of the tenant** at the root of the group (`/api/v1/acl`) and the **list of one
+  resource** at the path of that resource (`/api/v1/acl/{resourceType}/{resourceId}`).
+  The list of a resource is published and edited as a whole by the editor of that
+  resource, and a rule of another list is refused with a `409`. Every rule carries
+  **two ids**: the id of the rule (`id`) and the id of the list it belongs to
+  (`list_id`) — the route of the removal takes the id of the **rule**, and a rule that
+  names the id of its list in the place of its own id takes away nothing.
+- **The two writes of the group of the rules are two different writes**: `PUT` publishes
+  the **whole** list of one resource (the body is the list, and an entry that the body
+  does not carry is an entry of the list no more) **at the path of that resource** — the
+  root of the group is the list of the rules of the tenant, and a write that sits on the
+  root publishes nothing — and `POST` adds **one** rule to the list of the tenant — the
+  editor of the permissions of the deny-overrides. `POST` is a route of the
+  administration that the frozen contract does not declare (the amendment `A-13` of
   the CMS writes it down for the owner of the plan). **Neither of the two reads a key of
   a write**: the store of the replay is the one of the backend-for-frontend (`D37`), and
   the platform answers the call it is given.
@@ -822,10 +828,28 @@ In the `cms` profile:
 - **The ports of the administration are split by concern** (`IAdminSubjectRepository`,
   `IAdminGrantRepository`, `IAdminRecordRepository`), and the identity of the callers is
   split in two as well: `IIdentityReader` reads it and `IIdentityWriter` writes it, so
-  a consumer that only reads the identity cannot write it. The four focused stores
+  a consumer that only reads the identity cannot write it. The **list of the groups** is
+  read on the port of the identity (`IGroupPageReader`) and not on the port of the
+  administration: the groups are the identity, and the administration reads them. The
+  four focused stores
   (`UserGroupRepository` — sealed — `AdminSubjectRepository`, `AdminGrantRepository` and
   `AdminRecordRepository`) sit over one internal helper, `IdentityStore`, and every one
   of them resolves to the same rows and the same scope.
+- **The identity of a record is minted by the domain** (`User.CreateNew`,
+  `Group.CreateNew`): the layer of the application says what the record holds, and the
+  domain says what it is called. The record that the identity provider syncs carries
+  the id the provider gave it (`User.Create`), and only a record that the administration
+  creates carries one the domain minted. The rule is held by an architecture test that
+  reads the bodies of the methods of the administration: a call to `Guid.NewGuid` in
+  the namespace of the administration fails the build.
+- **A write that is one statement does not go through the tracker of the scope**
+  (`ExecuteUpdateAsync`): the statement writes the row and the tracker keeps the values
+  it had, so the scope is put in step with the write by hand — a scope that holds the
+  row of before the write shows the caller a record that is not the one on the disk.
+- **The name of the table of the settings is one name**
+  (`WorkflowManagerTables.SystemSettings`): the configuration of the entity uses it,
+  and the raw SQL of the store reads it out of the model of the context — a table that
+  is renamed in one place and not in the other is a table that is not found.
 - **The fields of a record belong to its kind** (`AdminSubjectRules`): a group holds no
   roles of its own, it is never disabled and it is described; a user holds no members of
   its own, it has no description and it may be disabled. The create and the change refuse
@@ -850,7 +874,11 @@ In the `cms` profile:
   is written by the administration of the tenant.
 - **The units a person manages are relayed, not invented**: they are the units of the
   people they manage, read from the projection of the identity provider (`WM-87`), and
-  the platform never chooses one of its own.
+  the platform never chooses one of its own. The `manager_of` of a user of the
+  administration is the **list of the units that person manages** (`ManagedOrgUnitIds`
+  on the wire), and not the id of the manager of the person: the id of the manager is
+  what the projection of the directory carries, and the two names are not the same
+  thing.
 - **The grants of the administration name subjects that have to be there**: a role the
   tenant does not know and a member that is not a user of the tenant are refused, and
   the rules that name a group go with the group when it is removed.

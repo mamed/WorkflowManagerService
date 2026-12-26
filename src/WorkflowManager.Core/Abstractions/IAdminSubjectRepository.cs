@@ -11,7 +11,7 @@ namespace WorkflowManager.Core.Abstractions;
 /// — <see cref="IAdminRecordRepository"/> — and the grants have one too:
 /// <see cref="IAdminGrantRepository"/>.
 /// </remarks>
-public interface IAdminSubjectRepository : IIdentityReader
+public interface IAdminSubjectRepository : IIdentityReader, IGroupPageReader
 {
     /// <summary>One group of the tenant, or null when the tenant has no group of that id.</summary>
     Task<Group?> GetGroupAsync(string tenantId, string groupId, CancellationToken cancellationToken);
@@ -40,13 +40,4 @@ public interface IAdminSubjectRepository : IIdentityReader
 
     /// <summary>How many users the tenant has.</summary>
     Task<int> CountUsersAsync(string tenantId, CancellationToken cancellationToken);
-
-    /// <summary>One page of the groups of the tenant.</summary>
-    Task<IReadOnlyList<Group>> ListGroupsPageAsync(
-        string tenantId,
-        PageRequest page,
-        CancellationToken cancellationToken);
-
-    /// <summary>How many groups the tenant has.</summary>
-    Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken);
 }

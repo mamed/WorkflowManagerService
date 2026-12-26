@@ -79,7 +79,7 @@ internal static class AdminSubjectRules
 
         if (enabled is not null)
         {
-            yield return new ValidationFailure("Enabled", "A group holds no roles of its own and it is never disabled.");
+            yield return new ValidationFailure("Enabled", "A group is never disabled: the group is there or it is not.");
         }
     }
 

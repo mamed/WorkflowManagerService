@@ -25,25 +25,42 @@ public class AdminPageTests : TestContext
     private string _chain = "[]";
 
     /// <summary>
-    /// The answer of the service, per path.
+    /// The path of the list of the scope the console edits: the list of a resource is
+    /// at the path of that resource, for the read and for the write.
     /// </summary>
-    private string Answer(string path) => path switch
+    private const string TheListPath = "/api/v1/acl/WorkflowInstance/instance-1";
+
+    /// <summary>
+    /// The answer of the service, per path. The save of the list and the read of it
+    /// share the path, and the method tells them apart.
+    /// </summary>
+    private string Answer(HttpRequestMessage request)
     {
-        "/api/v1/acl" when _theSaveFails =>
-            """
-            {
-              "code": "ValidationFailed",
-              "message": "The list carries an entry without a subject.",
-              "correlationId": "corr-1"
-            }
-            """,
-        "/api/v1/users-groups/groups" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
-        "/api/v1/audit" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
-        "/api/v1/ai-invocations" => Invocations,
-        "/api/v1/acl" => "{\"aclId\":\"1a5d0a14-2131-4e6f-b4d6-00a1b8a396ca\",\"entryCount\":1}",
-        _ when path.StartsWith("/api/v1/acl", StringComparison.Ordinal) => _chain,
-        _ => "{}",
-    };
+        if (request.Method == HttpMethod.Put)
+        {
+            return _theSaveFails
+                ?
+                """
+                {
+                  "code": "ValidationFailed",
+                  "message": "The list carries an entry without a subject.",
+                  "correlationId": "corr-1"
+                }
+                """
+                : "{\"aclId\":\"1a5d0a14-2131-4e6f-b4d6-00a1b8a396ca\",\"entryCount\":1}";
+        }
+
+        var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+
+        return path switch
+        {
+            "/api/v1/users-groups/groups" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
+            "/api/v1/audit" => "{\"items\":[],\"pageNumber\":1,\"pageSize\":50,\"totalCount\":0}",
+            "/api/v1/ai-invocations" => Invocations,
+            _ when path.StartsWith("/api/v1/acl", StringComparison.Ordinal) => _chain,
+            _ => "{}",
+        };
+    }
 
     /// <summary>
     /// A chain with one list that inherits nothing from its parent scope.
@@ -106,7 +123,7 @@ public class AdminPageTests : TestContext
     public AdminPageTests()
     {
         _service = new StubServiceHandler(
-            request => Answer(request.RequestUri?.AbsolutePath ?? string.Empty),
+            Answer,
             request => _theSaveFails && request.Method == HttpMethod.Put
                 ? HttpStatusCode.BadRequest
                 : HttpStatusCode.OK);
@@ -191,6 +208,13 @@ public class AdminPageTests : TestContext
     {
         var cut = RenderComponent<Admin>();
 
+        // The list belongs to a resource: the console names the resource before it
+        // saves the list of its scope.
+        var resource = cut.FindComponents<MudTextField<string>>()
+            .First(field => field.Instance.Label == "Resource id");
+
+        resource.Find("input").Change("instance-1");
+
         // The subject of the new entry.
         var subject = cut.FindComponents<MudTextField<string>>()
             .First(field => field.Instance.Label == "Subject id");
@@ -209,7 +233,7 @@ public class AdminPageTests : TestContext
 
         cut.WaitForAssertion(() =>
         {
-            var save = _service.Requests.Single(request => request.Method == "PUT" && request.Path == "/api/v1/acl");
+            var save = _service.Requests.Single(request => request.Method == "PUT" && request.Path == TheListPath);
 
             Assert.Contains("user-2", save.Body, StringComparison.Ordinal);
             Assert.Contains("Workflow.Instance.Read", save.Body, StringComparison.Ordinal);
@@ -247,7 +271,7 @@ public class AdminPageTests : TestContext
 
         cut.WaitForAssertion(() =>
         {
-            var save = _service.Requests.Single(request => request.Method == "PUT" && request.Path == "/api/v1/acl");
+            var save = _service.Requests.Single(request => request.Method == "PUT" && request.Path == TheListPath);
 
             // Explicit is the first value of the enumeration.
             Assert.Contains("\"inheritance\":0", save.Body, StringComparison.Ordinal);

@@ -55,6 +55,15 @@ public sealed class UserGroupRepository(WorkflowManagerDbContext context) : IUse
             grantedAtUtc,
             cancellationToken);
 
+    public Task<IReadOnlyList<Group>> ListGroupsPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken) =>
+        _identity.ListGroupsPageAsync(tenantId, page, cancellationToken);
+
+    public Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
+        _identity.CountGroupsAsync(tenantId, cancellationToken);
+
     public async Task<IReadOnlyList<Group>> ListGroupsAsync(
         string tenantId,
         CancellationToken cancellationToken)

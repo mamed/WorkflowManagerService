@@ -343,7 +343,7 @@ public static class UserGroupEndpoints
             group.Members,
             Enabled: null,
             group.Description,
-            ManagerOf: null,
+            ManagedOrgUnitIds: null,
             group.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)),
 
         _ => throw new InvalidOperationException($"The kind '{subject.Kind}' is not one of the administration."),

@@ -107,12 +107,12 @@ public sealed class CreateAdminSubjectHandler(
                 request.Members,
                 cancellationToken);
 
-            var groupId = Guid.NewGuid().ToString("D");
-            var group = Group.Create(
-                groupId,
+            var group = Group.CreateNew(
                 request.TenantId,
                 request.DisplayName,
                 description: request.Description);
+
+            var groupId = group.GroupId;
 
             await records.SaveGroupAsync(group, cancellationToken);
             await records.ReplaceGroupMembersAsync(
@@ -132,8 +132,6 @@ public sealed class CreateAdminSubjectHandler(
         }
 
         AdminGrants.EnsureRolesAreKnown(request.Roles);
-
-        var userId = Guid.NewGuid().ToString("D");
 
         // The record of a person the administration creates carries no identity of the
         // provider: the person signs in through the provider, and the provider writes the
@@ -155,13 +153,13 @@ public sealed class CreateAdminSubjectHandler(
             ]);
         }
 
-        var user = User.Create(
-            userId,
-            externalSubjectId: string.Empty,
-            username: username,
-            email: request.Email,
-            displayName: request.DisplayName,
-            tenantId: request.TenantId);
+        var user = User.CreateNew(
+            request.TenantId,
+            username,
+            request.Email,
+            request.DisplayName);
+
+        var userId = user.UserId;
 
         await records.SaveUserAsync(user, cancellationToken);
         await records.ReplaceUserRolesAsync(

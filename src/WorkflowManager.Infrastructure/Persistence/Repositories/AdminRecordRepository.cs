@@ -105,6 +105,22 @@ public sealed class AdminRecordRepository(WorkflowManagerDbContext context)
                     .SetProperty(user => user.Version, user => user.Version + 1),
                 cancellationToken);
 
+        if (rows == 1)
+        {
+            // The statement wrote the row without the change tracker seeing it: a
+            // tracked row of the same unit of work keeps the values it had, and a read
+            // of it in that unit of work would answer with the row of before the write.
+            var tracked = context.Users.Local.FirstOrDefault(stored =>
+                stored.TenantId == tenantId && stored.UserId == userId);
+
+            if (tracked is not null)
+            {
+                tracked.DisplayName = displayName;
+                tracked.IsActive = isActive;
+                tracked.Version = expectedVersion + 1;
+            }
+        }
+
         return rows == 1;
     }
 
@@ -128,6 +144,21 @@ public sealed class AdminRecordRepository(WorkflowManagerDbContext context)
                     .SetProperty(group => group.Version, group => group.Version + 1),
                 cancellationToken);
 
+        if (rows == 1)
+        {
+            // The statement wrote the row without the change tracker seeing it: see
+            // the note of the change of a user.
+            var tracked = context.Groups.Local.FirstOrDefault(stored =>
+                stored.TenantId == tenantId && stored.GroupId == groupId);
+
+            if (tracked is not null)
+            {
+                tracked.Name = name;
+                tracked.Description = description;
+                tracked.Version = expectedVersion + 1;
+            }
+        }
+
         return rows == 1;
     }
 
@@ -150,6 +181,17 @@ public sealed class AdminRecordRepository(WorkflowManagerDbContext context)
         if (rows == 0)
         {
             throw new KeyNotFoundException($"The subject '{userId}' does not exist.");
+        }
+
+        // The statement wrote the row without the change tracker seeing it: see the
+        // note of the change of a user.
+        var tracked = context.Users.Local.FirstOrDefault(stored =>
+            stored.TenantId == tenantId && stored.UserId == userId);
+
+        if (tracked is not null)
+        {
+            tracked.IsActive = false;
+            tracked.Version += 1;
         }
     }
 

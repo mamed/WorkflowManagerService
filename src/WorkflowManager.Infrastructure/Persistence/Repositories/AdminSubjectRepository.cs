@@ -133,27 +133,12 @@ public sealed class AdminSubjectRepository(WorkflowManagerDbContext context)
             .AsNoTracking()
             .CountAsync(user => user.TenantId == tenantId, cancellationToken);
 
-    public async Task<IReadOnlyList<Group>> ListGroupsPageAsync(
+    public Task<IReadOnlyList<Group>> ListGroupsPageAsync(
         string tenantId,
         PageRequest page,
-        CancellationToken cancellationToken)
-    {
-        // The page is read from the store: the console of a tenant with many groups does
-        // not need every one of them to draw the first page.
-        var entities = await context.Groups
-            .AsNoTracking()
-            .Where(group => group.TenantId == tenantId)
-            .OrderBy(group => group.Name)
-            .ThenBy(group => group.GroupId)
-            .Skip(page.Offset)
-            .Take(page.PageSize)
-            .ToListAsync(cancellationToken);
-
-        return entities.Select(entity => entity.ToDomain()).ToArray();
-    }
+        CancellationToken cancellationToken) =>
+        _identity.ListGroupsPageAsync(tenantId, page, cancellationToken);
 
     public Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
-        context.Groups
-            .AsNoTracking()
-            .CountAsync(group => group.TenantId == tenantId, cancellationToken);
+        _identity.CountGroupsAsync(tenantId, cancellationToken);
 }

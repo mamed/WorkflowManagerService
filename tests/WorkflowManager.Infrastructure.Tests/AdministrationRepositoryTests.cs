@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 
@@ -73,6 +74,34 @@ public class AdministrationRepositoryTests : IAsyncLifetime
         Assert.NotNull(loaded);
         Assert.Equal("The new name", loaded!.DisplayName);
         Assert.Equal(RecordVersion.Initial + 1, loaded.Version);
+    }
+
+    [PostgresFact]
+    public async Task The_row_that_the_scope_holds_is_the_row_the_write_changed()
+    {
+        using var host = new IntegrationTestHost();
+        var repository = host.Get<IAdminRecordRepository>();
+
+        await WriteUserAsync(host, repository);
+
+        // The row is read with the tracker of the scope, so the scope holds it.
+        var tracked = await host.Context.Users.FirstAsync(
+            user => user.TenantId == TenantId && user.UserId == "user-records");
+
+        await repository.TryUpdateUserAsync(
+            TenantId,
+            "user-records",
+            RecordVersion.Initial,
+            "The new name",
+            false,
+            CancellationToken.None);
+
+        // The write is one statement, and the statement does not go through the tracker:
+        // the row the scope holds is the row the write changed, and not the row of
+        // before the write.
+        Assert.Equal("The new name", tracked.DisplayName);
+        Assert.False(tracked.IsActive);
+        Assert.Equal(RecordVersion.Initial + 1, tracked.Version);
     }
 
     [PostgresFact]

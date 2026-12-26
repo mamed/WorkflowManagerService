@@ -52,6 +52,14 @@ public sealed record AdminAclEntryCreateRequest(
 /// A group has no enabled state, so the record of a group carries no <c>enabled</c>: a
 /// field that does not apply to the record is not in the answer.
 /// </para>
+/// <para>
+/// The field <c>manager_of</c> carries the **org units the user manages**, and the name
+/// is the one of the frozen contract of the web client of the CMS, which declares it
+/// so. It is not the id of the manager of the person: that one is the field
+/// <c>manager_of</c> of the **directory**, which is a different record and a different
+/// contract. The two are told apart by the record they belong to, and the property of
+/// this one is named for what it holds.
+/// </para>
 /// </remarks>
 public sealed record AdminSubjectDto(
     [property: JsonPropertyName("id")] string Id,
@@ -66,7 +74,7 @@ public sealed record AdminSubjectDto(
     [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     string? Description,
     [property: JsonPropertyName("manager_of"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<string>? ManagerOf,
+    IReadOnlyList<string>? ManagedOrgUnitIds,
     [property: JsonPropertyName("etag")] string Etag);
 
 /// <summary>One page of the users and the groups of the tenant.</summary>
@@ -106,6 +114,13 @@ public sealed record AdminSettingsDto(
 /// The rule carries the list it belongs to: a rule of the list of the tenant applies to
 /// every resource of the tenant, and a rule of the list of a resource applies to that
 /// resource alone.
+/// <para>
+/// The id of the rule is the field <c>id</c>, and it is the id that the route of the
+/// removal takes — the contract names it <c>acl_id</c>, and the contract calls the rule
+/// it acts on a permission. The id of the **list** the rule belongs to is a field of its
+/// own, <c>list_id</c>: a name that is the id of the list would be read as the id of the
+/// rule, and a caller that took it for one would remove another rule.
+/// </para>
 /// </remarks>
 public sealed record AdminAclEntryDto(
     [property: JsonPropertyName("id")] string Id,
@@ -113,7 +128,7 @@ public sealed record AdminAclEntryDto(
     [property: JsonPropertyName("effect")] string Effect,
     [property: JsonPropertyName("subject_type")] string SubjectType,
     [property: JsonPropertyName("subject_id")] string SubjectId,
-    [property: JsonPropertyName("acl_id")] string AclId,
+    [property: JsonPropertyName("list_id")] string ListId,
     [property: JsonPropertyName("scope")] string Scope,
     [property: JsonPropertyName("inheritance")] string Inheritance);
 

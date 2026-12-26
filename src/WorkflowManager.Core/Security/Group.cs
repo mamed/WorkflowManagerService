@@ -58,6 +58,21 @@ public sealed class Group
         };
     }
     /// <summary>
+    /// A group the administration creates: the record mints its own id.
+    /// </summary>
+    /// <remarks>
+    /// The identity of a record is a decision of the domain and not of the layer that
+    /// writes it: the layer that writes the record says what the record holds, and the
+    /// domain says what it is called.
+    /// </remarks>
+    public static Group CreateNew(string tenantId, string name, string? description = null) =>
+        Create(
+            Guid.NewGuid().ToString("D"),
+            tenantId,
+            name,
+            description: description);
+
+    /// <summary>
     /// Rebuilds a group from persisted state.
     /// </summary>
     public static Group Restore(

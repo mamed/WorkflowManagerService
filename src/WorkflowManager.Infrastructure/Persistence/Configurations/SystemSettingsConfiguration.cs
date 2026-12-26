@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using WorkflowManager.Infrastructure.Persistence;
 using WorkflowManager.Infrastructure.Persistence.Entities;
 
 namespace WorkflowManager.Infrastructure.Persistence.Configurations;
@@ -8,7 +9,10 @@ public sealed class SystemSettingsEntityConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<SystemSettingsEntity> builder)
     {
-        builder.ToTable("system_settings");
+        // The name of the table is written down once: the configuration of the table is
+        // the one place that names it, and the store that writes the row reads the name
+        // from the model of this configuration.
+        builder.ToTable(WorkflowManagerTables.SystemSettings);
 
         // The settings belong to a tenant, and a tenant has one row of them: the
         // retention of the audit of one tenant is not the retention of the audit of

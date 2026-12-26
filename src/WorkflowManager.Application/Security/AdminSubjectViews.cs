@@ -46,12 +46,6 @@ public sealed record AdminGroupView(
 /// </remarks>
 internal static class AdminSubjectMapper
 {
-    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Empty =
-        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal).AsReadOnly();
-
-    /// <summary>The roles of nobody and the members of nobody: the page of no record.</summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> None => Empty;
-
     /// <summary>
     /// The roles of the users of one read, by user: the rows of one user are sorted and
     /// told apart, so a role granted twice is one role of the record.

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Infrastructure.Persistence.Entities;
 using WorkflowManager.Infrastructure.Persistence.Mappings;
 
 namespace WorkflowManager.Infrastructure.Persistence.Repositories;
@@ -72,14 +73,30 @@ public sealed class SystemSettingsRepository(WorkflowManagerDbContext context) :
         // not there: two writes of the same tenant at the same time cannot both create
         // it, and the one that comes second writes no row and is told that the
         // precondition of the caller was not met.
+        //
+        // The name of the table is read from the model of the context: the
+        // configuration of the table is the one place that names it, and a second place
+        // that named it would be a second place that drifts.
+        var entityType = context.Model.FindEntityType(typeof(SystemSettingsEntity))
+            ?? throw new InvalidOperationException("The table of the settings is not in the model of the context.");
+
+        var table = entityType.GetTableName()
+            ?? throw new InvalidOperationException("The table of the settings is not in the model of the context.");
+
+        var schema = entityType.GetSchema();
+
+        // The statement is built here and not at the call: the name of the table and the
+        // name of the schema are names of the model, and the values of the row are
+        // parameters of the statement.
+        var statement =
+            $"INSERT INTO \"{schema}\".\"{table}\"" +
+            " (\"TenantId\", \"RetentionAuditYears\", \"RetentionExportsDays\", \"RetentionQuarantineDays\"," +
+            " \"DefaultTimeZone\", \"UpdatedBy\", \"UpdatedAtUtc\", \"Version\")" +
+            " VALUES ({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7})" +
+            " ON CONFLICT (\"TenantId\") DO NOTHING";
+
         var inserted = await context.Database.ExecuteSqlRawAsync(
-            $$"""
-            INSERT INTO "{{WorkflowManagerTables.Schema}}"."{{WorkflowManagerTables.SystemSettings}}"
-                ("TenantId", "RetentionAuditYears", "RetentionExportsDays", "RetentionQuarantineDays",
-                 "DefaultTimeZone", "UpdatedBy", "UpdatedAtUtc", "Version")
-            VALUES ({0}, {1}, {2}, {3}, {4}, {5}, {6}, {7})
-            ON CONFLICT ("TenantId") DO NOTHING
-            """,
+            statement,
             [
                 settings.TenantId,
                 settings.RetentionAuditYears,

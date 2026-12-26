@@ -263,6 +263,69 @@ public class AdministrationApiTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_rules_of_the_tenant_are_read_at_the_root_of_the_group()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
+
+        var created = await client.PostAsync(
+            "/api/v1/acl/",
+            JsonContent.Create(new
+            {
+                key = "Workflow.Admin.Manage",
+                effect = "allow",
+                subject_type = "role",
+                subject_id = "Administrator",
+            }));
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var rule = JsonSerializer.Deserialize<JsonElement>(await created.Content.ReadAsStringAsync());
+
+        // The rule carries the id of the rule and the id of the list it belongs to: they
+        // are two ids, and the route of the removal takes the id of the rule.
+        Assert.NotEqual(
+            rule.GetProperty("id").GetString(),
+            rule.GetProperty("list_id").GetString());
+
+        var page = await client.GetAsync("/api/v1/acl/");
+
+        var items = JsonSerializer.Deserialize<JsonElement>(await page.Content.ReadAsStringAsync())
+            .GetProperty("items");
+
+        Assert.Contains(
+            items.EnumerateArray(),
+            item => item.GetProperty("id").GetString() == rule.GetProperty("id").GetString());
+
+        // The rule is taken away with the id of the rule.
+        var removed = await client.DeleteAsync($"/api/v1/acl/{rule.GetProperty("id").GetString()}");
+
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task The_list_of_a_resource_is_not_published_at_the_root_of_the_group()
+    {
+        using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Acl.Manage");
+
+        // The root of the group is the list of the tenant: the list of a resource is
+        // published at the path of that resource, and a write that sits on the path of
+        // another resource replaces a list that the caller never read.
+        var response = await client.PutAsJsonAsync("/api/v1/acl", new
+        {
+            resourceType = "WorkflowInstance",
+            resourceId = "instance-1",
+            scope = 2,
+            entries = Array.Empty<object>(),
+        });
+
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+    }
+
+    [PostgresFact]
     public async Task The_removal_of_a_record_does_not_ask_for_the_version()
     {
         using var client = _factory.CreateAuthenticatedClient(roles: ["Administrator"]);

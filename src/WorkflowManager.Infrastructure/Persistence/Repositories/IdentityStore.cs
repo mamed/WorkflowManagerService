@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Infrastructure.Persistence.Mappings;
 
@@ -84,6 +85,30 @@ internal sealed class IdentityStore(WorkflowManagerDbContext context)
             .Select(entity => entity.ToDomain())
             .ToArray();
     }
+
+    public async Task<IReadOnlyList<Group>> ListGroupsPageAsync(
+        string tenantId,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        // The page is read from the store: a tenant with many groups does not load all
+        // of them to draw its first page.
+        var entities = await context.Groups
+            .AsNoTracking()
+            .Where(group => group.TenantId == tenantId)
+            .OrderBy(group => group.Name)
+            .ThenBy(group => group.GroupId)
+            .Skip(page.Offset)
+            .Take(page.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
+    public Task<int> CountGroupsAsync(string tenantId, CancellationToken cancellationToken) =>
+        context.Groups
+            .AsNoTracking()
+            .CountAsync(group => group.TenantId == tenantId, cancellationToken);
 
     public async Task SaveUserAsync(User user, CancellationToken cancellationToken)
     {

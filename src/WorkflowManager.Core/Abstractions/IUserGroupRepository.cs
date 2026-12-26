@@ -13,7 +13,7 @@ namespace WorkflowManager.Core.Abstractions;
 /// provider that writes it may share one implementation. The administration of the
 /// tenant has a port of its own for each of its concerns.
 /// </remarks>
-public interface IUserGroupRepository : IIdentityReader, IIdentityWriter
+public interface IUserGroupRepository : IIdentityReader, IIdentityWriter, IGroupPageReader
 {
     /// <summary>
     /// Every group of the tenant. The list is not bounded, because the parent chain of a

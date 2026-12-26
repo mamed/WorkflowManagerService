@@ -14,11 +14,17 @@ namespace WorkflowManager.Core.Security;
 /// assemblies: the evaluation of a permission is in the domain, and it needs the
 /// derivation, so the derivation is in the domain too.
 /// <para>
-/// The comparison of the names is **ordinal** everywhere: the names are written down,
-/// and a name that is not one of them is a name the platform does not know. A grant of
-/// a name in another casing is refused at the boundary, and a role that a provider
-/// brought in another casing is a role the tenant wrote for itself — its entries fire
-/// as the tenant wrote them.
+/// The comparison of the **names of the roles** is <b>ordinal</b>: the names are written
+/// down, and a name that is not one of them is a name the platform does not know. A
+/// grant of a name in another casing is refused at the boundary, and a role that a
+/// provider brought in another casing is a role the tenant wrote for itself — its
+/// entries fire as the tenant wrote them.
+/// </para>
+/// <para>
+/// The **keys of the permissions** are a vocabulary of their own, and they are compared
+/// without regard to the case: <see cref="PermissionKey"/> says so, and a platform that
+/// names its permissions in another casing still grants them. The two vocabularies are
+/// told apart on purpose, and each of them is compared the way its own rule says.
 /// </para>
 /// </remarks>
 public static class RoleName

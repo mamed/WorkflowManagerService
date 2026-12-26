@@ -13,13 +13,23 @@ namespace WorkflowManager.Service.Api.Endpoints;
 /// The access control lists of the platform.
 /// </summary>
 /// <remarks>
-/// The two writes of this group are two different writes, and the difference matters to
-/// a caller that retries.
+/// The group holds **two** resources and each of them has its own path: the list of the
+/// **tenant** — the rules of the permissions of the deny-overrides — is at the root of
+/// the group, and the list of **one resource** is at the path of that resource. A route
+/// that names one resource and a route that names another may not share a path, or a
+/// caller that reads the list of the tenant and writes it back would replace a list it
+/// never read.
 /// <para>
-/// <c>PUT /api/v1/acl</c> publishes the **whole** list of one resource: the entries of
-/// the body are the entries of the list, and an entry that the body does not carry is
-/// an entry of the list no more. It is a replacement, and the replacement of the list
-/// of a resource is the write of the resource itself.
+/// The two writes of the list of the tenant are two different writes, and the difference
+/// matters to a caller that retries.
+/// </para>
+/// <para>
+/// <c>PUT /api/v1/acl/{resourceType}/{resourceId}</c> publishes the **whole** list of
+/// one resource: the entries of the body are the entries of the list, and an entry that
+/// the body does not carry is an entry of the list no more. It is a replacement, and the
+/// replacement of the list of a resource is the write of the resource itself. It is the
+/// write of the editor of the resource, and it is the twin of the read of the same
+/// list.
 /// </para>
 /// <para>
 /// <c>POST /api/v1/acl</c> adds **one** rule to the list of the tenant — the editor of
@@ -48,7 +58,13 @@ public static class AclEndpoints
         // of the list, and an entry that the body does not carry is gone. The write
         // carries no key of a write — the store of the replay is the one of the
         // backend-for-frontend (D37).
-        group.MapPut("/", async (
+        //
+        // The list of the resource is at the path of the resource, and it is the twin of
+        // the read of the same list: the root of the group belongs to the list of the
+        // tenant, and a write of one resource may not sit on the path of another.
+        group.MapPut("/{resourceType}/{resourceId}", async (
+            string resourceType,
+            string resourceId,
             SaveAccessControlListRequest request,
             IRequestDispatcher dispatcher,
             IActorContext actor,
@@ -58,8 +74,11 @@ public static class AclEndpoints
                 new AppSecurity.SaveAccessControlListRequest
                 {
                     Id = request.Id,
-                    ResourceType = request.ResourceType,
-                    ResourceId = request.ResourceId,
+                    // The path names the resource: the body of the request repeats it,
+                    // because the caller of the client fills one request, and the path is
+                    // the one that counts.
+                    ResourceType = resourceType,
+                    ResourceId = resourceId,
                     TenantId = actor.TenantOf(),
                     Scope = request.Scope.ToCore(),
                     Inheritance = request.Inheritance.ToCore(),
@@ -196,10 +215,11 @@ public static class AclEndpoints
         })
             .RequireAuthorization(AdminPortalPolicy.Name);
 
-        // The removal of a rule. The contract names the id of the rule "acl_id"; it is
-        // the id of the rule, because the rules are what the list of the permissions
-        // returns. The rule has to be one of the list of the tenant: a rule of the list
-        // of a resource belongs to the editor of that resource.
+        // The removal of a rule. The contract names the id of the rule "acl_id", and it
+        // is the id of the **rule**: the rules are what the list of the permissions
+        // returns, and the id of the list a rule belongs to is the field "list_id" of
+        // the rule itself. The rule has to be one of the list of the tenant: a rule of
+        // the list of a resource belongs to the editor of that resource.
         group.MapDelete("/{aclId:guid}", async (
             Guid aclId,
             IRequestDispatcher dispatcher,

@@ -57,6 +57,31 @@ public sealed class User
     }
 
     /// <summary>
+    /// A user the administration creates: the record mints its own id.
+    /// </summary>
+    /// <remarks>
+    /// The identity of a record is a decision of the domain and not of the layer that
+    /// writes it: the layer that writes the record says what the record holds, and the
+    /// domain says what it is called. The user the identity provider syncs carries the
+    /// id the provider gave — that is <see cref="Create"/> — and the user the
+    /// administration creates carries one the domain minted.
+    /// </remarks>
+    public static User CreateNew(
+        string tenantId,
+        string username,
+        string email,
+        string displayName,
+        bool isActive = true) =>
+        Create(
+            Guid.NewGuid().ToString("D"),
+            externalSubjectId: string.Empty,
+            username,
+            email,
+            displayName,
+            tenantId,
+            isActive);
+
+    /// <summary>
     /// The name a user of the administration is given: the name of the mail of the person
     /// when the administration gave one, and the name of the person otherwise.
     /// </summary>

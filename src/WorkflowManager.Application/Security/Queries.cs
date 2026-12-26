@@ -118,7 +118,7 @@ public sealed record ListGroupsResponse(
     int PageSize,
     int TotalCount);
 
-public sealed class ListGroupsHandler(IAdminSubjectRepository subjects)
+public sealed class ListGroupsHandler(IUserGroupRepository identity)
     : IRequestHandler<ListGroupsRequest, ListGroupsResponse>
 {
     public async Task<ListGroupsResponse> HandleAsync(
@@ -127,12 +127,15 @@ public sealed class ListGroupsHandler(IAdminSubjectRepository subjects)
     {
         var page = new PageRequest(request.PageNumber, request.PageSize);
 
-        var groups = await subjects.ListGroupsPageAsync(
+        // The groups are read through the identity and not through the store of the
+        // administration: the list of the groups is a read of the identity, and the
+        // administration of the records reads the same rows through the same port.
+        var groups = await identity.ListGroupsPageAsync(
             request.TenantId,
             page,
             cancellationToken);
 
-        var total = await subjects.CountGroupsAsync(request.TenantId, cancellationToken);
+        var total = await identity.CountGroupsAsync(request.TenantId, cancellationToken);
 
         var items = groups
             .Select(group => new GroupView(group.GroupId, group.Name, group.ParentGroupId))
