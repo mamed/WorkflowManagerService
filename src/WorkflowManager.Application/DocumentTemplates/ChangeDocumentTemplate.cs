@@ -49,7 +49,7 @@ public sealed record ChangeDocumentTemplateRequest
     public ResourceScope Scope => ResourceScope.Tenant;
 
     /// <inheritdoc />
-    protected override IEnumerable<ValidationFailure> ValidateOwn()
+    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite()
     {
         if (NameAr is { } nameAr && nameAr.Trim().Length > DocumentTemplatePolicy.NameMaxLength)
         {

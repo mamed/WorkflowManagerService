@@ -3,6 +3,7 @@ using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Correspondences;
 using WorkflowManager.Core.DocumentTemplates;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.DocumentTemplates;
 
@@ -76,10 +77,8 @@ internal static class DocumentTemplateClearance
             return;
         }
 
-        throw new AuthorizationDeniedException(
-            PermissionKey.WorkflowDocumentTemplateReadRestricted.Value,
-            ClearanceResourceType,
-            templateId);
+        throw new ResourceNotFoundException(
+            $"The template '{templateId}' is not there.");
     }
 
     /// <summary>

@@ -40,18 +40,6 @@ public sealed class TemplateVersionMismatchException : Exception
 }
 
 /// <summary>
-/// The template is retired: a retired template is never rendered again.
-/// </summary>
-public sealed class TemplateDeprecatedException : Exception
-{
-    /// <summary>Creates the refusal.</summary>
-    public TemplateDeprecatedException(string message)
-        : base(message)
-    {
-    }
-}
-
-/// <summary>
 /// The name of a placeholder is not a name: the placeholders of a version are names, and
 /// a name has a shape.
 /// </summary>

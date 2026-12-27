@@ -51,7 +51,7 @@ public sealed record RecordRenderedDocumentRequest
     public ResourceScope Scope => ResourceScope.Tenant;
 
     /// <inheritdoc />
-    protected override IEnumerable<ValidationFailure> ValidateOwn()
+    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite()
     {
         if (string.IsNullOrWhiteSpace(DocumentId))
         {

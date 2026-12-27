@@ -47,7 +47,7 @@ public sealed record CreateDocumentTemplateVersionRequest
     public ResourceScope Scope => ResourceScope.Tenant;
 
     /// <inheritdoc />
-    protected override IEnumerable<ValidationFailure> ValidateOwn()
+    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite()
     {
         if (string.IsNullOrWhiteSpace(StorageKey))
         {
@@ -98,6 +98,7 @@ public sealed class CreateDocumentTemplateVersionHandler(
     IDocumentTemplateRepository repository,
     IDocumentTemplateVersionRepository versions,
     IAclEvaluator aclEvaluator,
+    IUnitOfWork unitOfWork,
     IClock clock)
     : IRequestHandler<CreateDocumentTemplateVersionRequest, CreateDocumentTemplateVersionResponse>
 {
@@ -124,21 +125,40 @@ public sealed class CreateDocumentTemplateVersionHandler(
         // retired template is refused here, because it gets no new version.
         template.SubmitVersion(now);
 
+        // The number of the version is taken under the lock of the row of the template,
+        // and the lock is held until the transaction of the request ends. The write is
+        // flushed first, so that the transaction is open when the lock is taken.
+        await unitOfWork.FlushAsync(cancellationToken);
+
         var number = await versions.NextVersionNumberAsync(
             request.TemplateId,
             request.TenantId,
             cancellationToken);
 
-        var version = DocumentTemplateVersion.Create(
-            request.TenantId,
-            request.TemplateId,
-            number,
-            request.StorageKey,
-            request.ContentSha256,
-            request.Placeholders,
-            template.Classification,
-            request.UserId,
-            now);
+        DocumentTemplateVersion version;
+
+        try
+        {
+            version = DocumentTemplateVersion.Create(
+                request.TenantId,
+                request.TemplateId,
+                number,
+                request.StorageKey,
+                request.ContentSha256,
+                request.Placeholders,
+                template.Classification,
+                request.UserId,
+                now);
+        }
+        catch (ArgumentException mismatch)
+        {
+            // The key of the clean object lies under the wrong prefix: the object would
+            // be found by a caller who may not see the template it belongs to (§4.5).
+            throw new ValidationException(
+            [
+                new ValidationFailure(nameof(request.StorageKey), mismatch.Message),
+            ]);
+        }
 
         await versions.AddAsync(version, cancellationToken);
         await repository.SaveAsync(template, cancellationToken);
@@ -179,7 +199,7 @@ public sealed record ApproveDocumentTemplateVersionRequest
     public ResourceScope Scope => ResourceScope.Tenant;
 
     /// <inheritdoc />
-    protected override IEnumerable<ValidationFailure> ValidateOwn() =>
+    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite() =>
         [];
 
     /// <inheritdoc />
@@ -289,7 +309,7 @@ public sealed record RefuseDocumentTemplateVersionRequest
     public ResourceScope Scope => ResourceScope.Tenant;
 
     /// <inheritdoc />
-    protected override IEnumerable<ValidationFailure> ValidateOwn()
+    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite()
     {
         if (string.IsNullOrWhiteSpace(Reason))
         {
@@ -305,8 +325,10 @@ public sealed record RefuseDocumentTemplateVersionRequest
         };
 }
 
-/// <summary>The version that was refused.</summary>
-public sealed record RefuseDocumentTemplateVersionResponse(DocumentTemplateVersionView Version);
+/// <summary>The version that was refused, with the template that waited for it.</summary>
+public sealed record RefuseDocumentTemplateVersionResponse(
+    DocumentTemplateVersionView Version,
+    DocumentTemplateView Template);
 
 /// <summary>
 /// Refuses a version of a template of a document (D17).
@@ -361,7 +383,9 @@ public sealed class RefuseDocumentTemplateVersionHandler(
         await versions.SaveAsync(version, cancellationToken);
         await repository.SaveAsync(template, cancellationToken);
 
-        return new RefuseDocumentTemplateVersionResponse(DocumentTemplateViews.Of(version));
+        return new RefuseDocumentTemplateVersionResponse(
+            DocumentTemplateViews.Of(version),
+            DocumentTemplateViews.Of(template));
     }
 }
 

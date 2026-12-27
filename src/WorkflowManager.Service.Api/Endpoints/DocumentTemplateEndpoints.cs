@@ -383,6 +383,11 @@ public static class DocumentTemplateEndpoints
                         },
                         cancellationToken);
 
+                // The approval moves the content of the template: the answer carries the
+                // new version of the record, so the caller does not hold a precondition
+                // that is stale.
+                SetETag(context, approved.Template);
+
                 return Results.Ok(ToDto(approved.Version));
             }
 
@@ -408,12 +413,24 @@ public static class DocumentTemplateEndpoints
                     },
                     cancellationToken);
 
+            // The refusal moves the content of the template as well: the answer carries
+            // the new version of the record.
+            SetETag(context, refused.Template);
+
             return Results.Ok(ToDto(refused.Version));
         });
 
         // The record of a document that was rendered (D36): the rendering happens on the
         // server of the backend-for-frontend, and the record is the platform's.
-        routes.MapPost("/api/v1/rendered-documents", async (
+        //
+        // The route has a group of its own: it is a write of the studio, and a write
+        // asks for a token and for the room of the tenant like every other one.
+        var documents = routes.MapGroup("/api/v1/rendered-documents")
+            .WithTags("Rendered documents")
+            .RequireAuthorization()
+            .RequireRateLimiting("api");
+
+        documents.MapPost("/", async (
             RenderedDocumentCreateRequest request,
             IRequestDispatcher dispatcher,
             IActorContext actor,

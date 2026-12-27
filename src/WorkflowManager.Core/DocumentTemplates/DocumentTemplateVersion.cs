@@ -1,3 +1,4 @@
+using WorkflowManager.Core.Attachments;
 using WorkflowManager.Core.Correspondences;
 using WorkflowManager.Core.Workflows;
 
@@ -103,10 +104,18 @@ public sealed class DocumentTemplateVersion
     /// <summary>The officer who wrote the version: the one who may not approve it.</summary>
     public string Author { get; }
 
-    /// <summary>The officer who approved the version, when one did.</summary>
+    /// <summary>
+    /// The officer who decided about the version, when one did: the approver or the
+    /// refuser.
+    /// </summary>
+    /// <remarks>
+    /// The wire carries the name under <c>approved_by</c> (the contract of the CMS names
+    /// the two moments of the decision), and a decision that names nobody is a decision
+    /// that was never taken.
+    /// </remarks>
     public string? ApprovedBy { get; private set; }
 
-    /// <summary>The moment the version was approved, when it was.</summary>
+    /// <summary>The moment the version was decided about, when it was.</summary>
     public DateTimeOffset? ApprovedAtUtc { get; private set; }
 
     /// <summary>The reason of the refusal, when the version was refused.</summary>
@@ -133,8 +142,9 @@ public sealed class DocumentTemplateVersion
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
-    /// The key of the object or the hash of the content is empty, or the placeholders are
-    /// too many or one of them has no name.
+    /// The key of the object or the hash of the content is empty, the key of the object
+    /// lies under another prefix, or the placeholders are too many or one of them has no
+    /// name.
     /// </exception>
     public static DocumentTemplateVersion Create(
         string tenantId,
@@ -177,6 +187,17 @@ public sealed class DocumentTemplateVersion
             throw new ArgumentException(
                 $"The hash of the content of a version is at most {DocumentTemplatePolicy.Sha256MaxLength} characters long.",
                 nameof(contentSha256));
+        }
+
+        // The clean object of a version lies under the prefix of the level of the
+        // template the version belongs to: an object that lies under the prefix of
+        // another level would be found by a caller who may not see the template it
+        // belongs to (§4.5).
+        if (!AttachmentStoragePrefixes.Holds(storageKey, classification))
+        {
+            throw new ArgumentException(
+                $"The key of the clean object must lie under '{AttachmentStoragePrefixes.For(classification)}'.",
+                nameof(storageKey));
         }
 
         var names = TheNamesOf(placeholders);
@@ -350,6 +371,7 @@ public sealed class DocumentTemplateVersion
 
         Status = DocumentTemplateVersionStatus.Refused;
         ApprovedBy = approver.Trim();
+        ApprovedAtUtc = now;
         RefusalReason = reason.Trim();
     }
 

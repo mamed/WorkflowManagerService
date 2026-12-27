@@ -43,7 +43,7 @@ public sealed record CreateDocumentTemplateRequest
     public ResourceScope Scope => ResourceScope.Tenant;
 
     /// <inheritdoc />
-    protected override IEnumerable<ValidationFailure> ValidateOwn()
+    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite()
     {
         if (string.IsNullOrWhiteSpace(Code))
         {
@@ -97,6 +97,7 @@ public sealed record CreateDocumentTemplateResponse(DocumentTemplateView Templat
 /// </summary>
 public sealed class CreateDocumentTemplateHandler(
     IDocumentTemplateRepository repository,
+    IAclEvaluator aclEvaluator,
     IClock clock)
     : IRequestHandler<CreateDocumentTemplateRequest, CreateDocumentTemplateResponse>
 {
@@ -105,6 +106,23 @@ public sealed class CreateDocumentTemplateHandler(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        // The studio shows the templates of the levels the caller may see, and a
+        // template of another level would be one the caller may neither read nor list
+        // (§4.5). The create asks the same chain the list asks.
+        var levels = await DocumentTemplateClearance.LevelsVisibleToAsync(
+            aclEvaluator,
+            request.UserId,
+            request.TenantId,
+            cancellationToken);
+
+        if (!levels.Contains(request.Classification))
+        {
+            throw new AuthorizationDeniedException(
+                PermissionKey.WorkflowDocumentTemplateReadRestricted.Value,
+                "DocumentTemplate",
+                request.TenantId);
+        }
 
         var template = DocumentTemplate.Create(
             request.TenantId,

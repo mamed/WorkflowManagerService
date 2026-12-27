@@ -1278,13 +1278,27 @@ In the `cms` profile:
   `POST /api/v1/document-templates/{template_id}/versions/{version_id}/approve` and
   `POST /api/v1/rendered-documents`. The wire of the group is the wire of the CMS
   (`snake_case`) and the envelope of the page is the one of the platform
-  (`page_number`, `page_size`, `total_count`, `has_more`).
+  (`page_number`, `page_size`, `total_count`, `has_more`). The route of the record of a
+  rendered document has a **group of its own** (`/api/v1/rendered-documents`), and it asks
+  for a token and for the room of the tenant like every other write.
+- **Every write of the studio asks for the key of idempotency** ✓ (D11): the six writes
+  of the group (the creation of a template, its change, the creation of a version, the
+  approval, the refusal and the record of a rendering) read the `Idempotency-Key` header,
+  and a write that carries none is refused with a `400` that names the field
+  `IdempotencyKey` before it touches anything.
+- **A template the caller may not see is not there** ✓: the clearance of the studio
+  refuses a template of a level the caller may not see with a `404` (`NotFound`) and not
+  with a `403`, so the answer never says whether the template exists. A **creation** whose
+  level the caller may not see is refused with a `403` (`AuthorizationDeniedException`),
+  because a caller that may not see a level may not put one into the studio either.
 - **The versions are append-only** ✓: a version that is approved is immutable, and a
   change creates the next version. The row carries the **key of the object** that holds
   the bytes of the file and the **hash** of their content — never the bytes themselves.
 - **The four eyes of the approval are unconditional** ✓: the author of a version may
   not approve it nor refuse it, and the refusal is a conflict. The approval is a
-  permission of its own, so that the two eyes may be two different officers.
+  permission of its own, so that the two eyes may be two different officers. A decision
+  records **the moment it was taken** — a refusal carries the moment as well as the
+  reason — so the trail of a version says when it was decided and not only that it was.
 - **The state of the template follows its versions**: a version that waits for the
   approval makes the template `pending_approval`, an approved version makes the template
   `active` and names itself, and a refused version leaves the template `draft` again. A
@@ -1300,7 +1314,18 @@ In the `cms` profile:
   whose hash is not the one the template carries (`412`). The **approval** of a version
   is refused with the same precondition, and the hash it compares is the one of the
   **template**: the contract of the web client carries no version of a version, so the
-  caller holds no other.
+  caller holds no other. The answer of an approval **and** of a refusal carries the new
+  `ETag` of the template: the decision moves the content of the record, so a caller that
+  holds the old hash would otherwise be refused for its own decision.
+- **The number of a version is taken under a lock** ✓: the row of the template is
+  locked (`SELECT … FOR UPDATE`) before the next number is read, and the transaction of
+  the request is opened (`IUnitOfWork.FlushAsync`) before the numbering. Two versions
+  that are created at the same moment therefore get two numbers, and not the same one.
+- **A version carries the key of its object under the prefix of the level** ✓ (§4.5): a
+  version inherits the level of its template, and the key of the clean object is checked
+  against the prefix of that level (`AttachmentStoragePrefixes`) when the version is
+  made, so a key that was written under the wrong prefix is refused with a `400` and the
+  field `StorageKey`.
 - **Only the active version of an active template may be rendered** ✓: the record of a
   rendered document refuses anything else with a `422` and the code
   `TemplateNotApproved`.

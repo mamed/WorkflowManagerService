@@ -30,7 +30,8 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         await GrantAsync("user-1");
 
-        var response = await client.PostAsJsonAsync(
+        var response = await PostAsync(
+            client,
             "/api/v1/document-templates",
             new
             {
@@ -39,8 +40,8 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 name_en = "Letter",
                 kind = "docx",
                 classification = "Normal",
-            },
-            cancellationToken: default);
+            });
+
         var body = await response.Content.ReadAsStringAsync();
 
         Assert.True(
@@ -67,6 +68,36 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Single(rows);
         Assert.Equal("letter-1", rows[0]["Code"]);
         Assert.Equal("draft", rows[0]["Status"]);
+    }
+
+    [PostgresFact]
+    public async Task A_write_without_the_key_of_the_write_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await GrantAsync("user-1");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/document-templates")
+        {
+            Content = JsonContent.Create(new
+            {
+                code = "letter-1",
+                name_ar = "خطاب",
+                name_en = "Letter",
+                kind = "docx",
+                classification = "Normal",
+            }),
+        };
+
+        var response = await client.SendAsync(request);
+
+        // The key of the write is required (D11), and the write that carries none
+        // touches nothing.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var rows = _factory.Query("""SELECT "Code" FROM workflow_mgr.document_templates;""");
+
+        Assert.Empty(rows);
     }
 
     [PostgresFact]
@@ -102,10 +133,10 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
-        var response = await other.PostAsJsonAsync(
+        var response = await PostAsync(
+            other,
             $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
-            new { },
-            cancellationToken: default);
+            new { });
 
         var body = await response.Content.ReadAsStringAsync();
 
@@ -114,6 +145,13 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
             $"The service answered with {(int)response.StatusCode}: {body}");
 
         Assert.Equal("active", JsonSerializer.Deserialize<JsonElement>(body).GetProperty("status").GetString());
+
+        // The approval moves the content of the template, so the answer carries the new
+        // version of the record: a caller that read the template before the approval
+        // does not hold a precondition that is stale.
+        var etag = response.Headers.ETag?.ToString();
+
+        Assert.NotNull(etag);
 
         // The template names the version that may be rendered: the approval of a version
         // is what makes a template renderable.
@@ -134,10 +172,10 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
-        var response = await client.PostAsJsonAsync(
+        var response = await PostAsync(
+            client,
             $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
-            new { },
-            cancellationToken: default);
+            new { });
 
         // The four eyes of the approval are unconditional (D17).
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -155,10 +193,10 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
-        var response = await other.PostAsJsonAsync(
+        var response = await PostAsync(
+            other,
             $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
-            new { decision = "refused", reason = "not good enough" },
-            cancellationToken: default);
+            new { decision = "refused", reason = "not good enough" });
 
         var body = await response.Content.ReadAsStringAsync();
 
@@ -170,6 +208,32 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         Assert.Equal("refused", version.GetProperty("status").GetString());
         Assert.Equal("not good enough", version.GetProperty("refusal_reason").GetString());
+
+        // A refusal is a decision, and a decision carries the moment it was taken.
+        Assert.False(string.IsNullOrWhiteSpace(version.GetProperty("approved_at_utc").GetString()));
+    }
+
+    [PostgresFact]
+    public async Task A_version_of_another_template_is_not_found()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var other = _factory.CreateAuthenticatedClient(userId: "user-2");
+
+        await GrantAsync("user-1");
+        await GrantAsync("user-2");
+
+        var templateId = await CreateTemplateAsync(client);
+        var otherTemplateId = await CreateTemplateAsync(client, "letter-2");
+        var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
+
+        var response = await PostAsync(
+            other,
+            $"/api/v1/document-templates/{otherTemplateId}/versions/{versionId}/approve",
+            new { });
+
+        // The pair the caller names is not in the store, and the caller learns nothing
+        // about the versions that are.
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [PostgresFact]
@@ -201,6 +265,69 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_file_of_a_version_lies_under_the_prefix_of_the_level_of_its_template()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await GrantAsync("user-1");
+
+        var templateId = await CreateTemplateAsync(client);
+
+        var response = await PostAsync(
+            client,
+            $"/api/v1/document-templates/{templateId}/versions",
+            new
+            {
+                storage_key = "av-clean/secret/letter/v1.docx",
+                content_sha256 = "abc123",
+                placeholders = new[] { "subject" },
+            });
+
+        // The clean object of a version lies under the prefix of the level of the
+        // template: an object that lies under the prefix of another level would be found
+        // by a caller who may not see the template it belongs to (§4.5).
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var error = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal("ValidationFailed", error.GetProperty("code").GetString());
+        Assert.Equal("StorageKey", error.GetProperty("details")[0].GetProperty("field").GetString());
+
+        var rows = _factory.Query("""SELECT "VersionNumber" FROM workflow_mgr.document_template_versions;""");
+
+        Assert.Empty(rows);
+    }
+
+    [PostgresFact]
+    public async Task A_placeholder_that_is_not_a_name_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await GrantAsync("user-1");
+
+        var templateId = await CreateTemplateAsync(client);
+
+        var response = await PostAsync(
+            client,
+            $"/api/v1/document-templates/{templateId}/versions",
+            new
+            {
+                storage_key = "av-clean/normal/letter/v1.docx",
+                content_sha256 = "abc123",
+                placeholders = new[] { "subject", "subject" },
+            });
+
+        // The placeholders of a version are names, and a name that is named twice is
+        // refused: the refusal names the field it came from.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var error = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal("ValidationFailed", error.GetProperty("code").GetString());
+        Assert.Equal("Placeholders", error.GetProperty("details")[0].GetProperty("field").GetString());
+    }
+
+    [PostgresFact]
     public async Task The_record_of_a_rendered_document_is_written()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -212,12 +339,13 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
-        await other.PostAsJsonAsync(
+        await PostAsync(
+            other,
             $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
-            new { },
-            cancellationToken: default);
+            new { });
 
-        var response = await client.PostAsJsonAsync(
+        var response = await PostAsync(
+            client,
             "/api/v1/rendered-documents",
             new
             {
@@ -226,8 +354,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 version = 1,
                 sha256 = "abc123",
                 storage_key = "av-clean/normal/rendered/document-1/v1.docx",
-            },
-            cancellationToken: default);
+            });
 
         var body = await response.Content.ReadAsStringAsync();
 
@@ -250,6 +377,33 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_record_of_a_rendered_document_asks_for_a_token()
+    {
+        // A caller that carries no token at all.
+        using var client = _factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/rendered-documents",
+            new
+            {
+                document_id = "document-1",
+                template_id = Guid.NewGuid(),
+                version = 1,
+                sha256 = "abc123",
+                storage_key = "av-clean/normal/rendered/document-1/v1.docx",
+            },
+            cancellationToken: default);
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        // The route of the studio is a write of the tenant: it asks for a token like
+        // every other one.
+        Assert.True(
+            response.StatusCode == HttpStatusCode.Unauthorized,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+    }
+
+    [PostgresFact]
     public async Task The_lock_of_a_document_is_held_by_the_officer_that_rendered_it()
     {
         using var client = _factory.CreateAuthenticatedClient();
@@ -263,10 +417,10 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
-        await other.PostAsJsonAsync(
+        await PostAsync(
+            other,
             $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
-            new { },
-            cancellationToken: default);
+            new { });
 
         var render = new
         {
@@ -277,7 +431,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
             storage_key = "av-clean/normal/rendered/document-1/v1.docx",
         };
 
-        var first = await client.PostAsJsonAsync("/api/v1/rendered-documents", render, cancellationToken: default);
+        var first = await PostAsync(client, "/api/v1/rendered-documents", render);
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
 
@@ -289,7 +443,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.Equal("document-1", locks[0]["DocumentId"]);
         Assert.Equal("user-1", locks[0]["HolderUserId"]);
 
-        var second = await third.PostAsJsonAsync("/api/v1/rendered-documents", render, cancellationToken: default);
+        var second = await PostAsync(third, "/api/v1/rendered-documents", render);
 
         // Two officers do not render the same document at the same moment (A-18), and the
         // refusal is a conflict with a code of its own.
@@ -316,10 +470,10 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
-        await other.PostAsJsonAsync(
+        await PostAsync(
+            other,
             $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
-            new { },
-            cancellationToken: default);
+            new { });
 
         var render = new
         {
@@ -330,13 +484,13 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
             storage_key = "av-clean/normal/rendered/document-1/v1.docx",
         };
 
-        var first = await client.PostAsJsonAsync("/api/v1/rendered-documents", render, cancellationToken: default);
+        var first = await PostAsync(client, "/api/v1/rendered-documents", render);
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
 
         // The lock is the lock of the officer that holds it: it does not lock him out of
         // his own document.
-        var second = await client.PostAsJsonAsync("/api/v1/rendered-documents", render, cancellationToken: default);
+        var second = await PostAsync(client, "/api/v1/rendered-documents", render);
 
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
 
@@ -357,12 +511,13 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
-        await other.PostAsJsonAsync(
+        await PostAsync(
+            other,
             $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
-            new { },
-            cancellationToken: default);
+            new { });
 
-        var response = await client.PostAsJsonAsync(
+        var response = await PostAsync(
+            client,
             "/api/v1/rendered-documents",
             new
             {
@@ -371,8 +526,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 version = 1,
                 sha256 = "abc123",
                 storage_key = "av-clean/secret/rendered/document-1/v1.docx",
-            },
-            cancellationToken: default);
+            });
 
         // The key of the clean object lies under the prefix of the level of the
         // template: a key under another prefix is refused as a payload that cannot be
@@ -394,7 +548,8 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
-        var response = await client.PostAsJsonAsync(
+        var response = await PostAsync(
+            client,
             "/api/v1/rendered-documents",
             new
             {
@@ -403,8 +558,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 version = 1,
                 sha256 = "abc123",
                 storage_key = "av-clean/normal/rendered/document-1/v1.docx",
-            },
-            cancellationToken: default);
+            });
 
         // The version waits for the approval, and a version that waits may not be
         // rendered: the refusal is the code of the group of the templates.
@@ -413,6 +567,25 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var error = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
 
         Assert.Equal("TemplateNotApproved", error.GetProperty("code").GetString());
+    }
+
+    [PostgresFact]
+    public async Task A_template_of_a_level_the_caller_may_not_see_is_not_found()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var other = _factory.CreateAuthenticatedClient(userId: "user-2");
+
+        await GrantAsync("user-1");
+        await GrantAsync("user-2");
+        await ApiTestData.GrantPermissionAsync("Workflow.DocumentTemplate.ReadRestricted", userId: "user-1");
+
+        var templateId = await CreateTemplateAsync(client, "secret-1", "Secret");
+
+        var response = await other.GetAsync($"/api/v1/document-templates/{templateId}");
+
+        // The refusal does not say whether the template exists: a caller that may not see
+        // it learns nothing about it.
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [PostgresFact]
@@ -434,20 +607,49 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         await ApiTestData.GrantPermissionAsync("Workflow.DocumentTemplate.Render", userId: userId);
     }
 
-    /// <summary>Drafts a template and returns its identity.</summary>
-    private async Task<Guid> CreateTemplateAsync(HttpClient client)
+    /// <summary>
+    /// Sends a write of the studio with the key of the write (D11).
+    /// </summary>
+    /// <remarks>
+    /// The key of the write travels in a header, and the header is not a parameter of a
+    /// <c>PostAsJsonAsync</c>: the write is sent as a request of its own.
+    /// </remarks>
+    private static async Task<HttpResponseMessage> PostAsync(
+        HttpClient client,
+        string url,
+        object body,
+        string? idempotencyKey = "a-key-of-the-write")
     {
-        var response = await client.PostAsJsonAsync(
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(body),
+        };
+
+        if (idempotencyKey is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey);
+        }
+
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>Drafts a template and returns its identity.</summary>
+    private async Task<Guid> CreateTemplateAsync(
+        HttpClient client,
+        string code = "letter-1",
+        string classification = "Normal")
+    {
+        var response = await PostAsync(
+            client,
             "/api/v1/document-templates",
             new
             {
-                code = "letter-1",
+                code,
                 name_ar = "خطاب",
                 name_en = "Letter",
                 kind = "docx",
-                classification = "Normal",
-            },
-            cancellationToken: default);
+                classification,
+            });
 
         var body = await response.Content.ReadAsStringAsync();
 
@@ -461,15 +663,15 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
     /// <summary>Writes the next version of a template and returns it as it was written.</summary>
     private async Task<JsonElement> CreateVersionAsync(HttpClient client, Guid templateId)
     {
-        var response = await client.PostAsJsonAsync(
+        var response = await PostAsync(
+            client,
             $"/api/v1/document-templates/{templateId}/versions",
             new
             {
                 storage_key = "av-clean/normal/letter/v1.docx",
                 content_sha256 = "abc123",
                 placeholders = new[] { "subject" },
-            },
-            cancellationToken: default);
+            });
 
         var body = await response.Content.ReadAsStringAsync();
 

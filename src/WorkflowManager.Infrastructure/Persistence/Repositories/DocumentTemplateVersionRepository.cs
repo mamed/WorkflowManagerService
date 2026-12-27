@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.DocumentTemplates;
+using WorkflowManager.Infrastructure.Persistence.Entities;
 using WorkflowManager.Infrastructure.Persistence.Mappings;
 
 namespace WorkflowManager.Infrastructure.Persistence.Repositories;
@@ -92,6 +93,12 @@ public sealed class DocumentTemplateVersionRepository(WorkflowManagerDbContext c
         string tenantId,
         CancellationToken cancellationToken)
     {
+        // The row of the template is locked for the length of the transaction of the
+        // request: two requests that write a version of the same template are given two
+        // different numbers, and not one. The lock is held by the transaction, so the
+        // number is read after the lock is taken.
+        await LockTheTemplateAsync(templateId, tenantId, cancellationToken);
+
         // The number of a version is unique for a template, and the store gives the
         // number that is free: the first version of a template is the one, and every
         // version after it is the one after the last.
@@ -101,6 +108,36 @@ public sealed class DocumentTemplateVersionRepository(WorkflowManagerDbContext c
             .MaxAsync(cancellationToken);
 
         return (last ?? 0) + 1;
+    }
+
+    /// <summary>
+    /// Locks the row of the template for the length of the transaction of the request.
+    /// </summary>
+    /// <remarks>
+    /// The name of the table is read from the model of the context: the configuration of
+    /// the table is the one place that names it, and a second place that named it
+    /// would be a second place that drifts.
+    /// </remarks>
+    private async Task LockTheTemplateAsync(
+        Guid templateId,
+        string tenantId,
+        CancellationToken cancellationToken)
+    {
+        var entityType = context.Model.FindEntityType(typeof(DocumentTemplateEntity))
+            ?? throw new InvalidOperationException("The table of the templates is not in the model of the context.");
+
+        var table = entityType.GetTableName()
+            ?? throw new InvalidOperationException("The table of the templates is not in the model of the context.");
+
+        var schema = entityType.GetSchema();
+
+        var statement =
+            $"SELECT \"Id\" FROM \"{schema}\".\"{table}\"" +
+            " WHERE \"Id\" = {0}" +
+            " AND \"TenantId\" = {1}" +
+            " FOR UPDATE";
+
+        await context.Database.ExecuteSqlRawAsync(statement, [templateId, tenantId], cancellationToken);
     }
 
     public async Task AddAsync(DocumentTemplateVersion version, CancellationToken cancellationToken)

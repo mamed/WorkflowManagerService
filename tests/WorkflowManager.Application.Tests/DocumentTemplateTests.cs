@@ -128,12 +128,32 @@ public class DocumentTemplateTests
         _ = host.Actor;
 
         Grant(host, "user-1");
+        Grant(host, "user-2");
+        GrantClearance(host, "user-1");
 
         var template = await CreateAsync(host, "secret-1", CorrespondenceClassification.Secret);
 
-        // The refusal does not say whether the template exists.
-        await Assert.ThrowsAsync<AuthorizationDeniedException>(
+        // The caller that may not see the level learns nothing about the template: the
+        // refusal does not say whether it exists.
+        ActAs(host, "user-2");
+
+        await Assert.ThrowsAsync<ResourceNotFoundException>(
             () => ReadAsync(host, template.Template.Id));
+    }
+
+    [Fact]
+    public async Task A_caller_may_not_create_a_template_of_a_level_it_may_not_see()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host, "user-1");
+
+        // The studio shows the templates of the levels the caller may see, and a
+        // template of another level would be one the caller may neither read nor list
+        // (§4.5).
+        await Assert.ThrowsAsync<AuthorizationDeniedException>(
+            () => CreateAsync(host, "secret-1", CorrespondenceClassification.Secret));
     }
 
     [Fact]
@@ -143,9 +163,14 @@ public class DocumentTemplateTests
         _ = host.Actor;
 
         Grant(host, "user-1");
+        Grant(host, "user-2");
+        GrantClearance(host, "user-1");
 
         await CreateAsync(host, "letter-1");
         await CreateAsync(host, "secret-1", CorrespondenceClassification.Secret);
+
+        // The caller that may not see the level sees the studio without it.
+        ActAs(host, "user-2");
 
         var response = await ListAsync(host);
 

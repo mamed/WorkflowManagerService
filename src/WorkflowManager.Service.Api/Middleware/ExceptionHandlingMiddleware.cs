@@ -312,6 +312,29 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     CorrelationId = correlationId,
                 });
 
+            case TemplateVersionMismatchException mismatch:
+                // The version does not belong to the template of the request: the pair
+                // the caller names is not in the store, and the caller learns nothing
+                // about the versions that are.
+                return (StatusCodes.Status404NotFound, new ApiError
+                {
+                    Code = "NotFound",
+                    Message = mismatch.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TemplatePlaceholderRefusedException placeholder:
+                // A name of a placeholder is not a name: the payload of the request
+                // carries a placeholder that the platform refuses, and the refusal
+                // names the field it came from.
+                return (StatusCodes.Status400BadRequest, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = placeholder.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail("Placeholders", placeholder.Message)],
+                });
+
             case TemplateContentChangedException moved:
                 // The content of the template moved between the moment the caller read it
                 // and the moment the caller wrote it: the caller holds a template that is

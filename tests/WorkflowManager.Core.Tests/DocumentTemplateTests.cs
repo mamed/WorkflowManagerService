@@ -224,6 +224,27 @@ public class DocumentTemplateTests
     }
 
     [Fact]
+    public void The_file_of_a_version_lies_under_the_prefix_of_the_level_of_its_template()
+    {
+        // The version inherits the level of its template, and the clean object of the
+        // version lies under the prefix of that level: an object that lies under the
+        // prefix of another level would be found by a caller who may not see the
+        // template it belongs to (§4.5).
+        var failure = Assert.Throws<ArgumentException>(() => DocumentTemplateVersion.Create(
+            "tenant-1",
+            Guid.NewGuid(),
+            1,
+            "av-clean/normal/letter/v1.docx",
+            "abc123",
+            ["subject"],
+            CorrespondenceClassification.Secret,
+            "user-1",
+            Now));
+
+        Assert.Equal("storageKey", failure.ParamName);
+    }
+
+    [Fact]
     public void A_retired_template_is_not_woken_up_by_the_approval_of_a_version()
     {
         var template = Given();
@@ -311,7 +332,7 @@ public class DocumentTemplateTests
             "tenant-1",
             templateId,
             1,
-            "av-clean/normal/letter/v1.docx",
+            AttachmentStoragePrefixes.For(classification) + "letter/v1.docx",
             "abc123",
             ["subject"],
             classification,
