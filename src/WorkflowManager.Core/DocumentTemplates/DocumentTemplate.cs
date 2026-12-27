@@ -274,6 +274,17 @@ public sealed class DocumentTemplate
                 "A template may only be active when it has a version that was approved.");
         }
 
+        // The state follows the versions: a template that has a version that was approved
+        // is active (or retired), and a change that calls it a draft would leave the
+        // version that may be rendered behind a state that says there is none.
+        if (status is { } wantedState &&
+            ActiveVersionId is not null &&
+            wantedState is DocumentTemplateStatus.Draft or DocumentTemplateStatus.PendingApproval)
+        {
+            throw new DomainConflictException(
+                "The state of a template follows its versions: a template that has a version that was approved is not a draft.");
+        }
+
         if (!string.IsNullOrWhiteSpace(nameAr))
         {
             if (nameAr.Trim().Length > DocumentTemplatePolicy.NameMaxLength)

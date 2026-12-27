@@ -335,6 +335,18 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     Details = [new ApiErrorDetail("Placeholders", placeholder.Message)],
                 });
 
+            case TemplateRefusalReasonRefusedException reason:
+                // The reason of a refusal stays with the version, and the row that
+                // carries it is bounded: a reason that does not fit is a payload that
+                // cannot be read, and the refusal names the field it came from.
+                return (StatusCodes.Status400BadRequest, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = reason.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail("Reason", reason.Message)],
+                });
+
             case TemplateContentChangedException moved:
                 // The content of the template moved between the moment the caller read it
                 // and the moment the caller wrote it: the caller holds a template that is

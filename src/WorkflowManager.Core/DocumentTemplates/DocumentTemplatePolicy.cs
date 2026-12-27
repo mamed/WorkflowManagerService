@@ -47,6 +47,16 @@ public static class DocumentTemplatePolicy
     public const int PlaceholderNameMaxLength = 128;
 
     /// <summary>
+    /// The longest reason of a refusal, in characters.
+    /// </summary>
+    /// <remarks>
+    /// The reason of a refusal is the reason of the officer and it stays with the
+    /// version, so it is bounded: the bound is the length of the column that carries it,
+    /// and a reason that is longer than the column is a payload that cannot be written.
+    /// </remarks>
+    public const int RefusalReasonMaxLength = 256;
+
+    /// <summary>
     /// The most placeholders a version may carry.
     /// </summary>
     /// <remarks>

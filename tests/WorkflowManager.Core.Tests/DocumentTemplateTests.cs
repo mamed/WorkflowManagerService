@@ -311,6 +311,37 @@ public class DocumentTemplateTests
         Assert.Equal(CorrespondenceClassification.Secret, document.Classification);
     }
 
+    [Fact]
+    public void A_reason_of_a_refusal_that_does_not_fit_is_refused()
+    {
+        var template = Given();
+        var version = GivenVersion(template.Id);
+
+        template.SubmitVersion(Now);
+
+        // The reason of a refusal stays with the version, and the row that carries it is
+        // bounded: a reason that does not fit is refused and not written.
+        var reason = new string('x', DocumentTemplatePolicy.RefusalReasonMaxLength + 1);
+
+        Assert.Throws<TemplateRefusalReasonRefusedException>(
+            () => version.Refuse("user-2", reason, Now));
+    }
+
+    [Fact]
+    public void A_template_that_has_an_approved_version_is_not_a_draft()
+    {
+        var template = Given();
+        var version = GivenVersion(template.Id);
+
+        template.SubmitVersion(Now);
+        template.ActivateVersion(version.Id, Now);
+
+        // The state follows the versions: a template that has a version that was
+        // approved is not a draft, and a change that calls it one is refused.
+        Assert.Throws<DomainConflictException>(
+            () => template.Change(null, null, DocumentTemplateStatus.Draft, Now.AddMinutes(1)));
+    }
+
     /// <summary>A template of the studio.</summary>
     private static DocumentTemplate Given(
         CorrespondenceClassification classification = CorrespondenceClassification.Normal) =>

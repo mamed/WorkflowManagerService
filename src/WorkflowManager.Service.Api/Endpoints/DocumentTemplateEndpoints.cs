@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using WorkflowManager.Application.DocumentTemplates;
 using WorkflowManager.Application.Requests;
@@ -6,7 +5,6 @@ using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.DocumentTemplates;
 using WorkflowManager.Core.Correspondences;
 using WorkflowManager.Core.DocumentTemplates;
-using WorkflowManager.Service.Api.Endpoints;
 
 namespace WorkflowManager.Service.Api.Endpoints;
 
@@ -345,6 +343,12 @@ public static class DocumentTemplateEndpoints
                         IdempotencyKey = EndpointHelpers.KeyOf(context),
                     },
                     cancellationToken);
+
+            // The write moved the content of the template: the template waits for the
+            // approval of the version that was just written, and the answer carries the
+            // new hash of the record, so the caller does not hold a precondition that is
+            // stale.
+            SetETag(context, response.Template);
 
             return Results.Created(
                 $"/api/v1/document-templates/{templateId}/versions/{response.Version.Id}",

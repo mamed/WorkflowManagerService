@@ -1303,9 +1303,16 @@ In the `cms` profile:
   approval makes the template `pending_approval`, an approved version makes the template
   `active` and names itself, and a refused version leaves the template `draft` again. A
   template that already has an approved version keeps it while a newer one waits — the
-  version that may be rendered is not taken away by a draft.
+  version that may be rendered is not taken away by a draft. A **change** that calls a
+  template with an approved version a `draft` is refused with a `409`: the state follows
+  the versions, and the version that may be rendered is not left behind a state that says
+  there is none.
 - **A template may only be `active` when it has an approved version** ✓, and a retired
   template is retired **for good**: there is no way back, and it gets no new version.
+- **The reason of a refusal is bounded** ✓: the reason of a refusal stays with the
+  version, and the row that carries it is `character varying(256)`. A reason that is
+  longer is refused at the boundary with a `400` that names the field `Reason`, and the
+  domain refuses it as well — a reason that does not fit is never left to the database.
 - **The level of a template never goes down** (§4.5): the level is fixed when the
   template is created, the change of a template does not carry it, and a version
   **inherits** the level of its template.
@@ -1316,11 +1323,15 @@ In the `cms` profile:
   **template**: the contract of the web client carries no version of a version, so the
   caller holds no other. The answer of an approval **and** of a refusal carries the new
   `ETag` of the template: the decision moves the content of the record, so a caller that
-  holds the old hash would otherwise be refused for its own decision.
+  holds the old hash would otherwise be refused for its own decision. The answer of the
+  **creation of a version** carries it as well: the template waits for the approval of
+  the version that was just written, and the hash moves with that state.
 - **The number of a version is taken under a lock** ✓: the row of the template is
   locked (`SELECT … FOR UPDATE`) before the next number is read, and the transaction of
-  the request is opened (`IUnitOfWork.FlushAsync`) before the numbering. Two versions
-  that are created at the same moment therefore get two numbers, and not the same one.
+  the request is opened (`IUnitOfWork.FlushAsync`) before the numbering. The store hands
+  out two numbers to two versions that are created at the same moment, and not the same
+  one; the request that loses the race for the row is refused with a `409`, like every
+  other write that lost it.
 - **A version carries the key of its object under the prefix of the level** ✓ (§4.5): a
   version inherits the level of its template, and the key of the clean object is checked
   against the prefix of that level (`AttachmentStoragePrefixes`) when the version is

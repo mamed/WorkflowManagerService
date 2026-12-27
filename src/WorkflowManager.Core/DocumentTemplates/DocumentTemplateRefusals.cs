@@ -57,6 +57,27 @@ public sealed class TemplatePlaceholderRefusedException : Exception
 }
 
 /// <summary>
+/// The reason of a refusal is longer than the row that carries it: the reason is the
+/// text of the officer, and a text that does not fit is refused at the boundary.
+/// </summary>
+public sealed class TemplateRefusalReasonRefusedException : Exception
+{
+    /// <summary>The length the reason had.</summary>
+    public int Length { get; }
+
+    /// <summary>The length that is allowed.</summary>
+    public int MaxLength { get; }
+
+    /// <summary>Creates the refusal.</summary>
+    public TemplateRefusalReasonRefusedException(int length, int maxLength)
+        : base($"The reason of a refusal is at most {maxLength} characters long.")
+    {
+        Length = length;
+        MaxLength = maxLength;
+    }
+}
+
+/// <summary>
 /// The version that is rendered is not the version that may be rendered: only the
 /// active version of an active template may be rendered (D17).
 /// </summary>

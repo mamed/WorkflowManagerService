@@ -352,6 +352,9 @@ public sealed class DocumentTemplateVersion
     /// <exception cref="DomainConflictException">
     /// The version does not wait for the approval.
     /// </exception>
+    /// <exception cref="TemplateRefusalReasonRefusedException">
+    /// The reason is longer than the row that carries it.
+    /// </exception>
     public void Refuse(string approver, string reason, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(approver);
@@ -369,10 +372,22 @@ public sealed class DocumentTemplateVersion
                 "The author of a version may not refuse it: the approval has two eyes.");
         }
 
+        // The reason is the text of the officer and it stays with the version: it is
+        // bounded by the length of the column that carries it, so a reason that does not
+        // fit is refused instead of being lost by the database.
+        var trimmedReason = reason.Trim();
+
+        if (trimmedReason.Length > DocumentTemplatePolicy.RefusalReasonMaxLength)
+        {
+            throw new TemplateRefusalReasonRefusedException(
+                trimmedReason.Length,
+                DocumentTemplatePolicy.RefusalReasonMaxLength);
+        }
+
         Status = DocumentTemplateVersionStatus.Refused;
         ApprovedBy = approver.Trim();
         ApprovedAtUtc = now;
-        RefusalReason = reason.Trim();
+        RefusalReason = trimmedReason;
     }
 
     /// <summary>Whether the version may be rendered.</summary>

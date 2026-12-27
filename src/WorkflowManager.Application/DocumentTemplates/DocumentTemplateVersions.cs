@@ -88,8 +88,15 @@ public sealed record CreateDocumentTemplateVersionRequest
         };
 }
 
-/// <summary>The version that was written.</summary>
-public sealed record CreateDocumentTemplateVersionResponse(DocumentTemplateVersionView Version);
+/// <summary>The version that was written, with the template that waits for its approval.</summary>
+/// <param name="Version">The version that was written.</param>
+/// <param name="Template">
+/// The template the version belongs to: the write moved its content, so the answer
+/// carries the new hash of the record.
+/// </param>
+public sealed record CreateDocumentTemplateVersionResponse(
+    DocumentTemplateVersionView Version,
+    DocumentTemplateView Template);
 
 /// <summary>
 /// Writes a version of a template of a document (D17).
@@ -163,7 +170,9 @@ public sealed class CreateDocumentTemplateVersionHandler(
         await versions.AddAsync(version, cancellationToken);
         await repository.SaveAsync(template, cancellationToken);
 
-        return new CreateDocumentTemplateVersionResponse(DocumentTemplateViews.Of(version));
+        return new CreateDocumentTemplateVersionResponse(
+            DocumentTemplateViews.Of(version),
+            DocumentTemplateViews.Of(template));
     }
 }
 
@@ -197,10 +206,6 @@ public sealed record ApproveDocumentTemplateVersionRequest
     public string RequiredPermission => PermissionKey.WorkflowDocumentTemplateApprove.Value;
 
     public ResourceScope Scope => ResourceScope.Tenant;
-
-    /// <inheritdoc />
-    protected override IEnumerable<ValidationFailure> ValidateOwnOfTheWrite() =>
-        [];
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, string> AuditDetails() =>
@@ -314,6 +319,15 @@ public sealed record RefuseDocumentTemplateVersionRequest
         if (string.IsNullOrWhiteSpace(Reason))
         {
             yield return new ValidationFailure(nameof(Reason), "A refusal needs a reason.");
+        }
+        else if (Reason.Trim().Length > DocumentTemplatePolicy.RefusalReasonMaxLength)
+        {
+            // The reason of a refusal stays with the version, and the row that carries it
+            // is bounded: a reason that does not fit is refused here and not by the
+            // database.
+            yield return new ValidationFailure(
+                nameof(Reason),
+                $"The reason of a refusal is at most {DocumentTemplatePolicy.RefusalReasonMaxLength} characters long.");
         }
     }
 

@@ -211,6 +211,216 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         // A refusal is a decision, and a decision carries the moment it was taken.
         Assert.False(string.IsNullOrWhiteSpace(version.GetProperty("approved_at_utc").GetString()));
+
+        // The refusal moves the content of the template, so the answer carries the new
+        // version of the record: a caller that read the template before the refusal
+        // does not hold a precondition that is stale.
+        var etag = response.Headers.ETag?.ToString();
+
+        Assert.NotNull(etag);
+
+        // The hash of the answer is the hash of the template as it is now.
+        var read = await other.GetAsync($"/api/v1/document-templates/{templateId}");
+
+        Assert.Equal(etag, read.Headers.ETag?.ToString());
+    }
+
+    [PostgresFact]
+    public async Task A_refusal_with_a_reason_that_does_not_fit_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var other = _factory.CreateAuthenticatedClient(userId: "user-2");
+
+        await GrantAsync("user-1");
+        await GrantAsync("user-2");
+
+        var templateId = await CreateTemplateAsync(client);
+        var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
+
+        var response = await PostAsync(
+            other,
+            $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
+            new { decision = "refused", reason = new string('x', 300) });
+
+        // The reason of a refusal stays with the version, and the row that carries it is
+        // bounded: a reason that does not fit is a payload that cannot be read, and the
+        // refusal names the field it came from.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var error = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal("ValidationFailed", error.GetProperty("code").GetString());
+        Assert.Equal("Reason", error.GetProperty("details")[0].GetProperty("field").GetString());
+
+        // The write changed nothing: the version still waits for its approval.
+        var rows = _factory.Query("""SELECT "Status" FROM workflow_mgr.document_template_versions;""");
+
+        Assert.Single(rows);
+        Assert.Equal("pending_approval", rows[0]["Status"]);
+    }
+
+    [PostgresFact]
+    public async Task The_version_that_is_written_carries_the_new_hash_of_its_template()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await GrantAsync("user-1");
+
+        var drafted = await PostAsync(
+            client,
+            "/api/v1/document-templates",
+            new
+            {
+                code = "letter-1",
+                name_ar = "خطاب",
+                name_en = "Letter",
+                kind = "docx",
+                classification = "Normal",
+            });
+
+        var templateId = JsonSerializer.Deserialize<JsonElement>(await drafted.Content.ReadAsStringAsync())
+            .GetProperty("id").GetGuid();
+
+        var before = drafted.Headers.ETag?.ToString();
+
+        var response = await PostAsync(
+            client,
+            $"/api/v1/document-templates/{templateId}/versions",
+            new
+            {
+                storage_key = "av-clean/normal/letter/v1.docx",
+                content_sha256 = "abc123",
+                placeholders = new[] { "subject" },
+            });
+
+        // The write moved the content of the template: the template waits for the
+        // approval of the version that was just written, and the answer carries the new
+        // hash of the record, so the caller does not hold a precondition that is stale.
+        var etag = response.Headers.ETag?.ToString();
+
+        Assert.NotNull(etag);
+        Assert.NotEqual(before, etag);
+
+        // The hash of the answer is the hash of the template as it is now.
+        var read = await client.GetAsync($"/api/v1/document-templates/{templateId}");
+
+        Assert.Equal(etag, read.Headers.ETag?.ToString());
+    }
+
+    [PostgresFact]
+    public async Task Every_write_of_the_studio_asks_for_the_key_of_the_write()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var other = _factory.CreateAuthenticatedClient(userId: "user-2");
+
+        await GrantAsync("user-1");
+        await GrantAsync("user-2");
+
+        var templateId = await CreateTemplateAsync(client);
+        var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
+
+        // The change of the template.
+        using var change = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/document-templates/{templateId}")
+        {
+            Content = JsonContent.Create(new { name_en = "Another letter" }),
+        };
+
+        var changed = await client.SendAsync(change);
+
+        Assert.Equal(HttpStatusCode.BadRequest, changed.StatusCode);
+
+        // The version that is written.
+        var version = await PostAsync(
+            client,
+            $"/api/v1/document-templates/{templateId}/versions",
+            new
+            {
+                storage_key = "av-clean/normal/letter/v2.docx",
+                content_sha256 = "abc123",
+                placeholders = new[] { "subject" },
+            },
+            idempotencyKey: null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, version.StatusCode);
+
+        // The approval of a version.
+        var approved = await PostAsync(
+            other,
+            $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
+            new { },
+            idempotencyKey: null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, approved.StatusCode);
+
+        // The refusal of a version.
+        var refused = await PostAsync(
+            other,
+            $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
+            new { decision = "refused", reason = "not good enough" },
+            idempotencyKey: null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+
+        // The record of a document that was rendered.
+        var rendered = await PostAsync(
+            client,
+            "/api/v1/rendered-documents",
+            new
+            {
+                document_id = "document-1",
+                template_id = templateId,
+                version = 1,
+                sha256 = "abc123",
+                storage_key = "av-clean/normal/rendered/document-1/v1.docx",
+            },
+            idempotencyKey: null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, rendered.StatusCode);
+
+        // Not one of the writes touched a row: the key of the write is read before the
+        // work begins (D11).
+        var versions = _factory.Query("""SELECT "Status" FROM workflow_mgr.document_template_versions;""");
+
+        Assert.Single(versions);
+        Assert.Equal("pending_approval", versions[0]["Status"]);
+
+        Assert.Empty(_factory.Query("""SELECT "DocumentId" FROM workflow_mgr.rendered_documents;"""));
+    }
+
+    [PostgresFact]
+    public async Task A_template_that_has_an_approved_version_is_not_a_draft()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var other = _factory.CreateAuthenticatedClient(userId: "user-2");
+
+        await GrantAsync("user-1");
+        await GrantAsync("user-2");
+
+        var templateId = await CreateTemplateAsync(client);
+        var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
+
+        await PostAsync(
+            other,
+            $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
+            new { });
+
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/document-templates/{templateId}")
+        {
+            Content = JsonContent.Create(new { status = "draft" }),
+        };
+
+        request.Headers.TryAddWithoutValidation("Idempotency-Key", "a-key-of-the-write");
+
+        var response = await client.SendAsync(request);
+
+        // The state of a template follows its versions: a template that has a version that
+        // was approved is not a draft.
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+        var rows = _factory.Query("""SELECT "Status" FROM workflow_mgr.document_templates;""");
+
+        Assert.Single(rows);
+        Assert.Equal("active", rows[0]["Status"]);
     }
 
     [PostgresFact]
@@ -325,6 +535,11 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         Assert.Equal("ValidationFailed", error.GetProperty("code").GetString());
         Assert.Equal("Placeholders", error.GetProperty("details")[0].GetProperty("field").GetString());
+
+        // The refusal touches nothing: the version was not written.
+        var rows = _factory.Query("""SELECT "VersionNumber" FROM workflow_mgr.document_template_versions;""");
+
+        Assert.Empty(rows);
     }
 
     [PostgresFact]
