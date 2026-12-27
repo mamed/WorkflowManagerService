@@ -246,26 +246,6 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     CorrelationId = correlationId,
                 });
 
-            case TaskEscalationRefusedException refusedEscalation:
-                // The manager of the task already holds it: there is nobody to hand the
-                // task to.
-                return (StatusCodes.Status409Conflict, new ApiError
-                {
-                    Code = "TaskEscalationRefused",
-                    Message = refusedEscalation.Message,
-                    CorrelationId = correlationId,
-                });
-
-            case TaskAlreadyEscalatedException escalated:
-                // The task was escalated already: the escalation climbs one level and not
-                // the whole chart of the organisation.
-                return (StatusCodes.Status409Conflict, new ApiError
-                {
-                    Code = "TaskAlreadyEscalated",
-                    Message = escalated.Message,
-                    CorrelationId = correlationId,
-                });
-
             case TaskNotInQueueException notInQueue:
                 // The task is not in the queue the caller asked for: the queue of the
                 // officer and the queue of the team are two queues, and the refusal

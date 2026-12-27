@@ -166,7 +166,7 @@ public sealed class CmsTask
             TheNameOf(assigneeGroupId),
             // A task that is given to an officer is held by that officer from the start:
             // a task of nobody is open, and a task that was given is claimed.
-            assigneeUserId is null ? CmsTaskStatus.Open : CmsTaskStatus.Claimed,
+            TheNameOf(assigneeUserId) is null ? CmsTaskStatus.Open : CmsTaskStatus.Claimed,
             dueAtUtc,
             classification,
             createdBy.Trim(),

@@ -50,11 +50,15 @@ public sealed class TaskEscalationJobHandler(
 
         var failures = new List<Exception>();
 
+        // The round has one id, and every record of it carries it: the escalations of one
+        // round are one story of the trail.
+        var correlationId = Guid.NewGuid().ToString("D");
+
         foreach (var task in late)
         {
             try
             {
-                await EscalateAsync(task, now, cancellationToken);
+                await EscalateAsync(task, now, correlationId, cancellationToken);
             }
             catch (Exception failure) when (failure is not OperationCanceledException)
             {
@@ -84,6 +88,7 @@ public sealed class TaskEscalationJobHandler(
     private async Task EscalateAsync(
         CmsTask task,
         DateTimeOffset now,
+        string correlationId,
         CancellationToken cancellationToken)
     {
         if (task.AssigneeUserId is null)
@@ -159,9 +164,7 @@ public sealed class TaskEscalationJobHandler(
         await auditWriter.WriteAsync(
             AuditEvent.Create(
                 tenantId: task.TenantId,
-                // The job has no request of its own, and the record of the trail wants
-                // an id: the id of the round is one.
-                correlationId: Guid.NewGuid().ToString("D"),
+                correlationId: correlationId,
                 action: "approval.escalated",
                 resourceType: "Task",
                 resourceId: task.Id.ToString(),

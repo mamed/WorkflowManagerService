@@ -178,11 +178,6 @@ public sealed class AdvanceWorkflowStepHandler(
             }
         }
 
-        // The row of the workflow is written before the engine is driven: a request that
-        // lost the race against another one is refused here, and it never drives a
-        // workflow that another request has already moved on.
-        await repository.SaveInstanceAsync(instance, cancellationToken);
-
         if (request.AiEvaluation is { } asked && evaluation is not null)
         {
             // The platform asked the AI Manager: the call is recorded in the outbox, so
@@ -242,6 +237,14 @@ public sealed class AdvanceWorkflowStepHandler(
         }
 
         var stepContext = context;
+
+        // The row of the workflow is written before the engine is driven: a request that
+        // lost the race against another one is refused here, and it never drives a
+        // workflow that another request has already moved on. The row carries the
+        // context that the steps published, and it is written **after** the work was
+        // raised: a context that is published and not written is a context that the next
+        // step of the workflow never reads.
+        await repository.SaveInstanceAsync(instance, cancellationToken);
 
         // The decision of the platform is committed first, and the engine is driven
         // afterwards: the engine writes its own tables with its own transaction, and a

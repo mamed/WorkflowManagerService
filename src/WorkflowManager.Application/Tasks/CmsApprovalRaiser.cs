@@ -54,7 +54,10 @@ public sealed class CmsApprovalRaiser(
 
         if (stage is null)
         {
-            return NotRaised.Of("approval.not_raised", stepKey, "the context of the step names no stage");
+            return NotRaised.Of(
+                "approval.not_raised",
+                stepKey,
+                "the context of the step names no stage");
         }
 
         // The task of the stage is the one the steps of the workflow published when the
@@ -90,7 +93,10 @@ public sealed class CmsApprovalRaiser(
         {
             // A conditional stage applies only to a task that is not of the default
             // level: a task of the default level skips it.
-            return NotRaised.Of("approval.not_raised", stepKey, "the context of the step names no stage");
+            return NotRaised.Of(
+                "approval.not_raised",
+                stepKey,
+                "the task is of the default level, and a conditional stage applies only to a task that is not");
         }
 
         IReadOnlyList<ApprovalStep> raised;
