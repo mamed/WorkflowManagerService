@@ -181,7 +181,7 @@ public class TaskUseCaseTests
     }
 
     [Fact]
-    public async Task A_task_whose_approval_was_refused_is_not_completed()
+    public async Task A_task_whose_approval_was_refused_is_cancelled()
     {
         using var host = new TestHost();
         _ = host.Actor;
@@ -193,9 +193,32 @@ public class TaskUseCaseTests
 
         await DecideAsync(host, stage.Id, ApprovalDecision.Rejected);
 
-        // The work of the task was not approved, and the task is not completed.
+        // The work of the task was not approved: the task ends, and it is not completed.
+        Assert.Equal(CmsTaskStatus.Cancelled, task.Status);
+        Assert.True(task.IsClosed);
+
         await Assert.ThrowsAsync<TaskApprovalRefusedException>(
             () => CompleteAsync(host, task.Id));
+    }
+
+    [Fact]
+    public async Task A_returned_stage_goes_back_to_the_officer_who_holds_the_task()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var task = Given(host, assigneeUserId: "user-2");
+        var stage = GivenStage(host, task, stageNo: 1, approver: "user-1");
+
+        await DecideAsync(host, stage.Id, ApprovalDecision.Returned);
+
+        // The step goes back to the officer who holds the task: the stage waits for him
+        // now, and not for the officer who returned it.
+        Assert.Contains(
+            host.ApprovalSteps.Steps.Values,
+            step => step.ApproverUserId == "user-2" && step.StageNo == 1 && !step.IsDecided);
     }
 
     [Fact]

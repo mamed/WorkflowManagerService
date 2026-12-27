@@ -46,8 +46,11 @@ public sealed class ApprovalStageService(IApprovalStepRepository approvals)
         // same number is a stage raised for the wrong work.
         var existing = await approvals.ListForTaskAsync(task.Id, task.TenantId, cancellationToken);
 
-        if (existing.Any(step => step.StageNo == stage.StageNo))
+        if (existing.Any(step => step.StageNo == stage.StageNo && step.Decision != ApprovalDecision.Returned))
         {
+            // The stage of that number is there: a stage is raised once for a task, and
+            // only a stage that went back — a stage that was **returned** — is raised
+            // again.
             throw new ApprovalStageRefusedException(
                 $"The task already carries a stage of the number {stage.StageNo}.");
         }

@@ -1158,6 +1158,11 @@ In the `cms` profile:
   approvals can no longer be collected is **refused**, or the task would wait for ever.
 - **A stage that is decided by one officer has one row**: a row per officer of a stage
   that one decision closes would leave officers rows that are pending for ever.
+- **A refused approval cancels the task, and a returned stage goes back to the holder**:
+  a task whose approval was refused waits for ever otherwise — the completion is refused
+  and nothing ends it — and the work of the task was not approved. A stage that was
+  **returned** goes back to the officer who **holds the task**, and not to the officer
+  who returned it: the step is handed back to the officer who has to do the work.
 - **A stage that is decided by several officers has one row per officer**, and the rows
   of one stage share their number of stage. The baseline names the unique index
   `(task_id, stage_no)`, and the rows of the officers of a stage need the officer in it

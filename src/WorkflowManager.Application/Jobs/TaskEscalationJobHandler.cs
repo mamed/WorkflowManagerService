@@ -113,6 +113,13 @@ public sealed class TaskEscalationJobHandler(
             return;
         }
 
+        if (current.DueAtUtc is not { } due || due > now)
+        {
+            // The deadline of the task moved while the round ran: the task is not late
+            // any more, and it is not escalated.
+            return;
+        }
+
         var holderUserId = current.AssigneeUserId;
 
         if (holderUserId is null)

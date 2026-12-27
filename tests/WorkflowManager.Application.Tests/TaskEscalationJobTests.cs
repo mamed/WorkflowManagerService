@@ -23,12 +23,7 @@ public class TaskEscalationJobTests
 
         var task = Given(host, dueAtUtc: Now.AddHours(-1));
 
-        var handler = new TaskEscalationJobHandler(
-            host.Get<Core.Abstractions.ICmsTaskRepository>(),
-            host.Get<Core.Abstractions.IDirectoryReader>(),
-            host.Get<Core.Abstractions.IJobItemScopeFactory>(),
-            host.Get<Core.Abstractions.IAuditWriter>(),
-            host.Get<Core.Abstractions.IClock>());
+        var handler = TheHandler(host);
 
         await handler.ExecuteAsync(
             new Dictionary<string, string?>(StringComparer.Ordinal),
@@ -50,12 +45,7 @@ public class TaskEscalationJobTests
 
         var task = Given(host, dueAtUtc: Now.AddHours(4));
 
-        var handler = new TaskEscalationJobHandler(
-            host.Get<Core.Abstractions.ICmsTaskRepository>(),
-            host.Get<Core.Abstractions.IDirectoryReader>(),
-            host.Get<Core.Abstractions.IJobItemScopeFactory>(),
-            host.Get<Core.Abstractions.IAuditWriter>(),
-            host.Get<Core.Abstractions.IClock>());
+        var handler = TheHandler(host);
 
         await handler.ExecuteAsync(
             new Dictionary<string, string?>(StringComparer.Ordinal),
@@ -74,12 +64,7 @@ public class TaskEscalationJobTests
 
         var task = Given(host, dueAtUtc: Now.AddHours(-1));
 
-        var handler = new TaskEscalationJobHandler(
-            host.Get<Core.Abstractions.ICmsTaskRepository>(),
-            host.Get<Core.Abstractions.IDirectoryReader>(),
-            host.Get<Core.Abstractions.IJobItemScopeFactory>(),
-            host.Get<Core.Abstractions.IAuditWriter>(),
-            host.Get<Core.Abstractions.IClock>());
+        var handler = TheHandler(host);
 
         await handler.ExecuteAsync(
             new Dictionary<string, string?>(StringComparer.Ordinal),
@@ -100,12 +85,7 @@ public class TaskEscalationJobTests
 
         var task = Given(host, dueAtUtc: Now.AddHours(-1));
 
-        var handler = new TaskEscalationJobHandler(
-            host.Get<Core.Abstractions.ICmsTaskRepository>(),
-            host.Get<Core.Abstractions.IDirectoryReader>(),
-            host.Get<Core.Abstractions.IJobItemScopeFactory>(),
-            host.Get<Core.Abstractions.IAuditWriter>(),
-            host.Get<Core.Abstractions.IClock>());
+        var handler = TheHandler(host);
 
         await handler.ExecuteAsync(
             new Dictionary<string, string?>(StringComparer.Ordinal),
@@ -120,6 +100,17 @@ public class TaskEscalationJobTests
         // The escalation climbs one level and not the whole chart of the organisation.
         Assert.True(task.IsHeldBy("manager-1"));
     }
+
+    /// <summary>
+    /// The handler of the round, over the fakes of the host.
+    /// </summary>
+    private static TaskEscalationJobHandler TheHandler(TestHost host) =>
+        new(
+            host.Get<Core.Abstractions.ICmsTaskRepository>(),
+            host.Get<Core.Abstractions.IDirectoryReader>(),
+            host.Get<Core.Abstractions.IJobItemScopeFactory>(),
+            host.Get<Core.Abstractions.IAuditWriter>(),
+            host.Get<Core.Abstractions.IClock>());
 
     /// <summary>Writes an officer of the projection of the directory.</summary>
     private static void GivenUser(TestHost host, string userId, string? managerOf)

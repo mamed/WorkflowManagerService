@@ -89,10 +89,83 @@ public sealed record DecideApprovalResponse(ApprovalStepView Approval);
 /// </summary>
 public sealed class DecideApprovalHandler(
     IApprovalStepRepository repository,
+    ICmsTaskRepository tasks,
+    ApprovalStageService stages,
     IAclEvaluator aclEvaluator,
     IClock clock)
     : IRequestHandler<DecideApprovalRequest, DecideApprovalResponse>
 {
+    /// <summary>
+    /// Settles the task of the stage: a refused approval cancels it, and a returned stage
+    /// goes back to the officer who holds the task.
+    /// </summary>
+    /// <remarks>
+    /// A task whose approval was refused waits for ever otherwise: the completion is
+    /// refused and nothing ends it. A stage that was returned goes back to the **holder**
+    /// of the task, and not to the officer who returned it.
+    /// </remarks>
+    private async Task SettleTheTaskAsync(
+        ApprovalStep step,
+        DecideApprovalRequest request,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var task = await tasks.FindAsync(step.TaskId, step.TenantId, cancellationToken);
+
+        if (task is null)
+        {
+            return;
+        }
+
+        if (request.Decision == ApprovalDecision.Returned)
+        {
+            await ReturnTheStageAsync(task, step, request, now, cancellationToken);
+
+            return;
+        }
+
+        var stagesOfTask = await repository.ListForTaskAsync(step.TaskId, step.TenantId, cancellationToken);
+
+        if (!ApprovalStages.IsRefused(ApprovalStages.RowsOfStage(stagesOfTask, step.StageNo)))
+        {
+            return;
+        }
+
+        // The approval of the task was refused: the work of the task was not approved,
+        // and the task ends.
+        task.Cancel(request.UserId, now);
+
+        await tasks.SaveAsync(task, cancellationToken);
+    }
+
+    /// <summary>
+    /// The stage goes back to the officer who holds the task.
+    /// </summary>
+    private async Task ReturnTheStageAsync(
+        CmsTask task,
+        ApprovalStep step,
+        DecideApprovalRequest request,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (task.AssigneeUserId is not { } holder)
+        {
+            // Nobody holds the task: the stage waits for the officer who returned it.
+            return;
+        }
+
+        await stages.RaiseAsync(
+            task,
+            new ApprovalStageAssignment(
+                step.StageNo,
+                step.Mode,
+                step.RequiredCount,
+                [holder]),
+            request.UserId,
+            now,
+            cancellationToken);
+    }
+
     public async Task<DecideApprovalResponse> HandleAsync(
         DecideApprovalRequest request,
         CancellationToken cancellationToken)
@@ -151,6 +224,8 @@ public sealed class DecideApprovalHandler(
         step.Decide(request.UserId, request.Decision, request.Comment, now);
 
         await repository.SaveAsync(step, cancellationToken);
+
+        await SettleTheTaskAsync(step, request, now, cancellationToken);
 
         return new DecideApprovalResponse(ApprovalStepView.Of(step));
     }
