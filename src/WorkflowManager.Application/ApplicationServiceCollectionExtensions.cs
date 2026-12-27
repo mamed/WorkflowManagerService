@@ -308,6 +308,7 @@ public static class ApplicationServiceCollectionExtensions
         services.TryAddSingleton(TaskSlaPolicy.Default);
         services.AddScoped<TaskAssignmentService>();
         services.AddScoped<ApprovalStageService>();
+        services.AddScoped<TaskSettlementService>();
 
         // The raisers of the work of the officers: one per activity of the catalogue of
         // §2.1, and the registry that finds them by their activity.

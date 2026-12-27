@@ -11,8 +11,8 @@ namespace WorkflowManager.Application.Tasks;
 /// </summary>
 /// <remarks>
 /// The queue of the officer holds the tasks nobody holds and the ones the officer holds.
-/// The tasks of a team are not in it: they are in the queue of the team, and an officer
-/// of the team takes one out of it.
+/// A task of a team that the officer took is in it as well — it is his work — and it is
+/// in the queue of the team too.
 /// </remarks>
 public sealed record ListTasksRequest
     : TaskRequestBase, IRequest<ListTasksResponse>, IAuthorizableRequest

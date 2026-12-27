@@ -43,7 +43,8 @@ public sealed class ApprovalStageService(IApprovalStepRepository approvals)
             : stage.ApproverUserIds.Take(1).ToArray();
 
         // The stage number of a task is unique: a stage that is raised twice for the
-        // same number is a stage raised for the wrong work.
+        // same number is a stage raised for the wrong work. A stage that was
+        // **returned** is decided again in place — it is not raised again.
         var existing = await approvals.ListForTaskAsync(task.Id, task.TenantId, cancellationToken);
 
         if (existing.Any(step => step.StageNo == stage.StageNo))

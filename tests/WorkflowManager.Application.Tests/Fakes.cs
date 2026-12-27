@@ -1335,9 +1335,19 @@ public sealed class FakeCommitSeed
 public sealed class FakeUnitOfWork : IUnitOfWork
 {
     private readonly FakeCommitSeed _seed;
+    private readonly FakeCmsTaskRepository? _tasks;
+    private readonly FakeApprovalStepRepository? _stages;
     private Exception? _poison;
 
-    public FakeUnitOfWork(FakeCommitSeed? seed = null) => _seed = seed ?? new FakeCommitSeed();
+    public FakeUnitOfWork(
+        FakeCommitSeed? seed = null,
+        FakeCmsTaskRepository? tasks = null,
+        FakeApprovalStepRepository? stages = null)
+    {
+        _seed = seed ?? new FakeCommitSeed();
+        _tasks = tasks;
+        _stages = stages;
+    }
 
     public int Commits { get; private set; }
 
@@ -1351,6 +1361,11 @@ public sealed class FakeUnitOfWork : IUnitOfWork
     public Task CommitAsync(CancellationToken cancellationToken)
     {
         Commits++;
+
+        // The commit writes the rows the scope holds: a read that is made before the
+        // commit reads the rows as they were.
+        _tasks?.Commit();
+        _stages?.Commit();
 
         // The store of this scope is in a broken state: every write behind the one that
         // failed fails with it.

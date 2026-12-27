@@ -89,6 +89,7 @@ public sealed record DecideApprovalResponse(ApprovalStepView Approval);
 /// </summary>
 public sealed class DecideApprovalHandler(
     IApprovalStepRepository repository,
+    TaskSettlementService settlement,
     IAclEvaluator aclEvaluator,
     IClock clock)
     : IRequestHandler<DecideApprovalRequest, DecideApprovalResponse>
@@ -151,6 +152,11 @@ public sealed class DecideApprovalHandler(
         step.Decide(request.UserId, request.Decision, request.Comment, now);
 
         await repository.SaveAsync(step, cancellationToken);
+
+        // The settlement reads the stages **as the handler has them**: the rows of the
+        // store are flushed at the end of the request, and a read of the store in the
+        // middle of it reads the rows as they were before the decision.
+        await settlement.SettleAsync(step, stages, now, cancellationToken);
 
         return new DecideApprovalResponse(ApprovalStepView.Of(step));
     }

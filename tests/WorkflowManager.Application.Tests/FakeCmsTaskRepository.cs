@@ -9,7 +9,11 @@ namespace WorkflowManager.Application.Tests;
 /// </summary>
 public sealed class FakeCmsTaskRepository : ICmsTaskRepository
 {
-    public Dictionary<Guid, CmsTask> Tasks { get; } = [];
+    /// <summary>The rows as the store holds them: what a read without a tracking sees.</summary>
+    public Dictionary<Guid, CmsTask> Tasks { get; private set; } = [];
+
+    /// <summary>The rows as the scope holds them: what a write changed.</summary>
+    public Dictionary<Guid, CmsTask> Tracked { get; } = [];
 
     public Task<CmsTask?> FindAsync(Guid id, string tenantId, CancellationToken cancellationToken)
     {
@@ -91,21 +95,38 @@ public sealed class FakeCmsTaskRepository : ICmsTaskRepository
 
     public Task AddAsync(CmsTask task, CancellationToken cancellationToken)
     {
-        Tasks[task.Id] = task;
+        Tracked[task.Id] = task;
 
         return Task.CompletedTask;
     }
 
     public Task SaveAsync(CmsTask task, CancellationToken cancellationToken)
     {
-        if (!Tasks.ContainsKey(task.Id))
+        if (!Tracked.ContainsKey(task.Id) && !Tasks.ContainsKey(task.Id))
         {
             throw new InvalidOperationException($"The task '{task.Id}' is not in the store.");
         }
 
-        Tasks[task.Id] = task;
+        Tracked[task.Id] = task;
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// A row that the store holds: the seed of a test, and not a write of a request.
+    /// </summary>
+    public void Seed(CmsTask row)
+    {
+        Tracked[row.Id] = row;
+        Tasks[row.Id] = row;
+    }
+
+    /// <summary>
+    /// The commit of the scope writes the rows the scope holds.
+    /// </summary>
+    public void Commit()
+    {
+        Tasks = new Dictionary<Guid, CmsTask>(Tracked);
     }
 
     /// <summary>

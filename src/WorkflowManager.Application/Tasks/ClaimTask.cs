@@ -24,9 +24,10 @@ public sealed record ClaimTaskRequest
     /// Whether the task is taken out of the queue of a team.
     /// </summary>
     /// <remarks>
-    /// The queue of the officer and the queue of the team are two queues, and a task
-    /// belongs to one of them: a task of a team is taken out of the queue of the team,
-    /// and a task that belongs to nobody is taken out of the queue of the officer.
+    /// The queue of the officer and the queue of the team are two queues: a task that
+    /// belongs to nobody is taken out of the queue of the officer, and a task of a team
+    /// is taken out of the queue of the team — and it **keeps** its team, so the team
+    /// still sees it.
     /// </remarks>
     public bool FromTeamQueue { get; init; }
 

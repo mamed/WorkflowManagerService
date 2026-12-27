@@ -407,6 +407,27 @@ public sealed class CmsTask
     }
 
     /// <summary>
+    /// The task is cancelled: the work of it will not be done.
+    /// </summary>
+    /// <remarks>
+    /// A task whose approval was refused is cancelled: the work of the task was not
+    /// approved, and a task that waits for ever is a task that nobody ends.
+    /// </remarks>
+    /// <exception cref="TaskClosedException">
+    /// The task is over already.
+    /// </exception>
+    public void Cancel(DateTimeOffset now)
+    {
+        if (IsClosed)
+        {
+            throw new TaskClosedException("A task that is over cannot be cancelled.");
+        }
+
+        Status = CmsTaskStatus.Cancelled;
+        UpdatedAtUtc = now;
+    }
+
+    /// <summary>
     /// The state of the service level of the task, at a moment.
     /// </summary>
     public TaskSlaState SlaStateAt(DateTimeOffset now, TaskSlaPolicy policy)
