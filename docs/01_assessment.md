@@ -290,14 +290,14 @@ CI (`.github/workflows/ci.yml`) pins actions by SHA, pins `postgres:16-alpine` b
 ### [F-011] `AclRepository.ResolveParentResourceAsync` queries parent IDs without filtering by `TenantId`
 - Category: Security and Data Integrity
 - Severity: Low
-- Confidence: Low
-- Status: Hypothesis
-- Evidence: `src/WorkflowManager.Infrastructure/Persistence/Repositories/AclRepository.cs:154-177,191-199`
-- Observed fact: `ResolveParentResourceAsync` looks up `ApprovalTasks` and `WorkflowInstances` by `id` only, without filtering `TenantId`. The subsequent `LoadAsync` call (line 195) does filter `acl.TenantId == tenantId`.
-- Impact: Unverified. Because `LoadAsync` enforces tenant filtering, no cross-tenant ACL exposure was observed; however, traversing a foreign tenant's `ApprovalTask` or `WorkflowInstance` ID could theoretically consume loop iterations or leak existence via timing.
-- Root cause: `tenantId` is passed to `ResolveResourceChainAsync` but not forwarded to `ResolveParentResourceAsync`.
-- How verified: Full read of `AclRepository.cs`.
-- Runtime validation: Static only
+- Confidence: Low → Confirmed
+- Status: **Verified and closed by `T-006`** (the walk is scoped to the tenant of the caller; the regression test `The_scope_chain_of_a_caller_never_walks_into_the_resources_of_another_tenant` fails without the scoping)
+- Evidence: `src/WorkflowManager.Infrastructure/Persistence/Repositories/AclRepository.cs:139-192` (the walk, now scoped), `tests/WorkflowManager.Infrastructure.Tests/RepositoryIntegrationTests.cs` (the regression test), `docs/03_tasks.md` (`T-006`)
+- Observed fact: `ResolveParentResourceAsync` looked up `ApprovalTasks` and `WorkflowInstances` by `id` only, without filtering `TenantId`. The `LoadAsync` call (line 195) does filter `acl.TenantId == tenantId`, so no list of another tenant was ever *returned* — but the id of the foreign instance or definition was part of the chain, and a list of the tenant of the caller that names such a resource (a stale write, a restored backup or a hand-made id) **was** consulted.
+- Impact: Confirmed, Low. The chain of a tenant could name the parents of a resource of another tenant; the lists of another tenant were never read, and the handlers that use the chain guard the tenant of the resource they load.
+- Root cause: `tenantId` was passed to `ResolveResourceChainAsync` but not forwarded to `ResolveParentResourceAsync`.
+- How verified: A PostgreSQL integration test against the disposable instance of `T-001`: the chain of the tenant of the caller holds its own tenant list and nothing else, and the chain of the tenant that owns the gate still walks gate → instance → definition → tenant. With the scoping reverted the same test fails (three lists instead of one).
+- Runtime validation: Executed against the disposable PostgreSQL of `T-001` (host port `5444`).
 
 ---
 

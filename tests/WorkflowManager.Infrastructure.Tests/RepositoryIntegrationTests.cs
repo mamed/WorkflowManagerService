@@ -516,6 +516,123 @@ public class RepositoryIntegrationTests : IAsyncLifetime
         Assert.Equal(ResourceScope.Tenant, chain[3].Scope);
     }
 
+    [PostgresFact]
+    public async Task The_scope_chain_of_a_caller_never_walks_into_the_resources_of_another_tenant()
+    {
+        using var host = new IntegrationTestHost();
+        var acls = host.Get<IAclRepository>();
+        var workflows = host.Get<IWorkflowRepository>();
+        var approvals = host.Get<IApprovalRepository>();
+
+        // The workflow of another tenant: the definition, the instance and the gate.
+        var definition = WorkflowDefinition.Create(
+            "other-definition",
+            1,
+            "Other",
+            "The workflow of another tenant",
+            "{}",
+            "tenant-other",
+            Now);
+
+        await workflows.SaveDefinitionAsync(definition, CancellationToken.None);
+
+        var instance = WorkflowInstance.Create(
+            definition,
+            "user-9",
+            "corr-other",
+            null,
+            null,
+            Now);
+
+        await workflows.SaveInstanceAsync(instance, CancellationToken.None);
+
+        var task = ApprovalTask.Request(
+            instance.Id,
+            "gate",
+            "user-9",
+            null,
+            Now,
+            null);
+
+        await approvals.SaveAsync(task, CancellationToken.None);
+
+        // The lists of the other tenant.
+        await acls.SaveAsync(
+            List(ResourceScope.Tenant, AclResourceTypes.Tenant, "tenant-other", "tenant-other"),
+            CancellationToken.None);
+        await acls.SaveAsync(
+            List(ResourceScope.WorkflowDefinition, "WorkflowDefinition", definition.Id.ToString(), "tenant-other"),
+            CancellationToken.None);
+        await acls.SaveAsync(
+            List(ResourceScope.WorkflowInstance, "WorkflowInstance", instance.Id.ToString(), "tenant-other"),
+            CancellationToken.None);
+        await acls.SaveAsync(
+            List(ResourceScope.ApprovalTask, "ApprovalTask", task.Id.ToString(), "tenant-other"),
+            CancellationToken.None);
+
+        // The list of the tenant of the caller that names a resource of the other tenant:
+        // the row that a stale write, a restored backup or a hand-made id leaves behind.
+        await acls.SaveAsync(
+            List(ResourceScope.WorkflowInstance, "WorkflowInstance", instance.Id.ToString(), "tenant-chain"),
+            CancellationToken.None);
+        await acls.SaveAsync(
+            List(ResourceScope.WorkflowDefinition, "WorkflowDefinition", definition.Id.ToString(), "tenant-chain"),
+            CancellationToken.None);
+
+        // The list of the tenant of the caller.
+        await acls.SaveAsync(
+            List(ResourceScope.Tenant, AclResourceTypes.Tenant, "tenant-chain", "tenant-chain"),
+            CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+
+        // The chain of the caller holds the tenant of the caller and nothing else: the
+        // gate of the other tenant is not walked into the instance and the definition of
+        // that tenant, so the list that names them is never consulted.
+        var chain = await acls.GetScopeChainAsync(
+            ResourceScope.ApprovalTask,
+            "ApprovalTask",
+            task.Id.ToString(),
+            "tenant-chain",
+            CancellationToken.None);
+
+        Assert.Single(chain);
+        Assert.Equal(ResourceScope.Tenant, chain[0].Scope);
+        Assert.DoesNotContain(chain, list => list.ResourceId == instance.Id.ToString());
+        Assert.DoesNotContain(chain, list => list.ResourceId == definition.Id.ToString());
+
+        // The same for the instance itself: the definition of the other tenant is not
+        // resolved either, so the list that names it is never consulted. The list of the
+        // caller for the instance it named itself is still there — the walk stops at the
+        // border of the tenant and not before it.
+        var instanceChain = await acls.GetScopeChainAsync(
+            ResourceScope.WorkflowInstance,
+            "WorkflowInstance",
+            instance.Id.ToString(),
+            "tenant-chain",
+            CancellationToken.None);
+
+        Assert.Equal(2, instanceChain.Count);
+        Assert.Equal(ResourceScope.WorkflowInstance, instanceChain[0].Scope);
+        Assert.Equal(ResourceScope.Tenant, instanceChain[1].Scope);
+        Assert.DoesNotContain(instanceChain, list => list.ResourceId == definition.Id.ToString());
+
+        // The chain of the tenant that owns the gate still walks: the walk stops at the
+        // border of the tenant and not before it.
+        var ownChain = await acls.GetScopeChainAsync(
+            ResourceScope.ApprovalTask,
+            "ApprovalTask",
+            task.Id.ToString(),
+            "tenant-other",
+            CancellationToken.None);
+
+        Assert.Equal(4, ownChain.Count);
+        Assert.Equal(ResourceScope.ApprovalTask, ownChain[0].Scope);
+        Assert.Equal(ResourceScope.WorkflowInstance, ownChain[1].Scope);
+        Assert.Equal(ResourceScope.WorkflowDefinition, ownChain[2].Scope);
+        Assert.Equal(ResourceScope.Tenant, ownChain[3].Scope);
+    }
+
     private static AccessControlList List(
         ResourceScope scope,
         string resourceType,

@@ -115,7 +115,7 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
 
         for (var depth = 0; depth < MaxChainDepth; depth++)
         {
-            var parent = await ResolveParentResourceAsync(current, cancellationToken);
+            var parent = await ResolveParentResourceAsync(current, tenantId, cancellationToken);
 
             if (parent is null || !visited.Add(Key(parent.Value.ResourceType, parent.Value.ResourceId)))
             {
@@ -136,8 +136,15 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
     /// The resource a resource inherits from: the instance of a gate, the definition of an
     /// instance.
     /// </summary>
+    /// <remarks>
+    /// The walk never leaves the tenant of the caller: a gate of another tenant is not
+    /// resolved to its instance, and an instance of another tenant is not resolved to its
+    /// definition. Without that the chain of a tenant could name the resources of another
+    /// one, and the caller would learn that the id it holds exists.
+    /// </remarks>
     private async Task<ResourceKey?> ResolveParentResourceAsync(
         ResourceKey resource,
+        string tenantId,
         CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(resource.ResourceId, out var id))
@@ -151,7 +158,10 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
                 {
                     var instanceId = await context.ApprovalTasks
                         .AsNoTracking()
-                        .Where(task => task.Id == id)
+                        .Where(task =>
+                            task.Id == id
+                            && context.WorkflowInstances
+                                .Any(instance => instance.Id == task.InstanceId && instance.TenantId == tenantId))
                         .Select(task => (Guid?)task.InstanceId)
                         .FirstOrDefaultAsync(cancellationToken);
 
@@ -162,7 +172,7 @@ public sealed class AclRepository(WorkflowManagerDbContext context) : IAclReposi
                 {
                     var definitionId = await context.WorkflowInstances
                         .AsNoTracking()
-                        .Where(instance => instance.Id == id)
+                        .Where(instance => instance.Id == id && instance.TenantId == tenantId)
                         .Select(instance => (Guid?)instance.DefinitionId)
                         .FirstOrDefaultAsync(cancellationToken);
 
