@@ -140,7 +140,7 @@ public class TaskEscalationJobTests
             "user-1",
             Now);
 
-        host.Tasks.AddAsync(task, CancellationToken.None).GetAwaiter().GetResult();
+        host.Tasks.Seed(task);
 
         return task;
     }

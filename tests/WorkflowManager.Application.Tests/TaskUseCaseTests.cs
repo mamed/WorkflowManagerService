@@ -372,7 +372,7 @@ public class TaskUseCaseTests
             "user-1",
             TestHost.Now);
 
-        host.Tasks.AddAsync(task, CancellationToken.None).GetAwaiter().GetResult();
+        host.Tasks.Seed(task);
 
         return task;
     }
@@ -397,7 +397,7 @@ public class TaskUseCaseTests
             "user-1",
             TestHost.Now);
 
-        host.ApprovalSteps.AddAsync(step, CancellationToken.None).GetAwaiter().GetResult();
+        host.ApprovalSteps.Seed(step);
 
         return step;
     }

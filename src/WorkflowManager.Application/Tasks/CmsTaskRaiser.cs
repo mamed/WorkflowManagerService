@@ -65,7 +65,6 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
             return NotRaised.Of("task.not_raised", stepKey, refused.Message);
         }
 
-
         var task = await tasks.AssignAsync(assignment, cancellationToken);
 
         return new RaisedWork(

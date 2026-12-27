@@ -89,54 +89,11 @@ public sealed record DecideApprovalResponse(ApprovalStepView Approval);
 /// </summary>
 public sealed class DecideApprovalHandler(
     IApprovalStepRepository repository,
-    ICmsTaskRepository tasks,
+    TaskSettlementService settlement,
     IAclEvaluator aclEvaluator,
     IClock clock)
     : IRequestHandler<DecideApprovalRequest, DecideApprovalResponse>
 {
-    /// <summary>
-    /// Settles the task of the stage: a refused approval cancels it, and a returned stage
-    /// goes back to the officer who holds the task.
-    /// </summary>
-    /// <remarks>
-    /// A task whose approval was refused waits for ever otherwise: the completion is
-    /// refused and nothing ends it. A stage that was **returned** is not closed, and the
-    /// officers who wait for it decide it again.
-    /// </remarks>
-    private async Task SettleTheTaskAsync(
-        ApprovalStep step,
-        DecideApprovalRequest request,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        var task = await tasks.FindAsync(step.TaskId, step.TenantId, cancellationToken);
-
-        if (task is null)
-        {
-            return;
-        }
-
-        if (request.Decision == ApprovalDecision.Returned)
-        {
-            // The stage was sent back: it is not closed, and the officers who wait for
-            // it decide it again. The task stays with the officer who holds it.
-            return;
-        }
-
-        var stagesOfTask = await repository.ListForTaskAsync(step.TaskId, step.TenantId, cancellationToken);
-
-        if (!ApprovalStages.IsRefused(ApprovalStages.RowsOfStage(stagesOfTask, step.StageNo)))
-        {
-            return;
-        }
-
-        // The approval of the task was refused: the work of the task was not approved,
-        // and the task ends.
-        task.Cancel(now);
-
-        await tasks.SaveAsync(task, cancellationToken);
-    }
-
     public async Task<DecideApprovalResponse> HandleAsync(
         DecideApprovalRequest request,
         CancellationToken cancellationToken)
@@ -196,7 +153,10 @@ public sealed class DecideApprovalHandler(
 
         await repository.SaveAsync(step, cancellationToken);
 
-        await SettleTheTaskAsync(step, request, now, cancellationToken);
+        // The settlement reads the stages **as the handler has them**: the rows of the
+        // store are flushed at the end of the request, and a read of the store in the
+        // middle of it reads the rows as they were before the decision.
+        await settlement.SettleAsync(step, stages, now, cancellationToken);
 
         return new DecideApprovalResponse(ApprovalStepView.Of(step));
     }
