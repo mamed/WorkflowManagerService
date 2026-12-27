@@ -55,4 +55,21 @@ public class DiagnosticLogBatchTests
         Assert.Equal(2, rounds);
         Assert.Equal(PostgresDiagnosticLogStore.DefaultBatchSize + 3, removed);
     }
+
+    [Fact]
+    public async Task The_removal_ends_when_a_round_removes_less_than_the_batch_it_was_given()
+    {
+        var rounds = 0;
+
+        var removed = await PostgresDiagnosticLogStore.RemoveInBatchesAsync(
+            _ => Task.FromResult(rounds++ == 0 ? 10 : 9),
+            10,
+            CancellationToken.None);
+
+        // The batch is the one the caller gave and not the default of the store: a round
+        // that removed a whole batch of it needs another round, and a round that removed
+        // less than it ends the removal.
+        Assert.Equal(2, rounds);
+        Assert.Equal(19, removed);
+    }
 }

@@ -89,6 +89,37 @@ public class HealthProbeAgreementTests
 
             Assert.IsType<NotSupportedException>(platform);
             Assert.IsType<NotSupportedException>(portal);
+
+            // The reason of the refusal is the same on both sides: the address that was
+            // named, and the reason it was refused.
+            Assert.Contains(address, platform.Message, StringComparison.Ordinal);
+            Assert.Equal(platform.Message, portal.Message, StringComparer.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void The_two_probes_read_the_ports_of_the_deployment_the_same_way()
+    {
+        // A deployment may name the ports the service listens on and not the addresses,
+        // and the two probes read them the same way.
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        var ports = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", null);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", "8099;8100");
+
+            var platform = WorkflowManager.Service.Api.Health.HealthProbe.AddressOf([]);
+            var portal = WorkflowManager.UI.Web.Health.HealthProbe.AddressOf([]);
+
+            Assert.Equal($"http://localhost:8099{WorkflowManager.Service.Api.Health.HealthProbe.ReadyPath}", platform);
+            Assert.Equal($"http://localhost:8099{WorkflowManager.UI.Web.Health.HealthProbe.HealthPath}", portal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", ports);
         }
     }
 

@@ -123,16 +123,22 @@ public class HealthProbeTests
     public async Task The_probe_does_not_follow_a_redirect()
     {
         // Something that is not the portal answers with a redirect to a place that does
-        // not answer: the probe asks the portal it was told to ask, and it does not
-        // follow a redirect to somewhere else. A probe that followed it would say that
-        // the portal does not answer, and not that it answered with a redirect.
+        // answer: the probe asks the portal it was told to ask, and it does not follow a
+        // redirect to somewhere else. A probe that followed it would find the answer of
+        // the portal there and would say that the portal is alive.
         using var listener = StartListening(out var port);
+        using var elsewhere = StartListening(out var otherPort);
 
         var redirecting = AnsweringAsync(
             listener,
             "moved",
             statusCode: 307,
-            location: $"http://localhost:{FreePort()}{HealthProbe.HealthPath}");
+            location: $"http://localhost:{otherPort}{HealthProbe.HealthPath}");
+
+        // The place the redirect names answers as well - and it is never asked.
+        var answering = AnsweringAsync(elsewhere, HealthProbe.HealthyAnswer);
+
+        _ = answering.ContinueWith(task => _ = task.Exception, TaskScheduler.Default);
 
         using var reasons = new StringWriter();
 
@@ -145,9 +151,13 @@ public class HealthProbeTests
 
         Assert.Equal(1, code);
 
-        // The answer of the place the redirect names was never read: the status code of
-        // the redirect is what the reason carries.
-        Assert.Contains("307", reasons.ToString(), StringComparison.Ordinal);
+        var said = reasons.ToString();
+
+        // The answer of the place the redirect names was never read: the reason carries
+        // the redirect itself.
+        Assert.Contains("with a redirect to", said, StringComparison.Ordinal);
+        Assert.Contains("307", said, StringComparison.Ordinal);
+        Assert.False(answering.IsCompleted);
     }
 
     [Fact]
@@ -157,7 +167,7 @@ public class HealthProbeTests
         // health check: the probe reads a little of it and not all of it.
         using var listener = StartListening(out var port);
 
-        var answering = AnsweringAsync(listener, new string('x', 256 * 1024));
+        var answering = AnsweringAsync(listener, new string('x', 4 * HealthProbe.MaxBodyBytes));
 
         using var reasons = new StringWriter();
 
@@ -175,9 +185,114 @@ public class HealthProbeTests
         // The probe never got as far as reading the body: the answer of a stranger is
         // refused before it is compared, and it is never written to the log of the
         // container.
-        Assert.DoesNotContain("a body of", said, StringComparison.Ordinal);
+        Assert.Contains("more than the probe reads", said, StringComparison.Ordinal);
         Assert.DoesNotContain("xxxx", said, StringComparison.Ordinal);
-        Assert.NotEqual(string.Empty, said.Trim());
+    }
+
+    [Fact]
+    public async Task The_probe_refuses_an_address_that_names_no_host()
+    {
+        // An address of the web that names no host cannot be read, and the reason says
+        // so: it is not another scheme, and it is not a name the probe can ask.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            ["http://"],
+            CancellationToken.None,
+            reasons,
+            "http://localhost:8080");
+
+        Assert.Equal(1, code);
+
+        var said = reasons.ToString();
+
+        Assert.Contains("names no host", said, StringComparison.Ordinal);
+        Assert.Contains("http://", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_probe_asks_the_ports_of_the_deployment_when_the_addresses_are_empty()
+    {
+        // An empty variable is no variable: the host treats it as unset, and so does the
+        // probe - otherwise it would ask the default address of a portal that listens
+        // somewhere else.
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        var ports = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", string.Empty);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", "8099");
+
+            Assert.Equal(
+                $"http://localhost:8099{HealthProbe.HealthPath}",
+                HealthProbe.AddressOf([]));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", ports);
+        }
+    }
+
+    [Fact]
+    public void The_probe_asks_the_https_port_of_the_deployment()
+    {
+        // A deployment that serves https only names its https ports, and the probe asks
+        // the host itself on the first of them.
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        var ports = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
+        var https = Environment.GetEnvironmentVariable("ASPNETCORE_HTTPS_PORTS");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", null);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", null);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTPS_PORTS", "8443");
+
+            Assert.Equal(
+                $"https://localhost:8443{HealthProbe.HealthPath}",
+                HealthProbe.AddressOf([]));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", ports);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTPS_PORTS", https);
+        }
+    }
+
+    [Fact]
+    public async Task The_probe_refuses_ports_it_cannot_ask()
+    {
+        // A value of the ports that names no port is a mistake of the deployment, and the
+        // probe says so instead of asking the default address of a portal that listens
+        // somewhere else.
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        var ports = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
+
+        using var reasons = new StringWriter();
+
+        int code;
+
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", null);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", "not a port");
+
+            code = await HealthProbe.RunAsync([], CancellationToken.None, reasons);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", ports);
+        }
+
+        Assert.Equal(1, code);
+
+        var said = reasons.ToString();
+
+        Assert.Contains("ASPNETCORE_HTTP_PORTS", said, StringComparison.Ordinal);
     }
 
     [Fact]

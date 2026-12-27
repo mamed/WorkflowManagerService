@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+
 namespace WorkflowManager.UI.Web.Health;
 
 /// <summary>
@@ -33,6 +36,9 @@ public static class HealthProbe
     /// <summary>The address of the portal when nothing else is named.</summary>
     public const string DefaultAddress = "http://localhost:8080";
 
+    /// <summary>The most the probe reads of the body of an answer.</summary>
+    public const int MaxBodyBytes = 64 * 1024;
+
     /// <summary>Whether the process was asked for the probe and not for the portal.</summary>
     public static bool IsRequested(string[] args) =>
         args.Any(argument => string.Equals(argument, Argument, StringComparison.OrdinalIgnoreCase));
@@ -63,26 +69,60 @@ public static class HealthProbe
         string? address = null;
 
         // The probe asks the portal it was told to ask: a redirect is not followed, for
-        // the answer of a stranger is not the answer of the portal either.
+        // the answer of a stranger is not the answer of the portal either. The body is
+        // read by the probe itself and not by the client, so that a foreign listener on
+        // the port of the container cannot make the probe allocate.
         using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
         {
             Timeout = TimeSpan.FromSeconds(5),
-
-            // The answer of a health check is a word, and the probe reads only that much
-            // of it: a foreign listener on the port of the container must not be able to
-            // make the probe allocate.
-            MaxResponseContentBufferSize = 64 * 1024,
         };
 
         try
         {
             address = AddressOf(args, configuredUrls);
 
-            using var response = await client.GetAsync(address, cancellationToken);
+            using var response = await client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
-                reason.WriteLine($"The portal answered {address} with {(int)response.StatusCode}.");
+                var status = (int)response.StatusCode;
+
+                // A redirect is not the answer of the portal: the probe follows none, and
+                // the reason says where the answer pointed.
+                if (status is >= 300 and <= 399)
+                {
+                    var location = response.Headers.Location?.ToString() ?? "somewhere else";
+
+                    reason.WriteLine(
+                        $"The portal answered {address} with a redirect to {location} ({status}). The probe follows no redirect.");
+
+                    return 1;
+                }
+
+                reason.WriteLine($"The portal answered {address} with {status}.");
+
+                return 1;
+            }
+
+            // The body of an answer that is bigger than the probe reads is refused before
+            // it is read: the size of a stranger's body is not read, and the body itself
+            // is never written to the log of the container.
+            var length = response.Content.Headers.ContentLength;
+
+            if (length is not null && length > MaxBodyBytes)
+            {
+                reason.WriteLine(
+                    $"The portal answered {address} with a body of {length} bytes, more than the probe reads.");
+
+                return 1;
+            }
+
+            var (read, answer) = await ReadBodyAsync(response, cancellationToken);
+
+            if (read > MaxBodyBytes)
+            {
+                reason.WriteLine(
+                    $"The portal answered {address} with a body of more than {MaxBodyBytes} bytes, more than the probe reads.");
 
                 return 1;
             }
@@ -90,12 +130,12 @@ public static class HealthProbe
             // The answer of the portal is read as well: a foreign listener on the port of
             // the container answers 200 as well, and it is not the portal. The body of a
             // stranger is not written to the log of the container - only its size is.
-            var answer = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
+            var trimmed = answer.Trim();
 
-            if (!string.Equals(answer, HealthyAnswer, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(trimmed, HealthyAnswer, StringComparison.OrdinalIgnoreCase))
             {
                 reason.WriteLine(
-                    $"The portal answered {address} with a body of {answer.Length} characters and not with '{HealthyAnswer}'.");
+                    $"The portal answered {address} with a body of {trimmed.Length} characters and not with '{HealthyAnswer}'.");
 
                 return 1;
             }
@@ -109,7 +149,7 @@ public static class HealthProbe
 
             return 1;
         }
-        catch (TaskCanceledException)
+        catch (OperationCanceledException)
         {
             reason.WriteLine($"The portal did not answer at {Where()} in time.");
 
@@ -140,6 +180,39 @@ public static class HealthProbe
 
         // The address of the portal, or the name of the place where it should have been.
         string Where() => address ?? "the address of the portal";
+    }
+
+    /// <summary>
+    /// The body of the answer, read by the probe and not by the client.
+    /// </summary>
+    /// <remarks>
+    /// The answer of a health check is a word, and the probe reads a little more than
+    /// that: a foreign listener on the port of the container must not be able to make
+    /// the probe allocate. The probe reads one byte more than it accepts, so that a body
+    /// that is too big is known to be too big.
+    /// </remarks>
+    private static async Task<(int Read, string Answer)> ReadBodyAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+
+        var buffer = new byte[MaxBodyBytes + 1];
+        var read = 0;
+
+        while (read < buffer.Length)
+        {
+            var count = await stream.ReadAsync(buffer.AsMemory(read, buffer.Length - read), cancellationToken);
+
+            if (count == 0)
+            {
+                break;
+            }
+
+            read += count;
+        }
+
+        return (read, Encoding.UTF8.GetString(buffer, 0, read));
     }
 
     /// <summary>
@@ -186,8 +259,9 @@ public static class HealthProbe
         }
 
         var configured = configuredUrls
-            ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS")
-            ?? PortsOf(Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS"))
+            ?? ConfiguredUrls()
+            ?? PortsOf(Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS"), "ASPNETCORE_HTTP_PORTS")
+            ?? PortsOf(Environment.GetEnvironmentVariable("ASPNETCORE_HTTPS_PORTS"), "ASPNETCORE_HTTPS_PORTS", secure: true)
             ?? DefaultAddress;
 
         var first = configured
@@ -260,39 +334,59 @@ public static class HealthProbe
     }
 
     /// <summary>
+    /// The addresses the portal listens on, when the environment names them.
+    /// </summary>
+    /// <remarks>
+    /// An empty variable is no variable: the host treats it as unset, and the probe has
+    /// to treat it the same way - a probe that reads an empty value as an address would
+    /// ask the default address of a portal that listens somewhere else.
+    /// </remarks>
+    private static string? ConfiguredUrls()
+    {
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+
+        return string.IsNullOrWhiteSpace(urls) ? null : urls;
+    }
+
+    /// <summary>
     /// The address of the portal when the deployment names its ports and not its
     /// addresses.
     /// </summary>
     /// <remarks>
     /// A deployment may name the ports the portal listens on
-    /// (<c>ASPNETCORE_HTTP_PORTS</c>) instead of the addresses (<c>ASPNETCORE_URLS</c>).
-    /// The probe asks the host itself on the first of the ports, and a range of ports is
-    /// asked at its first port.
+    /// (<c>ASPNETCORE_HTTP_PORTS</c> or <c>ASPNETCORE_HTTPS_PORTS</c>) instead of the
+    /// addresses (<c>ASPNETCORE_URLS</c>). The ports are a list separated by a
+    /// semicolon, and the probe asks the host itself on the first of them. A value the
+    /// host would refuse is refused by the probe as well, and it is not dropped in
+    /// favour of another address.
     /// </remarks>
-    private static string? PortsOf(string? ports)
+    private static string? PortsOf(string? ports, string variable, bool secure = false)
     {
         if (string.IsNullOrWhiteSpace(ports))
         {
             return null;
         }
 
-        var first = ports
-            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .FirstOrDefault();
+        var named = ports
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
 
-        if (first is null)
+        if (named.Count == 0)
         {
             return null;
         }
 
-        // A range of ports: the probe asks the first port of the range.
-        var dash = first.IndexOf('-');
+        foreach (var port in named)
+        {
+            if (!int.TryParse(port, out var number) || number <= 0)
+            {
+                throw new NotSupportedException($"The ports '{ports}' of {variable} name no port the probe can ask.");
+            }
+        }
 
-        var port = dash > 0 ? first[..dash] : first;
+        var first = int.Parse(named[0], CultureInfo.InvariantCulture);
 
-        return int.TryParse(port, out var number) && number > 0
-            ? $"http://localhost:{number}"
-            : null;
+        return $"{(secure ? "https" : "http")}://localhost:{first}";
     }
 
     /// <summary>
