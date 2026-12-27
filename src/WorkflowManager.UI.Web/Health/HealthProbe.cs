@@ -58,12 +58,14 @@ public static class HealthProbe
             }
 
             // The answer of the portal is read as well: a foreign listener on the port of
-            // the container answers 200 as well, and it is not the portal.
+            // the container answers 200 as well, and it is not the portal. The body of a
+            // stranger is not written to the log of the container - only its size is.
             var answer = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
 
             if (!string.Equals(answer, HealthyAnswer, StringComparison.OrdinalIgnoreCase))
             {
-                Console.Error.WriteLine($"The portal answered {address} with '{answer}' and not with '{HealthyAnswer}'.");
+                Console.Error.WriteLine(
+                    $"The portal answered {address} with a body of {answer.Length} characters and not with '{HealthyAnswer}'.");
 
                 return 1;
             }
@@ -117,7 +119,7 @@ public static class HealthProbe
     public static string AddressOf(string[] args, string? configuredUrls = null)
     {
         var named = args.FirstOrDefault(argument =>
-            !argument.StartsWith('-') && Uri.TryCreate(argument, UriKind.Absolute, out _));
+            !argument.StartsWith('-') && LooksLikeAnAddress(argument));
 
         if (named is not null)
         {
@@ -136,25 +138,88 @@ public static class HealthProbe
     }
 
     /// <summary>
+    /// Whether the argument names an address at all.
+    /// </summary>
+    /// <remarks>
+    /// The wildcard of the container (<c>http://+:8080</c>) is not an address that
+    /// <see cref="Uri"/> reads, and it is one all the same - so a name that begins with a
+    /// scheme is an address whatever else it holds.
+    /// </remarks>
+    private static bool LooksLikeAnAddress(string argument) =>
+        Uri.TryCreate(argument, UriKind.Absolute, out _)
+        || argument.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+        || argument.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The address as the probe asks it: the wildcard of the container is the host
     /// itself, and a named address that carries no path is asked for the path of the
     /// probe.
     /// </summary>
+    /// <remarks>
+    /// Only the host of the address is rewritten: a <c>+</c> is a legal character of a
+    /// path and of a query, and a path that carries one is not a wildcard.
+    /// </remarks>
     private static string Normalize(string address)
     {
-        var rewritten = address.Replace("+", "localhost", StringComparison.Ordinal).TrimEnd('/');
+        var trimmed = address.TrimEnd('/');
 
-        if (!Uri.TryCreate(rewritten, UriKind.Absolute, out var uri))
+        var schemeEnd = trimmed.IndexOf("://", StringComparison.Ordinal);
+
+        if (schemeEnd < 0)
         {
             // The address cannot be read: the caller of the probe sees the failure in the
             // exit code of the process.
-            return rewritten;
+            return trimmed;
         }
 
-        var path = string.IsNullOrEmpty(uri.AbsolutePath) || uri.AbsolutePath == "/"
-            ? HealthPath
-            : uri.AbsolutePath;
+        var scheme = trimmed[..schemeEnd];
 
-        return new UriBuilder(uri) { Path = path }.Uri.AbsoluteUri;
+        var authorityStart = schemeEnd + 3;
+
+        var authorityEnd = trimmed.IndexOfAny(['/', '?', '#'], authorityStart);
+
+        if (authorityEnd < 0)
+        {
+            authorityEnd = trimmed.Length;
+        }
+
+        var authority = trimmed[authorityStart..authorityEnd];
+        var rest = trimmed[authorityEnd..];
+
+        // The query and the fragment are kept as they are.
+        var query = string.Empty;
+        var queryStart = rest.IndexOfAny(['?', '#']);
+
+        if (queryStart >= 0)
+        {
+            query = rest[queryStart..];
+            rest = rest[..queryStart];
+        }
+
+        // The path of the probe when the address names none.
+        if (rest is "" or "/")
+        {
+            rest = HealthPath;
+        }
+
+        // The wildcard of the container does not answer: the probe asks the host itself.
+        var host = authority;
+        var port = string.Empty;
+
+        var colon = authority.LastIndexOf(':');
+
+        if (colon > 0 && int.TryParse(authority[(colon + 1)..], out _))
+        {
+            host = authority[..colon];
+            port = authority[colon..];
+        }
+
+        host = host switch
+        {
+            "+" or "*" or "0.0.0.0" or "::" or "[::]" => "localhost",
+            _ => host,
+        };
+
+        return $"{scheme}://{host}{port}{rest}{query}";
     }
 }

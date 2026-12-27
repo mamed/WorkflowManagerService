@@ -21,26 +21,46 @@ public class HealthProbeTests
     }
 
     [Fact]
-    public async Task The_entry_point_of_the_portal_runs_the_probe_and_starts_no_service()
+    public async Task The_entry_point_of_the_portal_answers_with_the_exit_code_of_the_probe()
     {
         // The probe is the whole of the behaviour of the image when the image asks for
         // it: the entry point of the process has to answer with the exit code of the
-        // probe and to bind no port of its own.
+        // probe. The portal's own pipeline would block, so the answer of the entry point
+        // is the proof that it did not run.
         var closed = FreePort();
 
-        var entryPoint = typeof(Program).Assembly.EntryPoint
-            ?? throw new InvalidOperationException("The portal has no entry point.");
-
-        var invocation = entryPoint.Invoke(
-            null,
-            [new[] { HealthProbe.Argument, $"http://localhost:{closed}{HealthProbe.HealthPath}" }]);
-
-        var code = invocation is Task<int> running
-            ? await running.WaitAsync(TimeSpan.FromSeconds(30))
-            : (int)invocation!;
+        var code = await EntryPointAsync(HealthProbe.Argument, $"http://localhost:{closed}{HealthProbe.HealthPath}");
 
         // The portal is not running, so the probe says that it does not answer.
         Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task The_entry_point_of_the_portal_answers_zero_when_the_portal_answers()
+    {
+        // The other side of the entry point: a wiring that always failed would pass the
+        // test above, so the entry point is driven against a portal that answers as well.
+        var port = FreePort();
+        var prefix = $"http://localhost:{port}/";
+
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(prefix);
+        listener.Start();
+
+        var answering = Task.Run(async () =>
+        {
+            var context = await listener.GetContextAsync();
+
+            context.Response.StatusCode = 200;
+            await WriteHealthyAsync(context.Response);
+            context.Response.Close();
+        });
+
+        var code = await EntryPointAsync(HealthProbe.Argument, prefix + HealthProbe.HealthPath);
+
+        Assert.Equal(0, code);
+
+        await answering;
     }
 
     [Fact]
@@ -168,6 +188,20 @@ public class HealthProbeTests
     }
 
     [Fact]
+    public void The_probe_rewrites_the_host_of_the_wildcard_and_not_the_path()
+    {
+        // A '+' is a legal character of a path and of a query: only the host of the
+        // address is rewritten, so a path that carries one keeps it.
+        Assert.Equal(
+            "http://localhost:8080/a+b",
+            HealthProbe.AddressOf(["http://localhost:8080/a+b"], string.Empty));
+
+        Assert.Equal(
+            "http://localhost:8080/health?x=a+b",
+            HealthProbe.AddressOf(["http://+:8080/?x=a+b"], string.Empty));
+    }
+
+    [Fact]
     public async Task The_portal_answers_the_probe_over_http()
     {
         using var factory = new WebApplicationFactory<Program>();
@@ -180,6 +214,21 @@ public class HealthProbeTests
 
         // The answer of the portal is the one the probe reads.
         Assert.Equal(HealthProbe.HealthyAnswer, (await response.Content.ReadAsStringAsync()).Trim());
+    }
+
+    /// <summary>
+    /// The exit code of the entry point of the portal, when it is asked for the probe.
+    /// </summary>
+    private static async Task<int> EntryPointAsync(params string[] args)
+    {
+        var entryPoint = typeof(Program).Assembly.EntryPoint
+            ?? throw new InvalidOperationException("The portal has no entry point.");
+
+        var invocation = entryPoint.Invoke(null, [args]);
+
+        return invocation is Task<int> running
+            ? await running.WaitAsync(TimeSpan.FromSeconds(30))
+            : (int)invocation!;
     }
 
     private static async Task WriteHealthyAsync(HttpListenerResponse response, string answer = "Healthy")

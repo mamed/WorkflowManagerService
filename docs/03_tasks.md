@@ -60,7 +60,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors, `codecheck .` is `PASS` with `0` findings, and the suites of the baseline are green (`Core.Tests` `241/241`, `Application.Tests` `343/343`, `Client.Contracts.Tests` `31/31`, `UI.Web.Tests` `32/32`, `ArchTests` `15/15`).
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors, `codecheck .` is `PASS` with `0` findings, and the suites of the baseline are green (`Core.Tests` `241/241`, `Application.Tests` `343/343`, `Client.Contracts.Tests` `31/31`, `UI.Web.Tests` `34/34`, `ArchTests` `15/15`).
     - Safety prerequisites: Disposable PostgreSQL 16 instance on non-shared port `5444`.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -343,7 +343,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
   - `A_backlog_that_is_larger_than_one_batch_is_removed_in_batches` (PostgreSQL): a backlog of `DefaultBatchSize + 1` expired rows is removed completely and the count of the rows is returned, so the removal has to make more than one round.
   - `The_removal_stops_when_it_is_cancelled` (PostgreSQL): a cancelled token ends the removal before a row is changed.
   - The bound of a round is the statement itself (`LIMIT @batchSize` over `ctid`), so the count of the rounds is not observed by the test; what the test proves is that the whole backlog is gone.
-  - `DiagnosticLogBatchTests` proves the loop of the rounds apart from the database: the token is read before every round, so a removal that is cancelled stops between two rounds and leaves no half-removed batch behind - the round that was cancelled is one statement, and a statement that was cancelled removes nothing.
+  - `DiagnosticLogBatchTests` proves the loop of the rounds apart from the database: the token is read before every round, so a removal that is cancelled stops between two rounds and leaves no half-removed batch behind - the round is one statement, and a statement either commits or does not.
 - Acceptance Criteria:
   - [x] `RemoveOlderThanAsync` deletes in bounded batches and returns total deleted count.
   - [x] Respects `CancellationToken` between batches: the token is read before every round, so the removal stops between two rounds and leaves no half-removed batch behind.
@@ -389,7 +389,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Empirical Finding: **A status code alone is not the portal.** The probe of the container asks the port of the portal, and anything that listens on it answers `200` — a foreign listener on the same port was taken for the portal. The probe reads the answer of the portal as well (`Healthy`, the answer of `MapHealthChecks`) and the wording of the probe and of the house rule says *liveness* and not *readiness*: the probe proves that the portal answers, and not that the portal reaches the platform it talks to.
 - Tests Added/Updated:
   - Add `/health` smoke assertion to `tests/WorkflowManager.UI.Web.Tests/` if practical.
-  - `HealthProbeTests` (UI.Web): the probe is asked for by its argument, the entry point of the portal runs the probe and starts no service, the probe says the portal is alive when it answers with the answer of the portal, it says it is not alive when the portal does not answer or answers with a failure, it does not accept a foreign listener on the port, it asks the host itself when the address of the portal is a wildcard, it asks the path of the probe when a named address carries none, it falls back to the address of the deployment, and the portal answers the path of the probe over HTTP.
+  - `HealthProbeTests` (UI.Web): the probe is asked for by its argument, the entry point of the portal answers with the exit code of the probe (both when the portal answers and when it does not), the probe says the portal is alive when it answers with the answer of the portal, it says it is not alive when the portal does not answer or answers with a failure, it does not accept a foreign listener on the port, it asks the host itself when the address of the portal is a wildcard, it rewrites the host of the wildcard and not the path, it asks the path of the probe when a named address carries none, it falls back to the address of the deployment, and the portal answers the path of the probe over HTTP.
 - Acceptance Criteria:
   - [x] `docker-compose.yml` passes `ForwardedHeaders__KnownProxies__0` to `api`.
   - [x] `UI.Web` supports disabling HTTPS redirection in HTTP-only container deployments.
@@ -400,7 +400,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `PASS` — `UI.Web.Tests` is `32/32`: the tests of the portal and the probe of the container, which asks the portal over HTTP whether it answers - and which reads the answer of the portal and not only its status code, so that a foreign listener on the port of the container is not taken for the portal.
+    - Verification status: `PASS` — `UI.Web.Tests` is `34/34`: the tests of the portal and the probe of the container, which asks the portal over HTTP whether it answers - and which reads the answer of the portal and not only its status code, so that a foreign listener on the port of the container is not taken for the portal.
     - Safety prerequisites: None.
   - Regression:
     - Command: `docker compose --file docker-compose.yml config --quiet`

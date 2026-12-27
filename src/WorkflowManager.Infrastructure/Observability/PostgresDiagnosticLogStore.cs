@@ -53,8 +53,8 @@ public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connectio
     /// <remarks>
     /// The loop is the part of the removal that the token governs: the token is read
     /// before every round, so a removal that is cancelled stops between two rounds and
-    /// leaves no half-removed batch behind - the round that was cancelled is one
-    /// statement, and a statement that is cancelled removes nothing.
+    /// leaves no half-removed batch behind - the round is one statement, and a
+    /// statement either commits or does not.
     /// </remarks>
     internal static async Task<int> RemoveInBatchesAsync(
         Func<CancellationToken, Task<int>> removeOneBatch,
