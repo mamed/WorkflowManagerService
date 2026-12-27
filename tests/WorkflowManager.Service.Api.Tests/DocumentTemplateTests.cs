@@ -319,6 +319,22 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var templateId = await CreateTemplateAsync(client);
         var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
 
+        // The creation of a template.
+        var created = await PostAsync(
+            client,
+            "/api/v1/document-templates",
+            new
+            {
+                code = "letter-2",
+                name_ar = "خطاب آخر",
+                name_en = "Another letter",
+                kind = "docx",
+                classification = "Normal",
+            },
+            idempotencyKey: null);
+
+        await AssertRefusedForTheKeyOfTheWrite(created);
+
         // The change of the template.
         using var change = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/document-templates/{templateId}")
         {
@@ -327,7 +343,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var changed = await client.SendAsync(change);
 
-        Assert.Equal(HttpStatusCode.BadRequest, changed.StatusCode);
+        await AssertRefusedForTheKeyOfTheWrite(changed);
 
         // The version that is written.
         var version = await PostAsync(
@@ -341,7 +357,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
             },
             idempotencyKey: null);
 
-        Assert.Equal(HttpStatusCode.BadRequest, version.StatusCode);
+        await AssertRefusedForTheKeyOfTheWrite(version);
 
         // The approval of a version.
         var approved = await PostAsync(
@@ -350,7 +366,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
             new { },
             idempotencyKey: null);
 
-        Assert.Equal(HttpStatusCode.BadRequest, approved.StatusCode);
+        await AssertRefusedForTheKeyOfTheWrite(approved);
 
         // The refusal of a version.
         var refused = await PostAsync(
@@ -359,7 +375,7 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
             new { decision = "refused", reason = "not good enough" },
             idempotencyKey: null);
 
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        await AssertRefusedForTheKeyOfTheWrite(refused);
 
         // The record of a document that was rendered.
         var rendered = await PostAsync(
@@ -375,10 +391,15 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
             },
             idempotencyKey: null);
 
-        Assert.Equal(HttpStatusCode.BadRequest, rendered.StatusCode);
+        await AssertRefusedForTheKeyOfTheWrite(rendered);
 
         // Not one of the writes touched a row: the key of the write is read before the
         // work begins (D11).
+        var templates = _factory.Query("""SELECT "Code" FROM workflow_mgr.document_templates;""");
+
+        Assert.Single(templates);
+        Assert.Equal("letter-1", templates[0]["Code"]);
+
         var versions = _factory.Query("""SELECT "Status" FROM workflow_mgr.document_template_versions;""");
 
         Assert.Single(versions);
@@ -811,6 +832,24 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var response = await client.GetAsync("/api/v1/document-templates");
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    /// <summary>
+    /// Asserts that a write was refused for the key it did not carry, and that the
+    /// refusal names the field it came from.
+    /// </summary>
+    private static async Task AssertRefusedForTheKeyOfTheWrite(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(
+            response.StatusCode == HttpStatusCode.BadRequest,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var error = JsonSerializer.Deserialize<JsonElement>(body);
+
+        Assert.Equal("ValidationFailed", error.GetProperty("code").GetString());
+        Assert.Equal("IdempotencyKey", error.GetProperty("details")[0].GetProperty("field").GetString());
     }
 
     /// <summary>Grants the permissions of the studio to an officer of the test.</summary>

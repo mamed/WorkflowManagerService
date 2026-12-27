@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using WorkflowManager.Core.DocumentTemplates;
 using WorkflowManager.Infrastructure.Persistence.Entities;
 
 namespace WorkflowManager.Infrastructure.Persistence.Configurations;
@@ -23,9 +24,9 @@ public sealed class DocumentTemplateEntityConfiguration : IEntityTypeConfigurati
         builder.HasKey(template => new { template.Id, template.TenantId });
 
         builder.Property(template => template.TenantId).HasMaxLength(128);
-        builder.Property(template => template.Code).HasMaxLength(64);
-        builder.Property(template => template.NameAr).HasMaxLength(200);
-        builder.Property(template => template.NameEn).HasMaxLength(200);
+        builder.Property(template => template.Code).HasMaxLength(DocumentTemplatePolicy.CodeMaxLength);
+        builder.Property(template => template.NameAr).HasMaxLength(DocumentTemplatePolicy.NameMaxLength);
+        builder.Property(template => template.NameEn).HasMaxLength(DocumentTemplatePolicy.NameMaxLength);
         builder.Property(template => template.Kind).HasMaxLength(16);
         builder.Property(template => template.Classification).HasMaxLength(16);
         builder.Property(template => template.Status).HasMaxLength(32);
@@ -61,13 +62,17 @@ public sealed class DocumentTemplateVersionEntityConfiguration : IEntityTypeConf
         builder.HasKey(version => new { version.Id, version.TenantId });
 
         builder.Property(version => version.TenantId).HasMaxLength(128);
-        builder.Property(version => version.StorageKey).HasMaxLength(512);
-        builder.Property(version => version.ContentSha256).HasMaxLength(64);
+        builder.Property(version => version.StorageKey).HasMaxLength(DocumentTemplatePolicy.StorageKeyMaxLength);
+        builder.Property(version => version.ContentSha256).HasMaxLength(DocumentTemplatePolicy.Sha256MaxLength);
         builder.Property(version => version.Classification).HasMaxLength(16);
         builder.Property(version => version.Status).HasMaxLength(32);
         builder.Property(version => version.Author).HasMaxLength(128);
         builder.Property(version => version.ApprovedBy).HasMaxLength(128);
-        builder.Property(version => version.RefusalReason).HasMaxLength(256);
+
+        // The reason of a refusal is the reason of the officer and it stays with the
+        // version: the column is as long as the rule of the domain says, and the two
+        // never drift apart.
+        builder.Property(version => version.RefusalReason).HasMaxLength(DocumentTemplatePolicy.RefusalReasonMaxLength);
 
         // The token of the row: a write that lost the race against another request is
         // refused instead of overwriting the change of the other one.

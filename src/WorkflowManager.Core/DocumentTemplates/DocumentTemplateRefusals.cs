@@ -62,17 +62,13 @@ public sealed class TemplatePlaceholderRefusedException : Exception
 /// </summary>
 public sealed class TemplateRefusalReasonRefusedException : Exception
 {
-    /// <summary>The length the reason had.</summary>
-    public int Length { get; }
-
     /// <summary>The length that is allowed.</summary>
     public int MaxLength { get; }
 
     /// <summary>Creates the refusal.</summary>
-    public TemplateRefusalReasonRefusedException(int length, int maxLength)
+    public TemplateRefusalReasonRefusedException(int maxLength)
         : base($"The reason of a refusal is at most {maxLength} characters long.")
     {
-        Length = length;
         MaxLength = maxLength;
     }
 }
