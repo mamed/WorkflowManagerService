@@ -151,7 +151,9 @@ if (hasIdentityProvider)
         [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
 }
 
-app.MapHealthChecks("/health", new()
+// The path the image of the portal asks: the portal answers it when it is alive. The
+// probe of the container reads the answer of the portal and not only its status code.
+app.MapHealthChecks(HealthProbe.HealthPath, new()
 {
     Predicate = _ => false,
 });

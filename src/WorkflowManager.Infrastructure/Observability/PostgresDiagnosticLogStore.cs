@@ -22,29 +22,51 @@ public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connectio
 
         await database.OpenAsync(cancellationToken);
 
+        return await RemoveInBatchesAsync(
+            async token =>
+            {
+                await using var command = database.CreateCommand();
+
+                // Delete in bounded batches using ctid (the table has no primary key) so large
+                // backlogs do not hold long-lived row locks or spike WAL growth.
+                command.CommandText = $"""
+                    DELETE FROM {DiagnosticLogTable.QualifiedName}
+                    WHERE ctid IN (
+                        SELECT ctid FROM {DiagnosticLogTable.QualifiedName}
+                        WHERE "timestamp" < @cutoff
+                        LIMIT @batchSize
+                    );
+                    """;
+
+                command.Parameters.AddWithValue("cutoff", cutoffUtc);
+                command.Parameters.AddWithValue("batchSize", DefaultBatchSize);
+
+                return await command.ExecuteNonQueryAsync(token);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// The loop of the batches: one round at a time, until a round removes less than a
+    /// whole batch.
+    /// </summary>
+    /// <remarks>
+    /// The loop is the part of the removal that the token governs: the token is read
+    /// before every round, so a removal that is cancelled stops between two rounds and
+    /// leaves no half-removed batch behind - the round that was cancelled is one
+    /// statement, and a statement that is cancelled removes nothing.
+    /// </remarks>
+    internal static async Task<int> RemoveInBatchesAsync(
+        Func<CancellationToken, Task<int>> removeOneBatch,
+        CancellationToken cancellationToken)
+    {
         var totalRemoved = 0;
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            await using var command = database.CreateCommand();
-
-            // Delete in bounded batches using ctid (the table has no primary key) so large
-            // backlogs do not hold long-lived row locks or spike WAL growth.
-            command.CommandText = $"""
-                DELETE FROM {DiagnosticLogTable.QualifiedName}
-                WHERE ctid IN (
-                    SELECT ctid FROM {DiagnosticLogTable.QualifiedName}
-                    WHERE "timestamp" < @cutoff
-                    LIMIT @batchSize
-                );
-                """;
-
-            command.Parameters.AddWithValue("cutoff", cutoffUtc);
-            command.Parameters.AddWithValue("batchSize", DefaultBatchSize);
-
-            var removed = await command.ExecuteNonQueryAsync(cancellationToken);
+            var removed = await removeOneBatch(cancellationToken);
             totalRemoved += removed;
 
             if (removed < DefaultBatchSize)

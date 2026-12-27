@@ -181,7 +181,8 @@ public class DiagnosticLogTests : IAsyncLifetime
             DateTime.UtcNow.AddDays(-14),
             CancellationToken.None);
 
-        // Every expired row is gone, and the count of the rounds is the count of the rows.
+        // Every expired row is gone, and the count the store returns is the count of the
+        // expired rows - and the removal had to make more than one round for it.
         Assert.Equal(expired, removed);
         Assert.Equal(1, await CountOfTheLogsAsync());
     }
@@ -210,7 +211,8 @@ public class DiagnosticLogTests : IAsyncLifetime
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             store.RemoveOlderThanAsync(DateTime.UtcNow.AddDays(-14), cancelled.Token));
 
-        // The round that was cancelled changed no row.
+        // The token is read before the store opens its connection: the removal never
+        // touched the table, so every row is still there.
         Assert.Equal(1, await CountOfTheLogsAsync());
     }
 

@@ -54,13 +54,13 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<disposable>" dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `PASS` — `Infrastructure.Tests` `197/197` and `Service.Api.Tests` `310/310` against the disposable PostgreSQL 16 on host port `5444` (zero failed, zero skipped).
+    - Verification status: `PASS` — `Infrastructure.Tests` `204/204` and `Service.Api.Tests` `310/310` against the disposable PostgreSQL 16 on host port `5444` (zero failed, zero skipped).
     - Safety prerequisites: Disposable PostgreSQL 16 instance on non-shared port `5444`.
   - Regression:
     - Command: `dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors, `codecheck .` is `PASS` with `0` findings, and the suites of the baseline are green (`Core.Tests` `241/241`, `Application.Tests` `343/343`, `Client.Contracts.Tests` `31/31`, `UI.Web.Tests` `28/28`, `ArchTests` `15/15`).
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors, `codecheck .` is `PASS` with `0` findings, and the suites of the baseline are green (`Core.Tests` `241/241`, `Application.Tests` `343/343`, `Client.Contracts.Tests` `31/31`, `UI.Web.Tests` `32/32`, `ArchTests` `15/15`).
     - Safety prerequisites: Disposable PostgreSQL 16 instance on non-shared port `5444`.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -172,7 +172,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
   - Domain test verifying conflicting `RecordPendingDrive` throws `WorkflowTransitionException` while retry refresh succeeds.
   - Mapping test verifying malformed `PendingDrive` JSON is no longer silently converted to `null`.
   - `PendingEngineDriveTests` (Core): a conflicting drive cannot silently overwrite an open drive, and a refresh replaces it for the retry.
-  - `PendingDriveJsonTests` (Infrastructure): a column that cannot be read raises an error that names it, an empty column carries no drive, and a drive that can be read is read.
+  - `PendingDriveJsonTests` (Infrastructure): a column that cannot be read raises an error that names it, an empty column carries no drive, and a drive that can be read is read. The mapping itself is not changed by this branch — the test is the coverage of a rule that had none, not a regression test of new code.
 - Acceptance Criteria:
   - [x] Calling `RecordPendingDrive` for a conflicting `Advance`/`Resume` while a drive is already open fails fast.
   - [x] `EngineDriveCoordinator.RepairAsync` can still retry an existing open drive cleanly.
@@ -342,10 +342,11 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
   - Integration test in `DiagnosticLogTests.cs` confirming multi-batch deletion removes all expired rows and keeps recent rows.
   - `A_backlog_that_is_larger_than_one_batch_is_removed_in_batches` (PostgreSQL): a backlog of `DefaultBatchSize + 1` expired rows is removed completely and the count of the rows is returned, so the removal has to make more than one round.
   - `The_removal_stops_when_it_is_cancelled` (PostgreSQL): a cancelled token ends the removal before a row is changed.
-  - The bound of a round is the statement itself (`LIMIT @batchSize` over `ctid`), so the count of the rounds is not observed by the test; what the test proves is that the whole backlog is gone and that the token is honoured between the rounds.
+  - The bound of a round is the statement itself (`LIMIT @batchSize` over `ctid`), so the count of the rounds is not observed by the test; what the test proves is that the whole backlog is gone.
+  - `DiagnosticLogBatchTests` proves the loop of the rounds apart from the database: the token is read before every round, so a removal that is cancelled stops between two rounds and leaves no half-removed batch behind - the round that was cancelled is one statement, and a statement that was cancelled removes nothing.
 - Acceptance Criteria:
   - [x] `RemoveOlderThanAsync` deletes in bounded batches and returns total deleted count.
-  - [x] Respects `CancellationToken` between batches.
+  - [x] Respects `CancellationToken` between batches: the token is read before every round, so the removal stops between two rounds and leaves no half-removed batch behind.
   - [x] Passing baseline build, format, and unit test gates remain green.
 - Verification Commands:
   - Targeted:
@@ -385,9 +386,10 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
   3. Map a lightweight `/health` endpoint in `UI.Web/Program.cs` and add a matching `HEALTHCHECK` in `src/WorkflowManager.UI.Web/Dockerfile`.
   4. Validate with `docker compose --file docker-compose.yml config --quiet` and `UI.Web.Tests`.
 - Empirical Finding: **The health check of the image of the portal did not ask the portal.** The `HEALTHCHECK` of `UI.Web/Dockerfile` ran `dotnet --version`, which proves that the runtime of the image starts and says nothing about the service — the same criticism the platform's own probe makes of itself. The image now runs the probe of the portal (`dotnet WorkflowManager.UI.Web.dll --healthcheck`), which asks `http://localhost:8080/health` over HTTP and answers with the exit code of the process, and the probe lives in its own process so it starts no service and needs none of the secrets of the portal.
+- Empirical Finding: **A status code alone is not the portal.** The probe of the container asks the port of the portal, and anything that listens on it answers `200` — a foreign listener on the same port was taken for the portal. The probe reads the answer of the portal as well (`Healthy`, the answer of `MapHealthChecks`) and the wording of the probe and of the house rule says *liveness* and not *readiness*: the probe proves that the portal answers, and not that the portal reaches the platform it talks to.
 - Tests Added/Updated:
   - Add `/health` smoke assertion to `tests/WorkflowManager.UI.Web.Tests/` if practical.
-  - `HealthProbeTests` (UI.Web): the probe is asked for by its argument, it says the portal is ready when it answers, it says it is not ready when the portal does not answer or answers with a failure, it asks the host itself when the address of the portal is a wildcard, and the portal answers the path of the probe over HTTP.
+  - `HealthProbeTests` (UI.Web): the probe is asked for by its argument, the entry point of the portal runs the probe and starts no service, the probe says the portal is alive when it answers with the answer of the portal, it says it is not alive when the portal does not answer or answers with a failure, it does not accept a foreign listener on the port, it asks the host itself when the address of the portal is a wildcard, it asks the path of the probe when a named address carries none, it falls back to the address of the deployment, and the portal answers the path of the probe over HTTP.
 - Acceptance Criteria:
   - [x] `docker-compose.yml` passes `ForwardedHeaders__KnownProxies__0` to `api`.
   - [x] `UI.Web` supports disabling HTTPS redirection in HTTP-only container deployments.
@@ -398,7 +400,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `PASS` — `UI.Web.Tests` is `28/28`: the tests of the portal and the probe of the container, which asks the portal over HTTP whether it is ready.
+    - Verification status: `PASS` — `UI.Web.Tests` is `32/32`: the tests of the portal and the probe of the container, which asks the portal over HTTP whether it answers - and which reads the answer of the portal and not only its status code, so that a foreign listener on the port of the container is not taken for the portal.
     - Safety prerequisites: None.
   - Regression:
     - Command: `docker compose --file docker-compose.yml config --quiet`
