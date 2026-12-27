@@ -20,7 +20,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 | `T-003` | Implementation | Milestone 2 | `[F-004, F-005, R-003]` | None | N/A | S | Validated |
 | `T-004` | Implementation | Milestone 2 | `[F-002, F-003, R-002]` | `T-002` | N/A | S | Validated |
 | `T-005` | Implementation | Milestone 2 | `[F-008, R-005]` | None | N/A | S | Validated |
-| `T-006` | Verification | Milestone 2 | `F-011` (`Recommendation: N/A — evidence gathering only`) | `T-001` | N/A | S | Deferred |
+| `T-006` | Verification | Milestone 2 | `F-011` (`Recommendation: N/A — evidence gathering only`) | `T-001` | N/A | S | Validated |
 | `T-007` | Implementation | Milestone 4 | `[F-006, R-004]` | `T-001, T-004` | N/A | M | Validated |
 | `T-008` | Implementation | Milestone 4 | `[F-007, R-005]` | `T-001` | N/A | S | Validated |
 | `T-009` | Implementation | Milestone 4 | `[F-009, R-006]` | `T-001` | N/A | S | Validated |
@@ -241,33 +241,36 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Linked Findings & Recommendations: `F-011` (`Recommendation: N/A — evidence gathering only`)
 - Protects: N/A
 - Objective: Confirm whether querying `ApprovalTasks` and `WorkflowInstances` without a `TenantId` filter in `AclRepository.ResolveParentResourceAsync` has any observable cross-tenant effect (chain depth exhaustion or timing/existence side channel).
+- Empirical Finding: **Confirmed, and the remedy was applied.** The walk that resolves the parent of a resource (the instance of a gate, the definition of an instance) read the tables of the workflow **without the tenant of the caller**, so the chain of a tenant could name the resources of another tenant. The lists themselves were always filtered by `acl.TenantId` (`LoadAsync`, `FollowParentListsAsync`), so no list of another tenant was ever *returned* — but a list of the tenant of the caller that names a resource of another tenant (a stale write, a restored backup or a hand-made id) **was** consulted, because the id of that resource was part of the chain. The remedy — the walk stops at the border of the tenant (`task.InstanceId` is resolved through the instance of the tenant, `instance.TenantId == tenantId`) — is in place, and the regression test below fails without it (the chain held three lists instead of one).
 - Files Affected:
-  - `src/WorkflowManager.Infrastructure/Persistence/Repositories/AclRepository.cs` (Read-only inspection during verification)
-  - `tests/WorkflowManager.Infrastructure.Tests/` (Optional temporary/permanent verification test if confirmed)
+  - `src/WorkflowManager.Infrastructure/Persistence/Repositories/AclRepository.cs` (Modify — the walk is scoped to the tenant of the caller)
+  - `tests/WorkflowManager.Infrastructure.Tests/RepositoryIntegrationTests.cs` (Modify — the regression test)
 - Implementation Steps:
-  1. Write or run an integration test against the isolated PostgreSQL instance from `T-001` passing a tenant-B `ApprovalTask` ID as a tenant-A ACL lookup.
-  2. Record whether any tenant-B ACLs or parent metadata leak and whether adding `&& task.TenantId == tenantId` / `&& instance.TenantId == tenantId` (via join on `WorkflowInstances`) is warranted as defense-in-depth.
+  1. Run an integration test against the isolated PostgreSQL instance from `T-001` that passes a tenant-B `ApprovalTask` ID as a tenant-A ACL lookup.
+  2. Record whether any tenant-B ACLs or parent metadata leak and whether scoping the walk to the tenant of the caller is warranted as defense-in-depth. The gate carries no tenant of its own (`ApprovalTaskEntity` has no `TenantId`), so the gate is scoped through the instance it waits on (`task.InstanceId`), and the instance is scoped by its own `TenantId`.
+  3. Apply the scoping and pin it with a regression test.
 - Tests Added/Updated:
-  - Verification test documenting observed behavior; promote to permanent regression test only if defect is confirmed.
+  - `The_scope_chain_of_a_caller_never_walks_into_the_resources_of_another_tenant` (Infrastructure, PostgreSQL): the chain of the tenant of the caller holds the list of its tenant and nothing else, and the chain of the tenant that owns the gate still walks the gate, the instance, the definition and the tenant — the walk stops at the border of the tenant and not before it.
 - Acceptance Criteria:
-  - [ ] Empirical finding documented: either confirm no leak / close `F-011`, or open a follow-up `Implementation` task.
+  - [x] Empirical finding documented: the walk crossed the border of the tenant; the scoping is applied and pinned by a regression test.
 - Verification Commands:
   - Targeted:
-    - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --filter "FullyQualifiedName~Acl"`
+    - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --filter "FullyQualifiedName~The_scope_chain"`
     - Provenance: Derived
-    - Audit execution: Not executed
-    - Verification status: `NOT RUN` (blocked by live PostgreSQL on `5432`).
-    - Safety prerequisites: Isolated PostgreSQL from `T-001`.
+    - Audit execution: Executed
+    - Verification status: `PASS` (`3/3` — the two proofs of the chain and the new regression test).
+    - Safety prerequisites: Isolated PostgreSQL from `T-001` (host port `5444`, `wms-disposable-pg`).
   - Regression:
     - Command: `dotnet test tests/WorkflowManager.Core.Tests/WorkflowManager.Core.Tests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Derived
     - Audit execution: Executed
-    - Verification status: Baseline `PASS` (`96/96`).
+    - Verification status: Baseline `PASS` (`241/241`).
     - Safety prerequisites: None.
+- Residual observation (not part of `T-006`, pre-existing): `AclRepository.GetAsync` reads a list by its id **without** a tenant filter, because the port carries no tenant. Its one caller (`SaveAccessControlList`) uses it to refuse a write that names the list of another tenant — and it names the resource of that list in the refusal, so a caller that holds the id of a list learns the resource it belongs to. The id is a GUID that a caller has to guess, so the leak is not practical, and the port is not changed here: the callers that use the chain guard the tenant of the resource they load.
 - Prerequisites: `T-001`
 - Blast Radius & Rollback:
-  - Impact: None (verification only).
-  - Rollback: Remove any throwaway verification artifact if not promoted.
+  - Impact: The chain of the caller only (the parent of a resource of another tenant is no longer resolved); the chain of the tenant that owns the resource is unchanged.
+  - Rollback: Revert the task-specific commit.
 - Size: S
 - Estimate Assumptions: ~30–40 test lines; ~0.5–1 hour.
 
