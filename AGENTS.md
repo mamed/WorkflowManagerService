@@ -1279,7 +1279,8 @@ In the `cms` profile:
 - **TLS is enforced outside development**: the redirect and the strict transport header are only added when the service is not in development.
 - **The outbox retries**: a message whose publisher fails stays pending, the attempt is counted, and the next round publishes it. The state change and the message were written in one transaction, so nothing is lost between them. The round is the scheduler's job (`outbox.dispatch`), and the host schedules it when it starts — a host whose scheduler cannot be reached says so and starts anyway.
 - **The access control denies by default**: a request without a matching entry is refused, and a list of another tenant is ignored.
-- `.github/workflows/ci.yml` builds and tests the solution against a PostgreSQL service.
+- `.github/workflows/ci.yml` builds and tests the solution against a PostgreSQL service, on the **self-hosted runner of the house** (`[self-hosted, Linux, X64, workflow-manager]`, the disposable container of `ci/runner/`) — never on a GitHub-hosted runner.
+- **The runner writes its tools where it may write them** (`DOTNET_INSTALL_DIR` and `RUNNER_TOOL_CACHE` point at `/home/ubuntu/...`): the default of the runner (`/opt/hostedtoolcache`) is owned by root inside the container, and `actions/setup-dotnet` fails there with `mkdir: Permission denied`. The image carries `postgresql-client` (`psql`), because the workflow prepares the schema and the roles of the deployment with it.
 - **The CI runs on a database that has never run a job**, so a test may not assume that a table exists: the scheduler's test emptied the Hangfire tables before the storage had created them, and every run of the CI failed with `relation "hangfire.job" does not exist` until the storage was created first. The local database hid it, because it had the tables from an earlier run.
 
 ## Phase status
@@ -1372,3 +1373,43 @@ Nothing is known to be broken; what remains is a Flutter app in its own reposito
 - **A merge can fail without a word** — the pull request of a change was never created, the merge never happened, and the branch was deleted afterwards: the work was only on the remote branch. The output of `gitwf` says what happened, so read it whole and not the last line: `gitwf finish` prints the tests, the gate and the merge, and the merge is the last line of all.
 - The YouTrack states of this project are `Submitted`, `Open`, `In Progress`, `Fixed` and `Verified`; a merged issue goes to `Verified` (`POST /api/issues/<key>` with `customFields`, and every value needs its `$type`).
 - Host policy that still applies: `~/.config/opencode/AGENTS.md`, `~/.config/agent-policy/git-workflow.md`, `~/.config/agent-policy/code-quality.md`.
+
+# >>> agent-policy:ci-runners >>>
+# CI runner policy — applies to this repository.
+
+# Self-hosted CI runner policy — applies to every repo on this machine
+
+**Canonical policy: `~/.config/agent-policy/ci-runners.md`** and skill
+`self-hosted-ci-runner`.
+
+1. **Never use GitHub-hosted runners** (`ubuntu-latest`, `ubuntu-22.04`,
+   `ubuntu-24.04`, `macos-latest`, `windows-latest`) — including inside
+   `strategy.matrix` or `workflow_dispatch` inputs. Private repos hit the
+   account spending limit before jobs start.
+2. **Every new repo on this devbox MUST use local runners from day one.**
+   Before pushing any `.github/workflows/*.yml`, scaffold `<repo>/ci/runner/`,
+   set `runs-on: [self-hosted, Linux, X64, <repo-label>]` on every job, register
+   once (`CI_RUNNER_REGISTER_ONLY=1`), start it, and confirm it is `online`.
+   (Use `network_mode: bridge` to avoid exhausting Docker address pools.)
+3. Runners run **only in disposable Docker containers** under `<repo>/ci/runner/`
+   (one runner + explicit compose `name:` + named registration volume per repo).
+   No systemd unit, no `~/.cache/actions-runner`, no host runner process.
+4. Register once with `CI_RUNNER_REGISTER_ONLY=1` so the one-off container exits.
+5. For `docker:28-dind`, use `entrypoint: ["dockerd"]` with `--tls=false`,
+   `--host=tcp://127.0.0.1:2375`, and `--host=unix:///var/run/docker.sock` (avoids
+   the `DOCKER_TLS_CERTDIR=""` port-2375 double-bind). Publish zero host ports.
+6. Never report CI as "blocked by spending limit" (or cite an older green run)
+   without first checking `gh api repos/<owner>/<repo>/actions/runners`,
+   `docker ps -a --filter name=runner`, `grep -rn "runs-on:" .github/workflows/`,
+   and `gh run view <id> --log-failed`.
+7. **Common self-hosted traps** (full playbook in `~/.config/agent-policy/ci-runners.md`):
+   bake CLI tools & put `/home/ubuntu/.local/bin` on `PATH` (no `sudo`); install
+   `libsqlite3-0` for `mypy`; share workspace/`/tmp` (`1777`) volumes with `dind`
+   and clean `/tmp` artifacts between runs; no `+`/`*` in Actions expressions;
+   wait ~30–60s after recreate for session reconnect; confirm non-zero test counts
+   in CI logs (never trust silent exit 0).
+7. On any CI failure, follow `~/.config/agent-policy/ci-playbook.md` (check
+   runner logs, `libsqlite3-0`, `PATH`/baked-in tools, DinD bind mounts,
+   `/tmp` leftovers, Actions expression syntax, non-zero test counts) and wait
+   for a real green self-hosted run on every job before moving on.
+# <<< agent-policy:ci-runners <<<
