@@ -30,8 +30,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class SignEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapSignEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/correspondences")
@@ -52,7 +50,7 @@ public static class SignEndpoints
                     TenantId = actor.TenantOf(),
                     CorrespondenceId = correspondenceId,
                     UserId = actor.UserOf(),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -72,7 +70,7 @@ public static class SignEndpoints
                     TenantId = actor.TenantOf(),
                     CorrespondenceId = correspondenceId,
                     UserId = actor.UserOf(),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 

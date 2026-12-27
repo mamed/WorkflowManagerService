@@ -84,6 +84,42 @@ public sealed class WorkflowInstance : AggregateRoot
     public int RowVersion { get; private set; }
 
     /// <summary>
+    /// The context the steps of the workflow published for each other.
+    /// </summary>
+    /// <remarks>
+    /// A step that raises a task mints its identity, and the step that raises the
+    /// approval of that task needs to know it. The caller of the advance cannot name
+    /// it — the identity is the platform's — so the workflow carries it: the context
+    /// belongs to the workflow, and every step of it reads what the steps before it
+    /// published.
+    /// </remarks>
+    public IReadOnlyDictionary<string, string?> PublishedContext { get; private set; } =
+        new Dictionary<string, string?>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Publishes what a step raised for the steps that come after it.
+    /// </summary>
+    /// <param name="published">The keys the step published.</param>
+    public void PublishContext(IReadOnlyDictionary<string, string?> published)
+    {
+        ArgumentNullException.ThrowIfNull(published);
+
+        if (published.Count == 0)
+        {
+            return;
+        }
+
+        var context = new Dictionary<string, string?>(PublishedContext, StringComparer.Ordinal);
+
+        foreach (var (key, value) in published)
+        {
+            context[key] = value;
+        }
+
+        PublishedContext = context;
+    }
+
+    /// <summary>
     /// Carries the token the row was written with.
     /// </summary>
     /// <remarks>
@@ -495,7 +531,8 @@ public sealed class WorkflowInstance : AggregateRoot
         string? engineInstanceId = null,
         DateTimeOffset? overdueReportedAtUtc = null,
         int rowVersion = 0,
-        PendingEngineDrive? pendingDrive = null) =>
+        PendingEngineDrive? pendingDrive = null,
+        IReadOnlyDictionary<string, string?>? publishedContext = null) =>
         new()
         {
             Id = id,
@@ -516,5 +553,6 @@ public sealed class WorkflowInstance : AggregateRoot
             OverdueReportedAtUtc = overdueReportedAtUtc,
             RowVersion = rowVersion,
             PendingDrive = pendingDrive,
+            PublishedContext = publishedContext ?? new Dictionary<string, string?>(StringComparer.Ordinal),
         };
 }

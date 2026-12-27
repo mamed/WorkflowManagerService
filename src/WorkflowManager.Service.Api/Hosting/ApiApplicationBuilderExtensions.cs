@@ -56,6 +56,8 @@ public static class ApiApplicationBuilderExtensions
         app.MapWorkflowDefinitionEndpoints();
         app.MapWorkflowInstanceEndpoints();
         app.MapApprovalEndpoints();
+        app.MapTaskEndpoints();
+        app.MapApprovalStepEndpoints();
         app.MapAclEndpoints();
         app.MapAuditEndpoints();
         app.MapJobEndpoints();

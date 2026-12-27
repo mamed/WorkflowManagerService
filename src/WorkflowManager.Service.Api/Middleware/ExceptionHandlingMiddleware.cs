@@ -3,6 +3,7 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Preconditions;
+using WorkflowManager.Core.Tasks;
 using WorkflowManager.Core.Workflows;
 using WorkflowManager.Service.Api.Hosting;
 
@@ -160,6 +161,121 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 {
                     Code = "NotFound",
                     Message = notFound.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskAlreadyClaimedException claimed:
+                // The task is held by another officer: the refusal is a conflict, and the
+                // code of it is its own, so the caller of the platform learns that the
+                // task is taken and not merely that the request failed.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskAlreadyClaimed",
+                    Message = claimed.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case ApprovalQuorumNotMetException quorum:
+                // The stage before the one the caller wants to decide did not collect the
+                // approvals it needs. The code of it is its own.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "ApprovalQuorumNotMet",
+                    Message = quorum.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskContextRefusedException refusedContext:
+                // The context of a step names something the platform does not accept: the
+                // payload of the request is refused, and not the service that read it.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = refusedContext.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case ApprovalStageRefusedException refusedStage:
+                // The stage of an approval is refused by the rule of the stages.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = refusedStage.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskAwaitingApprovalException awaiting:
+                // The task waits for the approval of its stage: the work is not over
+                // while the approval of it is not given. The code of it is its own.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskAwaitingApproval",
+                    Message = awaiting.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskClosedException closed:
+                // The task is over, and nothing more will happen to it: the payload was
+                // fine, and the state of the task is what says no. The refusal is a
+                // conflict, and the contract of the CMS declares a conflict for these
+                // routes.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskClosed",
+                    Message = closed.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskApprovalRefusedException refusedApproval:
+                // The approval of the task was refused: the work of the task was not
+                // approved, and the task is not completed.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskApprovalRefused",
+                    Message = refusedApproval.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskNotHeldException notHeld:
+                // The task is held by another officer, or by nobody: the payload was
+                // fine, and the state of the task is what says no.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TaskNotHeld",
+                    Message = notHeld.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TaskNotInQueueException notInQueue:
+                // The task is not in the queue the caller asked for: the queue of the
+                // officer and the queue of the team are two queues, and the refusal
+                // says that the task is not there and not that it is somewhere else.
+                return (StatusCodes.Status404NotFound, new ApiError
+                {
+                    Code = "NotFound",
+                    Message = notInQueue.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case ApprovalStageClosedException closed:
+                // The stage was decided already: a second decision would rewrite the
+                // record of the first one.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = closed.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case ApprovalNotDecidedByCallerException notDecided:
+                // The stage waits for another officer. The caller holds the permission of
+                // the decision and may not decide **this** stage: the code of the
+                // refusal is its own, and the answer of the boundary is the refusal of
+                // the caller either way.
+                return (StatusCodes.Status403Forbidden, new ApiError
+                {
+                    Code = "ApprovalNotDecidedByCaller",
+                    Message = notDecided.Message,
                     CorrelationId = correlationId,
                 });
 

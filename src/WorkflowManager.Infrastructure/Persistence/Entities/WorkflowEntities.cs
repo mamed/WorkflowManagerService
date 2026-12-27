@@ -121,6 +121,11 @@ public sealed class WorkflowInstanceEntity
     public string? PendingDrive { get; set; }
 
     /// <summary>
+    /// The context the steps of the workflow published for each other.
+    /// </summary>
+    public string? PublishedContext { get; set; }
+
+    /// <summary>
     /// When the open drive was requested, indexed for oldest-drive-first polling without
     /// scanning the JSONB column.
     /// </summary>

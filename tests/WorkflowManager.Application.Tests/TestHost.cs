@@ -3,6 +3,7 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Tasks;
 
 namespace WorkflowManager.Application.Tests;
 
@@ -27,6 +28,10 @@ public sealed class TestHost : IDisposable
         services.AddLogging();
 
         services.AddSingleton<IClock>(new FakeClock(Now));
+
+        // The window of the warning of the service level: the host reads it in a
+        // deployment, and the tests use the window of the house.
+        services.AddSingleton(TaskSlaPolicy.Default);
         services.AddSingleton<IWorkflowRepository, FakeWorkflowRepository>();
         services.AddSingleton<ICheckpointRepository, FakeCheckpointRepository>();
         services.AddSingleton<IApprovalRepository, FakeApprovalRepository>();
@@ -76,6 +81,11 @@ public sealed class TestHost : IDisposable
 
         // The delegations of the officers of the CMS: they are kept in memory.
         services.AddSingleton<IDelegationRepository, FakeDelegationRepository>();
+
+        // The tasks of the officers of the CMS and the stages of their approvals: they
+        // are kept in memory.
+        services.AddSingleton<ICmsTaskRepository, FakeCmsTaskRepository>();
+        services.AddSingleton<IApprovalStepRepository, FakeApprovalStepRepository>();
 
         // The allocation of the reference numbers: the allocator of the platform is
         // replaced by one that keeps the numbers in memory.
@@ -183,6 +193,12 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The delegations of the officers of the CMS.</summary>
     public FakeDelegationRepository Delegations => (FakeDelegationRepository)Get<IDelegationRepository>();
+
+    /// <summary>The tasks of the officers of the CMS.</summary>
+    public FakeCmsTaskRepository Tasks => (FakeCmsTaskRepository)Get<ICmsTaskRepository>();
+
+    /// <summary>The stages of the approvals of the tasks of the CMS.</summary>
+    public FakeApprovalStepRepository ApprovalSteps => (FakeApprovalStepRepository)Get<IApprovalStepRepository>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

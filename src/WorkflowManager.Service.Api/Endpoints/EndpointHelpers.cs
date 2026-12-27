@@ -66,4 +66,16 @@ public static class EndpointHelpers
     /// </summary>
     public static bool HasMore(int pageNumber, int pageSize, int totalCount) =>
         (long)pageNumber * pageSize < totalCount;
+
+    /// <summary>
+    /// The name of the header that carries the key of the write (D11).
+    /// </summary>
+    public const string IdempotencyKeyHeader = "Idempotency-Key";
+
+    /// <summary>
+    /// The key of the write, as the caller sent it (D11).
+    /// </summary>
+    /// <param name="http">The request being served.</param>
+    public static string KeyOf(HttpContext http) =>
+        http.Request.Headers[IdempotencyKeyHeader].ToString();
 }

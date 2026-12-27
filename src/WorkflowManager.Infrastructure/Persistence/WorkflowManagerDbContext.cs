@@ -79,6 +79,12 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The links between the runs of the AI and the items they were made for.</summary>
     public DbSet<AiRunEntity> AiRuns => Set<AiRunEntity>();
 
+    /// <summary>The tasks of the officers of the CMS.</summary>
+    public DbSet<CmsTaskEntity> CmsTasks => Set<CmsTaskEntity>();
+
+    /// <summary>The stages of the approvals of the tasks of the CMS.</summary>
+    public DbSet<ApprovalStepEntity> ApprovalSteps => Set<ApprovalStepEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

@@ -160,6 +160,36 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowDelegationRead = Create("Workflow.Delegation.Read");
 
     /// <summary>
+    /// The permission to read the queues of the tasks and of the approvals.
+    /// </summary>
+    /// <remarks>
+    /// The queue of an officer is a reading of his own work, and it is a permission of
+    /// its own: the rights of a caller over the items of the tenant say nothing about
+    /// the right to read the work that is waiting for him.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowTaskRead = Create("Workflow.Task.Read");
+
+    /// <summary>
+    /// The permission to take a task, to give it back and to complete it.
+    /// </summary>
+    /// <remarks>
+    /// The work of a task belongs to the officer who holds it, and taking a task is a
+    /// write of the queue of the officer: it is a permission of its own.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowTaskClaim = Create("Workflow.Task.Claim");
+
+    /// <summary>
+    /// The permission to read the tasks of a level the caller may not see by default.
+    /// </summary>
+    /// <remarks>
+    /// The rule of the total order (§4.5): a task of a level the caller may not see is
+    /// excluded from the queues, and it is only read when the caller is cleared and asks
+    /// for it on that call. The clearance is a permission of its own, because the level of
+    /// a task is the level of the task and not the level of an item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowTaskReadRestricted = Create("Workflow.Task.ReadRestricted");
+
+    /// <summary>
     /// The permission to administer the users and the groups of the tenant.
     /// </summary>
     /// <remarks>
@@ -221,6 +251,9 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,
+        WorkflowTaskRead,
+        WorkflowTaskClaim,
+        WorkflowTaskReadRestricted,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];

@@ -15,10 +15,12 @@ using WorkflowManager.Application.Ocr;
 using WorkflowManager.Application.ReferenceNumbers;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
+using WorkflowManager.Application.Tasks;
 using WorkflowManager.Application.Transfers;
 using WorkflowManager.Application.Workflows;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Jobs;
+using WorkflowManager.Core.Tasks;
 
 namespace WorkflowManager.Application;
 
@@ -78,6 +80,9 @@ public static class ApplicationServiceCollectionExtensions
 
         // The job that ends the gates that waited for their deadline.
         services.AddScoped<IWorkflowJobHandler, ApprovalExpiryJobHandler>();
+
+        // The job that escalates the tasks whose deadline has passed.
+        services.AddScoped<IWorkflowJobHandler, TaskEscalationJobHandler>();
         services.AddScoped<EngineOutcomeReconciler>();
 
         // The job that drives the engine again for the workflows whose drive is still
@@ -122,6 +127,7 @@ public static class ApplicationServiceCollectionExtensions
                 provider.GetService<IAiManagerClient>(),
                 provider.GetRequiredService<DomainEventOutbox>(),
                 provider.GetService<AiManagerInvocationOutbox>(),
+                provider.GetRequiredService<WorkRaiserRegistry>(),
                 provider.GetRequiredService<IClock>()));
         services.AddScoped<IRequestHandler<RecordCheckpointRequest, RecordCheckpointResponse>,
             RecordCheckpointHandler>();
@@ -293,6 +299,39 @@ public static class ApplicationServiceCollectionExtensions
             GetAiRunHandler>();
         services.AddScoped<IRequestHandler<ListAiRunsRequest, ListAiRunsResponse>,
             ListAiRunsHandler>();
+
+        // The tasks of the officers of the CMS and the stages of their approvals.
+        // The window of the warning of the service level is a value of the deployment:
+        // the Application layer knows nothing of the configuration of a deployment, and
+        // it registers the window of the house — the **host** replaces it with the one
+        // of its configuration.
+        services.TryAddSingleton(TaskSlaPolicy.Default);
+        services.AddScoped<TaskAssignmentService>();
+        services.AddScoped<ApprovalStageService>();
+
+        // The raisers of the work of the officers: one per activity of the catalogue of
+        // §2.1, and the registry that finds them by their activity.
+        services.AddScoped<IWorkRaiser, CmsTaskRaiser>();
+        services.AddScoped<IWorkRaiser, CmsApprovalRaiser>();
+        services.AddScoped<WorkRaiserRegistry>();
+        services.AddScoped<IRequestHandler<ListTasksRequest, ListTasksResponse>,
+            ListTasksHandler>();
+        services.AddScoped<IRequestHandler<ListTeamTasksRequest, ListTeamTasksResponse>,
+            ListTeamTasksHandler>();
+        services.AddScoped<IRequestHandler<ReadTaskRequest, ReadTaskResponse>,
+            ReadTaskHandler>();
+        services.AddScoped<IRequestHandler<ClaimTaskRequest, ClaimTaskResponse>,
+            ClaimTaskHandler>();
+        services.AddScoped<IRequestHandler<ReleaseTaskRequest, ReleaseTaskResponse>,
+            ReleaseTaskHandler>();
+        services.AddScoped<IRequestHandler<CompleteTaskRequest, CompleteTaskResponse>,
+            CompleteTaskHandler>();
+        services.AddScoped<IRequestHandler<ListApprovalsRequest, ListApprovalsResponse>,
+            ListApprovalsHandler>();
+        services.AddScoped<IRequestHandler<ReadApprovalRequest, ReadApprovalResponse>,
+            ReadApprovalHandler>();
+        services.AddScoped<IRequestHandler<DecideApprovalRequest, DecideApprovalResponse>,
+            DecideApprovalHandler>();
 
         // The officer an item goes to is resolved the same way whoever asks for it.
         services.AddScoped<TransferTargetResolver>();

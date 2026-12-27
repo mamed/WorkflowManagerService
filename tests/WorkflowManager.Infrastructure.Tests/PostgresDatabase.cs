@@ -32,6 +32,8 @@ public static class PostgresDatabase
         workflow_mgr.outbox_messages,
         workflow_mgr.email_outbox,
         workflow_mgr.delegations,
+        workflow_mgr.cms_tasks,
+        workflow_mgr.approval_steps,
         workflow_mgr.system_settings
         """;
 

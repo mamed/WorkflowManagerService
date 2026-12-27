@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using OpenTelemetry.Exporter;
 using WorkflowManager.Application;
@@ -15,6 +16,7 @@ using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Client.Contracts.Security;
 using WorkflowManager.Core.Abstractions;
+using WorkflowManager.Core.Tasks;
 using WorkflowManager.Infrastructure;
 using WorkflowManager.Infrastructure.Engines.Elsa;
 using WorkflowManager.Infrastructure.Engines.Hangfire;
@@ -165,6 +167,28 @@ public static class ApiServiceCollectionExtensions
             storageOptions);
 
         services.AddWorkflowManagerApplication(aiManagerEnabled);
+
+        // The window of the warning of the service level of the tasks is a value of the
+        // deployment: the baseline names the service levels and not the window, and a
+        // deployment that wants another window writes another one. The registration of
+        // the Application layer is **replaced**, and not shadowed: the window of the
+        // deployment is the window the platform uses.
+        var slaWindow = configuration.GetValue(
+            "Tasks:SlaWarningWindowHours",
+            TaskSlaPolicy.DefaultWarningWindowHours);
+
+        if (slaWindow <= 0)
+        {
+            // A window of no hours makes every task with a deadline late before it is
+            // late: the deployment is refused **while the container is built**, and not
+            // at the first task that is read.
+            throw new InvalidOperationException(
+                "The window of the warning of the service level of the tasks " +
+                "('Tasks:SlaWarningWindowHours') must be more than zero.");
+        }
+
+        services.Replace(
+            ServiceDescriptor.Singleton(new TaskSlaPolicy(TimeSpan.FromHours(slaWindow))));
         services.AddWorkflowManagerInfrastructure(
             connectionString,
             aiManagerEnabled ? ReadAiManagerOptions(configuration) : null,

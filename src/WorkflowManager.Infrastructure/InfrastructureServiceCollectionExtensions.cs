@@ -136,6 +136,10 @@ public static class InfrastructureServiceCollectionExtensions
         // The delegations of the officers of the CMS.
         services.AddScoped<IDelegationRepository, DelegationRepository>();
 
+        // The tasks of the officers of the CMS and the stages of their approvals.
+        services.AddScoped<ICmsTaskRepository, CmsTaskRepository>();
+        services.AddScoped<IApprovalStepRepository, ApprovalStepRepository>();
+
         // The jobs of the OCR of the CMS, their pages, the index of their text, and the
         // links between the runs of the AI and the items they were made for.
         services.AddScoped<IOcrJobRepository, OcrJobRepository>();

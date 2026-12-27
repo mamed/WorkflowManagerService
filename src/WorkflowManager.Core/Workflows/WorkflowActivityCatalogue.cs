@@ -32,10 +32,31 @@ public static class WorkflowActivityCatalogue
         "FlowSwitch",
         "SetVariable",
         "Timer",
-        "CmsApproval",
-        "CmsTask",
+        CmsApprovalActivity,
+        CmsTaskActivity,
         "CmsOutboxNotification",
     ];
+
+    /// <summary>
+    /// The activity that raises a task for an officer.
+    /// </summary>
+    /// <remarks>
+    /// The **name** of an activity is the key of the step it raises: the convention is
+    /// the one of the §2.1, and the step that runs under that name is the step that
+    /// raises the work of the activity. A definition whose activity carries another name
+    /// raises nothing, and the trail says so.
+    /// </remarks>
+    /// <remarks>
+    /// The activity carries no parameters of its own: the parameters of the task are
+    /// read from the context of the step, and the keys are named by the layer that
+    /// raises the task.
+    /// </remarks>
+    public const string CmsTaskActivity = "CmsTask";
+
+    /// <summary>
+    /// The activity that raises a stage of the approval of a task.
+    /// </summary>
+    public const string CmsApprovalActivity = "CmsApproval";
 
     /// <summary>
     /// The activities the frozen baseline forbids, and why each of them is forbidden.

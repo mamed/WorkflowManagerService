@@ -21,8 +21,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class AiRunEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapAiRunEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1")
@@ -50,7 +48,7 @@ public static class AiRunEndpoints
                     Status = ReadStatus(body.Status),
                     LastEventId = body.LastEventId,
                     ReservationId = body.ReservationId,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
