@@ -7,6 +7,7 @@ using WorkflowManager.Client.Contracts.Attachments;
 using WorkflowManager.Client.Contracts.Auditing;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Correspondences;
+using WorkflowManager.Client.Contracts.DocumentTemplates;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Notes;
 using WorkflowManager.Client.Contracts.ReferenceNumbers;
@@ -641,7 +642,172 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             null,
             cancellationToken);
 
+    // ---------------------------------------------------------------- document templates
+
+    /// <summary>
+    /// A page of the studio of the templates of the documents.
+    /// </summary>
+    /// <remarks>
+    /// The group of the templates speaks the names of the frozen contract of the CMS
+    /// (<c>page_number</c>, <c>page_size</c>), and the templates of a level the caller may
+    /// not see are not in the page.
+    /// </remarks>
+    public async Task<DocumentTemplatePageDto> ListDocumentTemplatesAsync(
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<DocumentTemplatePageDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/document-templates{BuildSnakeCasePageQuery(page)}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// Reads one template of the studio, with its versions.
+    /// </summary>
+    public async Task<DocumentTemplateDto> GetDocumentTemplateAsync(
+        Guid templateId,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<DocumentTemplateDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/document-templates/{templateId}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// Creates the draft of a template of a document.
+    /// </summary>
+    /// <remarks>
+    /// The key of idempotency is required: the contract of the CMS asks for it on every
+    /// write, and a write without one is refused before it touches anything.
+    /// </remarks>
+    public async Task<DocumentTemplateDto> CreateDocumentTemplateAsync(
+        DocumentTemplateCreateRequest request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<DocumentTemplateDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/document-templates",
+            request,
+            cancellationToken,
+            WithIdempotencyKey(idempotencyKey));
+
+    /// <summary>
+    /// Changes a template of a document: the names and the state it names.
+    /// </summary>
+    /// <remarks>
+    /// The precondition of the change is the version of the record the caller read, and
+    /// it travels in the <c>If-Match</c> header. A caller that holds no version sends no
+    /// header at all.
+    /// </remarks>
+    public async Task<DocumentTemplateDto> UpdateDocumentTemplateAsync(
+        Guid templateId,
+        DocumentTemplateUpdateRequest request,
+        string? ifMatch = null,
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<DocumentTemplateDto>(
+            HttpMethod.Patch,
+            $"{ApiRoot}/document-templates/{templateId}",
+            request,
+            cancellationToken,
+            WithIdempotencyKey(idempotencyKey, ifMatch));
+
+    /// <summary>
+    /// A page of the versions of a template of a document.
+    /// </summary>
+    public async Task<DocumentTemplateVersionPageDto> ListDocumentTemplateVersionsAsync(
+        Guid templateId,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<DocumentTemplateVersionPageDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/document-templates/{templateId}/versions{BuildSnakeCasePageQuery(page)}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// Writes the next version of a template of a document.
+    /// </summary>
+    /// <remarks>
+    /// The bytes of the file live in the store of the objects: the version carries the
+    /// key of them and the hash of their content, and never the bytes themselves.
+    /// </remarks>
+    public async Task<DocumentTemplateVersionDto> CreateDocumentTemplateVersionAsync(
+        Guid templateId,
+        DocumentTemplateVersionCreateRequest request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<DocumentTemplateVersionDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/document-templates/{templateId}/versions",
+            request,
+            cancellationToken,
+            WithIdempotencyKey(idempotencyKey));
+
+    /// <summary>
+    /// Decides about the approval of a version of a template of a document: the four eyes
+    /// of the approval are unconditional, and the approver may not be the author.
+    /// </summary>
+    public async Task<DocumentTemplateVersionDto> ApproveDocumentTemplateVersionAsync(
+        Guid templateId,
+        Guid versionId,
+        DocumentTemplateApprovalRequest? request = null,
+        string? ifMatch = null,
+        string? idempotencyKey = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<DocumentTemplateVersionDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/document-templates/{templateId}/versions/{versionId}/approve",
+            request,
+            cancellationToken,
+            WithIdempotencyKey(idempotencyKey, ifMatch));
+
+    /// <summary>
+    /// Writes the record of a document that was rendered.
+    /// </summary>
+    /// <remarks>
+    /// The rendering happens on the server of the caller, and the record of it is the
+    /// platform's (D36): the bytes of the document lie in the store of the objects, and
+    /// the record carries the key of them and the hash of their content.
+    /// </remarks>
+    public async Task<RenderedDocumentDto> RecordRenderedDocumentAsync(
+        RenderedDocumentCreateRequest request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<RenderedDocumentDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/rendered-documents",
+            request,
+            cancellationToken,
+            WithIdempotencyKey(idempotencyKey));
+
     // ---------------------------------------------------------------- plumbing
+
+    /// <summary>
+    /// The headers of a write: the key of the write and the precondition of it.
+    /// </summary>
+    /// <remarks>
+    /// A write without a key of idempotency sends no header: the contract of the CMS asks
+    /// for the key, and the service refuses a write that carries none.
+    /// </remarks>
+    private static IReadOnlyDictionary<string, string>? WithIdempotencyKey(
+        string? idempotencyKey,
+        string? ifMatch = null)
+    {
+        var headers = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            headers["Idempotency-Key"] = idempotencyKey;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ifMatch))
+        {
+            headers["If-Match"] = ETagPreconditions.Format(ifMatch);
+        }
+
+        return headers.Count == 0 ? null : headers;
+    }
 
     private async Task<TResponse> SendAsync<TResponse>(
         HttpMethod method,

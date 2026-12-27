@@ -190,6 +190,59 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowTaskReadRestricted = Create("Workflow.Task.ReadRestricted");
 
     /// <summary>
+    /// The permission to read the templates of the documents and their versions.
+    /// </summary>
+    /// <remarks>
+    /// The studio of the templates is a reading of its own: the rights of a caller over
+    /// the items of the tenant say nothing about the right to read the letters of the
+    /// house.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowDocumentTemplateRead = Create("Workflow.DocumentTemplate.Read");
+
+    /// <summary>
+    /// The permission to write a template of a document: to create it, to change it, to
+    /// create a version of it, and to check it out.
+    /// </summary>
+    /// <remarks>
+    /// The writing of a template and the **approval** of a version are two permissions of
+    /// their own: a tenant may let its officers write the letters and leave the approval
+    /// of them to its chiefs.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowDocumentTemplateWrite = Create("Workflow.DocumentTemplate.Write");
+
+    /// <summary>
+    /// The permission to approve a version of a template of a document.
+    /// </summary>
+    /// <remarks>
+    /// The four eyes of the approval are unconditional (D17): the author of a version may
+    /// not approve it, and the approval is a permission of its own so that the two eyes
+    /// may be two different officers.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowDocumentTemplateApprove = Create("Workflow.DocumentTemplate.Approve");
+
+    /// <summary>
+    /// The permission to read a template of a level the caller may not see by default.
+    /// </summary>
+    /// <remarks>
+    /// The rule of the total order (§4.5): a template of a level the caller may not see is
+    /// excluded from the studio, and it is only read when the caller is cleared. The
+    /// clearance is a permission of its own, because the level of a template is the level
+    /// of the template and not the level of an item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowDocumentTemplateReadRestricted = Create("Workflow.DocumentTemplate.ReadRestricted");
+
+    /// <summary>
+    /// The permission to write the record of a document that was rendered.
+    /// </summary>
+    /// <remarks>
+    /// The rendering happens on the server of the backend-for-frontend (D17), but the
+    /// record of the rendering is the platform's (D36): the permission is a permission
+    /// of its own, because a tenant may let its officers write the letters of the house
+    /// and leave the trail of the documents to its chiefs.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowDocumentTemplateRender = Create("Workflow.DocumentTemplate.Render");
+
+    /// <summary>
     /// The permission to administer the users and the groups of the tenant.
     /// </summary>
     /// <remarks>
@@ -254,6 +307,11 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowTaskRead,
         WorkflowTaskClaim,
         WorkflowTaskReadRestricted,
+        WorkflowDocumentTemplateRead,
+        WorkflowDocumentTemplateWrite,
+        WorkflowDocumentTemplateApprove,
+        WorkflowDocumentTemplateReadRestricted,
+        WorkflowDocumentTemplateRender,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];

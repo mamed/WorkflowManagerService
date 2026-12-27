@@ -16,7 +16,7 @@ namespace WorkflowManager.Application.Tasks;
 /// stage that is not open is refused by the rule of the stages.
 /// </remarks>
 public sealed record ListApprovalsRequest
-    : TaskRequestBase, IRequest<ListApprovalsResponse>, IAuthorizableRequest
+    : CallerRequestBase, IRequest<ListApprovalsResponse>, IAuthorizableRequest
 {
     /// <summary>
     /// Whether the stages of a level the caller may not see by default are part of the

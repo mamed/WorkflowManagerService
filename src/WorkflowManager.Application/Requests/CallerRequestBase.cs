@@ -1,17 +1,16 @@
-using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Idempotency;
 
-namespace WorkflowManager.Application.Tasks;
+namespace WorkflowManager.Application.Requests;
 
 /// <summary>
-/// The rules that every request of the tasks shares: the tenant of the caller, the
+/// The rules that every request of a caller shares: the tenant of the caller, the
 /// caller himself, and the key of the write (D11).
 /// </summary>
 /// <remarks>
-/// The rules live here and in no other place: six requests of the group repeat them
-/// otherwise, and a copy of a rule drifts.
+/// The rules live here and in no other place: a group of requests repeats them otherwise,
+/// and a copy of a rule drifts.
 /// </remarks>
-public abstract record TaskRequestBase : IValidatableRequest
+public abstract record CallerRequestBase : IValidatableRequest
 {
     /// <summary>The tenant the caller belongs to. It comes from the token.</summary>
     public string TenantId { get; init; } = string.Empty;
@@ -45,10 +44,10 @@ public abstract record TaskRequestBase : IValidatableRequest
 }
 
 /// <summary>
-/// The rules that every **write** of the tasks shares: the rules of the request and the
+/// The rules that every **write** of a caller shares: the rules of the request and the
 /// key of the write (D11).
 /// </summary>
-public abstract record TaskWriteRequestBase : TaskRequestBase
+public abstract record CallerWriteRequestBase : CallerRequestBase
 {
     /// <summary>The key of the write (D11).</summary>
     public string IdempotencyKey { get; init; } = string.Empty;

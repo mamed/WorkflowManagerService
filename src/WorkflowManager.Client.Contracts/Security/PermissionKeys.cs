@@ -70,6 +70,21 @@ public static class PermissionKeys
     /// <summary>The permission to read the tasks of a level the caller may not see by default.</summary>
     public const string WorkflowTaskReadRestricted = "Workflow.Task.ReadRestricted";
 
+    /// <summary>The permission to read the templates of the documents and their versions.</summary>
+    public const string WorkflowDocumentTemplateRead = "Workflow.DocumentTemplate.Read";
+
+    /// <summary>The permission to write a template of a document and to create a version of it.</summary>
+    public const string WorkflowDocumentTemplateWrite = "Workflow.DocumentTemplate.Write";
+
+    /// <summary>The permission to approve a version of a template of a document.</summary>
+    public const string WorkflowDocumentTemplateApprove = "Workflow.DocumentTemplate.Approve";
+
+    /// <summary>The permission to read a template of a level the caller may not see by default.</summary>
+    public const string WorkflowDocumentTemplateReadRestricted = "Workflow.DocumentTemplate.ReadRestricted";
+
+    /// <summary>The permission to write the record of a document that was rendered.</summary>
+    public const string WorkflowDocumentTemplateRender = "Workflow.DocumentTemplate.Render";
+
     /// <summary>The permission to administer the users and the groups of the tenant.</summary>
     public const string WorkflowAdminManage = "Workflow.Admin.Manage";
 
@@ -121,6 +136,11 @@ public static class PermissionKeys
         WorkflowTaskRead,
         WorkflowTaskClaim,
         WorkflowTaskReadRestricted,
+        WorkflowDocumentTemplateRead,
+        WorkflowDocumentTemplateWrite,
+        WorkflowDocumentTemplateApprove,
+        WorkflowDocumentTemplateReadRestricted,
+        WorkflowDocumentTemplateRender,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];
