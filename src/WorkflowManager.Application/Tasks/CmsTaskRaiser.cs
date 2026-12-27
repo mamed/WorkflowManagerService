@@ -65,13 +65,6 @@ public sealed class CmsTaskRaiser(TaskAssignmentService tasks, IClock clock) : I
             return NotRaised.Of("task.not_raised", stepKey, refused.Message);
         }
 
-        if (assignment is null)
-        {
-            // The work was skipped, and the trail says so: a step that raises no work
-            // is not a step that raised no work.
-            return NotRaised.Of("task.not_raised", stepKey, "the context of the step names no officer");
-        }
-
         var task = await tasks.AssignAsync(assignment, cancellationToken);
 
         return new RaisedWork(

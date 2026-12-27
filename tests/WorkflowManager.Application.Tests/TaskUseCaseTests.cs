@@ -181,7 +181,7 @@ public class TaskUseCaseTests
     }
 
     [Fact]
-    public async Task A_task_whose_approval_was_refused_is_not_completed()
+    public async Task A_task_whose_approval_was_refused_is_cancelled()
     {
         using var host = new TestHost();
         _ = host.Actor;
@@ -193,8 +193,36 @@ public class TaskUseCaseTests
 
         await DecideAsync(host, stage.Id, ApprovalDecision.Rejected);
 
-        // The work of the task was not approved, and the task is not completed.
+        // The work of the task was not approved: the task ends, and it is not completed.
+        Assert.Equal(CmsTaskStatus.Cancelled, task.Status);
+        Assert.True(task.IsClosed);
+
         await Assert.ThrowsAsync<TaskApprovalRefusedException>(
+            () => CompleteAsync(host, task.Id));
+    }
+
+    [Fact]
+    public async Task A_returned_stage_is_not_closed_and_may_be_decided_again()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host);
+
+        var task = Given(host, assigneeUserId: "user-1");
+        var stage = GivenStage(host, task, stageNo: 1, approver: "user-1");
+
+        await DecideAsync(host, stage.Id, ApprovalDecision.Returned);
+
+        var rows = ApprovalStages.RowsOfStage(host.ApprovalSteps.Steps.Values, 1);
+
+        // The step was sent back: the stage is not closed, and the officer who waits
+        // for it decides it again.
+        Assert.True(ApprovalStages.IsReturned(rows));
+        Assert.False(ApprovalStages.IsClosed(rows));
+
+        // The task waits for the approval of its stage.
+        await Assert.ThrowsAsync<TaskAwaitingApprovalException>(
             () => CompleteAsync(host, task.Id));
     }
 
@@ -344,7 +372,7 @@ public class TaskUseCaseTests
             "user-1",
             TestHost.Now);
 
-        host.Tasks.AddAsync(task, CancellationToken.None).GetAwaiter().GetResult();
+        host.Tasks.Seed(task);
 
         return task;
     }
@@ -369,7 +397,7 @@ public class TaskUseCaseTests
             "user-1",
             TestHost.Now);
 
-        host.ApprovalSteps.AddAsync(step, CancellationToken.None).GetAwaiter().GetResult();
+        host.ApprovalSteps.Seed(step);
 
         return step;
     }

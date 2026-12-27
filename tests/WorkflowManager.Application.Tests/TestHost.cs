@@ -84,8 +84,14 @@ public sealed class TestHost : IDisposable
 
         // The tasks of the officers of the CMS and the stages of their approvals: they
         // are kept in memory.
-        services.AddSingleton<ICmsTaskRepository, FakeCmsTaskRepository>();
-        services.AddSingleton<IApprovalStepRepository, FakeApprovalStepRepository>();
+        // The fakes of the tasks and of the stages are registered by their own type as
+        // well: the unit of work commits the rows they hold, and it has to find them.
+        services.AddSingleton<FakeCmsTaskRepository>();
+        services.AddSingleton<ICmsTaskRepository>(provider =>
+            provider.GetRequiredService<FakeCmsTaskRepository>());
+        services.AddSingleton<FakeApprovalStepRepository>();
+        services.AddSingleton<IApprovalStepRepository>(provider =>
+            provider.GetRequiredService<FakeApprovalStepRepository>());
 
         // The allocation of the reference numbers: the allocator of the platform is
         // replaced by one that keeps the numbers in memory.
