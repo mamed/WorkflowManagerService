@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [develop, master, main]
 
+env:
+  # The runner of the probe writes the SDK of the jobs in a directory it owns: the
+  # default of the runner (/opt/hostedtoolcache) is owned by root in this container,
+  # and the step that installs the SDK cannot write there ("mkdir: Permission denied").
+  DOTNET_INSTALL_DIR: /home/ubuntu/.dotnet
+  RUNNER_TOOL_CACHE: /home/ubuntu/toolcache
+
 jobs:
   build:
     runs-on: [self-hosted, Linux, X64, workflow-manager]
