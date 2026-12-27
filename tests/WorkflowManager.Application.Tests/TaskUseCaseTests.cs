@@ -202,23 +202,28 @@ public class TaskUseCaseTests
     }
 
     [Fact]
-    public async Task A_returned_stage_goes_back_to_the_officer_who_holds_the_task()
+    public async Task A_returned_stage_is_not_closed_and_may_be_decided_again()
     {
         using var host = new TestHost();
         _ = host.Actor;
 
         Grant(host);
 
-        var task = Given(host, assigneeUserId: "user-2");
+        var task = Given(host, assigneeUserId: "user-1");
         var stage = GivenStage(host, task, stageNo: 1, approver: "user-1");
 
         await DecideAsync(host, stage.Id, ApprovalDecision.Returned);
 
-        // The step goes back to the officer who holds the task: the stage waits for him
-        // now, and not for the officer who returned it.
-        Assert.Contains(
-            host.ApprovalSteps.Steps.Values,
-            step => step.ApproverUserId == "user-2" && step.StageNo == 1 && !step.IsDecided);
+        var rows = ApprovalStages.RowsOfStage(host.ApprovalSteps.Steps.Values, 1);
+
+        // The step was sent back: the stage is not closed, and the officer who waits
+        // for it decides it again.
+        Assert.True(ApprovalStages.IsReturned(rows));
+        Assert.False(ApprovalStages.IsClosed(rows));
+
+        // The task waits for the approval of its stage.
+        await Assert.ThrowsAsync<TaskAwaitingApprovalException>(
+            () => CompleteAsync(host, task.Id));
     }
 
     [Fact]

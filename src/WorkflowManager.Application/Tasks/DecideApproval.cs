@@ -90,7 +90,6 @@ public sealed record DecideApprovalResponse(ApprovalStepView Approval);
 public sealed class DecideApprovalHandler(
     IApprovalStepRepository repository,
     ICmsTaskRepository tasks,
-    ApprovalStageService stages,
     IAclEvaluator aclEvaluator,
     IClock clock)
     : IRequestHandler<DecideApprovalRequest, DecideApprovalResponse>
@@ -101,8 +100,8 @@ public sealed class DecideApprovalHandler(
     /// </summary>
     /// <remarks>
     /// A task whose approval was refused waits for ever otherwise: the completion is
-    /// refused and nothing ends it. A stage that was returned goes back to the **holder**
-    /// of the task, and not to the officer who returned it.
+    /// refused and nothing ends it. A stage that was **returned** is not closed, and the
+    /// officers who wait for it decide it again.
     /// </remarks>
     private async Task SettleTheTaskAsync(
         ApprovalStep step,
@@ -119,8 +118,8 @@ public sealed class DecideApprovalHandler(
 
         if (request.Decision == ApprovalDecision.Returned)
         {
-            await ReturnTheStageAsync(task, step, request, now, cancellationToken);
-
+            // The stage was sent back: it is not closed, and the officers who wait for
+            // it decide it again. The task stays with the officer who holds it.
             return;
         }
 
@@ -133,37 +132,9 @@ public sealed class DecideApprovalHandler(
 
         // The approval of the task was refused: the work of the task was not approved,
         // and the task ends.
-        task.Cancel(request.UserId, now);
+        task.Cancel(now);
 
         await tasks.SaveAsync(task, cancellationToken);
-    }
-
-    /// <summary>
-    /// The stage goes back to the officer who holds the task.
-    /// </summary>
-    private async Task ReturnTheStageAsync(
-        CmsTask task,
-        ApprovalStep step,
-        DecideApprovalRequest request,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        if (task.AssigneeUserId is not { } holder)
-        {
-            // Nobody holds the task: the stage waits for the officer who returned it.
-            return;
-        }
-
-        await stages.RaiseAsync(
-            task,
-            new ApprovalStageAssignment(
-                step.StageNo,
-                step.Mode,
-                step.RequiredCount,
-                [holder]),
-            request.UserId,
-            now,
-            cancellationToken);
     }
 
     public async Task<DecideApprovalResponse> HandleAsync(

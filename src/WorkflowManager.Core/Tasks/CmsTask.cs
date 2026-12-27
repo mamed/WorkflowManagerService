@@ -372,29 +372,6 @@ public sealed class CmsTask
     /// <exception cref="TaskAlreadyEscalatedException">
     /// The task was escalated already.
     /// </exception>
-    /// <summary>
-    /// The task is cancelled: the work of it will not be done.
-    /// </summary>
-    /// <remarks>
-    /// A task whose approval was refused is cancelled: the work of the task was not
-    /// approved, and a task that waits for ever is a task that nobody ends.
-    /// </remarks>
-    /// <exception cref="TaskClosedException">
-    /// The task is over already.
-    /// </exception>
-    public void Cancel(string actorUserId, DateTimeOffset now)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(actorUserId);
-
-        if (IsClosed)
-        {
-            throw new TaskClosedException("A task that is over cannot be cancelled.");
-        }
-
-        Status = CmsTaskStatus.Cancelled;
-        UpdatedAtUtc = now;
-    }
-
     public void Escalate(string managerUserId, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(managerUserId);
@@ -426,6 +403,27 @@ public sealed class CmsTask
             Status = CmsTaskStatus.Claimed;
         }
 
+        UpdatedAtUtc = now;
+    }
+
+    /// <summary>
+    /// The task is cancelled: the work of it will not be done.
+    /// </summary>
+    /// <remarks>
+    /// A task whose approval was refused is cancelled: the work of the task was not
+    /// approved, and a task that waits for ever is a task that nobody ends.
+    /// </remarks>
+    /// <exception cref="TaskClosedException">
+    /// The task is over already.
+    /// </exception>
+    public void Cancel(DateTimeOffset now)
+    {
+        if (IsClosed)
+        {
+            throw new TaskClosedException("A task that is over cannot be cancelled.");
+        }
+
+        Status = CmsTaskStatus.Cancelled;
         UpdatedAtUtc = now;
     }
 

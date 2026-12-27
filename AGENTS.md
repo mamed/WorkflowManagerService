@@ -1127,7 +1127,8 @@ In the `cms` profile:
 - **The two queues are two queues**: the queue of the officer (`/api/v1/tasks`) holds the
   tasks nobody holds and the ones the officer holds, and the queue of the team
   (`/api/v1/team-tasks`) holds the tasks of the teams the officer belongs to. A task of
-  a team is taken out of the queue of the team, and a task that belongs to nobody is
+  a team **keeps** its team when an officer takes it — it is still the work of the team,
+  and it is in the queue of the team as well — and a task that belongs to nobody is
   taken out of the queue of the officer. Only an officer **of the team** may take a task
   out of the queue of that team: the claim checks the membership of the caller, and a
   task that is not in the queue the caller asked for is a `404`.
@@ -1158,11 +1159,11 @@ In the `cms` profile:
   approvals can no longer be collected is **refused**, or the task would wait for ever.
 - **A stage that is decided by one officer has one row**: a row per officer of a stage
   that one decision closes would leave officers rows that are pending for ever.
-- **A refused approval cancels the task, and a returned stage goes back to the holder**:
-  a task whose approval was refused waits for ever otherwise — the completion is refused
-  and nothing ends it — and the work of the task was not approved. A stage that was
-  **returned** goes back to the officer who **holds the task**, and not to the officer
-  who returned it: the step is handed back to the officer who has to do the work.
+- **A refused approval cancels the task, and a returned stage is not closed**: a task
+  whose approval was refused waits for ever otherwise — the completion is refused and
+  nothing ends it — and the work of the task was not approved. A stage that was
+  **returned** was sent back: it is not closed, and the officers who wait for it decide
+  it again. The task stays with the officer who holds it.
 - **A stage that is decided by several officers has one row per officer**, and the rows
   of one stage share their number of stage. The baseline names the unique index
   `(task_id, stage_no)`, and the rows of the officers of a stage need the officer in it
