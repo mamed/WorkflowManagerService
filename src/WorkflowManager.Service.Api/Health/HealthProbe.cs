@@ -41,18 +41,26 @@ public static class HealthProbe
     /// stream of the process, and a test reads them on a stream of its own - so the
     /// reason of the probe never depends on a stream that is global to the process.
     /// </param>
+    /// <param name="configuredUrls">
+    /// The addresses the service listens on, when they are known. The environment of the
+    /// process is read when nothing is given.
+    /// </param>
     public static async Task<int> RunAsync(
         string[] args,
         CancellationToken cancellationToken,
-        TextWriter? error = null)
+        TextWriter? error = null,
+        string? configuredUrls = null)
     {
         var reason = error ?? Console.Error;
-        var address = AddressOf(args);
+
+        string? address = null;
 
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 
         try
         {
+            address = AddressOf(args, configuredUrls);
+
             using var response = await client.GetAsync(address, cancellationToken);
 
             if (!response.IsSuccessStatusCode)
@@ -80,34 +88,41 @@ public static class HealthProbe
         catch (HttpRequestException failure)
         {
             // The service is not answering: the container is not ready.
-            reason.WriteLine($"The service did not answer at {address}: {failure.Message}");
+            reason.WriteLine($"The service did not answer at {Where()}: {failure.Message}");
 
             return 1;
         }
         catch (TaskCanceledException)
         {
-            reason.WriteLine($"The service did not answer at {address} in time.");
+            reason.WriteLine($"The service did not answer at {Where()} in time.");
 
             return 1;
         }
         catch (InvalidOperationException failure)
         {
-            reason.WriteLine($"The address of the service cannot be asked at {address}: {failure.Message}");
+            // The address of the service is not one that can be asked: the answer of the
+            // probe is the exit code, and an address that cannot be read is a failure.
+            reason.WriteLine($"The address of the service cannot be asked at {Where()}: {failure.Message}");
 
             return 1;
         }
         catch (UriFormatException failure)
         {
-            reason.WriteLine($"The address of the service cannot be read at {address}: {failure.Message}");
+            reason.WriteLine($"The address of the service cannot be read at {Where()}: {failure.Message}");
 
             return 1;
         }
         catch (NotSupportedException failure)
         {
-            reason.WriteLine($"The address of the service cannot be asked at {address}: {failure.Message}");
+            // The address of the service is one that the client cannot ask at all: the
+            // answer of the probe is the exit code, and that is a failure as well.
+            reason.WriteLine($"The address of the service cannot be asked at {Where()}: {failure.Message}");
 
             return 1;
         }
+
+        // The address of the service, or the name of the place where it should have been.
+        string Where() => address ?? "the address of the service";
     }
 
     /// <summary>
@@ -119,6 +134,10 @@ public static class HealthProbe
     /// does not answer: the probe asks the host itself. A named address that carries no
     /// path is asked for the path of the readiness, so that a caller that names the
     /// service does not have to name its path as well.
+    /// <para>
+    /// A named address that the probe cannot ask is refused and not dropped: the probe
+    /// asks the service it was told to ask, or it says why it cannot.
+    /// </para>
     /// </remarks>
     /// <param name="args">The arguments of the process.</param>
     /// <param name="configuredUrls">
@@ -130,11 +149,23 @@ public static class HealthProbe
         var named = args
             .Where(argument => !argument.StartsWith('-'))
             .SelectMany(argument => argument.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            .FirstOrDefault(LooksLikeAnAddress);
+            .Where(argument => argument.Length > 0)
+            .ToList();
 
-        if (named is not null)
+        var asked = named.FirstOrDefault(LooksLikeAnAddress);
+
+        if (asked is not null)
         {
-            return Normalize(named);
+            return Normalize(asked);
+        }
+
+        // An address of another scheme is not one the probe can ask, and it is not
+        // dropped in favour of another address: the caller is told why.
+        var refused = named.FirstOrDefault(LooksLikeAnAddressOfAnotherScheme);
+
+        if (refused is not null)
+        {
+            throw new NotSupportedException($"The address '{refused}' is not one the probe can ask.");
         }
 
         var configured = configuredUrls
@@ -187,6 +218,12 @@ public static class HealthProbe
     }
 
     /// <summary>
+    /// Whether the argument names an address of a scheme that the probe cannot ask.
+    /// </summary>
+    private static bool LooksLikeAnAddressOfAnotherScheme(string argument) =>
+        argument.Contains("://", StringComparison.Ordinal) && !LooksLikeAnAddress(argument);
+
+    /// <summary>
     /// The address as the probe asks it: the wildcard of the container is the host
     /// itself, and a named address that carries no path is asked for the path of the
     /// readiness.
@@ -198,7 +235,7 @@ public static class HealthProbe
     /// </remarks>
     private static string Normalize(string address)
     {
-        var trimmed = address.TrimEnd('/');
+        var trimmed = address.Trim();
 
         var schemeEnd = trimmed.IndexOf("://", StringComparison.Ordinal);
 
@@ -223,7 +260,8 @@ public static class HealthProbe
         var authority = trimmed[authorityStart..authorityEnd];
         var rest = trimmed[authorityEnd..];
 
-        // The query and the fragment are kept as they are.
+        // The query and the fragment are split off first: a slash at the end of a query is
+        // not a slash of the path.
         var query = string.Empty;
         var queryStart = rest.IndexOfAny(['?', '#']);
 
@@ -237,6 +275,10 @@ public static class HealthProbe
         if (rest is "" or "/")
         {
             rest = ReadyPath;
+        }
+        else
+        {
+            rest = rest.TrimEnd('/');
         }
 
         // The name of a user is not a part of the host: it is carried over as it is.
@@ -266,11 +308,11 @@ public static class HealthProbe
         }
         else
         {
-            var colon = authority.LastIndexOf(':');
+            var colon = authority.IndexOf(':');
 
-            // The port is split off when the address carries one: an address that carries
-            // several colons is an address of an IPv6 literal that is not in brackets.
-            if (colon > 0 && authority.IndexOf(':') == colon)
+            // One colon is a host and a port; several of them are an address of an IPv6
+            // literal that is not in brackets, and the whole of it is the host.
+            if (colon >= 0 && colon == authority.LastIndexOf(':'))
             {
                 host = authority[..colon];
                 port = authority[colon..];

@@ -120,6 +120,90 @@ public class HealthProbeTests
     }
 
     [Fact]
+    public async Task The_probe_refuses_an_address_it_cannot_ask()
+    {
+        // A file is not a thing the probe can ask: the answer of the probe is the exit
+        // code of the process, and a failure is a failure.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            ["file:///etc/passwd"],
+            CancellationToken.None,
+            reasons,
+            "http://localhost:8080");
+
+        Assert.Equal(1, code);
+
+        // The address that was named is the one that is refused, and it is not dropped in
+        // favour of the address of the deployment.
+        var said = reasons.ToString();
+
+        Assert.Contains("file:///etc/passwd", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("http://localhost:8080", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_portal_is_not_alive_when_the_address_is_not_one_it_can_ask()
+    {
+        // A scheme the client does not know is not asked at all.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [],
+            CancellationToken.None,
+            reasons,
+            "ftp://example");
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_portal_is_not_alive_when_the_address_cannot_be_read()
+    {
+        // A port that is not a number is an address that cannot be read.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [],
+            CancellationToken.None,
+            reasons,
+            "http://localhost:abc");
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_portal_is_not_alive_when_the_address_is_not_absolute()
+    {
+        // An address without a scheme is not one the client can ask at all.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [],
+            CancellationToken.None,
+            reasons,
+            "localhost");
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_portal_is_not_alive_when_the_caller_stops_waiting()
+    {
+        // The caller of the probe is gone: the answer of the probe is the exit code of
+        // the process, and a portal that did not answer in time is not alive.
+        using var cancelled = new CancellationTokenSource();
+
+        await cancelled.CancelAsync();
+
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{FreePort()}{HealthProbe.HealthPath}"],
+            cancelled.Token);
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
     public void The_probe_asks_the_portal_where_it_listens()
     {
         // The address of the portal is written as a wildcard in the container, and the
@@ -162,7 +246,7 @@ public class HealthProbeTests
             HealthProbe.AddressOf(["http://localhost:8080/a+b"], string.Empty));
 
         Assert.Equal(
-            "http://localhost:8080/health?x=a+b",
+            $"http://localhost:8080{HealthProbe.HealthPath}?x=a+b",
             HealthProbe.AddressOf(["http://+:8080/?x=a+b"], string.Empty));
     }
 
@@ -172,8 +256,27 @@ public class HealthProbeTests
         // The name of a user is not a part of the host: the wildcard behind it is
         // rewritten and the name is carried over as it is.
         Assert.Equal(
-            "http://user:pass@localhost:8080/health",
+            $"http://user:pass@localhost:8080{HealthProbe.HealthPath}",
             HealthProbe.AddressOf(["http://user:pass@+:8080"], string.Empty));
+    }
+
+    [Fact]
+    public void The_probe_reads_an_address_of_an_ipv6_literal()
+    {
+        // The wildcard of an IPv6 literal is the host itself; an address that names a
+        // host of its own is carried over as it is.
+        Assert.Equal(
+            $"http://localhost:8080{HealthProbe.HealthPath}",
+            HealthProbe.AddressOf(["http://[::]:8080"], string.Empty));
+
+        Assert.Equal(
+            $"http://[::1]:8080{HealthProbe.HealthPath}",
+            HealthProbe.AddressOf(["http://[::1]:8080"], string.Empty));
+
+        // An address of an IPv6 literal that is not in brackets is the host as it is.
+        Assert.Equal(
+            $"http://::1:8080{HealthProbe.HealthPath}",
+            HealthProbe.AddressOf(["http://::1:8080"], string.Empty));
     }
 
     [Fact]
@@ -182,18 +285,8 @@ public class HealthProbeTests
         // A deployment that names several addresses names them with a ';' between them,
         // and the probe asks the first of them.
         Assert.Equal(
-            "http://localhost:8080/health",
+            $"http://localhost:8080{HealthProbe.HealthPath}",
             HealthProbe.AddressOf(["http://+:8080;http://+:8081"], string.Empty));
-    }
-
-    [Fact]
-    public async Task The_probe_says_the_portal_is_not_alive_when_the_address_is_not_one_it_can_ask()
-    {
-        // A file is not a thing the probe can ask: the answer of the probe is the exit
-        // code of the process, and a failure is a failure.
-        var code = await HealthProbe.RunAsync(["file:///etc/passwd"], CancellationToken.None);
-
-        Assert.Equal(1, code);
     }
 
     [Fact]

@@ -1,0 +1,131 @@
+namespace WorkflowManager.ArchTests;
+
+/// <summary>
+/// The two probes of the two containers: each host owns the probe of its own container,
+/// and the two of them read an address the same way.
+/// </summary>
+/// <remarks>
+/// The probes live in two assemblies that do not know each other - the portal may not
+/// reference the platform - so the rule that they agree is held by a test that sees
+/// both of them. Without it the two readings drift apart, and a container of one of the
+/// hosts asks an address that the other one would read differently.
+/// </remarks>
+public class HealthProbeAgreementTests
+{
+    private static readonly string[] Addresses =
+    [
+        "http://+:8080",
+        "http://*:8080",
+        "http://0.0.0.0:8080",
+        "http://[::]:8080",
+        "http://localhost:8080",
+        "https://localhost:8443",
+        "HTTP://localhost:8080",
+        "http://user:pass@+:8080",
+        "http://[::1]:8080",
+        "http://::1:8080",
+        "http://+:8080/a+b",
+        "http://+:8080/path/",
+        "http://+:8080?x=a+b",
+        "http://+:8080/path?x=a+b",
+        "http://+:8080;http://+:8081",
+        "http://+:8080/#fragment",
+    ];
+
+    [Fact]
+    public void The_two_probes_read_an_address_the_same_way()
+    {
+        foreach (var address in Addresses)
+        {
+            var platform = WorkflowManager.Service.Api.Health.HealthProbe.AddressOf([address], string.Empty);
+            var portal = WorkflowManager.UI.Web.Health.HealthProbe.AddressOf([address], string.Empty);
+
+            var (platformAuthority, platformPath, platformQuery) = ShapeOf(platform);
+            var (portalAuthority, portalPath, portalQuery) = ShapeOf(portal);
+
+            Assert.Equal(platformAuthority, portalAuthority);
+            Assert.Equal(platformQuery, portalQuery);
+
+            // A named path is carried over by both of them; a path that names none is
+            // the path of the probe of each host, and the two of them ask their own.
+            var named = PathOf(address);
+
+            if (named.Length == 0)
+            {
+                Assert.Equal(WorkflowManager.Service.Api.Health.HealthProbe.ReadyPath, platformPath);
+                Assert.Equal(WorkflowManager.UI.Web.Health.HealthProbe.HealthPath, portalPath);
+            }
+            else
+            {
+                Assert.Equal(named, platformPath);
+                Assert.Equal(named, portalPath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The path that the address names, without the slash at its end.
+    /// </summary>
+    private static string PathOf(string address)
+    {
+        // A deployment that names several addresses names them with a ';' between them,
+        // and the probe asks the first of them.
+        var first = address.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? address;
+
+        var schemeEnd = first.IndexOf("://", StringComparison.Ordinal);
+
+        if (schemeEnd < 0)
+        {
+            return string.Empty;
+        }
+
+        var rest = first[(schemeEnd + 3)..];
+
+        var authorityEnd = rest.IndexOfAny(['/', '?', '#']);
+
+        if (authorityEnd < 0)
+        {
+            return string.Empty;
+        }
+
+        var path = rest[authorityEnd..];
+
+        var queryStart = path.IndexOfAny(['?', '#']);
+
+        if (queryStart >= 0)
+        {
+            path = path[..queryStart];
+        }
+
+        return path.TrimEnd('/');
+    }
+
+    /// <summary>
+    /// The authority, the path and the query of an address, read in parts.
+    /// </summary>
+    private static (string Authority, string Path, string Query) ShapeOf(string address)
+    {
+        var schemeEnd = address.IndexOf("://", StringComparison.Ordinal);
+
+        if (schemeEnd < 0)
+        {
+            return (address, string.Empty, string.Empty);
+        }
+
+        var rest = address[(schemeEnd + 3)..];
+
+        var authorityEnd = rest.IndexOfAny(['/', '?', '#']);
+
+        var authority = authorityEnd >= 0 ? rest[..authorityEnd] : rest;
+
+        var tail = authorityEnd >= 0 ? rest[authorityEnd..] : string.Empty;
+
+        var queryStart = tail.IndexOfAny(['?', '#']);
+
+        var path = queryStart >= 0 ? tail[..queryStart] : tail;
+
+        var query = queryStart >= 0 ? tail[queryStart..] : string.Empty;
+
+        return (authority, path, query);
+    }
+}

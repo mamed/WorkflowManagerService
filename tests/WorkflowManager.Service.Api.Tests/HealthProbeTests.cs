@@ -91,6 +91,90 @@ public class HealthProbeTests
     }
 
     [Fact]
+    public async Task The_probe_refuses_an_address_it_cannot_ask()
+    {
+        // A file is not a thing the probe can ask: the answer of the probe is the exit
+        // code of the process, and a failure is a failure.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            ["file:///etc/passwd"],
+            CancellationToken.None,
+            reasons,
+            "http://localhost:8080");
+
+        Assert.Equal(1, code);
+
+        // The address that was named is the one that is refused, and it is not dropped in
+        // favour of the address of the deployment.
+        var said = reasons.ToString();
+
+        Assert.Contains("file:///etc/passwd", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("http://localhost:8080", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_service_is_not_ready_when_the_address_is_not_one_it_can_ask()
+    {
+        // A scheme the client does not know is not asked at all.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [],
+            CancellationToken.None,
+            reasons,
+            "ftp://example");
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_service_is_not_ready_when_the_address_cannot_be_read()
+    {
+        // A port that is not a number is an address that cannot be read.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [],
+            CancellationToken.None,
+            reasons,
+            "http://localhost:abc");
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_service_is_not_ready_when_the_address_is_not_absolute()
+    {
+        // An address without a scheme is not one the client can ask at all.
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [],
+            CancellationToken.None,
+            reasons,
+            "localhost");
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_service_is_not_ready_when_the_caller_stops_waiting()
+    {
+        // The caller of the probe is gone: the answer of the probe is the exit code of
+        // the process, and a service that did not answer in time is not ready.
+        using var cancelled = new CancellationTokenSource();
+
+        await cancelled.CancelAsync();
+
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{FreePort()}{HealthProbe.ReadyPath}"],
+            cancelled.Token);
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
     public void The_probe_asks_the_service_where_it_listens()
     {
         var configured = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
@@ -117,12 +201,51 @@ public class HealthProbeTests
         // A '+' is a legal character of a path and of a query: only the host of the
         // address is rewritten, so a path that carries one keeps it.
         Assert.Equal(
-            $"http://localhost:8080/a+b",
+            "http://localhost:8080/a+b",
             HealthProbe.AddressOf(["http://+:8080/a+b"], string.Empty));
 
         Assert.Equal(
             $"http://localhost:8080{HealthProbe.ReadyPath}?x=a+b",
             HealthProbe.AddressOf(["http://+:8080?x=a+b"], string.Empty));
+    }
+
+    [Fact]
+    public void The_probe_rewrites_the_host_of_the_wildcard_and_keeps_the_name_of_a_user()
+    {
+        // The name of a user is not a part of the host: the wildcard behind it is
+        // rewritten and the name is carried over as it is.
+        Assert.Equal(
+            $"http://user:pass@localhost:8080{HealthProbe.ReadyPath}",
+            HealthProbe.AddressOf(["http://user:pass@+:8080"], string.Empty));
+    }
+
+    [Fact]
+    public void The_probe_reads_an_address_of_an_ipv6_literal()
+    {
+        // The wildcard of an IPv6 literal is the host itself; an address that names a
+        // host of its own is carried over as it is.
+        Assert.Equal(
+            $"http://localhost:8080{HealthProbe.ReadyPath}",
+            HealthProbe.AddressOf(["http://[::]:8080"], string.Empty));
+
+        Assert.Equal(
+            $"http://[::1]:8080{HealthProbe.ReadyPath}",
+            HealthProbe.AddressOf(["http://[::1]:8080"], string.Empty));
+
+        // An address of an IPv6 literal that is not in brackets is the host as it is.
+        Assert.Equal(
+            $"http://::1:8080{HealthProbe.ReadyPath}",
+            HealthProbe.AddressOf(["http://::1:8080"], string.Empty));
+    }
+
+    [Fact]
+    public void The_probe_takes_the_first_of_several_addresses()
+    {
+        // A deployment that names several addresses names them with a ';' between them,
+        // and the probe asks the first of them.
+        Assert.Equal(
+            $"http://localhost:8080{HealthProbe.ReadyPath}",
+            HealthProbe.AddressOf(["http://+:8080;http://+:8081"], string.Empty));
     }
 
     [Fact]
@@ -136,13 +259,49 @@ public class HealthProbeTests
     }
 
     [Fact]
-    public async Task The_probe_says_the_service_is_not_ready_when_the_address_is_not_one_it_can_ask()
+    public async Task The_entry_point_of_the_service_answers_with_the_exit_code_of_the_probe()
     {
-        // A file is not a thing the probe can ask: the answer of the probe is the exit
-        // code of the process, and a failure is a failure.
-        var code = await HealthProbe.RunAsync(["file:///etc/passwd"], CancellationToken.None);
+        // The probe is the whole of the behaviour of the image when the image asks for
+        // it: the entry point of the process has to answer with the exit code of the
+        // probe. The service's own pipeline would block, so the answer of the entry
+        // point is the proof that it did not run.
+        var closed = FreePort();
 
+        var code = await EntryPointAsync(HealthProbe.Argument, $"http://localhost:{closed}{HealthProbe.ReadyPath}");
+
+        // The service is not running, so the probe says that it does not answer.
         Assert.Equal(1, code);
+    }
+
+    [Fact]
+    public async Task The_entry_point_of_the_service_answers_zero_when_the_service_answers()
+    {
+        // The other side of the entry point: a wiring that always failed would pass the
+        // test above, so the entry point is driven against a service that answers as well.
+        using var listener = StartListening(out var port);
+
+        var answering = AnsweringAsync(listener, HealthProbe.ReadyAnswer);
+
+        var code = await EntryPointAsync(HealthProbe.Argument, $"http://localhost:{port}{HealthProbe.ReadyPath}");
+
+        await answering;
+
+        Assert.Equal(0, code);
+    }
+
+    /// <summary>
+    /// The exit code of the entry point of the service, when it is asked for the probe.
+    /// </summary>
+    private static async Task<int> EntryPointAsync(params string[] args)
+    {
+        var entryPoint = typeof(global::Program).Assembly.EntryPoint
+            ?? throw new InvalidOperationException("The service has no entry point.");
+
+        var invocation = entryPoint.Invoke(null, [args]);
+
+        return invocation is Task<int> running
+            ? await running.WaitAsync(TimeSpan.FromSeconds(30))
+            : (int)invocation!;
     }
 
     /// <summary>
