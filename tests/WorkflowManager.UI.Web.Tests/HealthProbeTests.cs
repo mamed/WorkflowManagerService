@@ -40,53 +40,29 @@ public class HealthProbeTests
     {
         // The other side of the entry point: a wiring that always failed would pass the
         // test above, so the entry point is driven against a portal that answers as well.
-        var port = FreePort();
-        var prefix = $"http://localhost:{port}/";
+        using var listener = StartListening(out var port);
 
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(prefix);
-        listener.Start();
+        var answering = AnsweringAsync(listener, "Healthy");
 
-        var answering = Task.Run(async () =>
-        {
-            var context = await listener.GetContextAsync();
-
-            context.Response.StatusCode = 200;
-            await WriteHealthyAsync(context.Response);
-            context.Response.Close();
-        });
-
-        var code = await EntryPointAsync(HealthProbe.Argument, prefix + HealthProbe.HealthPath);
-
-        Assert.Equal(0, code);
+        var code = await EntryPointAsync(HealthProbe.Argument, $"http://localhost:{port}{HealthProbe.HealthPath}");
 
         await answering;
+
+        Assert.Equal(0, code);
     }
 
     [Fact]
     public async Task The_probe_says_the_portal_is_alive_when_it_answers()
     {
-        var port = FreePort();
-        var prefix = $"http://localhost:{port}/";
+        using var listener = StartListening(out var port);
 
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(prefix);
-        listener.Start();
+        var answering = AnsweringAsync(listener, "Healthy");
 
-        var answering = Task.Run(async () =>
-        {
-            var context = await listener.GetContextAsync();
-
-            context.Response.StatusCode = 200;
-            await WriteHealthyAsync(context.Response);
-            context.Response.Close();
-        });
-
-        var code = await HealthProbe.RunAsync([prefix + HealthProbe.HealthPath], CancellationToken.None);
-
-        Assert.Equal(0, code);
+        var code = await HealthProbe.RunAsync([$"http://localhost:{port}{HealthProbe.HealthPath}"], CancellationToken.None);
 
         await answering;
+
+        Assert.Equal(0, code);
     }
 
     [Fact]
@@ -104,26 +80,15 @@ public class HealthProbeTests
     [Fact]
     public async Task The_probe_says_the_portal_is_not_alive_when_it_answers_with_a_failure()
     {
-        var port = FreePort();
-        var prefix = $"http://localhost:{port}/";
+        using var listener = StartListening(out var port);
 
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(prefix);
-        listener.Start();
+        var answering = AnsweringAsync(listener, "Healthy", statusCode: 503);
 
-        var answering = Task.Run(async () =>
-        {
-            var context = await listener.GetContextAsync();
-
-            context.Response.StatusCode = 503;
-            context.Response.Close();
-        });
-
-        var code = await HealthProbe.RunAsync([prefix + HealthProbe.HealthPath], CancellationToken.None);
-
-        Assert.Equal(1, code);
+        var code = await HealthProbe.RunAsync([$"http://localhost:{port}{HealthProbe.HealthPath}"], CancellationToken.None);
 
         await answering;
+
+        Assert.Equal(1, code);
     }
 
     [Fact]
@@ -131,27 +96,27 @@ public class HealthProbeTests
     {
         // Something that is not the portal answers 200 on the port of the container: the
         // probe reads the answer of the portal and not only its status code.
-        var port = FreePort();
-        var prefix = $"http://localhost:{port}/";
+        using var listener = StartListening(out var port);
 
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(prefix);
-        listener.Start();
+        var answering = AnsweringAsync(listener, "something else");
 
-        var answering = Task.Run(async () =>
-        {
-            var context = await listener.GetContextAsync();
+        using var reasons = new StringWriter();
 
-            context.Response.StatusCode = 200;
-            await WriteHealthyAsync(context.Response, "something else");
-            context.Response.Close();
-        });
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{port}{HealthProbe.HealthPath}"],
+            CancellationToken.None,
+            reasons);
 
-        var code = await HealthProbe.RunAsync([prefix + HealthProbe.HealthPath], CancellationToken.None);
+        await answering;
 
         Assert.Equal(1, code);
 
-        await answering;
+        // The body of a stranger is not written to the log of the container - only its
+        // size is: the body is the data of the caller of the port.
+        var said = reasons.ToString();
+
+        Assert.Contains("a body of 14 characters", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("something else", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -202,6 +167,36 @@ public class HealthProbeTests
     }
 
     [Fact]
+    public void The_probe_rewrites_the_host_of_a_named_address_and_keeps_the_name_of_a_user()
+    {
+        // The name of a user is not a part of the host: the wildcard behind it is
+        // rewritten and the name is carried over as it is.
+        Assert.Equal(
+            "http://user:pass@localhost:8080/health",
+            HealthProbe.AddressOf(["http://user:pass@+:8080"], string.Empty));
+    }
+
+    [Fact]
+    public void The_probe_takes_the_first_of_several_addresses()
+    {
+        // A deployment that names several addresses names them with a ';' between them,
+        // and the probe asks the first of them.
+        Assert.Equal(
+            "http://localhost:8080/health",
+            HealthProbe.AddressOf(["http://+:8080;http://+:8081"], string.Empty));
+    }
+
+    [Fact]
+    public async Task The_probe_says_the_portal_is_not_alive_when_the_address_is_not_one_it_can_ask()
+    {
+        // A file is not a thing the probe can ask: the answer of the probe is the exit
+        // code of the process, and a failure is a failure.
+        var code = await HealthProbe.RunAsync(["file:///etc/passwd"], CancellationToken.None);
+
+        Assert.Equal(1, code);
+    }
+
+    [Fact]
     public async Task The_portal_answers_the_probe_over_http()
     {
         using var factory = new WebApplicationFactory<Program>();
@@ -231,14 +226,54 @@ public class HealthProbeTests
             : (int)invocation!;
     }
 
-    private static async Task WriteHealthyAsync(HttpListenerResponse response, string answer = "Healthy")
+    /// <summary>
+    /// A listener that answers one request, so that the probe has something to ask.
+    /// </summary>
+    /// <remarks>
+    /// The port is taken from a port that was free a moment ago, and another test of the
+    /// assembly may take it in between: a listener that cannot be started is started
+    /// again on another port.
+    /// </remarks>
+    private static HttpListener StartListening(out int port)
     {
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            var candidate = FreePort();
+            var listener = new HttpListener();
+
+            listener.Prefixes.Add($"http://localhost:{candidate}/");
+
+            try
+            {
+                listener.Start();
+
+                port = candidate;
+
+                return listener;
+            }
+            catch (HttpListenerException)
+            {
+                listener.Close();
+            }
+        }
+
+        throw new InvalidOperationException("The test could not take a port for its listener.");
+    }
+
+    private static async Task AnsweringAsync(HttpListener listener, string answer, int statusCode = 200)
+    {
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        context.Response.StatusCode = statusCode;
+
         var bytes = System.Text.Encoding.UTF8.GetBytes(answer);
 
-        response.ContentType = "text/plain";
-        response.ContentLength64 = bytes.Length;
+        context.Response.ContentType = "text/plain";
+        context.Response.ContentLength64 = bytes.Length;
 
-        await response.OutputStream.WriteAsync(bytes);
+        await context.Response.OutputStream.WriteAsync(bytes);
+
+        context.Response.Close();
     }
 
     private static int FreePort()

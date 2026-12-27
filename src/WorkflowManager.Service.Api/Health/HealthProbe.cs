@@ -7,6 +7,11 @@ namespace WorkflowManager.Service.Api.Health;
 /// The health check of an image has to ask the service over HTTP: a command that only
 /// proves that the runtime starts says nothing about the service. The probe runs in a
 /// process of its own, so it does not start the service and it needs none of its secrets.
+/// <para>
+/// The answer of the service is read and not only its status code: a foreign listener on
+/// the port of the container answers 200 as well, and it is not the service. The body of
+/// a stranger is not written to the log of the container - only its size is.
+/// </para>
 /// </remarks>
 public static class HealthProbe
 {
@@ -15,6 +20,9 @@ public static class HealthProbe
 
     /// <summary>The path of the readiness of the service.</summary>
     public const string ReadyPath = "/health/ready";
+
+    /// <summary>The answer the service gives on that path when it is ready.</summary>
+    public const string ReadyAnswer = "Healthy";
 
     /// <summary>The address of the service when nothing else is named.</summary>
     public const string DefaultAddress = "http://localhost:8080";
@@ -26,8 +34,19 @@ public static class HealthProbe
     /// <summary>
     /// Asks the service whether it is ready. The answer is the exit code of the process.
     /// </summary>
-    public static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
+    /// <param name="args">The arguments of the process.</param>
+    /// <param name="cancellationToken">The token of the caller.</param>
+    /// <param name="error">
+    /// Where the reasons of the probe are written. The container reads them on the error
+    /// stream of the process, and a test reads them on a stream of its own - so the
+    /// reason of the probe never depends on a stream that is global to the process.
+    /// </param>
+    public static async Task<int> RunAsync(
+        string[] args,
+        CancellationToken cancellationToken,
+        TextWriter? error = null)
     {
+        var reason = error ?? Console.Error;
         var address = AddressOf(args);
 
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
@@ -36,18 +55,56 @@ public static class HealthProbe
         {
             using var response = await client.GetAsync(address, cancellationToken);
 
-            return response.IsSuccessStatusCode ? 0 : 1;
+            if (!response.IsSuccessStatusCode)
+            {
+                reason.WriteLine($"The service answered {address} with {(int)response.StatusCode}.");
+
+                return 1;
+            }
+
+            // The answer of the service is read as well: a foreign listener on the port of
+            // the container answers 200 as well, and it is not the service. The body of a
+            // stranger is not written to the log of the container - only its size is.
+            var answer = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
+
+            if (!string.Equals(answer, ReadyAnswer, StringComparison.OrdinalIgnoreCase))
+            {
+                reason.WriteLine(
+                    $"The service answered {address} with a body of {answer.Length} characters and not with '{ReadyAnswer}'.");
+
+                return 1;
+            }
+
+            return 0;
         }
         catch (HttpRequestException failure)
         {
             // The service is not answering: the container is not ready.
-            Console.Error.WriteLine($"The service did not answer at {address}: {failure.Message}");
+            reason.WriteLine($"The service did not answer at {address}: {failure.Message}");
 
             return 1;
         }
         catch (TaskCanceledException)
         {
-            Console.Error.WriteLine($"The service did not answer at {address} in time.");
+            reason.WriteLine($"The service did not answer at {address} in time.");
+
+            return 1;
+        }
+        catch (InvalidOperationException failure)
+        {
+            reason.WriteLine($"The address of the service cannot be asked at {address}: {failure.Message}");
+
+            return 1;
+        }
+        catch (UriFormatException failure)
+        {
+            reason.WriteLine($"The address of the service cannot be read at {address}: {failure.Message}");
+
+            return 1;
+        }
+        catch (NotSupportedException failure)
+        {
+            reason.WriteLine($"The address of the service cannot be asked at {address}: {failure.Message}");
 
             return 1;
         }
@@ -59,24 +116,173 @@ public static class HealthProbe
     /// </summary>
     /// <remarks>
     /// The address of the service is written as <c>http://+:8080</c>, and the wildcard
-    /// does not answer: the probe asks the host itself.
+    /// does not answer: the probe asks the host itself. A named address that carries no
+    /// path is asked for the path of the readiness, so that a caller that names the
+    /// service does not have to name its path as well.
     /// </remarks>
-    public static string AddressOf(string[] args)
+    /// <param name="args">The arguments of the process.</param>
+    /// <param name="configuredUrls">
+    /// The addresses the service listens on, when they are known. The environment of the
+    /// process is read when nothing is given.
+    /// </param>
+    public static string AddressOf(string[] args, string? configuredUrls = null)
     {
-        var named = args.FirstOrDefault(argument =>
-            !argument.StartsWith('-') && Uri.TryCreate(argument, UriKind.Absolute, out _));
+        var named = args
+            .Where(argument => !argument.StartsWith('-'))
+            .SelectMany(argument => argument.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .FirstOrDefault(LooksLikeAnAddress);
 
         if (named is not null)
         {
-            return named;
+            return Normalize(named);
         }
 
-        var configured = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? DefaultAddress;
+        var configured = configuredUrls
+            ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS")
+            ?? DefaultAddress;
 
         var first = configured
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .FirstOrDefault() ?? DefaultAddress;
 
-        return first.Replace("+", "localhost", StringComparison.Ordinal).TrimEnd('/') + ReadyPath;
+        return Normalize(first);
+    }
+
+    /// <summary>
+    /// Whether the argument names an address at all.
+    /// </summary>
+    /// <remarks>
+    /// The wildcard of the container (<c>http://+:8080</c>) is not an address that
+    /// <see cref="Uri"/> reads, and it is one all the same - so the name is read in parts
+    /// and not through <see cref="Uri"/>. Only an address of the web is one: a file or a
+    /// pipe is not a thing the probe can ask.
+    /// </remarks>
+    private static bool LooksLikeAnAddress(string argument)
+    {
+        var schemeEnd = argument.IndexOf("://", StringComparison.Ordinal);
+
+        if (schemeEnd <= 0)
+        {
+            return false;
+        }
+
+        var scheme = argument[..schemeEnd];
+
+        if (!scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
+            && !scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var authority = argument[(schemeEnd + 3)..];
+
+        var authorityEnd = authority.IndexOfAny(['/', '?', '#']);
+
+        if (authorityEnd >= 0)
+        {
+            authority = authority[..authorityEnd];
+        }
+
+        return authority.Length > 0;
+    }
+
+    /// <summary>
+    /// The address as the probe asks it: the wildcard of the container is the host
+    /// itself, and a named address that carries no path is asked for the path of the
+    /// readiness.
+    /// </summary>
+    /// <remarks>
+    /// Only the host of the address is rewritten: a <c>+</c> is a legal character of a
+    /// path and of a query, and a path that carries one is not a wildcard. The name of a
+    /// user is not a part of the host either, so it is carried over untouched.
+    /// </remarks>
+    private static string Normalize(string address)
+    {
+        var trimmed = address.TrimEnd('/');
+
+        var schemeEnd = trimmed.IndexOf("://", StringComparison.Ordinal);
+
+        if (schemeEnd < 0)
+        {
+            // The address cannot be read: the caller of the probe sees the failure in the
+            // exit code of the process.
+            return trimmed;
+        }
+
+        var scheme = trimmed[..schemeEnd];
+
+        var authorityStart = schemeEnd + 3;
+
+        var authorityEnd = trimmed.IndexOfAny(['/', '?', '#'], authorityStart);
+
+        if (authorityEnd < 0)
+        {
+            authorityEnd = trimmed.Length;
+        }
+
+        var authority = trimmed[authorityStart..authorityEnd];
+        var rest = trimmed[authorityEnd..];
+
+        // The query and the fragment are kept as they are.
+        var query = string.Empty;
+        var queryStart = rest.IndexOfAny(['?', '#']);
+
+        if (queryStart >= 0)
+        {
+            query = rest[queryStart..];
+            rest = rest[..queryStart];
+        }
+
+        // The path of the readiness when the address names none.
+        if (rest is "" or "/")
+        {
+            rest = ReadyPath;
+        }
+
+        // The name of a user is not a part of the host: it is carried over as it is.
+        var user = string.Empty;
+        var at = authority.LastIndexOf('@');
+
+        if (at >= 0)
+        {
+            user = authority[..(at + 1)];
+            authority = authority[(at + 1)..];
+        }
+
+        var host = authority;
+        var port = string.Empty;
+
+        if (authority.StartsWith('['))
+        {
+            // An address of an IPv6 literal: the host is the part in the brackets, and
+            // the port is what follows them.
+            var closing = authority.IndexOf(']');
+
+            if (closing >= 0)
+            {
+                host = authority[..(closing + 1)];
+                port = authority[(closing + 1)..];
+            }
+        }
+        else
+        {
+            var colon = authority.LastIndexOf(':');
+
+            // The port is split off when the address carries one: an address that carries
+            // several colons is an address of an IPv6 literal that is not in brackets.
+            if (colon > 0 && authority.IndexOf(':') == colon)
+            {
+                host = authority[..colon];
+                port = authority[colon..];
+            }
+        }
+
+        host = host switch
+        {
+            "+" or "*" or "0.0.0.0" or "::" or "[::]" => "localhost",
+            _ => host,
+        };
+
+        return $"{scheme}://{user}{host}{port}{rest}{query}";
     }
 }

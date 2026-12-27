@@ -7,9 +7,10 @@ namespace WorkflowManager.Infrastructure.Tests;
 /// of the caller governs the rounds of the removal.
 /// </summary>
 /// <remarks>
-/// The loop of the rounds is proved apart from the database: the round that was
-/// cancelled is one statement, and a statement that is cancelled removes nothing - so
-/// a removal that stops leaves no half-removed batch behind.
+/// The loop of the rounds is proved apart from the database: the token is read before
+/// every round, so a removal that is cancelled stops between two rounds. The round
+/// itself is one statement, and a statement either commits or does not - that is the
+/// store's own claim, and the loop does not change it.
 /// </remarks>
 public class DiagnosticLogBatchTests
 {

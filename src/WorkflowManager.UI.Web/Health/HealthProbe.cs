@@ -40,8 +40,19 @@ public static class HealthProbe
     /// Asks the portal whether it answers. The answer of the probe is the exit code of
     /// the process.
     /// </summary>
-    public static async Task<int> RunAsync(string[] args, CancellationToken cancellationToken)
+    /// <param name="args">The arguments of the process.</param>
+    /// <param name="cancellationToken">The token of the caller.</param>
+    /// <param name="error">
+    /// Where the reasons of the probe are written. The container reads them on the error
+    /// stream of the process, and a test reads them on a stream of its own - so the
+    /// reason of the probe never depends on a stream that is global to the process.
+    /// </param>
+    public static async Task<int> RunAsync(
+        string[] args,
+        CancellationToken cancellationToken,
+        TextWriter? error = null)
     {
+        var reason = error ?? Console.Error;
         var address = AddressOf(args);
 
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
@@ -52,7 +63,7 @@ public static class HealthProbe
 
             if (!response.IsSuccessStatusCode)
             {
-                Console.Error.WriteLine($"The portal answered {address} with {(int)response.StatusCode}.");
+                reason.WriteLine($"The portal answered {address} with {(int)response.StatusCode}.");
 
                 return 1;
             }
@@ -64,7 +75,7 @@ public static class HealthProbe
 
             if (!string.Equals(answer, HealthyAnswer, StringComparison.OrdinalIgnoreCase))
             {
-                Console.Error.WriteLine(
+                reason.WriteLine(
                     $"The portal answered {address} with a body of {answer.Length} characters and not with '{HealthyAnswer}'.");
 
                 return 1;
@@ -75,13 +86,13 @@ public static class HealthProbe
         catch (HttpRequestException failure)
         {
             // The portal is not answering: the container is not alive.
-            Console.Error.WriteLine($"The portal did not answer at {address}: {failure.Message}");
+            reason.WriteLine($"The portal did not answer at {address}: {failure.Message}");
 
             return 1;
         }
         catch (TaskCanceledException)
         {
-            Console.Error.WriteLine($"The portal did not answer at {address} in time.");
+            reason.WriteLine($"The portal did not answer at {address} in time.");
 
             return 1;
         }
@@ -89,13 +100,21 @@ public static class HealthProbe
         {
             // The address of the portal is not one that can be asked: the answer of the
             // probe is the exit code, and an address that cannot be read is a failure.
-            Console.Error.WriteLine($"The address of the portal cannot be asked at {address}: {failure.Message}");
+            reason.WriteLine($"The address of the portal cannot be asked at {address}: {failure.Message}");
 
             return 1;
         }
         catch (UriFormatException failure)
         {
-            Console.Error.WriteLine($"The address of the portal cannot be read at {address}: {failure.Message}");
+            reason.WriteLine($"The address of the portal cannot be read at {address}: {failure.Message}");
+
+            return 1;
+        }
+        catch (NotSupportedException failure)
+        {
+            // The address of the portal is one that the client cannot ask at all: the
+            // answer of the probe is the exit code, and that is a failure as well.
+            reason.WriteLine($"The address of the portal cannot be asked at {address}: {failure.Message}");
 
             return 1;
         }
@@ -118,8 +137,10 @@ public static class HealthProbe
     /// </param>
     public static string AddressOf(string[] args, string? configuredUrls = null)
     {
-        var named = args.FirstOrDefault(argument =>
-            !argument.StartsWith('-') && LooksLikeAnAddress(argument));
+        var named = args
+            .Where(argument => !argument.StartsWith('-'))
+            .SelectMany(argument => argument.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .FirstOrDefault(LooksLikeAnAddress);
 
         if (named is not null)
         {
@@ -142,13 +163,38 @@ public static class HealthProbe
     /// </summary>
     /// <remarks>
     /// The wildcard of the container (<c>http://+:8080</c>) is not an address that
-    /// <see cref="Uri"/> reads, and it is one all the same - so a name that begins with a
-    /// scheme is an address whatever else it holds.
+    /// <see cref="Uri"/> reads, and it is one all the same - so the name is read in parts
+    /// and not through <see cref="Uri"/>. Only an address of the web is one: a file or a
+    /// pipe is not a thing the probe can ask.
     /// </remarks>
-    private static bool LooksLikeAnAddress(string argument) =>
-        Uri.TryCreate(argument, UriKind.Absolute, out _)
-        || argument.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-        || argument.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+    private static bool LooksLikeAnAddress(string argument)
+    {
+        var schemeEnd = argument.IndexOf("://", StringComparison.Ordinal);
+
+        if (schemeEnd <= 0)
+        {
+            return false;
+        }
+
+        var scheme = argument[..schemeEnd];
+
+        if (!scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
+            && !scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var authority = argument[(schemeEnd + 3)..];
+
+        var authorityEnd = authority.IndexOfAny(['/', '?', '#']);
+
+        if (authorityEnd >= 0)
+        {
+            authority = authority[..authorityEnd];
+        }
+
+        return authority.Length > 0;
+    }
 
     /// <summary>
     /// The address as the probe asks it: the wildcard of the container is the host
@@ -157,7 +203,8 @@ public static class HealthProbe
     /// </summary>
     /// <remarks>
     /// Only the host of the address is rewritten: a <c>+</c> is a legal character of a
-    /// path and of a query, and a path that carries one is not a wildcard.
+    /// path and of a query, and a path that carries one is not a wildcard. The name of a
+    /// user is not a part of the host either, so it is carried over untouched.
     /// </remarks>
     private static string Normalize(string address)
     {
@@ -202,16 +249,40 @@ public static class HealthProbe
             rest = HealthPath;
         }
 
-        // The wildcard of the container does not answer: the probe asks the host itself.
+        // The name of a user is not a part of the host: it is carried over as it is.
+        var user = string.Empty;
+        var at = authority.LastIndexOf('@');
+
+        if (at >= 0)
+        {
+            user = authority[..(at + 1)];
+            authority = authority[(at + 1)..];
+        }
+
         var host = authority;
         var port = string.Empty;
 
-        var colon = authority.LastIndexOf(':');
-
-        if (colon > 0 && int.TryParse(authority[(colon + 1)..], out _))
+        if (authority.StartsWith('['))
         {
-            host = authority[..colon];
-            port = authority[colon..];
+            // An address of an IPv6 literal: the host is the part in the brackets, and
+            // the port is what follows them.
+            var closing = authority.IndexOf(']');
+
+            if (closing >= 0)
+            {
+                host = authority[..(closing + 1)];
+                port = authority[(closing + 1)..];
+            }
+        }
+        else
+        {
+            var colon = authority.LastIndexOf(':');
+
+            if (colon > 0 && int.TryParse(authority[(colon + 1)..], out _))
+            {
+                host = authority[..colon];
+                port = authority[colon..];
+            }
         }
 
         host = host switch
@@ -220,6 +291,6 @@ public static class HealthProbe
             _ => host,
         };
 
-        return $"{scheme}://{host}{port}{rest}{query}";
+        return $"{scheme}://{user}{host}{port}{rest}{query}";
     }
 }
