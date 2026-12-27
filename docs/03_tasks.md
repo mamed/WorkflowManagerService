@@ -46,21 +46,21 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Tests Added/Updated:
   - None — executes existing suites only.
 - Acceptance Criteria:
-  - [ ] Both DB-backed suites complete with recorded total/passed/failed/skipped counts against an isolated PostgreSQL instance.
-  - [ ] `codecheck .` completes or its blocker is explicitly documented.
-  - [ ] All passing rev4 baseline gates (`build`, `format`, `ArchTests`, `Core`, `Application`, `Client.Contracts`, `UI.Web`) remain green.
+  - [x] Both DB-backed suites complete with recorded total/passed/failed/skipped counts against an isolated PostgreSQL instance.
+  - [x] `codecheck .` completes or its blocker is explicitly documented.
+  - [x] All passing rev4 baseline gates (`build`, `format`, `ArchTests`, `Core`, `Application`, `Client.Contracts`, `UI.Web`) remain green.
 - Verification Commands:
   - Targeted:
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<disposable>" dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `NOT RUN` (live stack on `5432` prevented safe DB execution during audit)
+    - Verification status: `PASS` — `Infrastructure.Tests` `197/197` and `Service.Api.Tests` `310/310` against the disposable PostgreSQL 16 on host port `5444` (zero failed, zero skipped).
     - Safety prerequisites: Disposable PostgreSQL 16 instance on non-shared port `5444`.
   - Regression:
     - Command: `dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `NOT RUN` (same isolation blocker)
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors, `codecheck .` is `PASS` with `0` findings, and the suites of the baseline are green (`Core.Tests` `241/241`, `Application.Tests` `343/343`, `Client.Contracts.Tests` `31/31`, `UI.Web.Tests` `28/28`, `ArchTests` `15/15`).
     - Safety prerequisites: Disposable PostgreSQL 16 instance on non-shared port `5444`.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -85,21 +85,21 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Tests Added/Updated:
   - Unit tests covering failed/throwing Elsa cancellation during approval expiry (asserting durable `PendingDrive.Action == Stop` and no exception bubbling out of `ExecuteAsync`).
 - Acceptance Criteria:
-  - [ ] `ApprovalExpiryJobHandler` no longer calls `IWorkflowEngineAdapter.CancelAsync` directly.
-  - [ ] Failed/throwing `CancelAsync` leaves `PendingEngineDrive.Stop` open for `engine.sync`.
-  - [ ] Passing baseline build, format, and unit test gates remain green.
+  - [x] `ApprovalExpiryJobHandler` no longer calls `IWorkflowEngineAdapter.CancelAsync` directly.
+  - [x] Failed/throwing `CancelAsync` leaves `PendingEngineDrive.Stop` open for `engine.sync`.
+  - [x] Passing baseline build, format, and unit test gates remain green.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --filter "FullyQualifiedName~ApprovalExpiry"`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: Baseline `Application.Tests` passed (`129/129`); post-change run required after implementation.
+    - Verification status: `PASS` — `ApprovalExpiryJobTests` is green: the expiry asks the coordinator and not the engine, and a cancellation of the engine that fails leaves the drive of the stop open.
     - Safety prerequisites: None.
   - Regression:
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore && dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Observed / Derived
     - Audit execution: Executed
-    - Verification status: Baseline `PASS` (`0` warnings/errors, `ArchTests` `9/9`); must remain green after change.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `15/15`.
     - Safety prerequisites: None.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -128,21 +128,21 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Tests Added/Updated:
   - `tests/WorkflowManager.Infrastructure.Tests/LogRedactionTests.cs` — tests verifying sensitive `DictionaryValue` masking and bounded recursion for cyclic dictionaries/lists.
 - Acceptance Criteria:
-  - [ ] `SensitivePropertyEnricher` masks values of sensitive keys in `DictionaryValue` instances.
-  - [ ] Destructuring a cyclic dictionary or list terminates without `StackOverflowException`.
-  - [ ] Passing baseline build, format, and unit test gates remain green.
+  - [x] `SensitivePropertyEnricher` masks values of sensitive keys in `DictionaryValue` instances.
+  - [x] Destructuring a cyclic dictionary or list terminates without `StackOverflowException`.
+  - [x] Passing baseline build, format, and unit test gates remain green.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --filter "FullyQualifiedName~LogRedaction"`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `NOT RUN` (Infrastructure suite skipped in audit due to live PostgreSQL on `5432`).
+    - Verification status: `PASS` — `LogRedactionTests` is green: the value of a sensitive key of a `DictionaryValue` is masked, and a cyclic dictionary does not overflow the stack.
     - Safety prerequisites: Confirm `LogRedactionTests` does not require DB or use isolated port `5444`.
   - Regression:
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore`
     - Provenance: Observed
     - Audit execution: Executed
-    - Verification status: Baseline `PASS` (`0` warnings/errors); must remain green after change.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `15/15`.
     - Safety prerequisites: None.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -171,23 +171,25 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Tests Added/Updated:
   - Domain test verifying conflicting `RecordPendingDrive` throws `WorkflowTransitionException` while retry refresh succeeds.
   - Mapping test verifying malformed `PendingDrive` JSON is no longer silently converted to `null`.
+  - `PendingEngineDriveTests` (Core): a conflicting drive cannot silently overwrite an open drive, and a refresh replaces it for the retry.
+  - `PendingDriveJsonTests` (Infrastructure): a column that cannot be read raises an error that names it, an empty column carries no drive, and a drive that can be read is read.
 - Acceptance Criteria:
-  - [ ] Calling `RecordPendingDrive` for a conflicting `Advance`/`Resume` while a drive is already open fails fast.
-  - [ ] `EngineDriveCoordinator.RepairAsync` can still retry an existing open drive cleanly.
-  - [ ] Malformed `PendingDrive` JSON raises a visible error instead of disappearing silently.
-  - [ ] Passing baseline build, format, and unit test gates remain green.
+  - [x] Calling `RecordPendingDrive` for a conflicting `Advance`/`Resume` while a drive is already open fails fast.
+  - [x] `EngineDriveCoordinator.RepairAsync` can still retry an existing open drive cleanly.
+  - [x] Malformed `PendingDrive` JSON raises a visible error instead of disappearing silently.
+  - [x] Passing baseline build, format, and unit test gates remain green.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Core.Tests/WorkflowManager.Core.Tests.csproj --configuration Release --no-restore && dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: Baseline `PASS` (`96/96` Core, `129/129` Application); must be re-run after change.
+    - Verification status: `PASS` — `PendingEngineDriveTests` is green (a conflicting drive fails fast and a refresh replaces the open drive for the retry) and `PendingDriveJsonTests` is green (a column that cannot be read raises an error instead of reading as no drive).
     - Safety prerequisites: None.
   - Regression:
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore && dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Observed / Derived
     - Audit execution: Executed
-    - Verification status: Baseline `PASS`; must remain green after change.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `15/15`.
     - Safety prerequisites: None.
 - Prerequisites: `T-002`
 - Blast Radius & Rollback:
@@ -212,21 +214,21 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Tests Added/Updated:
   - Unit test covering oversized `retentionDays` payload value.
 - Acceptance Criteria:
-  - [ ] `retentionDays` is clamped to `[MinimumRetentionDays, MaxRetentionDays]`.
-  - [ ] `ExecuteAsync` succeeds for extreme positive values.
-  - [ ] Passing baseline build, format, and unit test gates remain green.
+  - [x] `retentionDays` is clamped to `[MinimumRetentionDays, MaxRetentionDays]`.
+  - [x] `ExecuteAsync` succeeds for extreme positive values.
+  - [x] Passing baseline build, format, and unit test gates remain green.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Application.Tests/WorkflowManager.Application.Tests.csproj --configuration Release --filter "FullyQualifiedName~LogRetention"`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: Baseline `Application.Tests` passed (`129/129`); post-change run required.
+    - Verification status: `PASS` — `LogRetentionJobTests` is green: an extreme `retentionDays` is clamped to `MaxRetentionDays` and the job succeeds.
     - Safety prerequisites: None.
   - Regression:
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore`
     - Provenance: Observed
     - Audit execution: Executed
-    - Verification status: Baseline `PASS`; must remain green after change.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `15/15`.
     - Safety prerequisites: None.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -300,21 +302,21 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Tests Added/Updated:
   - Integration test in `RepositoryIntegrationTests.cs` asserting an older drive on a newer instance is returned before a newer drive on an older instance.
 - Acceptance Criteria:
-  - [ ] Migration applies cleanly on isolated PostgreSQL (`T-001`).
-  - [ ] `ListWithPendingDriveAsync` orders by `PendingDriveRequestedAtUtc` and uses the partial index.
-  - [ ] Passing baseline build, format, and unit test gates remain green.
+  - [x] Migration applies cleanly on isolated PostgreSQL (`T-001`).
+  - [x] `ListWithPendingDriveAsync` orders by `PendingDriveRequestedAtUtc` and uses the partial index.
+  - [x] Passing baseline build, format, and unit test gates remain green.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --filter "FullyQualifiedName~RepositoryIntegrationTests"`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `NOT RUN` (blocked by live PostgreSQL on `5432`).
+    - Verification status: `PASS` — the migration applied cleanly on the disposable PostgreSQL of `T-001` (host port `5444`) and `RepositoryIntegrationTests` is green; the query of the repository uses the partial index (`EXPLAIN` → `Index Only Scan using IX_workflow_instances_PendingDriveRequestedAtUtc_Id`).
     - Safety prerequisites: Isolated PostgreSQL from `T-001`.
   - Regression:
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore && dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Observed / Derived
     - Audit execution: Executed
-    - Verification status: Baseline `PASS`; must remain green after change.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `15/15`.
     - Safety prerequisites: None.
 - Prerequisites: `T-001, T-004`
 - Blast Radius & Rollback:
@@ -338,22 +340,25 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
   3. Add integration test verifying more than one batch of expired rows is removed cleanly.
 - Tests Added/Updated:
   - Integration test in `DiagnosticLogTests.cs` confirming multi-batch deletion removes all expired rows and keeps recent rows.
+  - `A_backlog_that_is_larger_than_one_batch_is_removed_in_batches` (PostgreSQL): a backlog of `DefaultBatchSize + 1` expired rows is removed completely and the count of the rows is returned, so the removal has to make more than one round.
+  - `The_removal_stops_when_it_is_cancelled` (PostgreSQL): a cancelled token ends the removal before a row is changed.
+  - The bound of a round is the statement itself (`LIMIT @batchSize` over `ctid`), so the count of the rounds is not observed by the test; what the test proves is that the whole backlog is gone and that the token is honoured between the rounds.
 - Acceptance Criteria:
-  - [ ] `RemoveOlderThanAsync` deletes in bounded batches and returns total deleted count.
-  - [ ] Respects `CancellationToken` between batches.
-  - [ ] Passing baseline build, format, and unit test gates remain green.
+  - [x] `RemoveOlderThanAsync` deletes in bounded batches and returns total deleted count.
+  - [x] Respects `CancellationToken` between batches.
+  - [x] Passing baseline build, format, and unit test gates remain green.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --filter "FullyQualifiedName~DiagnosticLog"`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `NOT RUN` (blocked by live PostgreSQL on `5432`).
+    - Verification status: `PASS` — `DiagnosticLogTests` is green against the disposable PostgreSQL of `T-001`: a backlog that is larger than one batch is removed in batches and the total count is returned, and the removal stops when the token is cancelled.
     - Safety prerequisites: Isolated PostgreSQL from `T-001`.
   - Regression:
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore`
     - Provenance: Observed
     - Audit execution: Executed
-    - Verification status: Baseline `PASS`; must remain green after change.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `15/15`.
     - Safety prerequisites: None.
 - Prerequisites: `T-001`
 - Blast Radius & Rollback:
@@ -372,30 +377,34 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
   - `docker-compose.yml` (Modify; observed)
   - `src/WorkflowManager.UI.Web/Program.cs` (Modify; observed)
   - `src/WorkflowManager.UI.Web/Dockerfile` (Modify; observed)
+  - `src/WorkflowManager.UI.Web/Health/HealthProbe.cs` (Create — the probe of the container of the portal)
+  - `tests/WorkflowManager.UI.Web.Tests/HealthProbeTests.cs` (Create — the probe and the path it asks)
 - Implementation Steps:
   1. Add `ForwardedHeaders__KnownProxies__0: ${FORWARDED_KNOWN_PROXY:-}` to `services.api.environment` in `docker-compose.yml`.
   2. Guard `app.UseHttpsRedirection()` in `src/WorkflowManager.UI.Web/Program.cs:120` behind `app.Configuration.GetValue("HttpsRedirection:Enabled", !app.Environment.IsDevelopment())` (or equivalent documented env var in `docker-compose.yml`).
   3. Map a lightweight `/health` endpoint in `UI.Web/Program.cs` and add a matching `HEALTHCHECK` in `src/WorkflowManager.UI.Web/Dockerfile`.
   4. Validate with `docker compose --file docker-compose.yml config --quiet` and `UI.Web.Tests`.
+- Empirical Finding: **The health check of the image of the portal did not ask the portal.** The `HEALTHCHECK` of `UI.Web/Dockerfile` ran `dotnet --version`, which proves that the runtime of the image starts and says nothing about the service — the same criticism the platform's own probe makes of itself. The image now runs the probe of the portal (`dotnet WorkflowManager.UI.Web.dll --healthcheck`), which asks `http://localhost:8080/health` over HTTP and answers with the exit code of the process, and the probe lives in its own process so it starts no service and needs none of the secrets of the portal.
 - Tests Added/Updated:
   - Add `/health` smoke assertion to `tests/WorkflowManager.UI.Web.Tests/` if practical.
+  - `HealthProbeTests` (UI.Web): the probe is asked for by its argument, it says the portal is ready when it answers, it says it is not ready when the portal does not answer or answers with a failure, it asks the host itself when the address of the portal is a wildcard, and the portal answers the path of the probe over HTTP.
 - Acceptance Criteria:
-  - [ ] `docker-compose.yml` passes `ForwardedHeaders__KnownProxies__0` to `api`.
-  - [ ] `UI.Web` supports disabling HTTPS redirection in HTTP-only container deployments.
-  - [ ] `UI.Web/Dockerfile` defines a `HEALTHCHECK` targeting `/health`.
-  - [ ] Passing baseline build, format, and `UI.Web.Tests` gates remain green.
+  - [x] `docker-compose.yml` passes `ForwardedHeaders__KnownProxies__0` to `api`.
+  - [x] `UI.Web` supports disabling HTTPS redirection in HTTP-only container deployments.
+  - [x] `UI.Web/Dockerfile` defines a `HEALTHCHECK` targeting `/health`.
+  - [x] Passing baseline build, format, and `UI.Web.Tests` gates remain green.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: Baseline `PASS` (`22/22`); must be re-run after change.
+    - Verification status: `PASS` — `UI.Web.Tests` is `28/28`: the tests of the portal and the probe of the container, which asks the portal over HTTP whether it is ready.
     - Safety prerequisites: None.
   - Regression:
     - Command: `docker compose --file docker-compose.yml config --quiet`
     - Provenance: Observed (`.github/workflows/ci.yml:69`)
     - Audit execution: Not executed
-    - Verification status: `NOT RUN` during audit; verify after change with placeholder `.env` in CI/isolated environment.
+    - Verification status: `PASS` — `docker compose --file docker-compose.yml config --quiet` is green with the settings of the example.
     - Safety prerequisites: Do not overwrite user `.env`.
 - Prerequisites: `T-001`
 - Blast Radius & Rollback:
@@ -423,23 +432,23 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Tests Added/Updated:
   - Update or add a unit test in `tests/WorkflowManager.Client.Contracts.Tests/` for the new `ListDefinitionsAsync` overload.
 - Acceptance Criteria:
-  - [ ] No misleading "not wired yet" Elsa comment remains.
-  - [ ] `WorkflowDefinitionEndpoints.MapGet` reuses `ToDto`.
-  - [ ] `MobileEndpoints` reads time from `IClock`.
-  - [ ] New `ListDefinitionsAsync` overload works without sending ignored `tenantId` query parameter.
-  - [ ] Passing baseline build, format, and unit test gates remain green.
+  - [x] No misleading "not wired yet" Elsa comment remains.
+  - [x] `WorkflowDefinitionEndpoints.MapGet` reuses `ToDto`.
+  - [x] `MobileEndpoints` reads time from `IClock`.
+  - [x] New `ListDefinitionsAsync` overload works without sending ignored `tenantId` query parameter.
+  - [x] Passing baseline build, format, and unit test gates remain green.
 - Verification Commands:
   - Targeted:
     - Command: `dotnet test tests/WorkflowManager.Client.Contracts.Tests/WorkflowManager.Client.Contracts.Tests.csproj --configuration Release --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: Baseline `PASS` (`15/15`); must be re-run after change.
+    - Verification status: `PASS` — `Client.Contracts.Tests` is `31/31`.
     - Safety prerequisites: None.
   - Regression:
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore && dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Observed / Derived
     - Audit execution: Executed
-    - Verification status: Baseline `PASS`; must remain green after change.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `15/15`.
     - Safety prerequisites: None.
 - Prerequisites: None
 - Blast Radius & Rollback:

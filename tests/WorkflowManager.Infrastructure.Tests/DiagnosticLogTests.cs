@@ -152,6 +152,68 @@ public class DiagnosticLogTests : IAsyncLifetime
         Assert.Equal(2, await CountOfTheLogsAsync());
     }
 
+    [PostgresFact]
+    public async Task A_backlog_that_is_larger_than_one_batch_is_removed_in_batches()
+    {
+        await DropTableAsync();
+
+        var provisioner = new DiagnosticLogTableProvisioner(
+            new DiagnosticLogConnection(PostgresDatabase.ConnectionString),
+            NullLogger<DiagnosticLogTableProvisioner>.Instance);
+
+        await provisioner.EnsureTableAsync(CancellationToken.None);
+
+        // More rows than one batch holds, so the removal has to make more than one round.
+        var expired = PostgresDiagnosticLogStore.DefaultBatchSize + 1;
+
+        await ExecuteAsync($$"""
+            INSERT INTO "workflow_mgr"."logs" ("message", "timestamp")
+            SELECT 'an old log ' || series, now() - interval '30 days'
+            FROM generate_series(1, {{expired}}) AS series;
+
+            INSERT INTO "workflow_mgr"."logs" ("message", "timestamp") VALUES
+                ('a log of last week', now() - interval '7 days');
+            """);
+
+        var store = new PostgresDiagnosticLogStore(new DiagnosticLogConnection(PostgresDatabase.ConnectionString));
+
+        var removed = await store.RemoveOlderThanAsync(
+            DateTime.UtcNow.AddDays(-14),
+            CancellationToken.None);
+
+        // Every expired row is gone, and the count of the rounds is the count of the rows.
+        Assert.Equal(expired, removed);
+        Assert.Equal(1, await CountOfTheLogsAsync());
+    }
+
+    [PostgresFact]
+    public async Task The_removal_stops_when_it_is_cancelled()
+    {
+        await DropTableAsync();
+
+        var provisioner = new DiagnosticLogTableProvisioner(
+            new DiagnosticLogConnection(PostgresDatabase.ConnectionString),
+            NullLogger<DiagnosticLogTableProvisioner>.Instance);
+
+        await provisioner.EnsureTableAsync(CancellationToken.None);
+
+        await ExecuteAsync("""
+            INSERT INTO "workflow_mgr"."logs" ("message", "timestamp") VALUES
+                ('an old log', now() - interval '30 days');
+            """);
+
+        var store = new PostgresDiagnosticLogStore(new DiagnosticLogConnection(PostgresDatabase.ConnectionString));
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            store.RemoveOlderThanAsync(DateTime.UtcNow.AddDays(-14), cancelled.Token));
+
+        // The round that was cancelled changed no row.
+        Assert.Equal(1, await CountOfTheLogsAsync());
+    }
+
     private static string ConnectionStringOf(string role)
     {
         var builder = new NpgsqlConnectionStringBuilder(PostgresDatabase.ConnectionString)

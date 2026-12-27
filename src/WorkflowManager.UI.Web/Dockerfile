@@ -31,6 +31,6 @@ RUN rm -f /app/appsettings.Development.json
 USER 1000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD ["dotnet", "--version"]
+    CMD ["dotnet", "WorkflowManager.UI.Web.dll", "--healthcheck"]
 
 ENTRYPOINT ["dotnet", "WorkflowManager.UI.Web.dll"]
