@@ -1,3 +1,4 @@
+using WorkflowManager.Core.Attachments;
 using WorkflowManager.Core.Correspondences;
 using WorkflowManager.Core.DocumentTemplates;
 using WorkflowManager.Core.Workflows;
@@ -197,9 +198,12 @@ public class DocumentTemplateTests
     }
 
     [Fact]
-    public void The_placeholders_of_a_version_are_counted_once()
+    public void A_placeholder_that_is_named_twice_is_refused()
     {
-        var version = DocumentTemplateVersion.Create(
+        // A version that names the same placeholder twice says something the caller did
+        // not ask for, and the caller is told instead of being left to believe that the
+        // version carries two placeholders where it carries one.
+        Assert.Throws<TemplatePlaceholderRefusedException>(() => DocumentTemplateVersion.Create(
             "tenant-1",
             Guid.NewGuid(),
             1,
@@ -208,9 +212,7 @@ public class DocumentTemplateTests
             ["subject", "subject", " body "],
             CorrespondenceClassification.Normal,
             "user-1",
-            Now);
-
-        Assert.Equal(["subject", "body"], version.Placeholders);
+            Now));
     }
 
     [Fact]
@@ -222,28 +224,62 @@ public class DocumentTemplateTests
     }
 
     [Fact]
-    public void The_lock_of_a_document_is_the_lock_of_its_last_rendering()
+    public void A_retired_template_is_not_woken_up_by_the_approval_of_a_version()
     {
-        var document = GivenRenderedDocument("user-1");
+        var template = Given();
+        var version = GivenVersion(template.Id);
 
-        // The officer that holds the lock may render the document again.
-        document.EnsureTheDocumentIsFree("user-1", Now.AddMinutes(1));
+        template.Change(null, null, DocumentTemplateStatus.Deprecated, Now);
 
-        // Another officer may not: two officers do not render the same document at the
-        // same moment (A-18).
-        Assert.Throws<TemplateLockConflictException>(
-            () => document.EnsureTheDocumentIsFree("user-2", Now.AddMinutes(1)));
+        // The retirement is for good: neither the approval nor the refusal of a version
+        // that was written before it brings the template back.
+        Assert.Throws<DomainConflictException>(() => template.ActivateVersion(version.Id, Now.AddMinutes(1)));
+        Assert.Throws<DomainConflictException>(() => template.RefuseVersion(Now.AddMinutes(1)));
+
+        Assert.True(template.IsDeprecated);
     }
 
     [Fact]
-    public void An_expired_lock_of_a_document_is_no_lock()
+    public void Two_contents_that_differ_share_no_hash()
     {
-        var document = GivenRenderedDocument("user-1");
+        // The canonical form of the content carries the length of every part, so a name
+        // that holds a line break may not be read as two parts: two contents that differ
+        // may never share a hash, and the hash is the precondition of the write.
+        var first = DocumentTemplateContentHash.Of(
+            "code",
+            "a\nb",
+            "c",
+            DocumentTemplateKind.Docx,
+            DocumentTemplateStatus.Draft,
+            null);
 
-        // A pod that is gone does not lock a document for ever.
-        document.EnsureTheDocumentIsFree(
-            "user-2",
-            Now.AddMinutes(DocumentTemplatePolicy.DocumentLockMinutes + 1));
+        var second = DocumentTemplateContentHash.Of(
+            "code",
+            "a",
+            "b\nc",
+            DocumentTemplateKind.Docx,
+            DocumentTemplateStatus.Draft,
+            null);
+
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public void The_key_of_the_object_of_a_rendered_document_must_lie_under_the_prefix_of_its_level()
+    {
+        // The clean object of a rendered document lies under the prefix of the level of
+        // its template: an object that lies under another prefix would be found by a
+        // caller who may not see the template it belongs to.
+        Assert.Throws<ArgumentException>(() => RenderedDocument.Create(
+            "tenant-1",
+            "document-1",
+            Guid.NewGuid(),
+            1,
+            "abc123",
+            "av-clean/normal/rendered/document-1/v1.docx",
+            CorrespondenceClassification.Secret,
+            "user-1",
+            Now));
     }
 
     [Fact]
@@ -292,7 +328,7 @@ public class DocumentTemplateTests
             Guid.NewGuid(),
             1,
             "abc123",
-            "av-clean/normal/rendered/document-1/v1.docx",
+            AttachmentStoragePrefixes.For(classification) + "rendered/document-1/v1.docx",
             classification,
             renderedBy,
             Now);

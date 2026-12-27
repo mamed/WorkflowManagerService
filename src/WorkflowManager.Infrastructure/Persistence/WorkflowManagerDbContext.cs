@@ -94,6 +94,9 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The records of the documents that were rendered.</summary>
     public DbSet<RenderedDocumentEntity> RenderedDocuments => Set<RenderedDocumentEntity>();
 
+    /// <summary>The locks of the documents that are rendered.</summary>
+    public DbSet<RenderedDocumentLockEntity> RenderedDocumentLocks => Set<RenderedDocumentLockEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

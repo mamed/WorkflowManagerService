@@ -62,6 +62,22 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "rendered_document_locks",
+                schema: "workflow_mgr",
+                columns: table => new
+                {
+                    TenantId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    DocumentId = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    HolderUserId = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                    ExpiresAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    Version = table.Column<int>(type: "integer", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_rendered_document_locks", x => new { x.TenantId, x.DocumentId });
+                });
+
+            migrationBuilder.CreateTable(
                 name: "rendered_documents",
                 schema: "workflow_mgr",
                 columns: table => new
@@ -75,9 +91,7 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     StorageKey = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
                     Classification = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     RenderedBy = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
-                    RenderedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    LockExpiresAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    Version = table.Column<int>(type: "integer", nullable: false)
+                    RenderedAtUtc = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -126,6 +140,10 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropTable(
                 name: "document_templates",
+                schema: "workflow_mgr");
+
+            migrationBuilder.DropTable(
+                name: "rendered_document_locks",
                 schema: "workflow_mgr");
 
             migrationBuilder.DropTable(

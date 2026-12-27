@@ -15,25 +15,6 @@ namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 /// </remarks>
 public sealed class RenderedDocumentRepository(WorkflowManagerDbContext context) : IRenderedDocumentRepository
 {
-    public async Task<RenderedDocument?> FindLatestForDocumentAsync(
-        string documentId,
-        string tenantId,
-        CancellationToken cancellationToken)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
-
-        // The lock of a document is the lock of its last rendering: the last record of
-        // the document is the one that carries it.
-        var entity = await context.RenderedDocuments
-            .AsNoTracking()
-            .Where(document => document.DocumentId == documentId && document.TenantId == tenantId)
-            .OrderByDescending(document => document.RenderedAtUtc)
-            .ThenByDescending(document => document.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        return entity?.ToDomain();
-    }
-
     public async Task AddAsync(RenderedDocument document, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);

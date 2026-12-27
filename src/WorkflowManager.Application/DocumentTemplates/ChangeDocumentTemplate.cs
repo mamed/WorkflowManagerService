@@ -67,11 +67,38 @@ public sealed record ChangeDocumentTemplateRequest
     }
 
     /// <inheritdoc />
-    public IReadOnlyDictionary<string, string> AuditDetails() =>
-        new Dictionary<string, string>(StringComparer.Ordinal)
+    /// <remarks>
+    /// The record says **which fields** changed and not what they carry: the names of a
+    /// template are the text of the caller, and the trail of the tenant does not carry
+    /// the text of the caller (Annex E). The state is a word of the vocabulary of the
+    /// platform, so it is carried.
+    /// </remarks>
+    public IReadOnlyDictionary<string, string> AuditDetails()
+    {
+        var changed = new List<string>();
+
+        if (NameAr is not null)
         {
+            changed.Add("name_ar");
+        }
+
+        if (NameEn is not null)
+        {
+            changed.Add("name_en");
+        }
+
+        if (Status is not null)
+        {
+            changed.Add("status");
+        }
+
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["template_id"] = TemplateId.ToString(),
+            ["changed_fields"] = string.Join(',', changed),
             ["status"] = Status?.ToWire() ?? string.Empty,
         };
+    }
 }
 
 /// <summary>The template after the change.</summary>

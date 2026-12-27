@@ -172,10 +172,10 @@ public sealed class DocumentTemplateVersion
             throw new ArgumentException("A version needs the hash of the content of its file.", nameof(contentSha256));
         }
 
-        if (contentSha256.Trim().Length > DocumentTemplatePolicy.ContentSha256MaxLength)
+        if (contentSha256.Trim().Length > DocumentTemplatePolicy.Sha256MaxLength)
         {
             throw new ArgumentException(
-                $"The hash of the content of a version is at most {DocumentTemplatePolicy.ContentSha256MaxLength} characters long.",
+                $"The hash of the content of a version is at most {DocumentTemplatePolicy.Sha256MaxLength} characters long.",
                 nameof(contentSha256));
         }
 
@@ -203,8 +203,14 @@ public sealed class DocumentTemplateVersion
     /// The names of the placeholders, without a name twice and without a name that is
     /// not a name.
     /// </summary>
+    /// <remarks>
+    /// A placeholder that is named twice is **refused** and not counted once: a version
+    /// that names the same placeholder twice is a version that says something the caller
+    /// did not ask for, and the caller is told instead of being left to believe that the
+    /// version carries two placeholders where it carries one.
+    /// </remarks>
     /// <exception cref="TemplatePlaceholderRefusedException">
-    /// A name of a placeholder is empty or too long.
+    /// A name of a placeholder is empty, too long, or named twice.
     /// </exception>
     private static IReadOnlyList<string> TheNamesOf(IReadOnlyList<string>? placeholders)
     {
@@ -238,10 +244,14 @@ public sealed class DocumentTemplateVersion
                     name);
             }
 
-            if (!names.Contains(name, StringComparer.Ordinal))
+            if (names.Contains(name, StringComparer.Ordinal))
             {
-                names.Add(name);
+                throw new TemplatePlaceholderRefusedException(
+                    $"The placeholder '{name}' is named twice.",
+                    name);
             }
+
+            names.Add(name);
         }
 
         return names;

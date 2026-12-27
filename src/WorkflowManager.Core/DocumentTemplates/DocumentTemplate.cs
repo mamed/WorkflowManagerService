@@ -158,17 +158,28 @@ public sealed class DocumentTemplate
                 nameof(code));
         }
 
-        if (string.IsNullOrWhiteSpace(nameAr) || string.IsNullOrWhiteSpace(nameEn))
+        if (string.IsNullOrWhiteSpace(nameAr))
         {
-            throw new ArgumentException("A template needs a name in Arabic and a name in English.", nameof(nameAr));
+            throw new ArgumentException("A template needs a name in Arabic.", nameof(nameAr));
         }
 
-        if (nameAr.Trim().Length > DocumentTemplatePolicy.NameMaxLength ||
-            nameEn.Trim().Length > DocumentTemplatePolicy.NameMaxLength)
+        if (string.IsNullOrWhiteSpace(nameEn))
+        {
+            throw new ArgumentException("A template needs a name in English.", nameof(nameEn));
+        }
+
+        if (nameAr.Trim().Length > DocumentTemplatePolicy.NameMaxLength)
         {
             throw new ArgumentException(
                 $"The name of a template is at most {DocumentTemplatePolicy.NameMaxLength} characters long.",
                 nameof(nameAr));
+        }
+
+        if (nameEn.Trim().Length > DocumentTemplatePolicy.NameMaxLength)
+        {
+            throw new ArgumentException(
+                $"The name of a template is at most {DocumentTemplatePolicy.NameMaxLength} characters long.",
+                nameof(nameEn));
         }
 
         return new DocumentTemplate(
@@ -332,9 +343,19 @@ public sealed class DocumentTemplate
     /// The versions are append-only: the version that was active stays in the store and
     /// stays immutable, and the template names the other one. The answer of the approval
     /// carries the version that was approved, and the template carries the id of it.
+    /// <para>
+    /// A retired template is retired <strong>for good</strong>: the approval of a version
+    /// that was written before the retirement does not wake it up. The version waits for
+    /// ever, and the template stays retired.
+    /// </para>
     /// </remarks>
+    /// <exception cref="DomainConflictException">
+    /// The template is retired: a retired template is never woken up.
+    /// </exception>
     public void ActivateVersion(Guid versionId, DateTimeOffset now)
     {
+        EnsureTheTemplateIsNotRetired();
+
         ActiveVersionId = versionId;
         Status = DocumentTemplateStatus.Active;
         UpdatedAtUtc = now;
@@ -345,8 +366,17 @@ public sealed class DocumentTemplate
     /// A version of the template was refused: the template keeps the version it may
     /// render, and it waits for another version when it has none.
     /// </summary>
+    /// <remarks>
+    /// A retired template is retired <strong>for good</strong>: the refusal of a version
+    /// does not turn a retired template back into a draft.
+    /// </remarks>
+    /// <exception cref="DomainConflictException">
+    /// The template is retired: a retired template is never woken up.
+    /// </exception>
     public void RefuseVersion(DateTimeOffset now)
     {
+        EnsureTheTemplateIsNotRetired();
+
         if (ActiveVersionId is null)
         {
             Status = DocumentTemplateStatus.Draft;
@@ -354,6 +384,21 @@ public sealed class DocumentTemplate
 
         UpdatedAtUtc = now;
         RecomputeTheHash();
+    }
+
+    /// <summary>
+    /// A retired template stays retired: nothing that happens to its versions wakes it up.
+    /// </summary>
+    /// <exception cref="DomainConflictException">
+    /// The template is retired.
+    /// </exception>
+    private void EnsureTheTemplateIsNotRetired()
+    {
+        if (Status == DocumentTemplateStatus.Deprecated)
+        {
+            throw new DomainConflictException(
+                "A template that is retired is retired for good, and it cannot be woken up.");
+        }
     }
 
     /// <summary>

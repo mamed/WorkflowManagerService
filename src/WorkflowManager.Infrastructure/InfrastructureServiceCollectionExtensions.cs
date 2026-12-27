@@ -144,8 +144,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDocumentTemplateRepository, DocumentTemplateRepository>();
         services.AddScoped<IDocumentTemplateVersionRepository, DocumentTemplateVersionRepository>();
 
-        // The records of the documents that were rendered.
+        // The records of the documents that were rendered, and the lock of the document
+        // that is rendered.
         services.AddScoped<IRenderedDocumentRepository, RenderedDocumentRepository>();
+        services.AddScoped<IDocumentRenderLockRepository, DocumentRenderLockRepository>();
 
         // The jobs of the OCR of the CMS, their pages, the index of their text, and the
         // links between the runs of the AI and the items they were made for.

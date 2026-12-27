@@ -281,6 +281,14 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
 
+        // The lock of the document is a row of its own: the officer that rendered it
+        // holds it.
+        var locks = _factory.Query("""SELECT "DocumentId", "HolderUserId" FROM workflow_mgr.rendered_document_locks;""");
+
+        Assert.Single(locks);
+        Assert.Equal("document-1", locks[0]["DocumentId"]);
+        Assert.Equal("user-1", locks[0]["HolderUserId"]);
+
         var second = await third.PostAsJsonAsync("/api/v1/rendered-documents", render, cancellationToken: default);
 
         // Two officers do not render the same document at the same moment (A-18), and the
@@ -294,6 +302,86 @@ public class DocumentTemplateTests : IClassFixture<ApiFactory>, IAsyncLifetime
         var rows = _factory.Query("""SELECT "DocumentId" FROM workflow_mgr.rendered_documents;""");
 
         Assert.Single(rows);
+    }
+
+    [PostgresFact]
+    public async Task The_officer_that_holds_the_lock_may_render_the_document_again()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var other = _factory.CreateAuthenticatedClient(userId: "user-2");
+
+        await GrantAsync("user-1");
+        await GrantAsync("user-2");
+
+        var templateId = await CreateTemplateAsync(client);
+        var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
+
+        await other.PostAsJsonAsync(
+            $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
+            new { },
+            cancellationToken: default);
+
+        var render = new
+        {
+            document_id = "document-1",
+            template_id = templateId,
+            version = 1,
+            sha256 = "abc123",
+            storage_key = "av-clean/normal/rendered/document-1/v1.docx",
+        };
+
+        var first = await client.PostAsJsonAsync("/api/v1/rendered-documents", render, cancellationToken: default);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        // The lock is the lock of the officer that holds it: it does not lock him out of
+        // his own document.
+        var second = await client.PostAsJsonAsync("/api/v1/rendered-documents", render, cancellationToken: default);
+
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+
+        var rows = _factory.Query("""SELECT "DocumentId" FROM workflow_mgr.rendered_documents;""");
+
+        Assert.Equal(2, rows.Count);
+    }
+
+    [PostgresFact]
+    public async Task A_key_of_the_object_that_lies_under_another_prefix_is_refused()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+        using var other = _factory.CreateAuthenticatedClient(userId: "user-2");
+
+        await GrantAsync("user-1");
+        await GrantAsync("user-2");
+
+        var templateId = await CreateTemplateAsync(client);
+        var versionId = (await CreateVersionAsync(client, templateId)).GetProperty("id").GetGuid();
+
+        await other.PostAsJsonAsync(
+            $"/api/v1/document-templates/{templateId}/versions/{versionId}/approve",
+            new { },
+            cancellationToken: default);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/rendered-documents",
+            new
+            {
+                document_id = "document-1",
+                template_id = templateId,
+                version = 1,
+                sha256 = "abc123",
+                storage_key = "av-clean/secret/rendered/document-1/v1.docx",
+            },
+            cancellationToken: default);
+
+        // The key of the clean object lies under the prefix of the level of the
+        // template: a key under another prefix is refused as a payload that cannot be
+        // read.
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var rows = _factory.Query("""SELECT "DocumentId" FROM workflow_mgr.rendered_documents;""");
+
+        Assert.Empty(rows);
     }
 
     [PostgresFact]

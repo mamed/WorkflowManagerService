@@ -1,3 +1,4 @@
+using WorkflowManager.Core.Attachments;
 using WorkflowManager.Core.Correspondences;
 
 namespace WorkflowManager.Core.DocumentTemplates;
@@ -11,15 +12,20 @@ namespace WorkflowManager.Core.DocumentTemplates;
 /// **record** of the rendering is the platform's, and it says what was rendered, from
 /// which version of which template, and where the bytes of it lie.
 /// <para>
-/// The record carries the **lock of the document** (A-18): the platform holds it, so
-/// that two officers do not render the same document at the same moment. The lock is
-/// short, and an officer who holds it may render the document again.
-/// </para>
-/// <para>
 /// The record **inherits the level of its template** (§4.5): the clean object of a
 /// rendered document lies under the prefix of the level of the template it was rendered
 /// from, and a record of a level the caller may not see is not in the trail of the
-/// tenant.
+/// tenant. The key of the clean object is checked against the prefix of that level
+/// here, and the backend-for-frontend carries its own copy of the rule — the two
+/// services share no runtime library — so a key that was written under the wrong
+/// prefix is refused instead of being served.
+/// </para>
+/// <para>
+/// The **lock** of the document is not a column of the record: the records are
+/// append-only, and the lock of a document is the lock of its last rendering. The lock
+/// lives in a table of its own (<see cref="DocumentRenderLock"/>), so that the claim of
+/// it is one statement and two officers never render the same document at the same
+/// moment.
 /// </para>
 /// </remarks>
 public sealed class RenderedDocument
@@ -34,9 +40,7 @@ public sealed class RenderedDocument
         string storageKey,
         CorrespondenceClassification classification,
         string renderedBy,
-        DateTimeOffset renderedAtUtc,
-        DateTimeOffset lockExpiresAtUtc,
-        int rowVersion)
+        DateTimeOffset renderedAtUtc)
     {
         Id = id;
         TenantId = tenantId;
@@ -48,8 +52,6 @@ public sealed class RenderedDocument
         Classification = classification;
         RenderedBy = renderedBy;
         RenderedAtUtc = renderedAtUtc;
-        LockExpiresAtUtc = lockExpiresAtUtc;
-        RowVersion = rowVersion;
     }
 
     /// <summary>The identity of the record.</summary>
@@ -82,15 +84,6 @@ public sealed class RenderedDocument
     /// <summary>The moment the document was rendered.</summary>
     public DateTimeOffset RenderedAtUtc { get; }
 
-    /// <summary>The moment the lock of the document is over.</summary>
-    public DateTimeOffset LockExpiresAtUtc { get; }
-
-    /// <summary>
-    /// The token of the row: a write that lost the race against another request is
-    /// refused instead of overwriting the change of the other one.
-    /// </summary>
-    public int RowVersion { get; private set; }
-
     /// <summary>
     /// Writes the record of a rendered document.
     /// </summary>
@@ -100,7 +93,8 @@ public sealed class RenderedDocument
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The id of the document, the hash of the bytes or the key of the object is empty,
-    /// or one of them is too long.
+    /// or one of them is too long, or the key of the clean object does not lie under
+    /// the prefix of the level of the template.
     /// </exception>
     public static RenderedDocument Create(
         string tenantId,
@@ -138,10 +132,10 @@ public sealed class RenderedDocument
             throw new ArgumentException("A rendered document needs the hash of its bytes.", nameof(sha256));
         }
 
-        if (sha256.Trim().Length > DocumentTemplatePolicy.RenderedSha256MaxLength)
+        if (sha256.Trim().Length > DocumentTemplatePolicy.Sha256MaxLength)
         {
             throw new ArgumentException(
-                $"The hash of the bytes of a rendered document is at most {DocumentTemplatePolicy.RenderedSha256MaxLength} characters long.",
+                $"The hash of the bytes of a rendered document is at most {DocumentTemplatePolicy.Sha256MaxLength} characters long.",
                 nameof(sha256));
         }
 
@@ -152,10 +146,21 @@ public sealed class RenderedDocument
                 nameof(storageKey));
         }
 
-        if (storageKey.Trim().Length > DocumentTemplatePolicy.RenderedStorageKeyMaxLength)
+        if (storageKey.Trim().Length > DocumentTemplatePolicy.StorageKeyMaxLength)
         {
             throw new ArgumentException(
-                $"The key of the object of a rendered document is at most {DocumentTemplatePolicy.RenderedStorageKeyMaxLength} characters long.",
+                $"The key of the object of a rendered document is at most {DocumentTemplatePolicy.StorageKeyMaxLength} characters long.",
+                nameof(storageKey));
+        }
+
+        // The clean object of a rendered document lies under the prefix of the level of
+        // the template it was rendered from: an object that lies under the prefix of
+        // another level would be found by a caller who may not see the item it belongs
+        // to.
+        if (!AttachmentStoragePrefixes.Holds(storageKey, classification))
+        {
+            throw new ArgumentException(
+                $"The key of the clean object must lie under '{AttachmentStoragePrefixes.For(classification)}'.",
                 nameof(storageKey));
         }
 
@@ -169,9 +174,7 @@ public sealed class RenderedDocument
             storageKey.Trim(),
             classification,
             renderedBy.Trim(),
-            now,
-            now.AddMinutes(DocumentTemplatePolicy.DocumentLockMinutes),
-            0);
+            now);
     }
 
     /// <summary>
@@ -187,9 +190,7 @@ public sealed class RenderedDocument
         string storageKey,
         CorrespondenceClassification classification,
         string renderedBy,
-        DateTimeOffset renderedAtUtc,
-        DateTimeOffset lockExpiresAtUtc,
-        int rowVersion) =>
+        DateTimeOffset renderedAtUtc) =>
         new(
             id,
             tenantId,
@@ -200,35 +201,5 @@ public sealed class RenderedDocument
             storageKey,
             classification,
             renderedBy,
-            renderedAtUtc,
-            lockExpiresAtUtc,
-            rowVersion);
-
-    /// <summary>
-    /// The document is free to be rendered by the caller: nobody else holds the lock of
-    /// it.
-    /// </summary>
-    /// <remarks>
-    /// An expired lock is no lock: a pod that is gone does not lock a document for ever,
-    /// and the officer that holds the lock may render the document again.
-    /// </remarks>
-    /// <exception cref="TemplateLockConflictException">
-    /// Another officer holds the lock of the document.
-    /// </exception>
-    public void EnsureTheDocumentIsFree(string userId, DateTimeOffset now)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
-
-        if (!string.Equals(RenderedBy, userId, StringComparison.Ordinal) &&
-            LockExpiresAtUtc > now)
-        {
-            throw new TemplateLockConflictException(
-                "The document is held by another officer, and it may not be rendered at the same moment.",
-                RenderedBy,
-                LockExpiresAtUtc);
-        }
-    }
-
-    /// <summary>The aggregate learns the token of the row it was written with.</summary>
-    public void AcceptRowVersion(int rowVersion) => RowVersion = rowVersion;
+            renderedAtUtc);
 }

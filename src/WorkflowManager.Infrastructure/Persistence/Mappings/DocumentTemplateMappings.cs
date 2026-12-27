@@ -170,9 +170,7 @@ internal static class DocumentTemplateMappings
             entity.StorageKey,
             classification,
             entity.RenderedBy,
-            entity.RenderedAtUtc,
-            entity.LockExpiresAtUtc,
-            entity.Version);
+            entity.RenderedAtUtc);
     }
 
     /// <summary>
@@ -201,8 +199,6 @@ internal static class DocumentTemplateMappings
         entity.Classification = document.Classification.ToWire();
         entity.RenderedBy = document.RenderedBy;
         entity.RenderedAtUtc = document.RenderedAtUtc;
-        entity.LockExpiresAtUtc = document.LockExpiresAtUtc;
-        entity.Version = document.RowVersion;
     }
 
     /// <summary>

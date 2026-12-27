@@ -97,12 +97,40 @@ public sealed class DocumentTemplateVersionEntity
 }
 
 /// <summary>
+/// The lock of a document that is rendered (A-18).
+/// </summary>
+/// <remarks>
+/// The lock is a row of its own and not a column of the record of the rendering: the
+/// records are append-only, and the claim of the lock is one statement — so two officers
+/// never believe that they both hold the lock of the same document.
+/// </remarks>
+public sealed class RenderedDocumentLockEntity
+{
+    /// <summary>The tenant the document belongs to.</summary>
+    public string TenantId { get; set; } = string.Empty;
+
+    /// <summary>The id of the document that is rendered.</summary>
+    public string DocumentId { get; set; } = string.Empty;
+
+    /// <summary>The officer that holds the lock.</summary>
+    public string HolderUserId { get; set; } = string.Empty;
+
+    /// <summary>The moment the lock is over.</summary>
+    public DateTimeOffset ExpiresAtUtc { get; set; }
+
+    /// <summary>The version of the row: every claim of the lock advances it.</summary>
+    public int Version { get; set; }
+}
+
+/// <summary>
 /// The record of a document that was rendered (D36, A-18).
 /// </summary>
 /// <remarks>
 /// The rendering happens on the server of the backend-for-frontend: the platform writes
 /// no byte of the document. The row carries the hash of the bytes and the key of the
-/// clean object that holds them, and the lock of the document that was rendered.
+/// clean object that holds them. The lock of the document lives in a table of its own
+/// (<see cref="RenderedDocumentLockEntity"/>), and the records are append-only: a
+/// document that is rendered again gets a new record.
 /// </remarks>
 public sealed class RenderedDocumentEntity
 {
@@ -133,10 +161,4 @@ public sealed class RenderedDocumentEntity
 
     /// <summary>The moment the document was rendered.</summary>
     public DateTimeOffset RenderedAtUtc { get; set; }
-
-    /// <summary>The moment the lock of the document is over.</summary>
-    public DateTimeOffset LockExpiresAtUtc { get; set; }
-
-    /// <summary>The version of the row: a write that lost the race is refused.</summary>
-    public int Version { get; set; }
 }

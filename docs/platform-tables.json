@@ -54,6 +54,7 @@
     "outbox_messages",
     "ref_number_allocations",
     "ref_number_sequences",
+    "rendered_document_locks",
     "rendered_documents",
     "system_settings",
     "transfers",

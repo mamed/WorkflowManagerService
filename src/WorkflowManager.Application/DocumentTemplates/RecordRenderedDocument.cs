@@ -73,11 +73,11 @@ public sealed record RecordRenderedDocumentRequest
         {
             yield return new ValidationFailure(nameof(Sha256), "A rendered document needs the hash of its bytes.");
         }
-        else if (Sha256.Trim().Length > DocumentTemplatePolicy.RenderedSha256MaxLength)
+        else if (Sha256.Trim().Length > DocumentTemplatePolicy.Sha256MaxLength)
         {
             yield return new ValidationFailure(
                 nameof(Sha256),
-                $"The hash of the bytes of a rendered document is at most {DocumentTemplatePolicy.RenderedSha256MaxLength} characters long.");
+                $"The hash of the bytes of a rendered document is at most {DocumentTemplatePolicy.Sha256MaxLength} characters long.");
         }
 
         if (string.IsNullOrWhiteSpace(StorageKey))
@@ -86,11 +86,11 @@ public sealed record RecordRenderedDocumentRequest
                 nameof(StorageKey),
                 "A rendered document needs the key of the object that carries its bytes.");
         }
-        else if (StorageKey.Trim().Length > DocumentTemplatePolicy.RenderedStorageKeyMaxLength)
+        else if (StorageKey.Trim().Length > DocumentTemplatePolicy.StorageKeyMaxLength)
         {
             yield return new ValidationFailure(
                 nameof(StorageKey),
-                $"The key of the object of a rendered document is at most {DocumentTemplatePolicy.RenderedStorageKeyMaxLength} characters long.");
+                $"The key of the object of a rendered document is at most {DocumentTemplatePolicy.StorageKeyMaxLength} characters long.");
         }
     }
 
@@ -114,6 +114,8 @@ public sealed class RecordRenderedDocumentHandler(
     IDocumentTemplateRepository repository,
     IDocumentTemplateVersionRepository versions,
     IRenderedDocumentRepository documents,
+    IDocumentRenderLockRepository locks,
+    IUnitOfWork unitOfWork,
     IAclEvaluator aclEvaluator,
     IClock clock)
     : IRequestHandler<RecordRenderedDocumentRequest, RecordRenderedDocumentResponse>
@@ -153,25 +155,55 @@ public sealed class RecordRenderedDocumentHandler(
 
         var now = clock.UtcNow;
 
+        RenderedDocument document;
+
+        try
+        {
+            document = RenderedDocument.Create(
+                request.TenantId,
+                request.DocumentId,
+                request.TemplateId,
+                request.Version,
+                request.Sha256,
+                request.StorageKey,
+                template.Classification,
+                request.UserId,
+                now);
+        }
+        catch (ArgumentException mismatch)
+        {
+            // The key of the clean object lies under the wrong prefix: the object was
+            // written where a caller who may not see the template would find it.
+            throw new ValidationException(
+            [
+                new ValidationFailure(nameof(request.StorageKey), mismatch.Message),
+            ]);
+        }
+
         // The lock of the document: two officers do not render the same document at the
-        // same moment (A-18).
-        var last = await documents.FindLatestForDocumentAsync(
-            request.DocumentId.Trim(),
-            request.TenantId,
-            cancellationToken);
+        // same moment (A-18). The claim is made inside the transaction of the request,
+        // so a rendering that is refused leaves no lock behind, and the claim is one
+        // statement — two officers never both believe that they hold the lock.
+        await unitOfWork.FlushAsync(cancellationToken);
 
-        last?.EnsureTheDocumentIsFree(request.UserId, now);
-
-        var document = RenderedDocument.Create(
+        var claim = new DocumentRenderLockClaim(
             request.TenantId,
-            request.DocumentId,
-            request.TemplateId,
-            request.Version,
-            request.Sha256,
-            request.StorageKey,
-            template.Classification,
+            document.DocumentId,
             request.UserId,
-            now);
+            now,
+            now.AddMinutes(DocumentTemplatePolicy.DocumentLockMinutes));
+
+        var held = await locks.TryClaimAsync(claim, cancellationToken);
+
+        if (held is null)
+        {
+            var current = await locks.FindAsync(request.TenantId, document.DocumentId, cancellationToken);
+
+            throw new TemplateLockConflictException(
+                "The document is held by another officer, and it may not be rendered at the same moment.",
+                current?.HolderUserId ?? string.Empty,
+                current?.ExpiresAtUtc);
+        }
 
         await documents.AddAsync(document, cancellationToken);
 

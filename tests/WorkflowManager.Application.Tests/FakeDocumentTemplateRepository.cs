@@ -163,26 +163,56 @@ public sealed class FakeRenderedDocumentRepository : IRenderedDocumentRepository
 {
     public Dictionary<Guid, RenderedDocument> Documents { get; } = [];
 
-    public Task<RenderedDocument?> FindLatestForDocumentAsync(
-        string documentId,
-        string tenantId,
-        CancellationToken cancellationToken)
-    {
-        var found = Documents.Values
-            .Where(document =>
-                string.Equals(document.DocumentId, documentId, StringComparison.Ordinal) &&
-                string.Equals(document.TenantId, tenantId, StringComparison.Ordinal))
-            .OrderByDescending(document => document.RenderedAtUtc)
-            .ThenByDescending(document => document.Id)
-            .FirstOrDefault();
-
-        return Task.FromResult(found);
-    }
-
     public Task AddAsync(RenderedDocument document, CancellationToken cancellationToken)
     {
         Documents[document.Id] = document;
 
         return Task.CompletedTask;
     }
+}
+
+/// <summary>
+/// The locks of the documents that are rendered, in memory: the lock is a row of its
+/// own, and the claim of it follows the same rule as the claim of the real store — the
+/// officer that holds the lock may take it again, and a lock that is over is no lock.
+/// </summary>
+public sealed class FakeDocumentRenderLockRepository : IDocumentRenderLockRepository
+{
+    public Dictionary<(string TenantId, string DocumentId), DocumentRenderLock> Locks { get; } = [];
+
+    public Task<DocumentRenderLock?> TryClaimAsync(
+        DocumentRenderLockClaim claim,
+        CancellationToken cancellationToken)
+    {
+        var key = (claim.TenantId, claim.DocumentId);
+
+        if (Locks.TryGetValue(key, out var held))
+        {
+            var free = held.ExpiresAtUtc <= claim.Now;
+            var mine = string.Equals(held.HolderUserId, claim.HolderUserId, StringComparison.Ordinal);
+
+            if (!free && !mine)
+            {
+                // Another officer holds the lock: the claim is refused and no row
+                // changes.
+                return Task.FromResult<DocumentRenderLock?>(null);
+            }
+        }
+
+        var taken = new DocumentRenderLock(
+            claim.TenantId,
+            claim.DocumentId,
+            claim.HolderUserId,
+            claim.ExpiresAtUtc);
+
+        Locks[key] = taken;
+
+        return Task.FromResult<DocumentRenderLock?>(taken);
+    }
+
+    public Task<DocumentRenderLock?> FindAsync(
+        string tenantId,
+        string documentId,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(Locks.GetValueOrDefault((tenantId, documentId)));
 }

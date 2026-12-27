@@ -81,11 +81,33 @@ public sealed class DocumentTemplateVersionEntityConfiguration : IEntityTypeConf
 }
 
 /// <summary>
+/// The lock of a document that is rendered (A-18).
+/// </summary>
+/// <remarks>
+/// The lock is a row of its own, and the claim of it is one statement: the key of the
+/// row is the tenant and the document, so one document of a tenant has one lock, and the
+/// claim of it never waits for the claim of another document.
+/// </remarks>
+public sealed class RenderedDocumentLockEntityConfiguration : IEntityTypeConfiguration<RenderedDocumentLockEntity>
+{
+    public void Configure(EntityTypeBuilder<RenderedDocumentLockEntity> builder)
+    {
+        builder.ToTable("rendered_document_locks");
+
+        builder.HasKey(row => new { row.TenantId, row.DocumentId });
+
+        builder.Property(row => row.TenantId).HasMaxLength(128);
+        builder.Property(row => row.DocumentId).HasMaxLength(64);
+        builder.Property(row => row.HolderUserId).HasMaxLength(128);
+    }
+}
+
+/// <summary>
 /// The records of the documents that were rendered (D36, A-18).
 /// </summary>
 /// <remarks>
 /// The records are append-only: a document that is rendered again gets a new record, and
-/// the last record of a document carries the lock of it.
+/// the lock of the document lives in a table of its own.
 /// </remarks>
 public sealed class RenderedDocumentEntityConfiguration : IEntityTypeConfiguration<RenderedDocumentEntity>
 {
@@ -102,12 +124,7 @@ public sealed class RenderedDocumentEntityConfiguration : IEntityTypeConfigurati
         builder.Property(document => document.Classification).HasMaxLength(16);
         builder.Property(document => document.RenderedBy).HasMaxLength(128);
 
-        // The token of the row: a write that lost the race against another request is
-        // refused instead of overwriting the change of the other one.
-        builder.Property(document => document.Version).IsConcurrencyToken();
-
-        // The lock of a document is the lock of its last rendering: the last record of a
-        // document is the one that is read.
+        // The records of a document are read together, newest first.
         builder.HasIndex(document => new { document.TenantId, document.DocumentId, document.RenderedAtUtc });
     }
 }

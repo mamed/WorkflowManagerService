@@ -305,7 +305,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                      workflow_mgr.ocr_search_index, workflow_mgr.ai_runs,
                      workflow_mgr.cms_tasks, workflow_mgr.approval_steps,
                      workflow_mgr.document_templates, workflow_mgr.document_template_versions,
-                     workflow_mgr.rendered_documents,
+                     workflow_mgr.rendered_documents, workflow_mgr.rendered_document_locks,
                      workflow_mgr.outbox_messages, workflow_mgr.system_settings CASCADE;
             """);
 

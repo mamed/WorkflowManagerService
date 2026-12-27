@@ -1,14 +1,20 @@
+using WorkflowManager.Core.Correspondences;
+
 namespace WorkflowManager.Core.DocumentTemplates;
 
 /// <summary>
 /// The rules of the templates of the documents that are the same for every deployment:
-/// how long a name may be, how long a checkout lasts, and how many placeholders a
-/// version may carry.
+/// how long a name may be, how long a checkout lasts, how many placeholders a
+/// version may carry, and which levels of a template a caller may see.
 /// </summary>
 /// <remarks>
 /// The lengths are the lengths of the contract of the web client (D17): a body that
 /// carries a longer name is refused at the boundary of the CMS and never reaches the
 /// platform.
+/// <para>
+/// The rule of the levels lives here and in no other place: the list of the studio and
+/// the read of one template ask the same question, and a copy of a rule drifts.
+/// </para>
 /// </remarks>
 public static class DocumentTemplatePolicy
 {
@@ -18,11 +24,24 @@ public static class DocumentTemplatePolicy
     /// <summary>The longest name a template may carry, in characters.</summary>
     public const int NameMaxLength = 200;
 
-    /// <summary>The longest key of the object of a version, in characters.</summary>
+    /// <summary>
+    /// The longest key of a clean object may carry, in characters.
+    /// </summary>
+    /// <remarks>
+    /// The key of the file of a version and the key of a rendered document are keys of
+    /// clean objects, and they live under the same prefixes: one length is enough for
+    /// the two of them.
+    /// </remarks>
     public const int StorageKeyMaxLength = 512;
 
-    /// <summary>The longest hash of the content of a version, in characters.</summary>
-    public const int ContentSha256MaxLength = 64;
+    /// <summary>
+    /// The longest hash of the bytes of a file may be, in characters.
+    /// </summary>
+    /// <remarks>
+    /// The hash of the content of a version and the hash of the bytes of a rendered
+    /// document are hashes of the same thing: one length is enough for the two of them.
+    /// </remarks>
+    public const int Sha256MaxLength = 64;
 
     /// <summary>The longest name of a placeholder, in characters.</summary>
     public const int PlaceholderNameMaxLength = 128;
@@ -59,12 +78,40 @@ public static class DocumentTemplatePolicy
     public const int DocumentIdMaxLength = 64;
 
     /// <summary>
-    /// The most characters of the key of the object of a rendered document.
+    /// The levels a template may carry (§4.5).
     /// </summary>
-    public const int RenderedStorageKeyMaxLength = 512;
+    /// <remarks>
+    /// The default level is visible to every caller of the tenant, and the other two
+    /// need the clearance. The clearance is a right of the caller and not of the
+    /// template, so it is asked once for the tenant.
+    /// </remarks>
+    public static IReadOnlyList<CorrespondenceClassification> AllLevels =>
+    [
+        CorrespondenceClassification.Normal,
+        CorrespondenceClassification.Secret,
+        CorrespondenceClassification.Restricted,
+    ];
 
     /// <summary>
-    /// The most characters of the hash of the bytes of a rendered document.
+    /// The levels of the templates a caller may see, given the clearance it holds.
     /// </summary>
-    public const int RenderedSha256MaxLength = 64;
+    /// <param name="cleared">
+    /// Whether the caller holds the clearance over the levels that are not the default
+    /// one.
+    /// </param>
+    public static IReadOnlyList<CorrespondenceClassification> LevelsVisibleTo(bool cleared) =>
+        cleared
+            ? AllLevels
+            : [CorrespondenceClassification.Normal];
+
+    /// <summary>
+    /// Whether a template of that level is visible to a caller.
+    /// </summary>
+    /// <param name="classification">The level of the template.</param>
+    /// <param name="cleared">
+    /// Whether the caller holds the clearance over the levels that are not the default
+    /// one.
+    /// </param>
+    public static bool IsVisible(CorrespondenceClassification classification, bool cleared) =>
+        cleared || classification == CorrespondenceClassification.Normal;
 }

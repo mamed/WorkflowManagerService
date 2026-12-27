@@ -1269,7 +1269,8 @@ In the `cms` profile:
 - **The tables are tables of the CMS** (`document_templates`, `document_template_versions`
   and `rendered_documents` in the schema `workflow_mgr`): the platform stores them and
   serves them, and they are named apart in the published list of the tables
-  (`cmsTables`).
+  (`cmsTables`). The **lock of a document** is a table of its own
+  (`rendered_document_locks`), so the claim of it is one statement.
 - **The routes are the ones of the amendment A-18** (the routes of the boundary between
   the BFF and the platform declare none of them): `GET`/`POST /api/v1/document-templates`,
   `GET`/`PATCH /api/v1/document-templates/{template_id}`,
@@ -1307,8 +1308,27 @@ In the `cms` profile:
   officers do not render the same document at the same moment, and the refusal is a
   `409` with the code `TemplateLockConflict` — the code the boundary of the CMS
   translates into the `409 TEMPLATE_LOCK_CONFLICT` of the contract of the web client.
-  The lock is short (a quarter of an hour), an expired lock is no lock, and the officer
-  that holds it may render the document again.
+  The lock is a **row of its own** (`rendered_document_locks`, keyed by the tenant and
+  the document) and not a column of the record: the records are append-only, and the
+  lock of a document is the lock of its last rendering. The **claim is one statement**
+  (`INSERT … ON CONFLICT … DO UPDATE … WHERE`), so two officers never both believe that
+  they hold the lock — the claim of a read-then-write would have let them. The lock is
+  short (a quarter of an hour), an expired lock is no lock, and the officer that holds
+  it may render the document again. The claim happens inside the transaction of the
+  request (`IUnitOfWork.FlushAsync` before the claim), so a rendering that is refused
+  leaves no lock behind.
+- **The key of the clean object lies under the prefix of the level** ✓ (§4.5): the
+  record of a rendering inherits the level of its template, and the platform checks the
+  key it is given against the prefix of that level (`AttachmentStoragePrefixes`), so a
+  key that was written under the wrong prefix is refused with a `400` and the field
+  `StorageKey` — the two services share no runtime library, and a copy of the rule that
+  drifted is caught at the boundary.
+- **The clearance of the studio is one chain** ✓: the clearance is a right of the
+  **caller** and not of the template, so it is asked once for the tenant
+  (`ResourceType = "DocumentTemplate"`, `ResourceId = string.Empty`) and not once per
+  template. The rule of the levels lives in the domain
+  (`DocumentTemplatePolicy.IsVisible`), and the list and the read of one template ask
+  the same question.
 - **The rendering happens on the server of the backend-for-frontend** (D17): the platform
   writes no byte of the document. The **record** of the rendering is the platform's
   (D36), and it carries the key of the clean object and the hash of its bytes.

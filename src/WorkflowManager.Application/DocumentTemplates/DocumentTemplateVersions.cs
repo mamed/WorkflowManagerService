@@ -64,11 +64,11 @@ public sealed record CreateDocumentTemplateVersionRequest
         {
             yield return new ValidationFailure(nameof(ContentSha256), "A version needs the hash of the content of its file.");
         }
-        else if (ContentSha256.Trim().Length > DocumentTemplatePolicy.ContentSha256MaxLength)
+        else if (ContentSha256.Trim().Length > DocumentTemplatePolicy.Sha256MaxLength)
         {
             yield return new ValidationFailure(
                 nameof(ContentSha256),
-                $"The hash of the content of a version is at most {DocumentTemplatePolicy.ContentSha256MaxLength} characters long.");
+                $"The hash of the content of a version is at most {DocumentTemplatePolicy.Sha256MaxLength} characters long.");
         }
 
         if (Placeholders.Count > DocumentTemplatePolicy.MaxPlaceholders)
@@ -348,11 +348,15 @@ public sealed class RefuseDocumentTemplateVersionHandler(
         // since.
         template.EnsureContentIs(request.ExpectedContentSha256);
 
-        version.Refuse(request.UserId, request.Reason, clock.UtcNow);
+        // The clock of the request is read once: the version and the template carry the
+        // same moment, and a clock that moves between the two writes two moments.
+        var now = clock.UtcNow;
+
+        version.Refuse(request.UserId, request.Reason, now);
 
         // The template keeps the version it may render, and it waits for another
         // version when it has none.
-        template.RefuseVersion(clock.UtcNow);
+        template.RefuseVersion(now);
 
         await versions.SaveAsync(version, cancellationToken);
         await repository.SaveAsync(template, cancellationToken);

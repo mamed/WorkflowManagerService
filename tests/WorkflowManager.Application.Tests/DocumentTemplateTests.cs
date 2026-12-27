@@ -252,13 +252,85 @@ public class DocumentTemplateTests
 
         await RecordRenderedAsync(host, template.Id, version.Version);
 
+        // The lock of the document is the lock of its last rendering, and it is a row of
+        // its own.
+        var held = Assert.Single(host.RenderLocks.Locks);
+
+        Assert.Equal("user-1", held.Value.HolderUserId);
+        Assert.Equal("document-1", held.Value.DocumentId);
+
         ActAs(host, "user-3");
 
         // Two officers do not render the same document at the same moment (A-18).
-        await Assert.ThrowsAsync<TemplateLockConflictException>(
+        var refusal = await Assert.ThrowsAsync<TemplateLockConflictException>(
             () => RecordRenderedAsync(host, template.Id, version.Version));
 
+        Assert.Equal("user-1", refusal.HolderUserId);
+
+        // The refused rendering leaves no record behind.
         Assert.Single(host.RenderedDocuments.Documents);
+    }
+
+    [Fact]
+    public async Task The_officer_that_holds_the_lock_may_render_the_document_again()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host, "user-1");
+        Grant(host, "user-2");
+
+        var template = (await CreateAsync(host, "letter-1")).Template;
+        var version = (await CreateVersionAsync(host, template.Id)).Version;
+
+        ActAs(host, "user-2");
+
+        await ApproveAsync(host, template.Id, version.Id);
+
+        ActAs(host, "user-1");
+
+        await RecordRenderedAsync(host, template.Id, version.Version);
+
+        // The officer that holds the lock may render the document again: the lock is
+        // his, and it does not lock him out of his own document.
+        await RecordRenderedAsync(host, template.Id, version.Version);
+
+        Assert.Equal(2, host.RenderedDocuments.Documents.Count);
+    }
+
+    [Fact]
+    public async Task A_key_of_the_object_that_lies_under_another_prefix_is_refused()
+    {
+        using var host = new TestHost();
+        _ = host.Actor;
+
+        Grant(host, "user-1");
+        Grant(host, "user-2");
+
+        var template = (await CreateAsync(host, "letter-1")).Template;
+        var version = (await CreateVersionAsync(host, template.Id)).Version;
+
+        ActAs(host, "user-2");
+
+        await ApproveAsync(host, template.Id, version.Id);
+
+        ActAs(host, "user-1");
+
+        // The key of the clean object lies under the prefix of the level of the
+        // template: an object that lies under another prefix would be found by a caller
+        // who may not see the template it belongs to.
+        var refusal = await Assert.ThrowsAsync<ValidationException>(
+            () => RecordRenderedAsync(
+                host,
+                template.Id,
+                version.Version,
+                "av-clean/secret/rendered/document-1/v1.docx"));
+
+        Assert.Equal("StorageKey", Assert.Single(refusal.Failures).Field);
+
+        // The refused rendering leaves no lock behind and no record.
+        Assert.Empty(host.RenderLocks.Locks);
+        Assert.Empty(host.RenderedDocuments.Documents);
     }
 
     /// <summary>Grants the permissions of the studio to an officer of the test.</summary>
@@ -423,7 +495,8 @@ public class DocumentTemplateTests
     private static Task<RecordRenderedDocumentResponse> RecordRenderedAsync(
         TestHost host,
         Guid templateId,
-        int version) =>
+        int version,
+        string storageKey = "av-clean/normal/rendered/document-1/v1.docx") =>
         host.Dispatcher.SendAsync<RecordRenderedDocumentRequest, RecordRenderedDocumentResponse>(
             new RecordRenderedDocumentRequest
             {
@@ -433,7 +506,7 @@ public class DocumentTemplateTests
                 TemplateId = templateId,
                 Version = version,
                 Sha256 = "abc123",
-                StorageKey = "av-clean/normal/rendered/document-1/v1.docx",
+                StorageKey = storageKey,
                 IdempotencyKey = "a-key-of-the-write",
             },
             CancellationToken.None);

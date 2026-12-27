@@ -12,7 +12,7 @@ using WorkflowManager.Infrastructure.Persistence;
 namespace WorkflowManager.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(WorkflowManagerDbContext))]
-    [Migration("20261227033035_AddDocumentTemplates")]
+    [Migration("20261227070502_AddDocumentTemplates")]
     partial class AddDocumentTemplates
     {
         /// <inheritdoc />
@@ -1393,9 +1393,6 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<DateTimeOffset>("LockExpiresAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<DateTimeOffset>("RenderedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1417,10 +1414,6 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TemplateId")
                         .HasColumnType("uuid");
 
-                    b.Property<int>("Version")
-                        .IsConcurrencyToken()
-                        .HasColumnType("integer");
-
                     b.Property<int>("VersionNumber")
                         .HasColumnType("integer");
 
@@ -1429,6 +1422,32 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "DocumentId", "RenderedAtUtc");
 
                     b.ToTable("rendered_documents", "workflow_mgr");
+                });
+
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.RenderedDocumentLockEntity", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("DocumentId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HolderUserId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TenantId", "DocumentId");
+
+                    b.ToTable("rendered_document_locks", "workflow_mgr");
                 });
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.SystemSettingsEntity", b =>
