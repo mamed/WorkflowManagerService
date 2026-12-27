@@ -282,7 +282,7 @@ public sealed class DocumentTemplate
             wantedState is DocumentTemplateStatus.Draft or DocumentTemplateStatus.PendingApproval)
         {
             throw new DomainConflictException(
-                "The state of a template follows its versions: a template that has a version that was approved is not a draft.");
+                "The state of a template follows its versions: a template that has a version that was approved is neither a draft nor waiting for an approval.");
         }
 
         if (!string.IsNullOrWhiteSpace(nameAr))

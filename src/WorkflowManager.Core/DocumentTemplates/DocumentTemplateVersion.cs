@@ -380,7 +380,6 @@ public sealed class DocumentTemplateVersion
         if (trimmedReason.Length > DocumentTemplatePolicy.RefusalReasonMaxLength)
         {
             throw new TemplateRefusalReasonRefusedException(
-                trimmedReason.Length,
                 DocumentTemplatePolicy.RefusalReasonMaxLength);
         }
 

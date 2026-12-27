@@ -342,6 +342,24 @@ public class DocumentTemplateTests
             () => template.Change(null, null, DocumentTemplateStatus.Draft, Now.AddMinutes(1)));
     }
 
+    [Fact]
+    public void A_template_that_has_an_approved_version_may_be_retired()
+    {
+        var template = Given();
+        var version = GivenVersion(template.Id);
+
+        template.SubmitVersion(Now);
+        template.ActivateVersion(version.Id, Now);
+
+        // The guard of the state follows the versions: a template that has a version
+        // that was approved is neither a draft nor waiting for an approval — and it may
+        // still be retired.
+        template.Change(null, null, DocumentTemplateStatus.Deprecated, Now.AddMinutes(1));
+
+        Assert.True(template.IsDeprecated);
+        Assert.Equal(version.Id, template.ActiveVersionId);
+    }
+
     /// <summary>A template of the studio.</summary>
     private static DocumentTemplate Given(
         CorrespondenceClassification classification = CorrespondenceClassification.Normal) =>

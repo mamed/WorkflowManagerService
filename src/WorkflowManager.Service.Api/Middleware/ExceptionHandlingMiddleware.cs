@@ -339,6 +339,9 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 // The reason of a refusal stays with the version, and the row that
                 // carries it is bounded: a reason that does not fit is a payload that
                 // cannot be read, and the refusal names the field it came from.
+                //
+                // The boundary of the request refuses it first, so this is the backstop
+                // of a path that does not go through the validation of the request.
                 return (StatusCodes.Status400BadRequest, new ApiError
                 {
                     Code = "ValidationFailed",
