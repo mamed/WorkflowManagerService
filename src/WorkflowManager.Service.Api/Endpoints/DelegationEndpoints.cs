@@ -28,8 +28,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class DelegationEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapDelegationEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/delegations")
@@ -77,7 +75,7 @@ public static class DelegationEndpoints
                     DelegateUserId = body.DelegateUserId ?? string.Empty,
                     StartsAtUtc = body.StartsAtUtc,
                     EndsAtUtc = body.EndsAtUtc,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -117,7 +115,7 @@ public static class DelegationEndpoints
                     TenantId = actor.TenantOf(),
                     UserId = actor.UserOf(),
                     DelegationId = delegationId,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -189,7 +187,7 @@ public static class DelegationEndpoints
                     Kind = ReadKind(body.Kind),
                     ToUserId = body.ToUserId,
                     Reason = body.Reason,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 

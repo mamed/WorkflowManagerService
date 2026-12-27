@@ -303,6 +303,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                      workflow_mgr.correspondence_memberships, workflow_mgr.delegations,
                      workflow_mgr.ocr_jobs, workflow_mgr.ocr_pages,
                      workflow_mgr.ocr_search_index, workflow_mgr.ai_runs,
+                     workflow_mgr.cms_tasks, workflow_mgr.approval_steps,
                      workflow_mgr.outbox_messages, workflow_mgr.system_settings CASCADE;
             """);
 

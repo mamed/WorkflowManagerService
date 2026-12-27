@@ -1114,6 +1114,106 @@ In the `cms` profile:
   (the amendment A-7 of the CMS), and the delegated routing cannot be called until the
   identity provider lands (`M1-T4`), because the BFF cannot know the caller yet.
 
+## The tasks of the officers and the stages of their approvals
+
+- **The tables are tables of the CMS** (`cms_tasks` and `approval_steps` in the schema
+  `workflow_mgr`, named apart in the published list of the tables as tables of the CMS):
+  the platform stores them and serves them, and the backend-for-frontend relays them.
+- **A task is held by one officer at a time**: the claim is the moment the task changes
+  hands, and the claim of a task that another officer holds is refused with the code
+  `TaskAlreadyClaimed` (a `409`). A task that the officer already holds moves to
+  `in_progress` when he claims it again: the officer takes the task and then picks the
+  work up.
+- **The two queues are two queues**: the queue of the officer (`/api/v1/tasks`) holds the
+  tasks nobody holds and the ones the officer holds, and the queue of the team
+  (`/api/v1/team-tasks`) holds the tasks of the teams the officer belongs to. A task of
+  a team is taken out of the queue of the team, and a task that belongs to nobody is
+  taken out of the queue of the officer. Only an officer **of the team** may take a task
+  out of the queue of that team: the claim checks the membership of the caller, and a
+  task that is not in the queue the caller asked for is a `404`.
+- **The state of the service level is computed and not stored**: a deadline passes
+  without a write, so a stored state would lie between two writes. The window of the
+  warning is a value of the deployment (`TaskSlaPolicy`), and the baseline names the
+  service levels without saying how long before the deadline a task is late.
+- **The escalation hands the task to the manager of the officer who holds it**: the job
+  `task.escalation` reads the tasks whose deadline has passed, asks the directory for
+  the manager of the officer and hands the task over. The trail carries
+  `approval.escalated` — the action is the one of the baseline (Annex A), and not a
+  name of the house. A task whose officer has no manager in the directory stays with
+  the officer: the platform never chooses a manager of its own. The escalation climbs
+  **one level**: the row carries the moment of the escalation, and a task that was
+  escalated is not escalated again.
+- **The stages of an approval open one after the other**: the stage that is open is the
+  first stage that is not closed yet. A decision on a stage that is not open is refused:
+  a stage that comes **later** waits for the stage before it (`ApprovalQuorumNotMet`, a
+  `409`), and a stage that was decided **already** is closed (`ApprovalStageClosed`, a
+  `422`).
+- **The four modes of a stage** (the ones of the baseline): `sequential` (one officer,
+  one stage), `parallel` (several officers at the same stage, and **all** of them have
+  to approve), `quorum` (several officers, and the required count of them has to
+  approve) and `conditional` (one officer, and the stage applies only to a task that is
+  not of the default level). The mode says what the stage takes: a parallel stage is
+  satisfied by **every** approval of its officers, and a quorum stage by the count it
+  asks for — the count the context does not name is a **majority**. A quorum whose
+  approvals can no longer be collected is **refused**, or the task would wait for ever.
+- **A stage that is decided by one officer has one row**: a row per officer of a stage
+  that one decision closes would leave officers rows that are pending for ever.
+- **A stage that is decided by several officers has one row per officer**, and the rows
+  of one stage share their number of stage. The baseline names the unique index
+  `(task_id, stage_no)`, and the rows of the officers of a stage need the officer in it
+  as well; the gap is written down by the CMS (the amendment A-17).
+- **The work is raised by the activities of a custom workflow**: a step whose activity
+  is `CmsTask` raises the task, and a step whose activity is `CmsApproval` raises the
+  stage. The parameters of the task are read from the context of the step
+  (`TaskContext`), and the trail carries `task.assigned` and `approval.requested` beside
+  the record of the request. The **name** of the activity is the key of the step it
+  raises, and the identity of a task that is raised travels to the step that raises its
+  approval in the **context of the workflow** — the caller of the advance cannot name
+  it, because the identity is the platform's. A stage attaches to a task of **its own
+  workflow**: a caller may not point the approval of a workflow at the task of another
+  one. The **raiser** of an activity is a **strategy**: the handler
+  of the step asks the registry which raiser knows the activity of the step, and a new
+  activity of the CMS is a new raiser and not a new branch in the handler. A step whose
+  context names no officer raises no work, and the trail carries `task.not_raised`: a
+  step that raises no work is not a step that raised no work. The work is raised **after**
+  the evaluation of the step: a step that failed fatally raises no work.
+- **The refusals of the tasks are the codes of the contract of the CMS**: the claim of a
+  task that another officer holds is a `409` with the code `TaskAlreadyClaimed`, the
+  completion of a task that waits for its approval is a `409` with the code
+  `TaskAwaitingApproval`, the state that forbids a release or a completion is a `409`,
+  and a task that is not in the queue the caller asked for is a `404`. The decision of a
+  stage that is already closed is a `422`, and a stage that is not open is a `409` with
+  the code `ApprovalQuorumNotMet`.
+- **The permissions are three new keys** — `Workflow.Task.Read` (the queues),
+  `Workflow.Task.Claim` (the claim, the release and the completion) and
+  `Workflow.Task.ReadRestricted` (the clearance over the tasks of a level the caller may
+  not see) — in the domain and in the contract of the clients, and the two catalogues
+  are pinned to each other by a test. The decision of a stage uses the key of the
+  approvals of the platform (`Workflow.Approval.Decide`).
+- **The level of a task is a default-deny** (§4.5): the queues, the read of one task and
+  the read of one stage all ask the same question (`TaskClearance`), and a task of a
+  level the caller may not see is neither listed nor counted.
+- **The routes of the platform** (the wire names of the CMS, `snake_case`):
+  `GET /api/v1/tasks`, `GET /api/v1/tasks/{task_id}`, `POST /api/v1/tasks/{task_id}/claim`,
+  `POST /api/v1/tasks/{task_id}/release`, `POST /api/v1/tasks/{task_id}/complete`,
+  `GET /api/v1/team-tasks`, `POST /api/v1/team-tasks/{task_id}/claim`, and the stages of
+  the approvals under their **own** prefix — `GET /api/v1/approval-steps`,
+  `GET /api/v1/approval-steps/{approval_id}` and
+  `POST /api/v1/approval-steps/{approval_id}/decide`. The prefix `/api/v1/approvals`
+  belongs to the gates of the engine of the platform, and one path space that serves two
+  resources is one path space that a reader cannot read. The deviation of the paths of
+  the platform from the paths of the contract of the web client is written down by the
+  CMS (the amendment A-17), and the boundary of the BFF translates.
+- **The context of a step is read at the boundary of the input**: a title that is too
+  long, a stage that is numbered below one, a count of approvals that is not a number, a
+  deadline that cannot be read, a mode the platform does not know and a level the
+  platform does not know are refused there, and the work of the step is not raised. A
+  level that is not known is **not** the default level: the default level is the one
+  every officer may see, and a level that was misspelled would hide nothing.
+- **What is not done yet**: the relay of the backend-for-frontend is the work of the CMS
+  (the amendment A-17), and the routes of the tasks cannot be called until the identity
+  provider lands (`M1-T4`), because the BFF cannot know the caller yet.
+
 ## The jobs of the OCR and the runs of the AI of the CMS
 
 - **The tables are tables of the CMS** (`ocr_jobs`, `ocr_pages`, `ocr_search_index` and

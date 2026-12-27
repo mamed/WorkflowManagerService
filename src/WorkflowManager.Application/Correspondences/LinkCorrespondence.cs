@@ -1,6 +1,7 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Correspondences;
+using WorkflowManager.Core.Idempotency;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
 
@@ -91,9 +92,9 @@ public sealed record CreateCorrespondenceLinkRequest
         {
             yield return new ValidationFailure(nameof(IdempotencyKey), "A key of idempotency is required.");
         }
-        else if (IdempotencyKey.Length > 128)
+        else if (IdempotencyKey.Length > IdempotencyKeyLimits.MaxLength)
         {
-            yield return new ValidationFailure(nameof(IdempotencyKey), "A key of idempotency is at most 128 characters long.");
+            yield return new ValidationFailure(nameof(IdempotencyKey), $"A key of idempotency is at most {IdempotencyKeyLimits.MaxLength} characters long.");
         }
     }
 }
@@ -471,9 +472,9 @@ public sealed record RemoveCorrespondenceLinkRequest
         {
             yield return new ValidationFailure(nameof(IdempotencyKey), "A key of idempotency is required.");
         }
-        else if (IdempotencyKey.Length > 128)
+        else if (IdempotencyKey.Length > IdempotencyKeyLimits.MaxLength)
         {
-            yield return new ValidationFailure(nameof(IdempotencyKey), "A key of idempotency is at most 128 characters long.");
+            yield return new ValidationFailure(nameof(IdempotencyKey), $"A key of idempotency is at most {IdempotencyKeyLimits.MaxLength} characters long.");
         }
     }
 }

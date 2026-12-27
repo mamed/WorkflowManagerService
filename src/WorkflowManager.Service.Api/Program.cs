@@ -77,6 +77,14 @@ JobStorage.Current = app.Services.GetRequiredService<JobStorage>();
 
 app.UseWorkflowManagerApi();
 
+// The raisers of the work of the officers are checked before the host serves: two
+// raisers of the same activity are a fault of the deployment, and the host refuses to
+// start rather than fail the first workflow that runs.
+using (var scope = app.Services.CreateScope())
+{
+    scope.ServiceProvider.GetRequiredService<WorkflowManager.Application.Tasks.WorkRaiserRegistry>();
+}
+
 try
 {
     app.Run();

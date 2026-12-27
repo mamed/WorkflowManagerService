@@ -55,6 +55,10 @@ public sealed class WorkflowInstanceEntityConfiguration : IEntityTypeConfigurati
         // The drive of the engine that is still open: the job that drives the engine
         // again looks for the workflows that carry one.
         builder.Property(instance => instance.PendingDrive).HasColumnType("jsonb");
+
+        // The context the steps published for each other: the identity of a task raised
+        // by one step is what the step that raises its approval reads.
+        builder.Property(instance => instance.PublishedContext).HasColumnType("jsonb");
         builder.Property(instance => instance.PendingDriveRequestedAtUtc);
         builder.HasIndex(instance => new { instance.PendingDriveRequestedAtUtc, instance.Id })
             .HasFilter("\"PendingDrive\" IS NOT NULL");

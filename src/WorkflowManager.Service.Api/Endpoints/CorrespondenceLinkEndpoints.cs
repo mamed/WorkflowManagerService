@@ -23,8 +23,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class CorrespondenceLinkEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapCorrespondenceLinkEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/correspondences")
@@ -50,7 +48,7 @@ public static class CorrespondenceLinkEndpoints
                     CorrespondenceId = correspondenceId,
                     LinkedCorrespondenceId = body.LinkedCorrespondenceId,
                     LinkType = linkType,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -105,7 +103,7 @@ public static class CorrespondenceLinkEndpoints
                     CorrespondenceId = correspondenceId,
                     LinkedCorrespondenceId = linkedCorrespondenceId,
                     LinkType = ReadLinkType(linkType),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 

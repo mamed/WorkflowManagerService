@@ -1,8 +1,10 @@
 using System.Globalization;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
+using WorkflowManager.Application.Tasks;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
+using WorkflowManager.Core.Tasks;
 using WorkflowManager.Core.Workflows;
 
 namespace WorkflowManager.Application.Workflows;
@@ -81,7 +83,18 @@ public sealed record AdvanceWorkflowStepResponse(
     Guid InstanceId,
     string CurrentStepKey,
     WorkflowStatus Status,
-    AiEvaluationResult? AiEvaluation = null);
+    AiEvaluationResult? AiEvaluation = null) : ICarriesAuditRecords
+{
+    /// <summary>
+    /// The records of the work the step raised beside the record of the request.
+    /// </summary>
+    /// <remarks>
+    /// A step that raises a task or an approval changes more than one thing, and the
+    /// trail of the platform says each of them: the task that was raised and the stage
+    /// that was asked for are records of their own.
+    /// </remarks>
+    public IReadOnlyList<AuditRecord> AdditionalAuditRecords { get; init; } = [];
+}
 
 /// <summary>
 /// Moves a running instance to its next step.
@@ -92,6 +105,7 @@ public sealed class AdvanceWorkflowStepHandler(
     IAiManagerClient? aiManager,
     DomainEventOutbox outbox,
     AiManagerInvocationOutbox? aiInvocations,
+    WorkRaiserRegistry raisers,
     IClock clock)
     : IRequestHandler<AdvanceWorkflowStepRequest, AdvanceWorkflowStepResponse>
 {
@@ -119,6 +133,8 @@ public sealed class AdvanceWorkflowStepHandler(
         TenantOwnershipGuard.EnsureSameTenant(
             OwnedResource.For(instance.Id, "WorkflowInstance", instance.TenantId),
             request);
+
+        var previousStepKey = instance.CurrentStepKey;
 
         instance.AdvanceTo(request.StepKey);
 
@@ -162,11 +178,6 @@ public sealed class AdvanceWorkflowStepHandler(
             }
         }
 
-        // The row of the workflow is written before the engine is driven: a request that
-        // lost the race against another one is refused here, and it never drives a
-        // workflow that another request has already moved on.
-        await repository.SaveInstanceAsync(instance, cancellationToken);
-
         if (request.AiEvaluation is { } asked && evaluation is not null)
         {
             // The platform asked the AI Manager: the call is recorded in the outbox, so
@@ -205,19 +216,93 @@ public sealed class AdvanceWorkflowStepHandler(
             }
         }
 
+        // The work of the officers is raised **after** the evaluation: a step that
+        // failed fatally raises no work, and a task that was raised is a task that was
+        // raised for a step that carried through. The work is raised in the transaction
+        // of the step, and the records of it travel with the answer.
+        var raised = await RaiseWorkAsync(instance, request, previousStepKey, cancellationToken);
+
+        // The context the raisers published belongs to the **workflow**: the identity of
+        // a task raised by one step is what the step that raises its approval reads, and
+        // the caller of the advance cannot name it — the identity is the platform's.
+        instance.PublishContext(raised.Context);
+
+        // The published keys are **added** to the context of the step and they do not
+        // replace it: the context of the step carries the work of the step.
+        var context = new Dictionary<string, string?>(request.Context, StringComparer.Ordinal);
+
+        foreach (var (key, value) in instance.PublishedContext)
+        {
+            context[key] = value;
+        }
+
+        var stepContext = context;
+
+        // The row of the workflow is written before the engine is driven: a request that
+        // lost the race against another one is refused here, and it never drives a
+        // workflow that another request has already moved on. The row carries the
+        // context that the steps published, and it is written **after** the work was
+        // raised: a context that is published and not written is a context that the next
+        // step of the workflow never reads.
+        await repository.SaveInstanceAsync(instance, cancellationToken);
+
         // The decision of the platform is committed first, and the engine is driven
         // afterwards: the engine writes its own tables with its own transaction, and a
         // commit that was refused after the engine ran left the two apart.
         await drives.DriveAsync(
             instance,
-            PendingEngineDrive.AdvanceTo(request.StepKey, request.Context, clock.UtcNow),
+            PendingEngineDrive.AdvanceTo(request.StepKey, stepContext, clock.UtcNow),
             cancellationToken);
 
         return new AdvanceWorkflowStepResponse(
             instance.Id,
             instance.CurrentStepKey,
             instance.Status,
-            evaluation);
+            evaluation)
+        {
+            AdditionalAuditRecords = raised.Records,
+        };
+    }
+
+    /// <summary>
+    /// Raises the work of the step, and returns the records it left behind.
+    /// </summary>
+    /// <remarks>
+    /// The step is matched to the activity of the definition by its name, and the raiser
+    /// of that activity raises the work of it. A step whose activity the platform knows
+    /// no raiser for raises nothing: the step is a step of the engine, and the engine
+    /// does what it does.
+    /// </remarks>
+    private async Task<RaisedWork> RaiseWorkAsync(
+        WorkflowInstance instance,
+        AdvanceWorkflowStepRequest request,
+        string previousStepKey,
+        CancellationToken cancellationToken)
+    {
+        var definition = await repository.GetDefinitionAsync(instance.DefinitionId, cancellationToken);
+
+        var activity = definition?.Activities
+            .FirstOrDefault(candidate =>
+                string.Equals(candidate.Name, request.StepKey, StringComparison.Ordinal));
+
+        if (activity is null)
+        {
+            return RaisedWork.Nothing;
+        }
+
+        var raiser = raisers.For(activity.Type);
+
+        if (raiser is null)
+        {
+            return RaisedWork.Nothing;
+        }
+
+        return await raiser.RaiseAsync(
+            instance,
+            request.StepKey,
+            previousStepKey,
+            request.Context,
+            cancellationToken);
     }
 
     /// <summary>

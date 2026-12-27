@@ -1,6 +1,7 @@
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Correspondences;
+using WorkflowManager.Core.Idempotency;
 using WorkflowManager.Core.ReferenceNumbers;
 using WorkflowManager.Core.Security;
 using WorkflowManager.Core.Workflows;
@@ -85,7 +86,14 @@ public sealed record SubmitCorrespondenceRequest
     }
 
     /// <summary>The longest key of idempotency the contract accepts.</summary>
-    public const int MaxIdempotencyKeyLength = 128;
+    /// <summary>
+    /// The most characters of the key of a write.
+    /// </summary>
+    /// <remarks>
+    /// The rule lives in the domain (<see cref="IdempotencyKeyLimits"/>), and the name is
+    /// kept here for the requests that already read it.
+    /// </remarks>
+    public const int MaxIdempotencyKeyLength = IdempotencyKeyLimits.MaxLength;
 }
 
 /// <summary>The correspondence after the submit.</summary>

@@ -21,8 +21,6 @@ namespace WorkflowManager.Service.Api.Endpoints;
 public static class CorrespondenceEndpoints
 {
     /// <summary>The name of the header that carries the key of the write (D11).</summary>
-    public const string IdempotencyKeyHeader = "Idempotency-Key";
-
     public static void MapCorrespondenceEndpoints(this IEndpointRouteBuilder routes)
     {
         var group = routes.MapGroup("/api/v1/correspondences")
@@ -53,7 +51,7 @@ public static class CorrespondenceEndpoints
                     CorrespondentId = body.CorrespondentId,
                     TemplateId = body.TemplateId,
                     DueAtUtc = body.DueAtUtc,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -93,7 +91,7 @@ public static class CorrespondenceEndpoints
                     TenantId = actor.TenantOf(),
                     CorrespondenceId = correspondenceId,
                     UserId = actor.UserOf(),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -118,7 +116,7 @@ public static class CorrespondenceEndpoints
                     TenantId = actor.TenantOf(),
                     CorrespondenceId = correspondenceId,
                     RequestedClassification = classification,
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -138,7 +136,7 @@ public static class CorrespondenceEndpoints
                     TenantId = actor.TenantOf(),
                     CorrespondenceId = correspondenceId,
                     UserId = actor.UserOf(),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 
@@ -158,7 +156,7 @@ public static class CorrespondenceEndpoints
                     TenantId = actor.TenantOf(),
                     CorrespondenceId = correspondenceId,
                     UserId = actor.UserOf(),
-                    IdempotencyKey = http.Request.Headers[IdempotencyKeyHeader].ToString(),
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
                 },
                 cancellationToken);
 

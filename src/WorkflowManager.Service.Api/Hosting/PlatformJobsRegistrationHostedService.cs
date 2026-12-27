@@ -116,6 +116,11 @@ public sealed class PlatformJobsRegistrationHostedService(
         var slaCron = configuration["Jobs:SlaCheckCron"] ?? PlatformJobs.DefaultSlaCheckCron;
         var slaBatchSize = configuration.GetValue("Jobs:SlaCheckBatchSize", PlatformJobs.DefaultSlaCheckBatchSize);
 
+        var escalationCron = configuration["Jobs:TaskEscalationCron"] ?? PlatformJobs.DefaultTaskEscalationCron;
+        var escalationBatchSize = configuration.GetValue(
+            "Jobs:TaskEscalationBatchSize",
+            PlatformJobs.DefaultTaskEscalationBatchSize);
+
         var expiryCron = configuration["Jobs:ApprovalExpiryCron"] ?? PlatformJobs.DefaultApprovalExpiryCron;
         var expiryBatchSize = configuration.GetValue(
             "Jobs:ApprovalExpiryBatchSize",
@@ -139,6 +144,7 @@ public sealed class PlatformJobsRegistrationHostedService(
             (WorkflowJobNames.OutboxDispatch, token => jobs.ScheduleOutboxDispatchAsync(outboxCron, outboxBatchSize, token)),
             (WorkflowJobNames.EmailOutboxDispatch, token => jobs.ScheduleEmailOutboxDispatchAsync(emailCron, emailBatchSize, emailLeaseSeconds, token)),
             (WorkflowJobNames.SlaCheck, token => jobs.ScheduleSlaCheckAsync(slaCron, slaBatchSize, token)),
+            (WorkflowJobNames.TaskEscalation, token => jobs.ScheduleTaskEscalationAsync(escalationCron, escalationBatchSize, token)),
             (WorkflowJobNames.ApprovalExpiry, token => jobs.ScheduleApprovalExpiryAsync(expiryCron, expiryBatchSize, token)),
             (WorkflowJobNames.LogRetention, token => jobs.ScheduleLogRetentionAsync(retentionCron, retentionDays, token)),
             (WorkflowJobNames.EngineSync, token => jobs.ScheduleEngineSyncAsync(engineSyncCron, engineSyncBatchSize, engineSyncMinimumDriveAge, token)),
