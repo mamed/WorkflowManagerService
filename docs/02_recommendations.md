@@ -1,6 +1,6 @@
 # WorkflowManagerService — Engineering Recommendations (rev4)
 
-Synthesizes the Confirmed findings (`F-001`–`F-010`) from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) at commit `e1cffa36e596a8582247b8b0a7aedbfce1dc3c16` (`develop`). Unverified hypothesis `F-011` is excluded from implementation recommendations and tracked only as a verification task in [03_tasks.md](file:///home/fekry/Projects/WorkflowManagerService/docs/03_tasks.md).
+Synthesizes the Confirmed findings (`F-001`–`F-010`) from [01_assessment.md](file:///home/fekry/Projects/WorkflowManagerService/docs/01_assessment.md) at commit `e1cffa36e596a8582247b8b0a7aedbfce1dc3c16` (`develop`). Hypothesis `F-011` was verified by the task `T-006` of [03_tasks.md](file:///home/fekry/Projects/WorkflowManagerService/docs/03_tasks.md): the walk that builds the access control chain is now scoped to the tenant of the caller, and the finding is closed.
 
 ---
 
@@ -153,8 +153,8 @@ Synthesizes the Confirmed findings (`F-001`–`F-010`) from [01_assessment.md](f
 
 - No full rewrite of the redaction pipeline, log storage (no daily partitioning yet), or `PendingDrive` (no multi-item queue array yet).
 - No breaking removal of `WorkflowManagerClient.ListDefinitionsAsync(string tenantId, ...)`.
-- No changes to `F-011` until verified by a dedicated test.
+- No changes to `F-011` before it was verified by a dedicated test — it was verified by `T-006`, and the scoping it called for is applied.
 
 ## 5. Deferred / Accepted Findings
 
-None. All 10 Confirmed findings (`F-001`–`F-010`) are mapped to `Planned` recommendations (`R-001`–`R-007`). Hypothesis `F-011` is tracked for verification only.
+None. All 10 Confirmed findings (`F-001`–`F-010`) are mapped to `Planned` recommendations (`R-001`–`R-007`). Hypothesis `F-011` was verified by `T-006` and closed there; no finding of the rev4 backlog is open.
