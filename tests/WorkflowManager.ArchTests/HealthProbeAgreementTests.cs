@@ -63,6 +63,58 @@ public class HealthProbeAgreementTests
         }
     }
 
+    private static readonly string[] RefusedAddresses =
+    [
+        "file:///etc/passwd",
+        "ftp://example.com/host",
+        "http://",
+    ];
+
+    [Fact]
+    public void The_two_probes_refuse_the_same_addresses()
+    {
+        // The refusal of an address the probe cannot ask is part of the reading of an
+        // address: the two of them refuse the same ones, and neither of them drops the
+        // address in favour of the address of the deployment.
+        foreach (var address in RefusedAddresses)
+        {
+            var platform = Record.Exception(
+                () => WorkflowManager.Service.Api.Health.HealthProbe.AddressOf([address], string.Empty));
+
+            var portal = Record.Exception(
+                () => WorkflowManager.UI.Web.Health.HealthProbe.AddressOf([address], string.Empty));
+
+            Assert.NotNull(platform);
+            Assert.NotNull(portal);
+
+            Assert.IsType<NotSupportedException>(platform);
+            Assert.IsType<NotSupportedException>(portal);
+        }
+    }
+
+    [Fact]
+    public void The_two_probes_fall_back_to_the_same_address_of_the_deployment()
+    {
+        // An argument that names no address at all is not an address: the probe asks the
+        // address of the deployment, and the two of them read it the same way.
+        foreach (var argument in new[] { "localhost", "--healthcheck" })
+        {
+            var platform = WorkflowManager.Service.Api.Health.HealthProbe.AddressOf([argument], "http://+:8080");
+            var portal = WorkflowManager.UI.Web.Health.HealthProbe.AddressOf([argument], "http://+:8080");
+
+            var (platformAuthority, platformPath, platformQuery) = ShapeOf(platform);
+            var (portalAuthority, portalPath, portalQuery) = ShapeOf(portal);
+
+            Assert.Equal(platformAuthority, portalAuthority);
+            Assert.Equal(platformQuery, portalQuery);
+
+            // Each host asks its own path: the fallback carries the address of the
+            // deployment and not the path of the probe of the other one.
+            Assert.Equal(WorkflowManager.Service.Api.Health.HealthProbe.ReadyPath, platformPath);
+            Assert.Equal(WorkflowManager.UI.Web.Health.HealthProbe.HealthPath, portalPath);
+        }
+    }
+
     /// <summary>
     /// The path that the address names, without the slash at its end.
     /// </summary>

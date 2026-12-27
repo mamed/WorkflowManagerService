@@ -33,6 +33,7 @@ public class DiagnosticLogBatchTests
 
                     return Task.FromResult(PostgresDiagnosticLogStore.DefaultBatchSize);
                 },
+                PostgresDiagnosticLogStore.DefaultBatchSize,
                 cancelled.Token));
 
         // The token is read before every round, so the removal stops between two rounds.
@@ -46,6 +47,7 @@ public class DiagnosticLogBatchTests
 
         var removed = await PostgresDiagnosticLogStore.RemoveInBatchesAsync(
             _ => Task.FromResult(rounds++ == 0 ? PostgresDiagnosticLogStore.DefaultBatchSize : 3),
+            PostgresDiagnosticLogStore.DefaultBatchSize,
             CancellationToken.None);
 
         // The first round filled a whole batch, so a second round was needed; the second

@@ -43,6 +43,7 @@ public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connectio
 
                 return await command.ExecuteNonQueryAsync(token);
             },
+            DefaultBatchSize,
             cancellationToken);
     }
 
@@ -55,9 +56,15 @@ public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connectio
     /// before every round, so a removal that is cancelled stops between two rounds and
     /// leaves no half-removed batch behind - the round is one statement, and a
     /// statement either commits or does not.
+    /// <para>
+    /// The size of the batch is given to the loop and not read from the store: the round
+    /// that removes a whole batch and the round that ends the removal are two sides of
+    /// one number, and a number that lives in two places is a number that drifts.
+    /// </para>
     /// </remarks>
     internal static async Task<int> RemoveInBatchesAsync(
         Func<CancellationToken, Task<int>> removeOneBatch,
+        int batchSize,
         CancellationToken cancellationToken)
     {
         var totalRemoved = 0;
@@ -69,7 +76,7 @@ public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connectio
             var removed = await removeOneBatch(cancellationToken);
             totalRemoved += removed;
 
-            if (removed < DefaultBatchSize)
+            if (removed < batchSize)
             {
                 break;
             }

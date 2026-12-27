@@ -62,7 +62,17 @@ public static class HealthProbe
 
         string? address = null;
 
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        // The probe asks the portal it was told to ask: a redirect is not followed, for
+        // the answer of a stranger is not the answer of the portal either.
+        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromSeconds(5),
+
+            // The answer of a health check is a word, and the probe reads only that much
+            // of it: a foreign listener on the port of the container must not be able to
+            // make the probe allocate.
+            MaxResponseContentBufferSize = 64 * 1024,
+        };
 
         try
         {
@@ -172,11 +182,12 @@ public static class HealthProbe
 
         if (refused is not null)
         {
-            throw new NotSupportedException($"The address '{refused}' is not one the probe can ask.");
+            throw new NotSupportedException(RefusalOf(refused));
         }
 
         var configured = configuredUrls
             ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS")
+            ?? PortsOf(Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS"))
             ?? DefaultAddress;
 
         var first = configured
@@ -231,6 +242,60 @@ public static class HealthProbe
         argument.Contains("://", StringComparison.Ordinal) && !LooksLikeAnAddress(argument);
 
     /// <summary>
+    /// The reason why an address is refused: an address of another scheme is not one the
+    /// probe can ask, and an address of the web that names no host cannot be read.
+    /// </summary>
+    private static string RefusalOf(string address)
+    {
+        var schemeEnd = address.IndexOf("://", StringComparison.Ordinal);
+
+        var scheme = schemeEnd > 0 ? address[..schemeEnd] : string.Empty;
+
+        var isOfTheWeb = scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
+            || scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
+
+        return isOfTheWeb
+            ? $"The address '{address}' names no host and cannot be read."
+            : $"The address '{address}' is not one the probe can ask.";
+    }
+
+    /// <summary>
+    /// The address of the portal when the deployment names its ports and not its
+    /// addresses.
+    /// </summary>
+    /// <remarks>
+    /// A deployment may name the ports the portal listens on
+    /// (<c>ASPNETCORE_HTTP_PORTS</c>) instead of the addresses (<c>ASPNETCORE_URLS</c>).
+    /// The probe asks the host itself on the first of the ports, and a range of ports is
+    /// asked at its first port.
+    /// </remarks>
+    private static string? PortsOf(string? ports)
+    {
+        if (string.IsNullOrWhiteSpace(ports))
+        {
+            return null;
+        }
+
+        var first = ports
+            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault();
+
+        if (first is null)
+        {
+            return null;
+        }
+
+        // A range of ports: the probe asks the first port of the range.
+        var dash = first.IndexOf('-');
+
+        var port = dash > 0 ? first[..dash] : first;
+
+        return int.TryParse(port, out var number) && number > 0
+            ? $"http://localhost:{number}"
+            : null;
+    }
+
+    /// <summary>
     /// The address as the probe asks it: the wildcard of the container is the host
     /// itself, and a named address that carries no path is asked for the path of the
     /// probe.
@@ -278,14 +343,14 @@ public static class HealthProbe
             rest = rest[..queryStart];
         }
 
-        // The path of the probe when the address names none.
-        if (rest is "" or "/")
+        // The path of the probe when the address names none. The slashes at the end of
+        // the path are trimmed first: an address that names nothing but slashes names no
+        // path.
+        rest = rest.TrimEnd('/');
+
+        if (rest.Length == 0)
         {
             rest = HealthPath;
-        }
-        else
-        {
-            rest = rest.TrimEnd('/');
         }
 
         // The name of a user is not a part of the host: it is carried over as it is.

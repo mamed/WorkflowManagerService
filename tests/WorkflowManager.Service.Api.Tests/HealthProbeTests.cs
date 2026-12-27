@@ -91,6 +91,100 @@ public class HealthProbeTests
     }
 
     [Fact]
+    public async Task The_probe_does_not_follow_a_redirect()
+    {
+        // Something that is not the service answers with a redirect to a place that does
+        // not answer: the probe asks the service it was told to ask, and it does not
+        // follow a redirect to somewhere else. A probe that followed it would say that
+        // the service does not answer, and not that it answered with a redirect.
+        using var listener = StartListening(out var port);
+
+        var redirecting = AnsweringAsync(
+            listener,
+            "moved",
+            statusCode: 307,
+            location: $"http://localhost:{FreePort()}{HealthProbe.ReadyPath}");
+
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{port}{HealthProbe.ReadyPath}"],
+            CancellationToken.None,
+            reasons);
+
+        await redirecting;
+
+        Assert.Equal(1, code);
+
+        // The answer of the place the redirect names was never read: the status code of
+        // the redirect is what the reason carries.
+        Assert.Contains("307", reasons.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_probe_does_not_buffer_the_body_of_a_stranger()
+    {
+        // A foreign listener answers with a body that is far bigger than the answer of a
+        // health check: the probe reads a little of it and not all of it.
+        using var listener = StartListening(out var port);
+
+        var answering = AnsweringAsync(listener, new string('x', 256 * 1024));
+
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{port}{HealthProbe.ReadyPath}"],
+            CancellationToken.None,
+            reasons);
+
+        await answering;
+
+        Assert.Equal(1, code);
+
+        var said = reasons.ToString();
+
+        // The probe never got as far as reading the body: the answer of a stranger is
+        // refused before it is compared, and it is never written to the log of the
+        // container.
+        Assert.DoesNotContain("a body of", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("xxxx", said, StringComparison.Ordinal);
+        Assert.NotEqual(string.Empty, said.Trim());
+    }
+
+    [Fact]
+    public void The_probe_asks_the_path_of_the_readiness_when_the_address_names_nothing_but_slashes()
+    {
+        // An address that names nothing but slashes names no path: the probe asks the
+        // path of the readiness.
+        Assert.Equal(
+            $"http://localhost:8080{HealthProbe.ReadyPath}",
+            HealthProbe.AddressOf(["http://localhost:8080//"], string.Empty));
+    }
+
+    [Fact]
+    public void The_probe_asks_the_port_of_the_deployment_when_it_names_ports()
+    {
+        // A deployment may name the ports the service listens on and not the addresses.
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        var ports = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", null);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", "8099");
+
+            Assert.Equal(
+                $"http://localhost:8099{HealthProbe.ReadyPath}",
+                HealthProbe.AddressOf([]));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", ports);
+        }
+    }
+
+    [Fact]
     public async Task The_probe_refuses_an_address_it_cannot_ask()
     {
         // A file is not a thing the probe can ask: the answer of the probe is the exit
@@ -338,11 +432,16 @@ public class HealthProbeTests
         throw new InvalidOperationException("The test could not take a port for its listener.");
     }
 
-    private static async Task AnsweringAsync(HttpListener listener, string answer, int statusCode = 200)
+    private static async Task AnsweringAsync(HttpListener listener, string answer, int statusCode = 200, string? location = null)
     {
         var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
         context.Response.StatusCode = statusCode;
+
+        if (location is not null)
+        {
+            context.Response.Headers.Add("Location", location);
+        }
 
         var bytes = System.Text.Encoding.UTF8.GetBytes(answer);
 
