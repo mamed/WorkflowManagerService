@@ -93,6 +93,12 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IApprovalStepRepository>(provider =>
             provider.GetRequiredService<FakeApprovalStepRepository>());
 
+        // The studio of the templates of the documents: the templates, their versions and
+        // the records of the documents that were rendered are kept in memory.
+        services.AddSingleton<IDocumentTemplateRepository, FakeDocumentTemplateRepository>();
+        services.AddSingleton<IDocumentTemplateVersionRepository, FakeDocumentTemplateVersionRepository>();
+        services.AddSingleton<IRenderedDocumentRepository, FakeRenderedDocumentRepository>();
+
         // The allocation of the reference numbers: the allocator of the platform is
         // replaced by one that keeps the numbers in memory.
         services.AddSingleton<FakeReferenceNumberAllocator>();
@@ -205,6 +211,17 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The stages of the approvals of the tasks of the CMS.</summary>
     public FakeApprovalStepRepository ApprovalSteps => (FakeApprovalStepRepository)Get<IApprovalStepRepository>();
+
+    /// <summary>The templates of the documents of the CMS.</summary>
+    public FakeDocumentTemplateRepository Templates => (FakeDocumentTemplateRepository)Get<IDocumentTemplateRepository>();
+
+    /// <summary>The versions of the templates of the documents of the CMS.</summary>
+    public FakeDocumentTemplateVersionRepository TemplateVersions =>
+        (FakeDocumentTemplateVersionRepository)Get<IDocumentTemplateVersionRepository>();
+
+    /// <summary>The records of the documents that were rendered.</summary>
+    public FakeRenderedDocumentRepository RenderedDocuments =>
+        (FakeRenderedDocumentRepository)Get<IRenderedDocumentRepository>();
 
     public IRequestDispatcher Dispatcher => Get<IRequestDispatcher>();
 

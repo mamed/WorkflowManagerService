@@ -15,7 +15,7 @@ namespace WorkflowManager.Application.Tasks;
 /// release.
 /// </remarks>
 public sealed record ReleaseTaskRequest
-    : TaskWriteRequestBase, IRequest<ReleaseTaskResponse>, IAuthorizableRequest
+    : CallerWriteRequestBase, IRequest<ReleaseTaskResponse>, IAuthorizableRequest
 {
     /// <summary>The task that is given back.</summary>
     public Guid TaskId { get; init; }

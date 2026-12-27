@@ -8,6 +8,7 @@ using WorkflowManager.Application.Behaviors;
 using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Delegations;
 using WorkflowManager.Application.Directory;
+using WorkflowManager.Application.DocumentTemplates;
 using WorkflowManager.Application.Email;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Notes;
@@ -336,6 +337,27 @@ public static class ApplicationServiceCollectionExtensions
 
         // The officer an item goes to is resolved the same way whoever asks for it.
         services.AddScoped<TransferTargetResolver>();
+
+        // The studio of the templates of the documents: the templates, their versions,
+        // their approval and the records of the documents that were rendered (D17, D36).
+        services.AddScoped<IRequestHandler<CreateDocumentTemplateRequest, CreateDocumentTemplateResponse>,
+            CreateDocumentTemplateHandler>();
+        services.AddScoped<IRequestHandler<ChangeDocumentTemplateRequest, ChangeDocumentTemplateResponse>,
+            ChangeDocumentTemplateHandler>();
+        services.AddScoped<IRequestHandler<ReadDocumentTemplateRequest, ReadDocumentTemplateResponse>,
+            ReadDocumentTemplateHandler>();
+        services.AddScoped<IRequestHandler<ListDocumentTemplatesRequest, ListDocumentTemplatesResponse>,
+            ListDocumentTemplatesHandler>();
+        services.AddScoped<IRequestHandler<CreateDocumentTemplateVersionRequest, CreateDocumentTemplateVersionResponse>,
+            CreateDocumentTemplateVersionHandler>();
+        services.AddScoped<IRequestHandler<ListDocumentTemplateVersionsRequest, ListDocumentTemplateVersionsResponse>,
+            ListDocumentTemplateVersionsHandler>();
+        services.AddScoped<IRequestHandler<ApproveDocumentTemplateVersionRequest, ApproveDocumentTemplateVersionResponse>,
+            ApproveDocumentTemplateVersionHandler>();
+        services.AddScoped<IRequestHandler<RefuseDocumentTemplateVersionRequest, RefuseDocumentTemplateVersionResponse>,
+            RefuseDocumentTemplateVersionHandler>();
+        services.AddScoped<IRequestHandler<RecordRenderedDocumentRequest, RecordRenderedDocumentResponse>,
+            RecordRenderedDocumentHandler>();
 
         return services;
     }

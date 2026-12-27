@@ -140,6 +140,13 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<ICmsTaskRepository, CmsTaskRepository>();
         services.AddScoped<IApprovalStepRepository, ApprovalStepRepository>();
 
+        // The templates of the documents of the CMS and the versions of them.
+        services.AddScoped<IDocumentTemplateRepository, DocumentTemplateRepository>();
+        services.AddScoped<IDocumentTemplateVersionRepository, DocumentTemplateVersionRepository>();
+
+        // The records of the documents that were rendered.
+        services.AddScoped<IRenderedDocumentRepository, RenderedDocumentRepository>();
+
         // The jobs of the OCR of the CMS, their pages, the index of their text, and the
         // links between the runs of the AI and the items they were made for.
         services.AddScoped<IOcrJobRepository, OcrJobRepository>();

@@ -10,7 +10,7 @@ namespace WorkflowManager.Application.Tasks;
 /// Reads one task of the queue of the caller.
 /// </summary>
 public sealed record ReadTaskRequest
-    : TaskRequestBase, IRequest<ReadTaskResponse>, IAuthorizableRequest
+    : CallerRequestBase, IRequest<ReadTaskResponse>, IAuthorizableRequest
 {
     /// <summary>The task that is read.</summary>
     public Guid TaskId { get; init; }

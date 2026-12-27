@@ -15,7 +15,7 @@ namespace WorkflowManager.Application.Tasks;
 /// the code of the quorum: the stage before it did not collect the approvals it needs.
 /// </remarks>
 public sealed record DecideApprovalRequest
-    : TaskWriteRequestBase, IRequest<DecideApprovalResponse>, IAuthorizableRequest
+    : CallerWriteRequestBase, IRequest<DecideApprovalResponse>, IAuthorizableRequest
 {
     /// <summary>The stage that is decided.</summary>
     public Guid ApprovalId { get; init; }

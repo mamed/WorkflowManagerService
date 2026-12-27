@@ -85,6 +85,15 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The stages of the approvals of the tasks of the CMS.</summary>
     public DbSet<ApprovalStepEntity> ApprovalSteps => Set<ApprovalStepEntity>();
 
+    /// <summary>The templates of the documents of the CMS.</summary>
+    public DbSet<DocumentTemplateEntity> DocumentTemplates => Set<DocumentTemplateEntity>();
+
+    /// <summary>The versions of the templates of the documents of the CMS.</summary>
+    public DbSet<DocumentTemplateVersionEntity> DocumentTemplateVersions => Set<DocumentTemplateVersionEntity>();
+
+    /// <summary>The records of the documents that were rendered.</summary>
+    public DbSet<RenderedDocumentEntity> RenderedDocuments => Set<RenderedDocumentEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

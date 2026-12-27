@@ -1264,6 +1264,65 @@ In the `cms` profile:
   domain and in the contract of the clients, and the two catalogues are pinned to each
   other by a test. The sweep has a key of its own because it crosses the tenants.
 
+## The studio of the templates of the documents
+
+- **The tables are tables of the CMS** (`document_templates`, `document_template_versions`
+  and `rendered_documents` in the schema `workflow_mgr`): the platform stores them and
+  serves them, and they are named apart in the published list of the tables
+  (`cmsTables`).
+- **The routes are the ones of the amendment A-18** (the routes of the boundary between
+  the BFF and the platform declare none of them): `GET`/`POST /api/v1/document-templates`,
+  `GET`/`PATCH /api/v1/document-templates/{template_id}`,
+  `GET`/`POST /api/v1/document-templates/{template_id}/versions`,
+  `POST /api/v1/document-templates/{template_id}/versions/{version_id}/approve` and
+  `POST /api/v1/rendered-documents`. The wire of the group is the wire of the CMS
+  (`snake_case`) and the envelope of the page is the one of the platform
+  (`page_number`, `page_size`, `total_count`, `has_more`).
+- **The versions are append-only** ✓: a version that is approved is immutable, and a
+  change creates the next version. The row carries the **key of the object** that holds
+  the bytes of the file and the **hash** of their content — never the bytes themselves.
+- **The four eyes of the approval are unconditional** ✓: the author of a version may
+  not approve it nor refuse it, and the refusal is a conflict. The approval is a
+  permission of its own, so that the two eyes may be two different officers.
+- **The state of the template follows its versions**: a version that waits for the
+  approval makes the template `pending_approval`, an approved version makes the template
+  `active` and names itself, and a refused version leaves the template `draft` again. A
+  template that already has an approved version keeps it while a newer one waits — the
+  version that may be rendered is not taken away by a draft.
+- **A template may only be `active` when it has an approved version** ✓, and a retired
+  template is retired **for good**: there is no way back, and it gets no new version.
+- **The level of a template never goes down** (§4.5): the level is fixed when the
+  template is created, the change of a template does not carry it, and a version
+  **inherits** the level of its template.
+- **The version of the record travels in the `ETag` header** ✓ (D41): the two routes
+  that change a template read it back from the `If-Match` header and refuse a caller
+  whose hash is not the one the template carries (`412`). The **approval** of a version
+  is refused with the same precondition, and the hash it compares is the one of the
+  **template**: the contract of the web client carries no version of a version, so the
+  caller holds no other.
+- **Only the active version of an active template may be rendered** ✓: the record of a
+  rendered document refuses anything else with a `422` and the code
+  `TemplateNotApproved`.
+- **The platform holds the lock of the document that is rendered** ✓ (A-18): two
+  officers do not render the same document at the same moment, and the refusal is a
+  `409` with the code `TemplateLockConflict` — the code the boundary of the CMS
+  translates into the `409 TEMPLATE_LOCK_CONFLICT` of the contract of the web client.
+  The lock is short (a quarter of an hour), an expired lock is no lock, and the officer
+  that holds it may render the document again.
+- **The rendering happens on the server of the backend-for-frontend** (D17): the platform
+  writes no byte of the document. The **record** of the rendering is the platform's
+  (D36), and it carries the key of the clean object and the hash of its bytes.
+- **The permissions are five new keys** — `Workflow.DocumentTemplate.Read`,
+  `Workflow.DocumentTemplate.Write`, `Workflow.DocumentTemplate.Approve`,
+  `Workflow.DocumentTemplate.ReadRestricted` and `Workflow.DocumentTemplate.Render` — in
+  the domain and in the contract of the clients, and the two catalogues are pinned to
+  each other by a test. The clearance over the levels that are not the default one is a
+  permission of its own, because the level of a template is the level of the template
+  and not the level of an item.
+- **The studio does not offer a checkout**: the lock of the studio of the CMS is the
+  work of the backend-for-frontend (M4-T3), and the platform holds no lock of a
+  template — the lock it holds is the lock of the document that is rendered.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.

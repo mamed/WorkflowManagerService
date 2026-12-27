@@ -15,7 +15,7 @@ namespace WorkflowManager.Application.Tasks;
 /// and not merely that the request failed.
 /// </remarks>
 public sealed record ClaimTaskRequest
-    : TaskWriteRequestBase, IRequest<ClaimTaskResponse>, IAuthorizableRequest
+    : CallerWriteRequestBase, IRequest<ClaimTaskResponse>, IAuthorizableRequest
 {
     /// <summary>The task that is taken.</summary>
     public Guid TaskId { get; init; }
