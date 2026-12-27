@@ -13,6 +13,7 @@ ENV RUNNER_HOME=/runner \
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git gzip jq tar unzip xz-utils \
         libicu78 libssl3t64 zlib1g libstdc++6 libgcc-s1 libunwind8 \
+        postgresql-client \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
@@ -28,6 +29,13 @@ RUN mkdir -p "${RUNNER_HOME}" \
 
 COPY --chown=ubuntu:ubuntu entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
+
+# The tools of the jobs are written where the user of the runner may write them: the
+# default of the runner (/opt/hostedtoolcache) is owned by root in this container, and
+# the step that installs the SDK of .NET fails there with "mkdir: Permission denied".
+# The workflow names the same two directories, so the step and the image agree.
+RUN mkdir -p /home/ubuntu/.dotnet /home/ubuntu/toolcache \
+    && chown -R ubuntu:ubuntu /home/ubuntu/.dotnet /home/ubuntu/toolcache
 
 ENV RUNNER_NAME=workflow-manager-ci-runner \
     RUNNER_LABELS=workflow-manager,linux,x64
