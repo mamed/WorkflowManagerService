@@ -1264,6 +1264,121 @@ In the `cms` profile:
   domain and in the contract of the clients, and the two catalogues are pinned to each
   other by a test. The sweep has a key of its own because it crosses the tenants.
 
+## The studio of the templates of the documents
+
+- **The tables are tables of the CMS** (`document_templates`, `document_template_versions`
+  and `rendered_documents` in the schema `workflow_mgr`): the platform stores them and
+  serves them, and they are named apart in the published list of the tables
+  (`cmsTables`). The **lock of a document** is a table of its own
+  (`rendered_document_locks`), so the claim of it is one statement.
+- **The routes are the ones of the amendment A-18** (the routes of the boundary between
+  the BFF and the platform declare none of them): `GET`/`POST /api/v1/document-templates`,
+  `GET`/`PATCH /api/v1/document-templates/{template_id}`,
+  `GET`/`POST /api/v1/document-templates/{template_id}/versions`,
+  `POST /api/v1/document-templates/{template_id}/versions/{version_id}/approve` and
+  `POST /api/v1/rendered-documents`. The wire of the group is the wire of the CMS
+  (`snake_case`) and the envelope of the page is the one of the platform
+  (`page_number`, `page_size`, `total_count`, `has_more`). The route of the record of a
+  rendered document has a **group of its own** (`/api/v1/rendered-documents`), and it asks
+  for a token and for the room of the tenant like every other write.
+- **Every write of the studio asks for the key of idempotency** ✓ (D11): the six writes
+  of the group (the creation of a template, its change, the creation of a version, the
+  approval, the refusal and the record of a rendering) read the `Idempotency-Key` header,
+  and a write that carries none is refused with a `400` that names the field
+  `IdempotencyKey` before it touches anything.
+- **A template the caller may not see is not there** ✓: the clearance of the studio
+  refuses a template of a level the caller may not see with a `404` (`NotFound`) and not
+  with a `403`, so the answer never says whether the template exists. A **creation** whose
+  level the caller may not see is refused with a `403` (`AuthorizationDeniedException`),
+  because a caller that may not see a level may not put one into the studio either.
+- **The versions are append-only** ✓: a version that is approved is immutable, and a
+  change creates the next version. The row carries the **key of the object** that holds
+  the bytes of the file and the **hash** of their content — never the bytes themselves.
+- **The four eyes of the approval are unconditional** ✓: the author of a version may
+  not approve it nor refuse it, and the refusal is a conflict. The approval is a
+  permission of its own, so that the two eyes may be two different officers. A decision
+  records **the moment it was taken** — a refusal carries the moment as well as the
+  reason — so the trail of a version says when it was decided and not only that it was.
+- **The state of the template follows its versions**: a version that waits for the
+  approval makes the template `pending_approval`, an approved version makes the template
+  `active` and names itself, and a refused version leaves the template `draft` again. A
+  template that already has an approved version keeps it while a newer one waits — the
+  version that may be rendered is not taken away by a draft. A **change** that calls a
+  template with an approved version a `draft` is refused with a `409`: the state follows
+  the versions, and the version that may be rendered is not left behind a state that says
+  there is none.
+- **A template may only be `active` when it has an approved version** ✓, and a retired
+  template is retired **for good**: there is no way back, and it gets no new version.
+- **The reason of a refusal is bounded** ✓: the reason of a refusal stays with the
+  version, and the row that carries it is `character varying(256)`. A reason that is
+  longer is refused at the boundary with a `400` that names the field `Reason`, and the
+  domain refuses it as well — a reason that does not fit is never left to the database.
+- **The level of a template never goes down** (§4.5): the level is fixed when the
+  template is created, the change of a template does not carry it, and a version
+  **inherits** the level of its template.
+- **The version of the record travels in the `ETag` header** ✓ (D41): the two routes
+  that change a template read it back from the `If-Match` header and refuse a caller
+  whose hash is not the one the template carries (`412`). The **approval** of a version
+  is refused with the same precondition, and the hash it compares is the one of the
+  **template**: the contract of the web client carries no version of a version, so the
+  caller holds no other. The answer of an approval **and** of a refusal carries the new
+  `ETag` of the template: the decision moves the content of the record, so a caller that
+  holds the old hash would otherwise be refused for its own decision. The answer of the
+  **creation of a version** carries it as well: the template waits for the approval of
+  the version that was just written, and the hash moves with that state.
+- **The number of a version is taken under a lock** ✓: the row of the template is
+  locked (`SELECT … FOR UPDATE`) before the next number is read, and the transaction of
+  the request is opened (`IUnitOfWork.FlushAsync`) before the numbering. The store hands
+  out two numbers to two versions that are created at the same moment, and not the same
+  one; the request that loses the race for the row is refused with a `409`, like every
+  other write that lost it.
+- **A version carries the key of its object under the prefix of the level** ✓ (§4.5): a
+  version inherits the level of its template, and the key of the clean object is checked
+  against the prefix of that level (`AttachmentStoragePrefixes`) when the version is
+  made, so a key that was written under the wrong prefix is refused with a `400` and the
+  field `StorageKey`.
+- **Only the active version of an active template may be rendered** ✓: the record of a
+  rendered document refuses anything else with a `422` and the code
+  `TemplateNotApproved`.
+- **The platform holds the lock of the document that is rendered** ✓ (A-18): two
+  officers do not render the same document at the same moment, and the refusal is a
+  `409` with the code `TemplateLockConflict` — the code the boundary of the CMS
+  translates into the `409 TEMPLATE_LOCK_CONFLICT` of the contract of the web client.
+  The lock is a **row of its own** (`rendered_document_locks`, keyed by the tenant and
+  the document) and not a column of the record: the records are append-only, and the
+  lock of a document is the lock of its last rendering. The **claim is one statement**
+  (`INSERT … ON CONFLICT … DO UPDATE … WHERE`), so two officers never both believe that
+  they hold the lock — the claim of a read-then-write would have let them. The lock is
+  short (a quarter of an hour), an expired lock is no lock, and the officer that holds
+  it may render the document again. The claim happens inside the transaction of the
+  request (`IUnitOfWork.FlushAsync` before the claim), so a rendering that is refused
+  leaves no lock behind.
+- **The key of the clean object lies under the prefix of the level** ✓ (§4.5): the
+  record of a rendering inherits the level of its template, and the platform checks the
+  key it is given against the prefix of that level (`AttachmentStoragePrefixes`), so a
+  key that was written under the wrong prefix is refused with a `400` and the field
+  `StorageKey` — the two services share no runtime library, and a copy of the rule that
+  drifted is caught at the boundary.
+- **The clearance of the studio is one chain** ✓: the clearance is a right of the
+  **caller** and not of the template, so it is asked once for the tenant
+  (`ResourceType = "DocumentTemplate"`, `ResourceId = string.Empty`) and not once per
+  template. The rule of the levels lives in the domain
+  (`DocumentTemplatePolicy.IsVisible`), and the list and the read of one template ask
+  the same question.
+- **The rendering happens on the server of the backend-for-frontend** (D17): the platform
+  writes no byte of the document. The **record** of the rendering is the platform's
+  (D36), and it carries the key of the clean object and the hash of its bytes.
+- **The permissions are five new keys** — `Workflow.DocumentTemplate.Read`,
+  `Workflow.DocumentTemplate.Write`, `Workflow.DocumentTemplate.Approve`,
+  `Workflow.DocumentTemplate.ReadRestricted` and `Workflow.DocumentTemplate.Render` — in
+  the domain and in the contract of the clients, and the two catalogues are pinned to
+  each other by a test. The clearance over the levels that are not the default one is a
+  permission of its own, because the level of a template is the level of the template
+  and not the level of an item.
+- **The studio does not offer a checkout**: the lock of the studio of the CMS is the
+  work of the backend-for-frontend (M4-T3), and the platform holds no lock of a
+  template — the lock it holds is the lock of the document that is rendered.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.

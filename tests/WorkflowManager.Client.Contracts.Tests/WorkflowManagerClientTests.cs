@@ -542,6 +542,11 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowTaskRead,
             PermissionKeys.WorkflowTaskClaim,
             PermissionKeys.WorkflowTaskReadRestricted,
+            PermissionKeys.WorkflowDocumentTemplateRead,
+            PermissionKeys.WorkflowDocumentTemplateWrite,
+            PermissionKeys.WorkflowDocumentTemplateApprove,
+            PermissionKeys.WorkflowDocumentTemplateReadRestricted,
+            PermissionKeys.WorkflowDocumentTemplateRender,
             PermissionKeys.WorkflowAdminManage,
             PermissionKeys.WorkflowSettingsManage,
         };

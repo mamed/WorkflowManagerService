@@ -15,7 +15,7 @@ namespace WorkflowManager.Application.Tasks;
 /// empty, and not a list of everything.
 /// </remarks>
 public sealed record ListTeamTasksRequest
-    : TaskRequestBase, IRequest<ListTeamTasksResponse>, IAuthorizableRequest
+    : CallerRequestBase, IRequest<ListTeamTasksResponse>, IAuthorizableRequest
 {
     /// <summary>
     /// Whether the tasks of a level the caller may not see by default are part of the

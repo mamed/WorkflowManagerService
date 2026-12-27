@@ -15,7 +15,7 @@ namespace WorkflowManager.Application.Tasks;
 /// given.
 /// </remarks>
 public sealed record CompleteTaskRequest
-    : TaskWriteRequestBase, IRequest<CompleteTaskResponse>, IAuthorizableRequest
+    : CallerWriteRequestBase, IRequest<CompleteTaskResponse>, IAuthorizableRequest
 {
     /// <summary>The task that is completed.</summary>
     public Guid TaskId { get; init; }

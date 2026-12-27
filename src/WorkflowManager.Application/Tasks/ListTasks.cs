@@ -15,7 +15,7 @@ namespace WorkflowManager.Application.Tasks;
 /// in the queue of the team too.
 /// </remarks>
 public sealed record ListTasksRequest
-    : TaskRequestBase, IRequest<ListTasksResponse>, IAuthorizableRequest
+    : CallerRequestBase, IRequest<ListTasksResponse>, IAuthorizableRequest
 {
     /// <summary>
     /// Whether the tasks of a level the caller may not see by default are part of the

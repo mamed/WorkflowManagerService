@@ -1,6 +1,7 @@
 using System.Text.Json;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
+using WorkflowManager.Core.DocumentTemplates;
 using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Preconditions;
 using WorkflowManager.Core.Tasks;
@@ -285,6 +286,75 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                 {
                     Code = "Conflict",
                     Message = conflict.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TemplateNotApprovedException notApproved:
+                // The version that is rendered is not the version that may be rendered:
+                // only the active version of an active template may be rendered (D17).
+                // The code of it is the one of the group of the templates.
+                return (StatusCodes.Status422UnprocessableEntity, new ApiError
+                {
+                    Code = "TemplateNotApproved",
+                    Message = notApproved.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TemplateLockConflictException locked:
+                // Another officer holds the lock of the document that is rendered: two
+                // officers do not render the same document at the same moment (A-18).
+                // The code of it is its own, and the boundary of the CMS translates it
+                // into the conflict that the contract of the web client declares.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "TemplateLockConflict",
+                    Message = locked.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TemplateVersionMismatchException mismatch:
+                // The version does not belong to the template of the request: the pair
+                // the caller names is not in the store, and the caller learns nothing
+                // about the versions that are.
+                return (StatusCodes.Status404NotFound, new ApiError
+                {
+                    Code = "NotFound",
+                    Message = mismatch.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case TemplatePlaceholderRefusedException placeholder:
+                // A name of a placeholder is not a name: the payload of the request
+                // carries a placeholder that the platform refuses, and the refusal
+                // names the field it came from.
+                return (StatusCodes.Status400BadRequest, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = placeholder.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail("Placeholders", placeholder.Message)],
+                });
+
+            case TemplateRefusalReasonRefusedException reason:
+                // The reason of a refusal stays with the version, and the row that
+                // carries it is bounded: a reason that does not fit is a payload that
+                // cannot be read, and the refusal names the field it came from.
+                return (StatusCodes.Status400BadRequest, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = reason.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail("Reason", reason.Message)],
+                });
+
+            case TemplateContentChangedException moved:
+                // The content of the template moved between the moment the caller read it
+                // and the moment the caller wrote it: the caller holds a template that is
+                // not there any more.
+                return (StatusCodes.Status412PreconditionFailed, new ApiError
+                {
+                    Code = "ETagMismatch",
+                    Message = moved.Message,
                     CorrelationId = correlationId,
                 });
 

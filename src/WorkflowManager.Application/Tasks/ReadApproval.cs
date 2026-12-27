@@ -9,7 +9,7 @@ namespace WorkflowManager.Application.Tasks;
 /// Reads one stage of an approval.
 /// </summary>
 public sealed record ReadApprovalRequest
-    : TaskRequestBase, IRequest<ReadApprovalResponse>, IAuthorizableRequest
+    : CallerRequestBase, IRequest<ReadApprovalResponse>, IAuthorizableRequest
 {
     /// <summary>The stage that is read.</summary>
     public Guid ApprovalId { get; init; }
