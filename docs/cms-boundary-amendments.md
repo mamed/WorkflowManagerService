@@ -53,6 +53,23 @@ them.
   platform reads the identity out of that token and mints nothing — so the signer of the
   record is the caller, and `created_by` would say the same thing twice.
 
+## The rule of the level of a record — and why the document has to be there
+
+The level of a record never goes down (§4.5): the effective level is the higher of the
+level of the document that was signed and the level that was asked for, and the platform
+computes it. The level of the document is the level of the template it was rendered
+from, and the platform holds that record (`rendered_documents`, D-36) — so **the write
+of a record of a signature and the list of the signatures of a document ask for that
+record**, and a document that is not there has no signatures (`404`).
+
+The rule is the house's own: a level that is computed from a parent the platform cannot
+read is a level the caller decides, and a client that asks for less is ignored only when
+the platform can say what the level was.
+
+The cost of the rule is named here: **a signature of a document that the platform never
+saw rendered is refused**. The owner of the plan is asked to accept that, or to say which
+other record of the CMS is the parent of a signature.
+
 ## What is owed
 
 - **The name of the table in the CMS.** The tables of the CMS that the platform stores
