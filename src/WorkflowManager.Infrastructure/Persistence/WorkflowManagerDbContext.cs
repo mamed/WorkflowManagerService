@@ -103,6 +103,9 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The versions of the GraphSpec templates of the AI.</summary>
     public DbSet<GraphSpecTemplateVersionEntity> GraphSpecTemplateVersions => Set<GraphSpecTemplateVersionEntity>();
 
+    /// <summary>The records of the signatures of the documents of the CMS.</summary>
+    public DbSet<SignatureRecordEntity> SignatureRecords => Set<SignatureRecordEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

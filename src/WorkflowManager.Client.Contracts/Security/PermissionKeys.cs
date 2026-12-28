@@ -94,6 +94,15 @@ public static class PermissionKeys
     /// <summary>The permission to approve or to refuse a version of a GraphSpec template.</summary>
     public const string WorkflowGraphSpecApprove = "Workflow.GraphSpec.Approve";
 
+    /// <summary>The permission to read the records of the signatures of the documents.</summary>
+    public const string WorkflowSignatureRecordRead = "Workflow.SignatureRecord.Read";
+
+    /// <summary>The permission to write the record of a signature.</summary>
+    public const string WorkflowSignatureRecordWrite = "Workflow.SignatureRecord.Write";
+
+    /// <summary>The permission to read the records of the signatures of a level the caller may not see by default.</summary>
+    public const string WorkflowSignatureRecordReadRestricted = "Workflow.SignatureRecord.ReadRestricted";
+
     /// <summary>The permission to administer the users and the groups of the tenant.</summary>
     public const string WorkflowAdminManage = "Workflow.Admin.Manage";
 
@@ -153,6 +162,9 @@ public static class PermissionKeys
         WorkflowGraphSpecRead,
         WorkflowGraphSpecWrite,
         WorkflowGraphSpecApprove,
+        WorkflowSignatureRecordRead,
+        WorkflowSignatureRecordWrite,
+        WorkflowSignatureRecordReadRestricted,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];

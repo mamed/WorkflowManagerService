@@ -1429,6 +1429,66 @@ In the `cms` profile:
   approval is a permission of its own, so that the two eyes may be two different
   officers.
 
+## The records of the signatures of the documents of the CMS (D18, D51, A-21)
+
+- **The record of a signature is the work of the platform** (D-8, D-15, D-36, D-51): the
+  table `signature_records` lives in the schema of the CMS and the platform stores it and
+  serves it, and the backend-for-frontend relays it and holds no state of it. The
+  signature itself — the detached CMS of the level `B-T` and the time-stamp of RFC 3161 —
+  is the work of the backend-for-frontend (D-55): the platform signs nothing, verifies
+  nothing, and holds no trust chain of its own (D-2p is owed by the owner of the plan).
+- **The table is a table of the CMS** (`signature_records` in the schema `workflow_mgr`,
+  named apart in the published list of the tables as a table of the CMS).
+- **The routes are the amendment `A-21`** and not the frozen contract of the boundary:
+  `POST /api/v1/signature-records` (the write of the record), `GET
+  /api/v1/documents/{document_id}/signatures` (the list of the signatures of a document)
+  and `GET /api/v1/signature-records/{signature_id}` (the read of one signature). The
+  wire of the group is the wire of the CMS (`snake_case`: `document_id`, `method`,
+  `status`, `cert_thumbprint`, `timestamp_token`, `rendered_pdf_sha256`,
+  `classification`, `signed_at_utc`), and the envelope of the page is the one of the
+  platform (`page_number`, `page_size`, `total_count`, `has_more`).
+- **The bytes of the signature stay with the record** ✓: the row carries them and **no
+  route carries them out again**. The contract of the web client declares no route that
+  downloads the signature, and a route that is not declared is a route that is not
+  served.
+- **The signer is the caller** (D-20): the backend-for-frontend writes the record
+  through the token of the caller, and the platform reads the identity of the signer out
+  of that token and mints nothing. The record of the request carries the document, the
+  method and the state, and **no byte of the signature** (Annex E).
+- **The level of a record never goes down** (§4.5): the effective level is the higher of
+  the level of the document that was signed and the level that was asked for. The
+  platform knows the level of the document because it holds the record of the rendering
+  (`rendered_documents`), and a document that is not there has no signatures.
+- **A document of a level the caller may not see is not there for the caller**: the write
+  and the list of the signatures of such a document are refused with a `404` that does
+  not say whether the document exists, and the list of a document that is there holds the
+  records of the levels the caller may see — the count of the list is the count of the
+  caller. **The two refusals carry the same words**: a document that is not there at all
+  and a document the caller may not see are refused with the same message, so a caller
+  cannot probe the existence of a classified document.
+- **A record of a level the caller may not see is one the caller may neither read nor
+  list** (§4.5): a write whose effective level is a level the caller holds no clearance
+  over is refused with a `403` (`AuthorizationDeniedException`), the way the studio
+  refuses such a creation. The write asks the same chain the list asks.
+- **The same signature is not written twice**: the same bytes of the same document,
+  signed the same way, are one signature and not two. The second write changes no row
+  and is refused with a `409` (`Conflict`).
+- **The permissions are three new keys** — `Workflow.SignatureRecord.Read`,
+  `Workflow.SignatureRecord.Write` and `Workflow.SignatureRecord.ReadRestricted` — in
+  the domain and in the contract of the clients, and the two catalogues are pinned to
+  each other by a test. The clearance over the levels that are not the default one is a
+  permission of its own, because the level of a record is the level of the document it
+  signs. **Each route asks for the permission of its own**: the list and the read ask
+  for `Read` and the write asks for `Write`, and a test pins the three.
+- **Every write asks for the key of the write** (D11), like every other write of the
+  platform: a write that carries none is refused with a `400` that names the field
+  `IdempotencyKey` before it touches anything.
+- **What is not done yet**: the **trust chain** of the PKI (D-2p) is owed by the owner
+  of the plan — the platform holds the state of the signature and verifies nothing — and
+  the **relay of the backend-for-frontend** is the work of the CMS. The name of the
+  table is owed to the CMS as well: it is written down in `CmsTableNames` there, beside
+  the tables of the CMS that the platform stores.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.

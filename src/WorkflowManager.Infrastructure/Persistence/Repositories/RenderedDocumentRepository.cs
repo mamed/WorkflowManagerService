@@ -15,6 +15,22 @@ namespace WorkflowManager.Infrastructure.Persistence.Repositories;
 /// </remarks>
 public sealed class RenderedDocumentRepository(WorkflowManagerDbContext context) : IRenderedDocumentRepository
 {
+    public async Task<RenderedDocument?> FindByDocumentIdAsync(
+        string tenantId,
+        string documentId,
+        CancellationToken cancellationToken)
+    {
+        // The records of a document are read newest first, and the newest record of a
+        // document is the one that says how the document stands now.
+        var entity = await context.RenderedDocuments
+            .AsNoTracking()
+            .Where(record => record.TenantId == tenantId && record.DocumentId == documentId)
+            .OrderByDescending(record => record.RenderedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return entity?.ToDomain();
+    }
+
     public async Task AddAsync(RenderedDocument document, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);
