@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace WorkflowManager.UI.Web.Health;
@@ -39,6 +42,9 @@ public static class HealthProbe
     /// <summary>The most the probe reads of the body of an answer.</summary>
     public const int MaxBodyBytes = 64 * 1024;
 
+    /// <summary>How long the probe waits for the whole answer, headers and body.</summary>
+    public const int TimeoutSeconds = 5;
+
     /// <summary>Whether the process was asked for the probe and not for the portal.</summary>
     public static bool IsRequested(string[] args) =>
         args.Any(argument => string.Equals(argument, Argument, StringComparison.OrdinalIgnoreCase));
@@ -68,33 +74,49 @@ public static class HealthProbe
 
         string? address = null;
 
+        // The whole answer has one budget: the headers and the body. A budget that ends
+        // with the headers would leave the body of a stranger unbounded in time, and a
+        // listener that writes the headers and then says nothing would keep the probe
+        // alive for ever - and the image would kill it without a reason in its log.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        budget.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
+
         // The probe asks the portal it was told to ask: a redirect is not followed, for
         // the answer of a stranger is not the answer of the portal either. The body is
         // read by the probe itself and not by the client, so that a foreign listener on
         // the port of the container cannot make the probe allocate.
-        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        using var client = new HttpClient(new HttpClientHandler
         {
-            Timeout = TimeSpan.FromSeconds(5),
+            AllowAutoRedirect = false,
+            ServerCertificateCustomValidationCallback = AcceptLoopbackCertificate,
+        })
+        {
+            // The budget of the probe is the clock of the answer, and not the one of the
+            // client: the clock of the client ends with the headers.
+            Timeout = Timeout.InfiniteTimeSpan,
         };
 
         try
         {
             address = AddressOf(args, configuredUrls);
 
-            using var response = await client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var response = await client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, budget.Token);
 
             if (!response.IsSuccessStatusCode)
             {
                 var status = (int)response.StatusCode;
 
                 // A redirect is not the answer of the portal: the probe follows none, and
-                // the reason says where the answer pointed.
+                // the reason says where the answer pointed - the size of the place and
+                // not the place itself, for the answer of a stranger is not written to the
+                // log of the container.
                 if (status is >= 300 and <= 399)
                 {
-                    var location = response.Headers.Location?.ToString() ?? "somewhere else";
+                    var place = response.Headers.Location?.ToString();
 
                     reason.WriteLine(
-                        $"The portal answered {address} with a redirect to {location} ({status}). The probe follows no redirect.");
+                        $"The portal answered {address} with a redirect to a place of {place?.Length ?? 0} characters ({status}). The probe follows no redirect.");
 
                     return 1;
                 }
@@ -117,7 +139,7 @@ public static class HealthProbe
                 return 1;
             }
 
-            var (read, answer) = await ReadBodyAsync(response, cancellationToken);
+            var (read, answer) = await ReadBodyAsync(response, budget.Token);
 
             if (read > MaxBodyBytes)
             {
@@ -130,7 +152,8 @@ public static class HealthProbe
             // The answer of the portal is read as well: a foreign listener on the port of
             // the container answers 200 as well, and it is not the portal. The body of a
             // stranger is not written to the log of the container - only its size is.
-            var trimmed = answer.Trim();
+            // The mark of the byte order is not part of the answer.
+            var trimmed = answer.Trim().TrimStart('\uFEFF').Trim();
 
             if (!string.Equals(trimmed, HealthyAnswer, StringComparison.OrdinalIgnoreCase))
             {
@@ -151,6 +174,16 @@ public static class HealthProbe
         }
         catch (OperationCanceledException)
         {
+            // The caller of the probe is gone, or the budget of the answer ran out: the
+            // two are told apart, for the reason of the second one is the one that the
+            // image of the container waits for.
+            if (cancellationToken.IsCancellationRequested)
+            {
+                reason.WriteLine($"The caller of the probe stopped waiting at {Where()}.");
+
+                return 1;
+            }
+
             reason.WriteLine($"The portal did not answer at {Where()} in time.");
 
             return 1;
@@ -180,6 +213,43 @@ public static class HealthProbe
 
         // The address of the portal, or the name of the place where it should have been.
         string Where() => address ?? "the address of the portal";
+    }
+
+    /// <summary>
+    /// The certificate of the host itself: the probe asks the host of the container, and
+    /// the trust of the image is not the trust of the host.
+    /// </summary>
+    /// <remarks>
+    /// The probe asks the host itself, so the answer travels over the loopback of the
+    /// machine and not over a network: a certificate of the host that the image does not
+    /// trust is not a stranger's certificate, it is the certificate of the portal the
+    /// probe was told to ask. A name that is not the host itself is refused as the
+    /// client refuses it.
+    /// </remarks>
+    private static bool AcceptLoopbackCertificate(
+        HttpRequestMessage request,
+        X509Certificate2? certificate,
+        X509Chain? chain,
+        SslPolicyErrors errors)
+    {
+        if (errors == SslPolicyErrors.None)
+        {
+            return true;
+        }
+
+        var host = request.RequestUri?.Host;
+
+        if (string.IsNullOrEmpty(host))
+        {
+            return false;
+        }
+
+        if (host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address);
     }
 
     /// <summary>
@@ -339,13 +409,27 @@ public static class HealthProbe
     /// <remarks>
     /// An empty variable is no variable: the host treats it as unset, and the probe has
     /// to treat it the same way - a probe that reads an empty value as an address would
-    /// ask the default address of a portal that listens somewhere else.
+    /// ask the default address of a portal that listens somewhere else. A variable that
+    /// holds nothing but spaces is a mistake of the deployment, and the host refuses to
+    /// start on it - so the probe refuses it as well, and it does not drop it in favour
+    /// of the ports.
     /// </remarks>
     private static string? ConfiguredUrls()
     {
         var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
 
-        return string.IsNullOrWhiteSpace(urls) ? null : urls;
+        if (string.IsNullOrEmpty(urls))
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(urls))
+        {
+            throw new NotSupportedException(
+                "The addresses of ASPNETCORE_URLS are blank and name no address the probe can ask.");
+        }
+
+        return urls;
     }
 
     /// <summary>
@@ -376,17 +460,23 @@ public static class HealthProbe
             return null;
         }
 
+        var numbers = new List<int>(named.Count);
+
         foreach (var port in named)
         {
-            if (!int.TryParse(port, out var number) || number <= 0)
+            // The number is read once and in the same way every time: a port that is read
+            // twice can be read twice differently.
+            if (!int.TryParse(port, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                || number <= 0
+                || number > 65535)
             {
                 throw new NotSupportedException($"The ports '{ports}' of {variable} name no port the probe can ask.");
             }
+
+            numbers.Add(number);
         }
 
-        var first = int.Parse(named[0], CultureInfo.InvariantCulture);
-
-        return $"{(secure ? "https" : "http")}://localhost:{first}";
+        return $"{(secure ? "https" : "http")}://localhost:{numbers[0]}";
     }
 
     /// <summary>

@@ -22,10 +22,6 @@ public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connectio
 
         await database.OpenAsync(cancellationToken);
 
-        // The size of the batch is one number: the statement that removes a batch and
-        // the round that ends the removal are two sides of it.
-        var batchSize = DefaultBatchSize;
-
         return await RemoveInBatchesAsync(
             async token =>
             {
@@ -43,11 +39,11 @@ public sealed class PostgresDiagnosticLogStore(DiagnosticLogConnection connectio
                     """;
 
                 command.Parameters.AddWithValue("cutoff", cutoffUtc);
-                command.Parameters.AddWithValue("batchSize", batchSize);
+                command.Parameters.AddWithValue("batchSize", DefaultBatchSize);
 
                 return await command.ExecuteNonQueryAsync(token);
             },
-            batchSize,
+            DefaultBatchSize,
             cancellationToken);
     }
 

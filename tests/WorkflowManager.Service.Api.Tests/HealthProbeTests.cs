@@ -1,4 +1,8 @@
 using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using WorkflowManager.Service.Api.Health;
 
 namespace WorkflowManager.Service.Api.Tests;
@@ -161,6 +165,146 @@ public class HealthProbeTests
     }
 
     [Fact]
+    public async Task The_probe_accepts_an_answer_that_carries_the_mark_of_the_byte_order()
+    {
+        // An answer that starts with the mark of the byte order is the answer of the
+        // service all the same: the mark is not part of the answer, and the probe
+        // does not refuse a healthy service for it.
+        using var listener = StartListening(out var port);
+
+        var answering = AnsweringBytesAsync(
+            listener,
+            [0xEF, 0xBB, 0xBF, .. System.Text.Encoding.UTF8.GetBytes("Healthy")]);
+
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{port}{HealthProbe.ReadyPath}"],
+            CancellationToken.None);
+
+        await answering;
+
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public async Task The_probe_asks_a_service_that_serves_https()
+    {
+        // A deployment that serves https names its own certificate, and the trust of the
+        // image is not the trust of the host: the probe asks the host itself over the
+        // loopback, so it accepts the certificate of that host and not a stranger's.
+        using var certificate = SelfSigned();
+
+        using var listener = StartListeningSecurely(certificate, out var port);
+
+        var answering = AnsweringSecurelyAsync(listener, certificate, HealthProbe.ReadyAnswer);
+
+        var code = await HealthProbe.RunAsync(
+            [$"https://localhost:{port}{HealthProbe.ReadyPath}"],
+            CancellationToken.None);
+
+        await answering;
+
+        Assert.Equal(0, code);
+    }
+
+    [Fact]
+    public async Task The_probe_stops_waiting_for_a_body_that_never_comes()
+    {
+        // A listener that writes the headers and a part of the body and then says
+        // nothing: the budget of the probe covers the headers and the body together,
+        // so the probe gives up and writes the reason of it. A probe whose budget
+        // ends with the headers would wait for ever, and the image would kill it
+        // without a reason in its log.
+        using var listener = StartListening(out var port);
+
+        var stalling = StallingAsync(listener);
+
+        using var reasons = new StringWriter();
+
+        var started = DateTimeOffset.UtcNow;
+
+        // The wait of the test is bounded: a probe that waits for ever fails
+        // the test and does not hang the run of the suite.
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{port}{HealthProbe.ReadyPath}"],
+            CancellationToken.None,
+            reasons).WaitAsync(TimeSpan.FromSeconds(HealthProbe.TimeoutSeconds + 10));
+
+        var elapsed = DateTimeOffset.UtcNow - started;
+
+        await stalling;
+
+        Assert.Equal(1, code);
+
+        // The reason of the probe is written before the image gives up on it.
+        Assert.Contains("in time", reasons.ToString(), StringComparison.Ordinal);
+
+        // The probe gave up on its own budget and not because the test waited for it.
+        Assert.True(
+            elapsed < TimeSpan.FromSeconds(HealthProbe.TimeoutSeconds + 10),
+            $"The probe waited {elapsed} for an answer that never came.");
+    }
+
+    [Fact]
+    public async Task The_probe_refuses_a_body_it_cannot_measure()
+    {
+        // An answer that names no length is a body the probe has to read to know how big
+        // it is: the probe reads one byte more than it accepts and refuses the body
+        // there, and it does not read the rest of it.
+        using var listener = StartListening(out var port);
+
+        var answering = AnsweringChunkedAsync(listener, 4 * HealthProbe.MaxBodyBytes);
+
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{port}{HealthProbe.ReadyPath}"],
+            CancellationToken.None,
+            reasons);
+
+        await answering;
+
+        Assert.Equal(1, code);
+
+        var said = reasons.ToString();
+
+        Assert.Contains("more than the probe reads", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("xxxx", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_probe_does_not_write_the_place_of_a_redirect_to_the_log()
+    {
+        // The place a redirect names is the data of whoever answered, and it may be as
+        // long as the header that carries it: the reason of the probe says how long the
+        // place is and not what it is.
+        using var listener = StartListening(out var port);
+
+        var somewhere = new string('x', 20_000);
+
+        var redirecting = AnsweringAsync(
+            listener,
+            "moved",
+            statusCode: 307,
+            location: $"http://localhost:{port}/{somewhere}");
+
+        using var reasons = new StringWriter();
+
+        var code = await HealthProbe.RunAsync(
+            [$"http://localhost:{port}{HealthProbe.ReadyPath}"],
+            CancellationToken.None,
+            reasons);
+
+        await redirecting;
+
+        Assert.Equal(1, code);
+
+        var said = reasons.ToString();
+
+        Assert.Contains("with a redirect to a place of", said, StringComparison.Ordinal);
+        Assert.DoesNotContain(somewhere, said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_probe_refuses_an_address_that_names_no_host()
     {
         // An address of the web that names no host cannot be read, and the reason says
@@ -179,6 +323,71 @@ public class HealthProbeTests
 
         Assert.Contains("names no host", said, StringComparison.Ordinal);
         Assert.Contains("http://", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_probe_refuses_addresses_that_are_blank()
+    {
+        // The host refuses to start on a variable that holds nothing but spaces, and it
+        // does not fall back on the ports: the probe refuses it as well, and it names
+        // the variable that is wrong.
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        var ports = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
+
+        using var reasons = new StringWriter();
+
+        int code;
+
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", "   ");
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", "8099");
+
+            code = await HealthProbe.RunAsync([], CancellationToken.None, reasons);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", ports);
+        }
+
+        Assert.Equal(1, code);
+
+        var said = reasons.ToString();
+
+        Assert.Contains("ASPNETCORE_URLS", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_probe_refuses_a_port_above_the_range()
+    {
+        // A port above the range is a port the host refuses as well, and the reason of
+        // the refusal names the variable that is wrong.
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        var ports = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
+
+        using var reasons = new StringWriter();
+
+        int code;
+
+        try
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", null);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", "70000");
+
+            code = await HealthProbe.RunAsync([], CancellationToken.None, reasons);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", ports);
+        }
+
+        Assert.Equal(1, code);
+
+        var said = reasons.ToString();
+
+        Assert.Contains("ASPNETCORE_HTTP_PORTS", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -376,11 +585,18 @@ public class HealthProbeTests
 
         await cancelled.CancelAsync();
 
+        using var reasons = new StringWriter();
+
         var code = await HealthProbe.RunAsync(
             [$"http://localhost:{FreePort()}{HealthProbe.ReadyPath}"],
-            cancelled.Token);
+            cancelled.Token,
+            reasons);
 
         Assert.Equal(1, code);
+
+        // The caller that stopped waiting is told apart from a service that did
+        // not answer in time: the two are two different faults.
+        Assert.Contains("stopped waiting", reasons.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -560,6 +776,134 @@ public class HealthProbeTests
 
         var bytes = System.Text.Encoding.UTF8.GetBytes(answer);
 
+        context.Response.ContentType = "text/plain";
+        context.Response.ContentLength64 = bytes.Length;
+
+        await context.Response.OutputStream.WriteAsync(bytes);
+
+        context.Response.Close();
+    }
+
+    /// <summary>
+    /// An answer that names no length: the probe has to read it to know how big it is.
+    /// </summary>
+    private static async Task AnsweringChunkedAsync(HttpListener listener, int size)
+    {
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        context.Response.StatusCode = 200;
+        context.Response.ContentType = "text/plain";
+        context.Response.SendChunked = true;
+
+        await context.Response.OutputStream.WriteAsync(new byte[size]);
+
+        context.Response.Close();
+    }
+
+    /// <summary>
+    /// A listener that writes the headers of an answer and then says nothing.
+    /// </summary>
+    private static async Task StallingAsync(HttpListener listener)
+    {
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        context.Response.StatusCode = 200;
+        context.Response.ContentType = "text/plain";
+        context.Response.ContentLength64 = 1024;
+
+        // The headers go out with a part of the body, and the rest of it never does: the
+        // answer is announced and it is not finished.
+        await context.Response.OutputStream.WriteAsync(new byte[4]);
+
+        await context.Response.OutputStream.FlushAsync();
+
+        // The listener holds the connection for longer than the budget of the probe.
+        await Task.Delay(TimeSpan.FromSeconds(HealthProbe.TimeoutSeconds + 2));
+    }
+
+    /// <summary>
+    /// A certificate of the host itself, made for the test.
+    /// </summary>
+    private static X509Certificate2 SelfSigned()
+    {
+        using var key = RSA.Create(2048);
+
+        var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+
+        var names = new SubjectAlternativeNameBuilder();
+
+        names.AddDnsName("localhost");
+        names.AddIpAddress(IPAddress.Loopback);
+
+        request.CertificateExtensions.Add(names.Build());
+
+        using var certificate = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(1));
+
+        // The key is exported and read back, for the stream of the server needs a
+        // certificate that carries it.
+        return X509CertificateLoader.LoadPkcs12(
+            certificate.Export(X509ContentType.Pfx),
+            null,
+            X509KeyStorageFlags.Exportable);
+    }
+
+    /// <summary>
+    /// A listener that speaks https with a certificate of its own.
+    /// </summary>
+    private static TcpListener StartListeningSecurely(X509Certificate2 certificate, out int port)
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+
+        listener.Start();
+
+        port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        return listener;
+    }
+
+    /// <summary>
+    /// An answer of a listener that speaks https.
+    /// </summary>
+    private static async Task AnsweringSecurelyAsync(TcpListener listener, X509Certificate2 certificate, string answer)
+    {
+        using var client = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        await using var stream = new SslStream(client.GetStream(), false);
+
+        await stream.AuthenticateAsServerAsync(certificate);
+
+        // The request of the probe is read until its headers end.
+        var request = new byte[4096];
+
+        var read = await stream.ReadAsync(request);
+
+        var bytes = System.Text.Encoding.UTF8.GetBytes(answer);
+
+        var headers = System.Text.Encoding.ASCII.GetBytes(
+            $"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
+
+        var response = new byte[headers.Length + bytes.Length];
+
+        headers.CopyTo(response, 0);
+        bytes.CopyTo(response, headers.Length);
+
+        await stream.WriteAsync(response);
+
+        await stream.FlushAsync();
+
+        stream.Close();
+    }
+
+    /// <summary>
+    /// An answer of bytes and not of a word.
+    /// </summary>
+    private static async Task AnsweringBytesAsync(HttpListener listener, byte[] bytes)
+    {
+        var context = await listener.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        context.Response.StatusCode = 200;
         context.Response.ContentType = "text/plain";
         context.Response.ContentLength64 = bytes.Length;
 

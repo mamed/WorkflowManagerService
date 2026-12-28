@@ -124,6 +124,64 @@ public class HealthProbeAgreementTests
     }
 
     [Fact]
+    public void The_two_probes_read_the_same_budget_of_the_answer()
+    {
+        // The budget of the answer and the bound of the body are the two numbers that
+        // decide what the probe may read: the two probes read them the same way.
+        Assert.Equal(
+            WorkflowManager.Service.Api.Health.HealthProbe.MaxBodyBytes,
+            WorkflowManager.UI.Web.Health.HealthProbe.MaxBodyBytes);
+
+        Assert.Equal(
+            WorkflowManager.Service.Api.Health.HealthProbe.TimeoutSeconds,
+            WorkflowManager.UI.Web.Health.HealthProbe.TimeoutSeconds);
+    }
+
+    [Fact]
+    public void The_two_probes_refuse_the_same_values_of_the_deployment()
+    {
+        // A value of the deployment that the probe cannot ask is refused by both of them,
+        // and the refusal says the same thing on both sides.
+        var urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+        var ports = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
+
+        try
+        {
+            foreach (var (variable, value) in new[]
+            {
+                ("ASPNETCORE_URLS", "   "),
+                ("ASPNETCORE_HTTP_PORTS", "not a port"),
+                ("ASPNETCORE_HTTP_PORTS", "70000"),
+            })
+            {
+                Environment.SetEnvironmentVariable("ASPNETCORE_URLS", null);
+                Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", null);
+
+                Environment.SetEnvironmentVariable(variable, value);
+
+                var platform = Record.Exception(
+                    () => WorkflowManager.Service.Api.Health.HealthProbe.AddressOf([]));
+
+                var portal = Record.Exception(
+                    () => WorkflowManager.UI.Web.Health.HealthProbe.AddressOf([]));
+
+                Assert.NotNull(platform);
+                Assert.NotNull(portal);
+
+                Assert.IsType<NotSupportedException>(platform);
+                Assert.IsType<NotSupportedException>(portal);
+
+                Assert.Equal(platform.Message, portal.Message, StringComparer.Ordinal);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASPNETCORE_URLS", urls);
+            Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", ports);
+        }
+    }
+
+    [Fact]
     public void The_two_probes_fall_back_to_the_same_address_of_the_deployment()
     {
         // An argument that names no address at all is not an address: the probe asks the

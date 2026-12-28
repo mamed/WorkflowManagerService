@@ -54,13 +54,13 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `ConnectionStrings__WorkflowManager="Host=localhost;Port=5444;Database=workflow_manager;Username=workflow_manager;Password=<disposable>" dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `PASS` — `Infrastructure.Tests` `205/205` and `Service.Api.Tests` `331/331` against the disposable PostgreSQL 16 on host port `5444` (zero failed, zero skipped).
+    - Verification status: `PASS` — `Infrastructure.Tests` `205/205` and `Service.Api.Tests` `338/338` against the disposable PostgreSQL 16 on host port `5444` (zero failed, zero skipped).
     - Safety prerequisites: Disposable PostgreSQL 16 instance on non-shared port `5444`.
   - Regression:
     - Command: `dotnet test tests/WorkflowManager.Service.Api.Tests/WorkflowManager.Service.Api.Tests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors, `codecheck .` is `PASS` with `0` findings, and the suites of the baseline are green (`Core.Tests` `241/241`, `Application.Tests` `343/343`, `Client.Contracts.Tests` `31/31`, `UI.Web.Tests` `50/50`, `ArchTests` `19/19`).
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors, `codecheck .` is `PASS` with `0` findings, and the suites of the baseline are green (`Core.Tests` `241/241`, `Application.Tests` `343/343`, `Client.Contracts.Tests` `31/31`, `UI.Web.Tests` `57/57`, `ArchTests` `21/21`).
     - Safety prerequisites: Disposable PostgreSQL 16 instance on non-shared port `5444`.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -99,7 +99,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore && dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Observed / Derived
     - Audit execution: Executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `19/19`.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `21/21`.
     - Safety prerequisites: None.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -142,7 +142,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore`
     - Provenance: Observed
     - Audit execution: Executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `19/19`.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `21/21`.
     - Safety prerequisites: None.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -189,7 +189,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore && dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Observed / Derived
     - Audit execution: Executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `19/19`.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `21/21`.
     - Safety prerequisites: None.
 - Prerequisites: `T-002`
 - Blast Radius & Rollback:
@@ -228,7 +228,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore`
     - Provenance: Observed
     - Audit execution: Executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `19/19`.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `21/21`.
     - Safety prerequisites: None.
 - Prerequisites: None
 - Blast Radius & Rollback:
@@ -316,7 +316,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore && dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Observed / Derived
     - Audit execution: Executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `19/19`.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `21/21`.
     - Safety prerequisites: None.
 - Prerequisites: `T-001, T-004`
 - Blast Radius & Rollback:
@@ -359,7 +359,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore`
     - Provenance: Observed
     - Audit execution: Executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `19/19`.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `21/21`.
     - Safety prerequisites: None.
 - Prerequisites: `T-001`
 - Blast Radius & Rollback:
@@ -388,10 +388,14 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
 - Empirical Finding: **The health check of the image of the portal did not ask the portal.** The `HEALTHCHECK` of `UI.Web/Dockerfile` ran `dotnet --version`, which proves that the runtime of the image starts and says nothing about the service — the same criticism the platform's own probe makes of itself. The image now runs the probe of the portal (`dotnet WorkflowManager.UI.Web.dll --healthcheck`), which asks `http://localhost:8080/health` over HTTP and answers with the exit code of the process, and the probe lives in its own process so it starts no service and needs none of the secrets of the portal.
 - Empirical Finding: **A status code alone is not the portal.** The probe of the container asks the port of the portal, and anything that listens on it answers `200` — a foreign listener on the same port was taken for the portal. The probe reads the answer of the portal as well (`Healthy`, the answer of `MapHealthChecks`) and the wording of the probe and of the house rule says *liveness* and not *readiness*: the probe proves that the portal answers, and not that the portal reaches the platform it talks to.
 - Empirical Finding: **A probe that follows a redirect and a probe that reads everything are not the probe of the service.** The probe was left with the defaults of the client: it followed a redirect to wherever the answer pointed, and it buffered the whole body of whoever answered on the port — a foreign listener could have sent the probe to another host, or made it allocate. The probe now follows no redirect and reads the body itself, at most 64 KiB of it, and it refuses a bigger body before it compares it — and the reason it writes says so, instead of saying that the service did not answer. The timeout of the image (`--timeout=10s`) is longer than the timeout of the probe (five seconds), so the reason of the probe is written before the image gives up on it. A deployment may name the addresses of the service (`ASPNETCORE_URLS`) or its ports (`ASPNETCORE_HTTP_PORTS` / `ASPNETCORE_HTTPS_PORTS`), and the probe asks the one it is given: an empty variable is no variable (the host treats it as unset, and so does the probe), and a value that names no port is refused and not dropped in favour of another address.
-- Empirical Finding: **The two probes of the two containers read an address the same way, and nothing held them to it.** The platform and the portal live in two assemblies that do not know each other, and each of them read an address on its own — a drift between the two readings would have made a container of one of the hosts ask an address that the other one would read differently. A test of the architecture holds the two of them to the same reading now: the same addresses are asked, the same addresses are refused with the same reason, and the same address of the deployment and the same ports are the fallback of both.
+- Empirical Finding: **A probe whose budget ends with the headers can wait for ever.** The body of the answer is read by the probe and not by the client, and the client had only the budget of its own request - which ends when the headers arrive. A listener that writes the headers and then says nothing (or says one byte a minute) kept the probe alive for ever, and the image killed it with `--timeout=10s` **without a reason in the log of the container** - which is exactly what the rule of the house promises never to happen. The whole answer has now one budget: the headers and the body share it, and the probe gives up on its own and writes the reason of it ("in time"). The clock of the client is unbounded, and the budget of the probe is the only clock of the answer.
+- Empirical Finding: **The place a redirect names is the data of whoever answered.** The reason of the probe wrote the `Location` of a redirect as it was, and a header may carry tens of kilobytes: the reason of a stranger was written to the log of the container, in full, on every health check. The reason now says how long the place is and not what it is - the size of the answer of a stranger is written to the log, and the answer itself is not.
+- Empirical Finding: **A deployment that serves https names its own certificate, and the trust of the image is not the trust of the host.** The probe asked `https://localhost:8443` with the validation of the client, so a deployment whose certificate the image does not trust was reported as not ready for ever, with no way out. The probe asks the host itself over the loopback, so it accepts the certificate of that host - and only of that host: a name that is not the host itself is refused as the client refuses it.
+- Empirical Finding: **A blank variable is a mistake of the deployment, and the host refuses to start on it.** `ASPNETCORE_URLS="   "` is not an empty variable: the host reads it as authoritative and fails to start on it, while the probe read it as unset and asked the ports instead - so the reason of the probe named the ports and the mistake of the deployment was in the addresses. The probe refuses it as well, and it names the variable that is wrong. The same holds for a port above the range (`70000`): the host refuses it, and so does the probe, and the refusal names the variable.
+- Empirical Finding: **The two probes of the two containers read an address the same way, and nothing held them to it.** The platform and the portal live in two assemblies that do not know each other, and each of them read an address on its own - a drift between the two readings would have made a container of one of the hosts ask an address that the other one would read differently. A test of the architecture holds the two of them to the same reading now: the same addresses are asked, the same addresses are refused with the same reason, the same budget of the answer and the same bound of the body are the two of them, and the same address of the deployment and the same ports are the fallback of both.
 - Tests Added/Updated:
   - Add `/health` smoke assertion to `tests/WorkflowManager.UI.Web.Tests/` if practical.
-  - `HealthProbeTests` (UI.Web): the probe is asked for by its argument, the entry point of the portal answers with the exit code of the probe (both when the portal answers and when it does not), the probe says the portal is alive when it answers with the answer of the portal, it says it is not alive when the portal does not answer or answers with a failure, it does not accept a foreign listener on the port, it does not follow a redirect, it does not buffer the body of a stranger, it refuses an address that names no host, it asks the host itself when the address of the portal is a wildcard, it rewrites the host of the wildcard and not the path, it asks the path of the probe when a named address carries none, it asks the path of the probe when the address names nothing but slashes, it asks the ports of the deployment when the deployment names ports and the addresses are empty, it asks the https port of the deployment, it refuses ports it cannot ask, it falls back to the address of the deployment, and the portal answers the path of the probe over HTTP.
+  - `HealthProbeTests` (UI.Web): the probe is asked for by its argument, the entry point of the portal answers with the exit code of the probe (both when the portal answers and when it does not), the probe says the portal is alive when it answers with the answer of the portal, it says it is not alive when the portal does not answer or answers with a failure, it does not accept a foreign listener on the port, it does not follow a redirect, it does not buffer the body of a stranger, it refuses an address that names no host, it asks the host itself when the address of the portal is a wildcard, it rewrites the host of the wildcard and not the path, it asks the path of the probe when a named address carries none, it asks the path of the probe when the address names nothing but slashes, it asks the ports of the deployment when the deployment names ports and the addresses are empty, it asks the https port of the deployment, it refuses ports it cannot ask, it falls back to the address of the deployment, it asks a portal that serves https, it stops waiting for a body that never comes, it refuses a body it cannot measure, it does not write the place of a redirect to the log, it refuses addresses that are blank, it refuses a port above the range, and the portal answers the path of the probe over HTTP.
 - Acceptance Criteria:
   - [x] `docker-compose.yml` passes `ForwardedHeaders__KnownProxies__0` to `api`.
   - [x] `UI.Web` supports disabling HTTPS redirection in HTTP-only container deployments.
@@ -402,7 +406,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet test tests/WorkflowManager.UI.Web.Tests/WorkflowManager.UI.Web.Tests.csproj --configuration Release --no-restore`
     - Provenance: Derived
     - Audit execution: Not executed
-    - Verification status: `PASS` — `UI.Web.Tests` is `50/50`: the tests of the portal and the probe of the container, which asks the portal over HTTP whether it answers - and which reads the answer of the portal and not only its status code, so that a foreign listener on the port of the container is not taken for the portal.
+    - Verification status: `PASS` — `UI.Web.Tests` is `57/57`: the tests of the portal and the probe of the container, which asks the portal over HTTP whether it answers - and which reads the answer of the portal and not only its status code, so that a foreign listener on the port of the container is not taken for the portal.
     - Safety prerequisites: None.
   - Regression:
     - Command: `docker compose --file docker-compose.yml config --quiet`
@@ -452,7 +456,7 @@ Converts all Planned recommendations (`R-001`–`R-007`) from [02_recommendation
     - Command: `dotnet build WorkflowManager.slnx --configuration Release --no-restore && dotnet test tests/WorkflowManager.ArchTests/WorkflowManager.ArchTests.csproj --configuration Release --no-build --no-restore`
     - Provenance: Observed / Derived
     - Audit execution: Executed
-    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `19/19`.
+    - Verification status: `PASS` — the release build is `0` warnings and `0` errors and `ArchTests` is `21/21`.
     - Safety prerequisites: None.
 - Prerequisites: None
 - Blast Radius & Rollback:
