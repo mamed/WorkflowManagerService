@@ -36,7 +36,7 @@ USER 1000
 
 # The probe asks the service whether it is ready to serve: a command that only proves
 # that the runtime starts says nothing about the service.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
     CMD ["dotnet", "WorkflowManager.Service.Api.dll", "--healthcheck"]
 
 ENTRYPOINT ["dotnet", "WorkflowManager.Service.Api.dll"]
