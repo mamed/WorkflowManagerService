@@ -163,6 +163,27 @@ public sealed class FakeRenderedDocumentRepository : IRenderedDocumentRepository
 {
     public Dictionary<Guid, RenderedDocument> Documents { get; } = [];
 
+    /// <summary>
+    /// The record of the rendering of a document, or nothing when the document was
+    /// never rendered.
+    /// </summary>
+    /// <remarks>
+    /// The records of a document are read newest first, and the newest one is the one
+    /// that says how the document stands now.
+    /// </remarks>
+    public Task<RenderedDocument?> FindByDocumentIdAsync(
+        string tenantId,
+        string documentId,
+        CancellationToken cancellationToken)
+    {
+        var newest = Documents.Values
+            .Where(document => document.TenantId == tenantId && document.DocumentId == documentId)
+            .OrderByDescending(document => document.RenderedAtUtc)
+            .FirstOrDefault();
+
+        return Task.FromResult(newest);
+    }
+
     public Task AddAsync(RenderedDocument document, CancellationToken cancellationToken)
     {
         Documents[document.Id] = document;

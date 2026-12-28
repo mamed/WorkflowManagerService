@@ -17,6 +17,7 @@ using WorkflowManager.Application.Ocr;
 using WorkflowManager.Application.ReferenceNumbers;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Application.Security;
+using WorkflowManager.Application.Signatures;
 using WorkflowManager.Application.Tasks;
 using WorkflowManager.Application.Transfers;
 using WorkflowManager.Application.Workflows;
@@ -371,6 +372,14 @@ public static class ApplicationServiceCollectionExtensions
             ListGraphSpecTemplatesHandler>();
         services.AddScoped<IRequestHandler<RecordRenderedDocumentRequest, RecordRenderedDocumentResponse>,
             RecordRenderedDocumentHandler>();
+
+        // The records of the signatures of the documents of the CMS.
+        services.AddScoped<IRequestHandler<RecordSignatureRecordRequest, RecordSignatureRecordResponse>,
+            RecordSignatureRecordHandler>();
+        services.AddScoped<IRequestHandler<ReadSignatureRecordRequest, ReadSignatureRecordResponse>,
+            ReadSignatureRecordHandler>();
+        services.AddScoped<IRequestHandler<ListSignatureRecordsRequest, ListSignatureRecordsResponse>,
+            ListSignatureRecordsHandler>();
 
         return services;
     }
