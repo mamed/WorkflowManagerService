@@ -547,6 +547,9 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowDocumentTemplateApprove,
             PermissionKeys.WorkflowDocumentTemplateReadRestricted,
             PermissionKeys.WorkflowDocumentTemplateRender,
+            PermissionKeys.WorkflowGraphSpecRead,
+            PermissionKeys.WorkflowGraphSpecWrite,
+            PermissionKeys.WorkflowGraphSpecApprove,
             PermissionKeys.WorkflowAdminManage,
             PermissionKeys.WorkflowSettingsManage,
         };

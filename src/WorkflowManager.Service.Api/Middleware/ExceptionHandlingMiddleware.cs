@@ -2,6 +2,7 @@ using System.Text.Json;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Core.DocumentTemplates;
+using WorkflowManager.Core.GraphSpecs;
 using WorkflowManager.Core.Jobs;
 using WorkflowManager.Core.Preconditions;
 using WorkflowManager.Core.Tasks;
@@ -359,6 +360,71 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
                     Code = "ETagMismatch",
                     Message = moved.Message,
                     CorrelationId = correlationId,
+                });
+
+            case GraphSpecContentChangedException moved:
+                // The content of the GraphSpec template moved between the moment the
+                // caller read it and the moment the caller wrote it: the caller holds a
+                // template that is not there any more.
+                return (StatusCodes.Status412PreconditionFailed, new ApiError
+                {
+                    Code = "ETagMismatch",
+                    Message = moved.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case GraphSpecFourEyesException fourEyes:
+                // The approver of a version is its author: the four eyes of the baseline
+                // (D6) are unconditional, and the refusal is the one of the caller.
+                return (StatusCodes.Status403Forbidden, new ApiError
+                {
+                    Code = "PermissionDenied",
+                    Message = fourEyes.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case GraphSpecNotInReviewException notInReview:
+                // The version is not in the review: it was never sent to it, or it was
+                // decided already. The state of the record forbids the decision.
+                return (StatusCodes.Status409Conflict, new ApiError
+                {
+                    Code = "Conflict",
+                    Message = notInReview.Message,
+                    CorrelationId = correlationId,
+                });
+
+            case GraphSpecRefusalReasonRefusedException reason:
+                // The reason of a refusal is the one thing the author has to read, and
+                // the row that carries it is bounded.
+                return (StatusCodes.Status400BadRequest, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = reason.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail("Reason", reason.Message)],
+                });
+
+            case GraphSpecNameRefusedException name:
+                // The name of a template is the name of a graph of the catalogue: a name
+                // outside the catalogue is a template no run may ever walk.
+                return (StatusCodes.Status400BadRequest, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = name.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail("Name", name.Message)],
+                });
+
+            case GraphSpecDefinitionRefusedException definition:
+                // The definition of a template is a graph the model may walk: an empty one
+                // is no template, and one that is bigger than the payload of a run is a
+                // definition that no run may carry.
+                return (StatusCodes.Status400BadRequest, new ApiError
+                {
+                    Code = "ValidationFailed",
+                    Message = definition.Message,
+                    CorrelationId = correlationId,
+                    Details = [new ApiErrorDetail("Definition", definition.Message)],
                 });
 
             case PreconditionFailedException precondition:

@@ -1388,6 +1388,47 @@ In the `cms` profile:
   work of the backend-for-frontend (M4-T3), and the platform holds no lock of a
   template — the lock it holds is the lock of the document that is rendered.
 
+## The GraphSpec templates of the AI (§2.1, D6)
+
+- **The templates of the AI are the work of the platform** (D6): the platform owns the
+  templates, their versions and the history of their approvals, and the
+  backend-for-frontend relays the routes of the group and holds no state of them. The
+  tables are `graphspec_templates` and `graphspec_template_versions` in the schema
+  `workflow_mgr`, named apart in the published list of the tables (`cmsTables`).
+- **The routes of the platform are the amendment `A-19`** and not the frozen contract of
+  the boundary: `/api/v1/graph-specs` (`GET`, `POST`), `/api/v1/graph-specs/{id}`
+  (`GET`, `PATCH`) and `/api/v1/graph-specs/{id}/approve` (`POST`). The wire of the group
+  is the wire of the CMS (`snake_case`: `name`, `definition`, `version`, `status`,
+  `author_user_id`, `approver_user_id`, `approved_at_utc`, `etag`), and the envelope of
+  the page is the one of the platform (`page_number`, `page_size`, `total_count`,
+  `has_more`).
+- **A drafted template goes to the review at once** ✓: the create writes the first
+  version in `in_review`, and a change creates the next version and sends it to the
+  review again. A template that is approved is immutable, and only a change moves it.
+- **The four eyes are unconditional** ✓ (D6): the approver of a version may not be its
+  author, and the refusal is a `403` (`PermissionDenied`). The rule lives in the domain
+  (`GraphSpecTemplate.Approve`), and the backend-for-frontend holds its own copy of it
+  (the strict SOA) — the platform is the one that refuses the approval of the author for
+  good.
+- **Only a version that is in the review may be decided** ✓: a version that was decided
+  is not decided again, and the refusal of the decision is a `409` (`Conflict`). A
+  refusal carries its reason (the one thing the author has to read), and a reason that
+  does not fit is a `400` that names the field `Reason`.
+- **The version of the record travels in the `ETag`** ✓ (D41): the answer of a template
+  carries the hash of its content in the header and beside the record, and the two routes
+  that change it read the `If-Match` back. The precondition is **optional**, and a
+  stale one is a `412` (`ETagMismatch`).
+- **The name of a template is the name of a graph of the catalogue** ✓: the three names
+  of the plan are `ocr_intake_classification`, `bilingual_draft_reply` and
+  `linked_suggestions`, and a name outside the catalogue is refused with a `400` that
+  names the field `Name`. The definition of a template is within the bounds of the
+  payload of a run (256 KB), and an empty one is refused as well.
+- **The permissions are three new keys** — `Workflow.GraphSpec.Read`,
+  `Workflow.GraphSpec.Write` and `Workflow.GraphSpec.Approve` — in the domain and in the
+  contract of the clients, and the two catalogues are pinned to each other by a test. The
+  approval is a permission of its own, so that the two eyes may be two different
+  officers.
+
 ## Containerization and release readiness
 
 - **The images are pinned by their digest** ✓: every `FROM` line and every image of the compose file names the image as `tag@sha256:<digest>` of the multi-architecture manifest, and the PostgreSQL of the CI workflow is pinned as well. The tag may be moved; the digest may not, so a rebuild pulls the same layers.

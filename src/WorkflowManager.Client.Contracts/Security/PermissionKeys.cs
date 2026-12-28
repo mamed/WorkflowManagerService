@@ -85,6 +85,15 @@ public static class PermissionKeys
     /// <summary>The permission to write the record of a document that was rendered.</summary>
     public const string WorkflowDocumentTemplateRender = "Workflow.DocumentTemplate.Render";
 
+    /// <summary>The permission to read the GraphSpec templates of the AI and their versions.</summary>
+    public const string WorkflowGraphSpecRead = "Workflow.GraphSpec.Read";
+
+    /// <summary>The permission to write a GraphSpec template of the AI.</summary>
+    public const string WorkflowGraphSpecWrite = "Workflow.GraphSpec.Write";
+
+    /// <summary>The permission to approve or to refuse a version of a GraphSpec template.</summary>
+    public const string WorkflowGraphSpecApprove = "Workflow.GraphSpec.Approve";
+
     /// <summary>The permission to administer the users and the groups of the tenant.</summary>
     public const string WorkflowAdminManage = "Workflow.Admin.Manage";
 
@@ -141,6 +150,9 @@ public static class PermissionKeys
         WorkflowDocumentTemplateApprove,
         WorkflowDocumentTemplateReadRestricted,
         WorkflowDocumentTemplateRender,
+        WorkflowGraphSpecRead,
+        WorkflowGraphSpecWrite,
+        WorkflowGraphSpecApprove,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];
