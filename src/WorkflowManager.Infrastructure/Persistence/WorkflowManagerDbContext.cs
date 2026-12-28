@@ -97,6 +97,12 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The locks of the documents that are rendered.</summary>
     public DbSet<RenderedDocumentLockEntity> RenderedDocumentLocks => Set<RenderedDocumentLockEntity>();
 
+    /// <summary>The GraphSpec templates of the AI.</summary>
+    public DbSet<GraphSpecTemplateEntity> GraphSpecTemplates => Set<GraphSpecTemplateEntity>();
+
+    /// <summary>The versions of the GraphSpec templates of the AI.</summary>
+    public DbSet<GraphSpecTemplateVersionEntity> GraphSpecTemplateVersions => Set<GraphSpecTemplateVersionEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

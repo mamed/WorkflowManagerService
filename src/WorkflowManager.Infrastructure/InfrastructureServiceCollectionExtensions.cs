@@ -149,6 +149,9 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IRenderedDocumentRepository, RenderedDocumentRepository>();
         services.AddScoped<IDocumentRenderLockRepository, DocumentRenderLockRepository>();
 
+        // The GraphSpec templates of the AI and the history of their versions.
+        services.AddScoped<IGraphSpecTemplateRepository, GraphSpecTemplateRepository>();
+
         // The jobs of the OCR of the CMS, their pages, the index of their text, and the
         // links between the runs of the AI and the items they were made for.
         services.AddScoped<IOcrJobRepository, OcrJobRepository>();
