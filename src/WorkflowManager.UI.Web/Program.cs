@@ -6,7 +6,15 @@ using Microsoft.AspNetCore.HttpOverrides;
 using MudBlazor.Services;
 using WorkflowManager.Client.Contracts;
 using WorkflowManager.UI.Web.Components;
+using WorkflowManager.UI.Web.Health;
 using WorkflowManager.UI.Web.Services;
+
+// The health check of the image asks the portal over HTTP, so the probe runs in a
+// process of its own and starts no service.
+if (HealthProbe.IsRequested(args))
+{
+    return await HealthProbe.RunAsync(args, CancellationToken.None);
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -143,7 +151,9 @@ if (hasIdentityProvider)
         [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
 }
 
-app.MapHealthChecks("/health", new()
+// The path the image of the portal asks: the portal answers it when it is alive. The
+// probe of the container reads the answer of the portal and not only its status code.
+app.MapHealthChecks(HealthProbe.HealthPath, new()
 {
     Predicate = _ => false,
 });
@@ -152,7 +162,9 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-app.Run();
+await app.RunAsync();
+
+return 0;
 
 /// <summary>
 /// The entry point of the portal. It is a public type so the tests can host it.

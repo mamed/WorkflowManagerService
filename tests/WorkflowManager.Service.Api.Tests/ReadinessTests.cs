@@ -21,6 +21,12 @@ public class ReadinessTests
         var response = await client.GetAsync("/health/ready");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        // The probe of the container reads the answer of the service and not only its
+        // status code, so the answer of the readiness is pinned here.
+        Assert.Equal(
+            HealthProbe.ReadyAnswer,
+            (await response.Content.ReadAsStringAsync()).Trim());
     }
 
     [PostgresFact]
