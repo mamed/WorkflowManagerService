@@ -40,6 +40,7 @@ public static class PostgresDatabase
         workflow_mgr.graphspec_template_versions,
         workflow_mgr.rendered_documents,
         workflow_mgr.rendered_document_locks,
+        workflow_mgr.signature_records,
         workflow_mgr.system_settings
         """;
 

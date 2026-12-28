@@ -8,6 +8,7 @@ using WorkflowManager.Client.Contracts.Correspondences;
 using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.ReferenceNumbers;
 using WorkflowManager.Client.Contracts.Security;
+using WorkflowManager.Client.Contracts.Signatures;
 using WorkflowManager.Client.Contracts.Workflows;
 
 namespace WorkflowManager.Client.Contracts.Tests;
@@ -501,6 +502,118 @@ public class WorkflowManagerClientTests
         Assert.Equal("a-key-of-the-write", handler.Request.Headers.GetValues("Idempotency-Key").Single());
     }
 
+    /// <summary>
+    /// The record of a signature is written with the key of the write, and the key
+    /// travels in the header the contract names.
+    /// </summary>
+    [Fact]
+    public async Task Writing_the_record_of_a_signature_carries_the_key_of_the_write()
+    {
+        var body = JsonSerializer.Serialize(
+            new SignatureDto
+            {
+                Id = Guid.Parse("77777777-7777-7777-7777-777777777777"),
+                DocumentId = "document-1",
+                Method = "pki_x509",
+                Status = "valid",
+                RenderedPdfSha256 = new string('a', 64),
+                Classification = "Normal",
+                SignedAtUtc = new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.Zero),
+            },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.Created, body, out var handler);
+
+        var record = await client.RecordSignatureAsync(
+            new SignatureRecordCreateRequest
+            {
+                DocumentId = "document-1",
+                Method = "pki_x509",
+                Status = "valid",
+                RenderedPdfSha256 = new string('a', 64),
+                Signature = "MAMCAQE=",
+            },
+            "a-key-of-the-write");
+
+        Assert.Equal("pki_x509", record.Method);
+        Assert.Equal(HttpMethod.Post, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/signature-records",
+            handler.Request.RequestUri!.AbsoluteUri);
+        Assert.Equal("a-key-of-the-write", handler.Request.Headers.GetValues("Idempotency-Key").Single());
+    }
+
+    /// <summary>
+    /// One signature is read on its own route.
+    /// </summary>
+    [Fact]
+    public async Task One_signature_is_read_on_its_own_route()
+    {
+        var body = JsonSerializer.Serialize(
+            new SignatureDto
+            {
+                Id = Guid.Parse("77777777-7777-7777-7777-777777777777"),
+                DocumentId = "document-1",
+                Method = "pin",
+                Status = "pending",
+                RenderedPdfSha256 = new string('a', 64),
+                Classification = "Normal",
+                SignedAtUtc = new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.Zero),
+            },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var record = await client.GetSignatureAsync(Guid.Parse("77777777-7777-7777-7777-777777777777"));
+
+        Assert.Equal("document-1", record.DocumentId);
+        Assert.Equal(HttpMethod.Get, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/signature-records/77777777-7777-7777-7777-777777777777",
+            handler.Request.RequestUri!.AbsoluteUri);
+    }
+
+    /// <summary>
+    /// The signatures of a document are read on the route of the document, and the page
+    /// travels in the query under the names of the frozen contract of the CMS.
+    /// </summary>
+    [Fact]
+    public async Task The_signatures_of_a_document_are_read_on_the_route_of_the_document()
+    {
+        var body = JsonSerializer.Serialize(
+            new SignaturePageDto
+            {
+                Items =
+                [
+                    new SignatureDto
+                    {
+                        Id = Guid.Parse("77777777-7777-7777-7777-777777777777"),
+                        DocumentId = "document-1",
+                        Method = "pin",
+                        Status = "valid",
+                        RenderedPdfSha256 = new string('a', 64),
+                        Classification = "Normal",
+                        SignedAtUtc = new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.Zero),
+                    },
+                ],
+                PageNumber = 1,
+                PageSize = 50,
+                TotalCount = 1,
+                HasMore = false,
+            },
+            SerializerOptions);
+
+        var client = CreateClient(HttpStatusCode.OK, body, out var handler);
+
+        var page = await client.ListDocumentSignaturesAsync("document-1", new PageRequest { PageNumber = 1, PageSize = 50 });
+
+        Assert.Equal(1, page.TotalCount);
+        Assert.Equal(HttpMethod.Get, handler.Request!.Method);
+        Assert.Equal(
+            "https://workflow.example.test/api/v1/documents/document-1/signatures?page_number=1&page_size=50",
+            handler.Request.RequestUri!.AbsoluteUri);
+    }
+
     [Fact]
     public void The_catalogue_of_the_permissions_holds_every_key_of_the_platform()
     {
@@ -550,6 +663,9 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowGraphSpecRead,
             PermissionKeys.WorkflowGraphSpecWrite,
             PermissionKeys.WorkflowGraphSpecApprove,
+            PermissionKeys.WorkflowSignatureRecordRead,
+            PermissionKeys.WorkflowSignatureRecordWrite,
+            PermissionKeys.WorkflowSignatureRecordReadRestricted,
             PermissionKeys.WorkflowAdminManage,
             PermissionKeys.WorkflowSettingsManage,
         };

@@ -273,6 +273,39 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowGraphSpecApprove = Create("Workflow.GraphSpec.Approve");
 
     /// <summary>
+    /// The permission to read the records of the signatures of the documents (D18).
+    /// </summary>
+    /// <remarks>
+    /// The records of the signatures are a reading of their own: the rights of a caller
+    /// over the items of the tenant say nothing about the right to read what was signed
+    /// and how it stands.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowSignatureRecordRead = Create("Workflow.SignatureRecord.Read");
+
+    /// <summary>
+    /// The permission to write the record of a signature (D18, D51).
+    /// </summary>
+    /// <remarks>
+    /// The record of a signature is the platform's, and the backend-for-frontend writes
+    /// it through the token of the caller (D-20). The permission is a permission of its
+    /// own: a tenant may let its officers sign the documents of the house and leave the
+    /// trail of the signatures to its chiefs.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowSignatureRecordWrite = Create("Workflow.SignatureRecord.Write");
+
+    /// <summary>
+    /// The permission to read the records of the signatures of a level the caller may
+    /// not see by default.
+    /// </summary>
+    /// <remarks>
+    /// The rule of the total order (§4.5): a record of a <c>Secret</c> or of a
+    /// <c>Restricted</c> document is excluded from the list, and it is only read when
+    /// the caller is cleared. The clearance is a permission of its own, because the level
+    /// of a record is the level of the document it signs.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowSignatureRecordReadRestricted = Create("Workflow.SignatureRecord.ReadRestricted");
+
+    /// <summary>
     /// The permission to administer the users and the groups of the tenant.
     /// </summary>
     /// <remarks>
@@ -345,6 +378,9 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowGraphSpecRead,
         WorkflowGraphSpecWrite,
         WorkflowGraphSpecApprove,
+        WorkflowSignatureRecordRead,
+        WorkflowSignatureRecordWrite,
+        WorkflowSignatureRecordReadRestricted,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];

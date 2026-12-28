@@ -12,6 +12,7 @@ using WorkflowManager.Client.Contracts.Jobs;
 using WorkflowManager.Client.Contracts.Notes;
 using WorkflowManager.Client.Contracts.ReferenceNumbers;
 using WorkflowManager.Client.Contracts.Security;
+using WorkflowManager.Client.Contracts.Signatures;
 using WorkflowManager.Client.Contracts.Workflows;
 
 namespace WorkflowManager.Client.Contracts;
@@ -780,6 +781,59 @@ public sealed class WorkflowManagerClient(HttpClient httpClient)
             request,
             cancellationToken,
             WithIdempotencyKey(idempotencyKey));
+
+    // ---------------------------------------------------------------- signatures
+
+    /// <summary>
+    /// Writes the record of a signature.
+    /// </summary>
+    /// <remarks>
+    /// The record of a signature is the platform's (D51), and the caller of this client
+    /// signs the document and writes the record: the bytes of the CMS detached travel in
+    /// the body, and they stay with the record — no route carries them out again. The key
+    /// of idempotency is required: the contract of the CMS asks for it on every write,
+    /// and a write without one is refused before it touches anything.
+    /// </remarks>
+    public async Task<SignatureDto> RecordSignatureAsync(
+        SignatureRecordCreateRequest request,
+        string idempotencyKey,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<SignatureDto>(
+            HttpMethod.Post,
+            $"{ApiRoot}/signature-records",
+            request,
+            cancellationToken,
+            WithIdempotencyKey(idempotencyKey));
+
+    /// <summary>
+    /// Reads one signature and the metadata of its verification.
+    /// </summary>
+    public async Task<SignatureDto> GetSignatureAsync(
+        Guid signatureId,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<SignatureDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/signature-records/{signatureId}",
+            null,
+            cancellationToken);
+
+    /// <summary>
+    /// A page of the signatures of a document.
+    /// </summary>
+    /// <remarks>
+    /// The group of the signatures speaks the names of the frozen contract of the CMS
+    /// (<c>page_number</c>, <c>page_size</c>), and the signatures of a level the caller
+    /// may not see are neither in the page nor in its count.
+    /// </remarks>
+    public async Task<SignaturePageDto> ListDocumentSignaturesAsync(
+        string documentId,
+        PageRequest? page = null,
+        CancellationToken cancellationToken = default) =>
+        await SendAsync<SignaturePageDto>(
+            HttpMethod.Get,
+            $"{ApiRoot}/documents/{Uri.EscapeDataString(documentId)}/signatures{BuildSnakeCasePageQuery(page)}",
+            null,
+            cancellationToken);
 
     // ---------------------------------------------------------------- plumbing
 
