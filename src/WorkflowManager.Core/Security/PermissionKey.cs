@@ -243,6 +243,36 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowDocumentTemplateRender = Create("Workflow.DocumentTemplate.Render");
 
     /// <summary>
+    /// The permission to read the GraphSpec templates of the AI and their versions.
+    /// </summary>
+    /// <remarks>
+    /// The templates of the AI are a reading of their own: the rights of a caller over
+    /// the items of the tenant say nothing about the right to read the graphs that the
+    /// model walks.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowGraphSpecRead = Create("Workflow.GraphSpec.Read");
+
+    /// <summary>
+    /// The permission to write a GraphSpec template of the AI: to draft it and to change
+    /// it.
+    /// </summary>
+    /// <remarks>
+    /// The writing of a template and the **approval** of a version are two permissions of
+    /// their own: the four eyes of the baseline (D6) are unconditional, and the two eyes
+    /// have to be two different officers.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowGraphSpecWrite = Create("Workflow.GraphSpec.Write");
+
+    /// <summary>
+    /// The permission to approve or to refuse a version of a GraphSpec template.
+    /// </summary>
+    /// <remarks>
+    /// The approval is a privilege of its own, so that a tenant may let its officers
+    /// write the graphs of the AI and leave the review of them to its chiefs.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowGraphSpecApprove = Create("Workflow.GraphSpec.Approve");
+
+    /// <summary>
     /// The permission to administer the users and the groups of the tenant.
     /// </summary>
     /// <remarks>
@@ -312,6 +342,9 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowDocumentTemplateApprove,
         WorkflowDocumentTemplateReadRestricted,
         WorkflowDocumentTemplateRender,
+        WorkflowGraphSpecRead,
+        WorkflowGraphSpecWrite,
+        WorkflowGraphSpecApprove,
         WorkflowAdminManage,
         WorkflowSettingsManage,
     ];

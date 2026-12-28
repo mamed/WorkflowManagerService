@@ -77,6 +77,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapOcrJobEndpoints();
         app.MapAiRunEndpoints();
         app.MapDocumentTemplateEndpoints();
+        app.MapGraphSpecEndpoints();
         app.MapMobileEndpoints();
 
         // The invocations of the AI Manager are the record of the calls the platform made

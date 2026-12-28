@@ -10,6 +10,7 @@ using WorkflowManager.Application.Delegations;
 using WorkflowManager.Application.Directory;
 using WorkflowManager.Application.DocumentTemplates;
 using WorkflowManager.Application.Email;
+using WorkflowManager.Application.GraphSpecs;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Notes;
 using WorkflowManager.Application.Ocr;
@@ -356,6 +357,18 @@ public static class ApplicationServiceCollectionExtensions
             ApproveDocumentTemplateVersionHandler>();
         services.AddScoped<IRequestHandler<RefuseDocumentTemplateVersionRequest, RefuseDocumentTemplateVersionResponse>,
             RefuseDocumentTemplateVersionHandler>();
+
+        // The GraphSpec templates of the AI and the four eyes of their approval.
+        services.AddScoped<IRequestHandler<CreateGraphSpecTemplateRequest, CreateGraphSpecTemplateResponse>,
+            CreateGraphSpecTemplateHandler>();
+        services.AddScoped<IRequestHandler<ChangeGraphSpecTemplateRequest, ChangeGraphSpecTemplateResponse>,
+            ChangeGraphSpecTemplateHandler>();
+        services.AddScoped<IRequestHandler<DecideGraphSpecTemplateRequest, DecideGraphSpecTemplateResponse>,
+            DecideGraphSpecTemplateHandler>();
+        services.AddScoped<IRequestHandler<ReadGraphSpecTemplateRequest, ReadGraphSpecTemplateResponse>,
+            ReadGraphSpecTemplateHandler>();
+        services.AddScoped<IRequestHandler<ListGraphSpecTemplatesRequest, ListGraphSpecTemplatesResponse>,
+            ListGraphSpecTemplatesHandler>();
         services.AddScoped<IRequestHandler<RecordRenderedDocumentRequest, RecordRenderedDocumentResponse>,
             RecordRenderedDocumentHandler>();
 

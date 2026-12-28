@@ -36,6 +36,8 @@ public static class PostgresDatabase
         workflow_mgr.approval_steps,
         workflow_mgr.document_templates,
         workflow_mgr.document_template_versions,
+        workflow_mgr.graphspec_templates,
+        workflow_mgr.graphspec_template_versions,
         workflow_mgr.rendered_documents,
         workflow_mgr.rendered_document_locks,
         workflow_mgr.system_settings
