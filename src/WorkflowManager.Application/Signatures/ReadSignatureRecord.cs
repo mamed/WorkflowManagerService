@@ -62,7 +62,9 @@ public sealed class ReadSignatureRecordHandler(
                 request.TenantId,
                 cancellationToken)
             ?? throw new ResourceNotFoundException(
-                $"The signature '{request.SignatureId}' is not there.");
+                // The same words as the refusal of a record the caller may not see
+                // (§4.5): the answer does not say whether the record exists.
+                SignatureClearance.NotThere("signature", request.SignatureId.ToString()));
 
         // A record of a level the caller may not see is not there for the caller: the
         // refusal does not say whether it exists (§4.5).

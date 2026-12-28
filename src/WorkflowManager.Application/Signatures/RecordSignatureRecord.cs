@@ -173,7 +173,10 @@ public sealed class RecordSignatureRecordHandler(
                 request.DocumentId.Trim(),
                 cancellationToken)
             ?? throw new ResourceNotFoundException(
-                $"The document '{request.DocumentId.Trim()}' does not exist.");
+                // The same words as the refusal of a document the caller may not see
+                // (§4.5): a caller that may not read a classified document must not be
+                // able to tell it apart from a document that does not exist.
+                SignatureClearance.NotThere("document", request.DocumentId.Trim()));
 
         // A document of a level the caller may not see is not there for the caller
         // (§4.5): the refusal does not say whether the document exists, and the write
@@ -191,6 +194,24 @@ public sealed class RecordSignatureRecordHandler(
         // higher of the level of the document and the level that was asked for, and a
         // downgrade is ignored.
         var classification = document.Classification.Effective(request.Classification);
+
+        // A record of a level the caller may not see is one the caller may neither read
+        // nor list (§4.5): the write asks the same chain the list asks. The studio
+        // refuses such a creation with a 403, and the refusal here carries the same
+        // permission.
+        var levels = await SignatureClearance.LevelsVisibleToAsync(
+            aclEvaluator,
+            request.UserId,
+            request.TenantId,
+            cancellationToken);
+
+        if (!levels.Contains(classification))
+        {
+            throw new AuthorizationDeniedException(
+                PermissionKey.WorkflowSignatureRecordReadRestricted.Value,
+                "SignatureRecord",
+                request.TenantId);
+        }
 
         var hash = request.RenderedPdfSha256.Trim().ToLowerInvariant();
 

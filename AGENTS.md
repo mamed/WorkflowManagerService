@@ -1463,7 +1463,13 @@ In the `cms` profile:
   and the list of the signatures of such a document are refused with a `404` that does
   not say whether the document exists, and the list of a document that is there holds the
   records of the levels the caller may see — the count of the list is the count of the
-  caller.
+  caller. **The two refusals carry the same words**: a document that is not there at all
+  and a document the caller may not see are refused with the same message, so a caller
+  cannot probe the existence of a classified document.
+- **A record of a level the caller may not see is one the caller may neither read nor
+  list** (§4.5): a write whose effective level is a level the caller holds no clearance
+  over is refused with a `403` (`AuthorizationDeniedException`), the way the studio
+  refuses such a creation. The write asks the same chain the list asks.
 - **The same signature is not written twice**: the same bytes of the same document,
   signed the same way, are one signature and not two. The second write changes no row
   and is refused with a `409` (`Conflict`).
@@ -1472,7 +1478,8 @@ In the `cms` profile:
   the domain and in the contract of the clients, and the two catalogues are pinned to
   each other by a test. The clearance over the levels that are not the default one is a
   permission of its own, because the level of a record is the level of the document it
-  signs.
+  signs. **Each route asks for the permission of its own**: the list and the read ask
+  for `Read` and the write asks for `Write`, and a test pins the three.
 - **Every write asks for the key of the write** (D11), like every other write of the
   platform: a write that carries none is refused with a `400` that names the field
   `IdempotencyKey` before it touches anything.

@@ -82,7 +82,9 @@ public sealed class ListSignatureRecordsHandler(
                 request.DocumentId.Trim(),
                 cancellationToken)
             ?? throw new ResourceNotFoundException(
-                $"The document '{request.DocumentId.Trim()}' does not exist.");
+                // The same words as the refusal of a document the caller may not see
+                // (§4.5): the answer does not say whether the document exists.
+                SignatureClearance.NotThere("document", request.DocumentId.Trim()));
 
         // A document of a level the caller may not see is not there for the caller
         // (§4.5).

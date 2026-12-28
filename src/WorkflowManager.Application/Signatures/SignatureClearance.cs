@@ -53,6 +53,20 @@ internal static class SignatureClearance
     }
 
     /// <summary>
+    /// The words of a refusal that does not say whether the thing exists.
+    /// </summary>
+    /// <remarks>
+    /// A caller that may not see a document of a level the caller may not see must not
+    /// be able to tell it apart from a document that does not exist: the two refusals
+    /// therefore carry the same words (§4.5). The words live here and in no other
+    /// place, so a copy of them cannot drift.
+    /// </remarks>
+    /// <param name="what">The name of what the caller asked for.</param>
+    /// <param name="id">The identity of what the caller asked for.</param>
+    /// <returns>The message of the refusal.</returns>
+    public static string NotThere(string what, string id) => $"The {what} '{id}' is not there.";
+
+    /// <summary>
     /// The record is visible to the caller, or the call is refused.
     /// </summary>
     /// <remarks>
@@ -83,7 +97,7 @@ internal static class SignatureClearance
         }
 
         throw new ResourceNotFoundException(
-            $"The {what} '{id}' is not there.");
+            NotThere(what, id));
     }
 
     /// <summary>

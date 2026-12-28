@@ -331,11 +331,13 @@ public class SignatureRecordTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task A_caller_that_may_not_see_a_level_may_not_put_one_into_the_records()
+    public async Task A_caller_that_may_not_see_the_document_does_not_find_it()
     {
-        using var client = _factory.CreateAuthenticatedClient();
+        // A caller of its own: it holds no clearance, so the document of a level it may
+        // not see is not there for it.
+        using var client = _factory.CreateAuthenticatedClient(userId: "user-of-the-document");
 
-        await GrantAsync("user-1");
+        await GrantOnlyAsync("user-of-the-document");
 
         // The document is a Secret one and the caller holds no clearance over it: the
         // document is not there for the caller, and the write says nothing about it.
@@ -358,6 +360,144 @@ public class SignatureRecordTests : IClassFixture<ApiFactory>, IAsyncLifetime
         Assert.True(
             response.StatusCode == HttpStatusCode.NotFound,
             $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var rows = _factory.Query("""SELECT "Id" FROM workflow_mgr.signature_records;""");
+
+        Assert.Empty(rows);
+    }
+
+    [PostgresFact]
+    public async Task The_refusal_of_a_document_does_not_say_whether_it_exists()
+    {
+        // A caller of its own: it holds no clearance, so the document of a level it may
+        // not see is not there for it.
+        using var client = _factory.CreateAuthenticatedClient(userId: "user-of-the-words");
+
+        await GrantOnlyAsync("user-of-the-words");
+
+        // A document of a level the caller may not see...
+        GivenARenderedDocument(DocumentId, "Secret");
+
+        var hidden = await client.GetAsync($"/api/v1/documents/{DocumentId}/signatures");
+
+        // ...and a document that is not there at all.
+        var missing = await client.GetAsync("/api/v1/documents/no-such-document/signatures");
+
+        Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        // The two refusals carry the same words: a caller that may not see a classified
+        // document must not be able to tell it apart from a document that does not
+        // exist (§4.5). The identity the caller sent is the only thing that differs.
+        var hiddenBody = await hidden.Content.ReadAsStringAsync();
+        var missingBody = await missing.Content.ReadAsStringAsync();
+
+        Assert.DoesNotContain("does not exist", hiddenBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("does not exist", missingBody, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("is not there", hiddenBody, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("is not there", missingBody, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [PostgresFact]
+    public async Task A_caller_that_may_not_see_a_level_may_not_put_one_into_the_records()
+    {
+        // A caller of its own: it holds no clearance, so a record of a level it may not
+        // see is one it may neither read nor list (§4.5).
+        using var client = _factory.CreateAuthenticatedClient(userId: "user-of-the-level");
+
+        await GrantOnlyAsync("user-of-the-level");
+
+        // The document is a Normal one and the caller asks for a Secret record: the
+        // effective level is Secret, and a record of a level the caller may not see is
+        // one the caller may neither read nor list (§4.5).
+        GivenARenderedDocument(DocumentId, "Normal");
+
+        var response = await PostAsync(
+            client,
+            "/api/v1/signature-records",
+            new
+            {
+                document_id = DocumentId,
+                method = "pin",
+                status = "valid",
+                rendered_pdf_sha256 = TheHash,
+                classification = "Secret",
+                signature = TheSignature,
+            });
+
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(
+            response.StatusCode == HttpStatusCode.Forbidden,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var rows = _factory.Query("""SELECT "Id" FROM workflow_mgr.signature_records;""");
+
+        Assert.Empty(rows);
+    }
+
+    [PostgresFact]
+    public async Task The_list_asks_for_the_permission_of_the_read()
+    {
+        // A caller of its own: the grants of the other tests of the assembly do not
+        // reach it, so the answer tells which permission the route asks for.
+        using var client = _factory.CreateAuthenticatedClient(userId: "user-of-the-list");
+
+        // The caller may write, and it may not read: the list is refused.
+        await ApiTestData.GrantPermissionAsync(
+            "Workflow.SignatureRecord.Write",
+            "tenant-1",
+            "user-of-the-list");
+
+        GivenARenderedDocument(DocumentId, "Normal");
+
+        var response = await client.GetAsync($"/api/v1/documents/{DocumentId}/signatures");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task The_read_of_one_signature_asks_for_the_permission_of_the_read()
+    {
+        using var client = _factory.CreateAuthenticatedClient(userId: "user-of-the-read");
+
+        // The caller may write, and it may not read: the read is refused.
+        await ApiTestData.GrantPermissionAsync(
+            "Workflow.SignatureRecord.Write",
+            "tenant-1",
+            "user-of-the-read");
+
+        var response = await client.GetAsync("/api/v1/signature-records/11111111-1111-1111-1111-111111111111");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task The_write_asks_for_the_permission_of_the_write()
+    {
+        using var client = _factory.CreateAuthenticatedClient(userId: "user-of-the-write");
+
+        // The caller may read, and it may not write: the write is refused.
+        await ApiTestData.GrantPermissionAsync(
+            "Workflow.SignatureRecord.Read",
+            "tenant-1",
+            "user-of-the-write");
+
+        GivenARenderedDocument(DocumentId, "Normal");
+
+        var response = await PostAsync(
+            client,
+            "/api/v1/signature-records",
+            new
+            {
+                document_id = DocumentId,
+                method = "pin",
+                status = "valid",
+                rendered_pdf_sha256 = TheHash,
+                signature = TheSignature,
+            });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
 
         var rows = _factory.Query("""SELECT "Id" FROM workflow_mgr.signature_records;""");
 
@@ -616,6 +756,24 @@ public class SignatureRecordTests : IClassFixture<ApiFactory>, IAsyncLifetime
         {
             await ApiTestData.GrantPermissionAsync(permission, tenantId, userId);
         }
+    }
+
+    /// <summary>
+    /// Grants the permissions of the group to a caller of its own, and nothing else.
+    /// </summary>
+    /// <remarks>
+    /// The grants of the assembly are additive and the tables are emptied between the
+    /// tests, so a caller that is used by two tests holds what the other one gave it.
+    /// A test that asks which permission a route asks for therefore needs a caller of
+    /// its own, and one that asks about the clearance needs a caller that holds no
+    /// clearance.
+    /// </remarks>
+    /// <param name="userId">The caller the permissions are granted to.</param>
+    /// <param name="tenantId">The tenant the permissions are granted in.</param>
+    private static async Task GrantOnlyAsync(string userId, string tenantId = "tenant-1")
+    {
+        await ApiTestData.GrantPermissionAsync("Workflow.SignatureRecord.Read", tenantId, userId);
+        await ApiTestData.GrantPermissionAsync("Workflow.SignatureRecord.Write", tenantId, userId);
     }
 
     /// <summary>
