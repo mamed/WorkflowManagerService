@@ -41,9 +41,13 @@ services:
       ConnectionStrings__WorkflowManager: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
       ConnectionStrings__WorkflowManagerLogs: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
       # The names of the roles the deployment splits its database into. The run grants them
-      # their rights: it is the run that owns the schema.
+      # their rights: it is the run that owns the schema. The roles of the CMS Phase 1
+      # baseline are optional: a deployment that names none leaves them ungranted, and the
+      # owner of the database keeps bringing the schema up.
       Database__RuntimeRole: ${DATABASE_RUNTIME_ROLE:-workflow_manager_runtime}
       Database__LogsRole: ${DATABASE_LOGS_ROLE:-workflow_manager_logs}
+      Database__MigratorRole: ${DATABASE_MIGRATOR_ROLE:-}
+      Database__AuditMaintainerRole: ${DATABASE_AUDIT_MAINTAINER_ROLE:-}
     depends_on:
       postgres:
         condition: service_healthy

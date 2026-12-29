@@ -353,7 +353,9 @@ public static class ApiServiceCollectionExtensions
 
     /// <summary>
     /// The roles of a deployment that splits its database: the role the platform runs
-    /// with, and the role the sink of the logs writes with.
+    /// with, the role the sink of the logs writes with, the role that brings the schema
+    /// up, and the role that keeps the partitions of the audit trail in step with the
+    /// calendar.
     /// </summary>
     /// <remarks>
     /// The deployment creates the roles; the run of the migrator grants them their
@@ -364,13 +366,16 @@ public static class ApiServiceCollectionExtensions
     {
         var runtimeRole = configuration["Database:RuntimeRole"];
         var logsRole = configuration["Database:LogsRole"];
+        var migratorRole = configuration["Database:MigratorRole"];
+        var auditMaintainerRole = configuration["Database:AuditMaintainerRole"];
 
-        if (string.IsNullOrWhiteSpace(runtimeRole) && string.IsNullOrWhiteSpace(logsRole))
+        if (string.IsNullOrWhiteSpace(runtimeRole) && string.IsNullOrWhiteSpace(logsRole) &&
+            string.IsNullOrWhiteSpace(migratorRole) && string.IsNullOrWhiteSpace(auditMaintainerRole))
         {
             return DatabaseRoleGrants.None;
         }
 
-        return new DatabaseRoleGrants(runtimeRole, logsRole);
+        return new DatabaseRoleGrants(runtimeRole, logsRole, migratorRole, auditMaintainerRole);
     }
 
     /// <summary>

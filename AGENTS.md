@@ -298,10 +298,30 @@ In the `cms` profile:
   work of the platform, which does it with the connection of the maintenance
   (`ConnectionStrings:WorkflowManagerLogsMaintenance`, the connection of the platform by
   default).
+- **The roles of the CMS Phase 1 baseline** (CMS-P1-TS-001 v3.3.6) join the split:
+  `workflow_manager_migrator` (`Database:MigratorRole`) is the DDL role of the platform
+  and a runtime pod never runs with it; `workflow_manager_audit_maintainer`
+  (`Database:AuditMaintainerRole`) is the bounded role that keeps the partitions of the
+  audit trail in step with the calendar — it creates, attaches and detaches the monthly
+  partitions and it writes no row of the trail — and its credential is managed by
+  OpenBao in a deployment (a 30 d rotated secret). `cms_bff_migrator` and
+  `cms_bff_runtime` are the two roles of the backend-for-frontend: they hold the
+  `cms_bff` schema alone, and the rights on it are handed over by the migrator of the
+  backend-for-frontend and not by the platform — the platform grants nothing on a schema
+  it does not own, and `DatabaseRoleMatrixTests` proves that the two roles hold nothing
+  in the schemas of the platform and of the other services.
 - **The roles are created by the initialisation of the database**
-  (`docker/postgres/init/02-create-runtime-roles.sql`) with the passwords of the
-  environment (`WM_RUNTIME_PASSWORD`, `WM_LOGS_PASSWORD`). The script refuses to run
-  without them, and it revokes `CREATE` on the schema `public` from `PUBLIC`.
+  (`docker/postgres/init/02-create-runtime-roles.sql` for the roles of the split and
+  `docker/postgres/init/03-create-cms-phase1-roles.sql` for the roles of the baseline)
+  with the passwords of the environment (`WM_RUNTIME_PASSWORD`, `WM_LOGS_PASSWORD`, and
+  the optional `WM_MIGRATOR_PASSWORD`, `WM_AUDIT_MAINTAINER_PASSWORD`,
+  `CMS_BFF_MIGRATOR_PASSWORD`, `CMS_BFF_RUNTIME_PASSWORD`). The script of the split
+  refuses to run without its two passwords; the script of the baseline creates a role
+  that names no password without `LOGIN`, and the deployment that manages the credential
+  sets it itself. Both scripts revoke `CREATE` on the schema `public` from `PUBLIC`, and
+  the run of the migrator locks the schemas of the platform down (`REVOKE ALL ... FROM
+  PUBLIC`) and gives the default privileges that carry the rights of the runtime to the
+  tables that come later.
 - The stack of `docker-compose.yml` runs the three of them: `postgres` (the owner), the
   `migrate` run (the owner) and the `api` (the runtime role and the role of the sink).
 
