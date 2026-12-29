@@ -294,8 +294,10 @@ public class ApiFactory : WebApplicationFactory<Program>
     public void ResetPlatformTables()
     {
         // The fake of the AI Manager is one for the whole assembly: a test that changes
-        // its answer must not change it for the tests that run after it.
-        if (Services.GetRequiredService<IAiManagerClient>() is FakeAiManagerClient aiManager)
+        // its answer must not change it for the tests that run after it. A deployment of
+        // the CMS has no AI Manager at all, so the client is read as it is registered and
+        // not as it must be: there is nothing to reset when there is no client.
+        if (Services.GetService<IAiManagerClient>() is FakeAiManagerClient aiManager)
         {
             aiManager.Reset();
         }
