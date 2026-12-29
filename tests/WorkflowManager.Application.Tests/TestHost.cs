@@ -49,6 +49,10 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
         services.AddSingleton<IWorkflowPayloadValidator, FakeWorkflowPayloadValidator>();
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
+
+        // The lease of the single active dispatcher: the tests run on one worker, so the
+        // lease is always free and the round of the engine is not contended.
+        services.AddSingleton<IDispatcherLease, FakeDispatcherLease>();
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
         services.AddSingleton<IAuditReader, FakeAuditReader>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();

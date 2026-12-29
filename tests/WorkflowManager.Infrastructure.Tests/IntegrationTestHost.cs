@@ -61,6 +61,8 @@ public sealed class IntegrationTestHost : IDisposable
         services.AddScoped<IDirectoryReader, DirectoryReader>();
         services.AddScoped<IDirectoryWriter, DirectoryWriter>();
         services.AddScoped<IReferenceNumberAllocator, ReferenceNumberAllocator>();
+        services.AddScoped<IResourceFenceStore, ResourceFenceStore>();
+        services.AddScoped<IDispatcherLease, PostgresDispatcherLease>();
         services.AddScoped<IDelegationRepository, DelegationRepository>();
         services.AddScoped<ICmsTaskRepository, CmsTaskRepository>();
         services.AddScoped<IApprovalStepRepository, ApprovalStepRepository>();

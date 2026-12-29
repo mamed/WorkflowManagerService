@@ -109,6 +109,12 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The store of the replay of the audit appends of the CMS.</summary>
     public DbSet<CmsAuditAppendReplayEntity> CmsAuditAppendReplays => Set<CmsAuditAppendReplayEntity>();
 
+    /// <summary>The monotonic fence of the resources a lease is taken on.</summary>
+    public DbSet<ResourceFenceEntity> ResourceFences => Set<ResourceFenceEntity>();
+
+    /// <summary>The lease of the single active dispatcher of the engine.</summary>
+    public DbSet<DispatchLeaseEntity> DispatchLeases => Set<DispatchLeaseEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

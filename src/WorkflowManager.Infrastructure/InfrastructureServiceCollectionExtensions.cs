@@ -127,6 +127,15 @@ public static class InfrastructureServiceCollectionExtensions
         // the record that is there and writes no second one.
         services.AddScoped<ICmsAuditAppendStore, CmsAuditAppendStore>();
 
+        // The monotonic fence of the resources a lease is taken on: a lease acquisition
+        // takes the next value of the counter, and a write is refused when the fence has
+        // moved past the token, so a worker whose lease expired cannot write.
+        services.AddScoped<IResourceFenceStore, ResourceFenceStore>();
+
+        // The lease of the single active dispatcher: the engine is dispatched by one
+        // worker at a time, and the lease is taken, renewed with a heartbeat and released.
+        services.AddScoped<IDispatcherLease, PostgresDispatcherLease>();
+
         // The correspondences of the CMS: the aggregate of the system is written in the
         // transaction of the request that changes it.
         services.AddScoped<ICorrespondenceRepository, CorrespondenceRepository>();

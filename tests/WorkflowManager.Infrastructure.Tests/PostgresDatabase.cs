@@ -41,7 +41,9 @@ public static class PostgresDatabase
         workflow_mgr.rendered_documents,
         workflow_mgr.rendered_document_locks,
         workflow_mgr.signature_records,
-        workflow_mgr.system_settings
+        workflow_mgr.system_settings,
+        workflow_mgr.resource_fences,
+        workflow_mgr.dispatch_leases
         """;
 
     private static bool? _reachable;

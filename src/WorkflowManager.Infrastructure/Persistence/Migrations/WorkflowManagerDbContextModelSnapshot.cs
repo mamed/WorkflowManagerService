@@ -850,6 +850,23 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.ToTable("directory_users", "workflow_mgr");
                 });
 
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.DispatchLeaseEntity", b =>
+                {
+                    b.Property<string>("LeaseKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Holder")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("LeaseKey");
+
+                    b.ToTable("dispatch_leases", "workflow_mgr");
+                });
+
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.DocumentTemplateEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1576,6 +1593,19 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.HasKey("TenantId", "DocumentId");
 
                     b.ToTable("rendered_document_locks", "workflow_mgr");
+                });
+
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.ResourceFenceEntity", b =>
+                {
+                    b.Property<string>("ResourceId")
+                        .HasColumnType("text");
+
+                    b.Property<long>("Fence")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ResourceId");
+
+                    b.ToTable("resource_fences", "workflow_mgr");
                 });
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.SignatureRecordEntity", b =>
