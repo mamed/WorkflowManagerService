@@ -37,6 +37,7 @@
     "attachments",
     "audit_events",
     "checkpoints",
+    "cms_audit_append_replay",
     "cms_tasks",
     "correspondence_links",
     "correspondence_memberships",

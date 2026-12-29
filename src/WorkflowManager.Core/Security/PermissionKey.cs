@@ -39,6 +39,17 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowAclManage = Create("Workflow.Acl.Manage");
     public static readonly PermissionKey WorkflowJobManage = Create("Workflow.Job.Manage");
     public static readonly PermissionKey WorkflowAuditRead = Create("Workflow.Audit.Read");
+
+    /// <summary>
+    /// The permission to append an audit record on behalf of the backend-for-frontend.
+    /// </summary>
+    /// <remarks>
+    /// The append is a write of the trail of the CMS, and it is a route of the internal
+    /// surface: the service principal of the backend-for-frontend holds it, and a browser
+    /// never does. The record is appended once - a retry answers with the record that is
+    /// there - so the permission is the one that lets the service principal write at all.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCmsAuditAppend = Create("Workflow.CmsAudit.Append");
     public static readonly PermissionKey WorkflowDirectoryRead = Create("Workflow.Directory.Read");
     public static readonly PermissionKey WorkflowReferenceNumberAllocate = Create("Workflow.ReferenceNumber.Allocate");
     public static readonly PermissionKey WorkflowCorrespondenceCreate = Create("Workflow.Correspondence.Create");
@@ -348,6 +359,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowAclManage,
         WorkflowJobManage,
         WorkflowAuditRead,
+        WorkflowCmsAuditAppend,
         WorkflowDirectoryRead,
         WorkflowReferenceNumberAllocate,
         WorkflowCorrespondenceCreate,

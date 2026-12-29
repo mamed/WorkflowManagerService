@@ -106,6 +106,9 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
     /// <summary>The records of the signatures of the documents of the CMS.</summary>
     public DbSet<SignatureRecordEntity> SignatureRecords => Set<SignatureRecordEntity>();
 
+    /// <summary>The store of the replay of the audit appends of the CMS.</summary>
+    public DbSet<CmsAuditAppendReplayEntity> CmsAuditAppendReplays => Set<CmsAuditAppendReplayEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

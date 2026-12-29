@@ -5,6 +5,7 @@ using WorkflowManager.Application.Approvals;
 using WorkflowManager.Application.Attachments;
 using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
+using WorkflowManager.Application.CmsAudit;
 using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Delegations;
 using WorkflowManager.Application.Directory;
@@ -206,6 +207,8 @@ public static class ApplicationServiceCollectionExtensions
             ListDirectoryOrgUnitsHandler>();
         services.AddScoped<IRequestHandler<AllocateReferenceNumberRequest, AllocateReferenceNumberResponse>,
             AllocateReferenceNumberHandler>();
+        services.AddScoped<IRequestHandler<AppendCmsAuditEventRequest, AppendCmsAuditEventResponse>,
+            AppendCmsAuditEventHandler>();
 
         // The correspondences of the CMS: the draft is created here, and the submit is
         // what takes the number of the sequence.

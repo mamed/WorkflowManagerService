@@ -19,6 +19,7 @@ public static class PermissionKeys
     public const string WorkflowAclManage = "Workflow.Acl.Manage";
     public const string WorkflowJobManage = "Workflow.Job.Manage";
     public const string WorkflowAuditRead = "Workflow.Audit.Read";
+    public const string WorkflowCmsAuditAppend = "Workflow.CmsAudit.Append";
     public const string WorkflowDirectoryRead = "Workflow.Directory.Read";
     public const string WorkflowReferenceNumberAllocate = "Workflow.ReferenceNumber.Allocate";
     public const string WorkflowCorrespondenceCreate = "Workflow.Correspondence.Create";
@@ -132,6 +133,7 @@ public static class PermissionKeys
         WorkflowAclManage,
         WorkflowJobManage,
         WorkflowAuditRead,
+        WorkflowCmsAuditAppend,
         WorkflowDirectoryRead,
         WorkflowReferenceNumberAllocate,
         WorkflowCorrespondenceCreate,

@@ -89,6 +89,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 WorkflowJobNames.ApprovalExpiry,
                 WorkflowJobNames.LogRetention,
                 WorkflowJobNames.EngineSync,
+                WorkflowJobNames.AuditPartitionMaintenance,
             ],
             scheduler.ScheduledJobs.ToArray());
     }
@@ -116,6 +117,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 WorkflowJobNames.ApprovalExpiry,
                 WorkflowJobNames.LogRetention,
                 WorkflowJobNames.EngineSync,
+                WorkflowJobNames.AuditPartitionMaintenance,
             ],
             scheduler.ScheduledJobs.ToArray());
 

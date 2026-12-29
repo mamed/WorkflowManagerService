@@ -139,6 +139,9 @@ public sealed class PlatformJobsRegistrationHostedService(
             "Jobs:EngineSyncMinimumDriveAgeSeconds",
             EngineSyncJobHandler.DefaultMinimumDriveAgeSeconds);
 
+        var auditPartitionCron = configuration["Jobs:AuditPartitionMaintenanceCron"]
+            ?? PlatformJobs.DefaultAuditPartitionMaintenanceCron;
+
         return
         [
             (WorkflowJobNames.OutboxDispatch, token => jobs.ScheduleOutboxDispatchAsync(outboxCron, outboxBatchSize, token)),
@@ -148,6 +151,7 @@ public sealed class PlatformJobsRegistrationHostedService(
             (WorkflowJobNames.ApprovalExpiry, token => jobs.ScheduleApprovalExpiryAsync(expiryCron, expiryBatchSize, token)),
             (WorkflowJobNames.LogRetention, token => jobs.ScheduleLogRetentionAsync(retentionCron, retentionDays, token)),
             (WorkflowJobNames.EngineSync, token => jobs.ScheduleEngineSyncAsync(engineSyncCron, engineSyncBatchSize, engineSyncMinimumDriveAge, token)),
+            (WorkflowJobNames.AuditPartitionMaintenance, token => jobs.ScheduleAuditPartitionMaintenanceAsync(auditPartitionCron, token)),
         ];
     }
 

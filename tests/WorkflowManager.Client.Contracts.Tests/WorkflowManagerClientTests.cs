@@ -633,6 +633,7 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowAclManage,
             PermissionKeys.WorkflowJobManage,
             PermissionKeys.WorkflowAuditRead,
+            PermissionKeys.WorkflowCmsAuditAppend,
             PermissionKeys.WorkflowDirectoryRead,
             PermissionKeys.WorkflowReferenceNumberAllocate,
             PermissionKeys.WorkflowCorrespondenceCreate,

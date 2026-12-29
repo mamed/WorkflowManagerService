@@ -60,6 +60,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapApprovalStepEndpoints();
         app.MapAclEndpoints();
         app.MapAuditEndpoints();
+        app.MapCmsAuditEndpoints();
         app.MapJobEndpoints();
         app.MapUserGroupEndpoints();
         app.MapSystemSettingsEndpoints();

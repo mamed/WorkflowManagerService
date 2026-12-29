@@ -357,6 +357,48 @@ In the `cms` profile:
   next test that opens one with a role of the same name gets a connection of a role that
   is not there any more (`invalid role OID`). The tests that drop a role clear the pools.
 
+## The audit appends of the CMS
+
+- **The backend-for-frontend appends the audit records of the CMS to the trail of the
+  platform** (`POST /api/v1/cms-audit/events`, P1-T4): the trail is the trail of the
+  platform, and the CMS writes to it through this route. The wire shape of the route is
+  the one of the CMS (`snake_case`: `action`, `resource_type`, `resource_id`, `outcome`),
+  like the routes of the correspondences themselves.
+- **The append is idempotent** (`workflow_mgr.cms_audit_append_replay`): the key of the
+  write (`Idempotency-Key`, required — a write without one is refused with a `400`) is
+  claimed in the same transaction as the record, so a retry of an append that already
+  went through answers with the record that is there (`replayed: true`) and writes no
+  second one. The claim and the record are one fact: a claim without its record would
+  answer a retry with an id that names no record, and a record without its claim would be
+  written twice by a retry.
+- **The caller is the service principal of the backend-for-frontend**, and the permission
+  is a new key — `Workflow.CmsAudit.Append` — in the domain and in the contract of the
+  clients, and the two catalogues are pinned to each other by a test. When the service
+  principal acts on behalf of a human user it names that user in `X-Actor-Id`, and the
+  platform validates the actor against the tenant of the token (through the projection of
+  the identity) before recording him; a pure system call records `system:cms-bff`. An
+  actor of another tenant is refused with a `400`.
+- **The record of the request carries no subject and no body**, like every other record of
+  a correspondence (Annex E): the record says the action, the resource and the outcome.
+- **The partitions of the trail are kept in step with the calendar by a job of the
+  scheduler** (`audit.partition-maintenance`, daily at `02:00 UTC`): the round
+  pre-creates the months that come (the window of the ensurer is three months back and
+  twelve months forward) and it gives every partition its triggers. The round runs with
+  the connection of the platform, which is the connection that owns the schema — a
+  deployment that splits its database names the connection that may create the partitions
+  (the role of the audit maintainer, `workflow_manager_audit_maintainer`, creates them
+  only once the trail is its own, because PostgreSQL refuses a partition of a table a role
+  does not own).
+- **A record that lands in the partition that takes what no month takes is reported**:
+  the round counts the default partition and warns when it holds a record — a record there
+  is a record of a month that had no partition of its own when it was written. The record
+  is never moved (the trail is appended), so the round reports the fact and the deployment
+  alerts on it.
+- **A round that fails is reported**: the failure is written to the log of the round and
+  the round is left to fail, so the scheduler records it and tries it again — the
+  deployment alerts on the failure the way it alerts on the records that land in the
+  partition of the unknown.
+
 ## The directory of the HR/AD projection
 
 - **The projection is read-only for a caller.** Two routes serve it —

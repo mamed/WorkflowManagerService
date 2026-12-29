@@ -122,6 +122,11 @@ public static class InfrastructureServiceCollectionExtensions
         // of the drafts are written in the transaction of the request that asks.
         services.AddScoped<IReferenceNumberAllocator, ReferenceNumberAllocator>();
 
+        // The audit appends of the CMS: the key of the write and the record it wrote are
+        // written in the transaction of the request that asks, so a retry answers with
+        // the record that is there and writes no second one.
+        services.AddScoped<ICmsAuditAppendStore, CmsAuditAppendStore>();
+
         // The correspondences of the CMS: the aggregate of the system is written in the
         // transaction of the request that changes it.
         services.AddScoped<ICorrespondenceRepository, CorrespondenceRepository>();
@@ -191,6 +196,12 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDiagnosticLogStore, PostgresDiagnosticLogStore>();
         services.AddScoped<IWorkflowJobHandler, LogRetentionJobHandler>();
         services.AddScoped<DiagnosticLogTableProvisioner>();
+
+        // The partitions of the audit trail are kept in step with the calendar by a round
+        // of the platform. The round is wired here and not in the application layer,
+        // because the ensurer it needs is a component of the infrastructure - a host that
+        // only uses the application layer is not asked for it.
+        services.AddScoped<IWorkflowJobHandler, AuditPartitionMaintenanceJobHandler>();
 
         // The engine adapter is resolved lazily from DI because the Elsa host services
         // are registered by Service.Api via AddWorkflowManagerEngine. A host that omits
