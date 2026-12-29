@@ -56,6 +56,13 @@ public class ApiFactory : WebApplicationFactory<Program>
     public const string TenantId = "tenant-1";
 
     /// <summary>
+    /// The audience the test tokens are issued for. The test host validates the audience
+    /// against the list the identity provider issues tokens for - the backend-for-frontend
+    /// and the platform - and the platform is one of them (CMS-P1-TS-001 §3).
+    /// </summary>
+    public const string DefaultAudience = "wfm";
+
+    /// <summary>
     /// The cron the test host schedules the recurring jobs under: it never fires, so the
     /// jobs of the host do not run while a test works on the same tables. A test that
     /// reads the scheduled jobs has to look for this cron and not for the default one.
@@ -115,6 +122,11 @@ public class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:WorkflowManagerLogs", _connectionString);
         builder.UseSetting("Authentication:SigningKey", SigningKey);
         builder.UseSetting("Authentication:RequireHttpsMetadata", "false");
+        // The test host validates the audience: the identity provider issues tokens for
+        // the backend-for-frontend and the platform, and the platform is one of them. A
+        // token that carries an audience outside the list is refused with a 401.
+        builder.UseSetting("Authentication:ValidAudiences:0", "cms-bff");
+        builder.UseSetting("Authentication:ValidAudiences:1", DefaultAudience);
         builder.UseSetting("Cors:AllowedOrigins:0", "https://portal.example.test");
         builder.UseSetting("RateLimiting:PermitLimit", PermitLimit.ToString());
 
@@ -221,7 +233,9 @@ public class ApiFactory : WebApplicationFactory<Program>
         string[]? scopes = null,
         string? rolesClaimType = null,
         string[]? groups = null,
-        IReadOnlyDictionary<string, string>? extraClaims = null)
+        IReadOnlyDictionary<string, string>? extraClaims = null,
+        string[]? audiences = null,
+        DateTime? expiresAt = null)
     {
         var claims = new List<Claim>();
 
@@ -234,6 +248,14 @@ public class ApiFactory : WebApplicationFactory<Program>
         if (!string.IsNullOrWhiteSpace(tenantId))
         {
             claims.Add(new Claim("tenant_id", tenantId));
+        }
+
+        // The audience the token is issued for. The test host validates it against the
+        // list the identity provider issues tokens for, so a token that carries an
+        // audience outside that list is refused with a 401.
+        foreach (var audience in audiences ?? new[] { DefaultAudience })
+        {
+            claims.Add(new Claim(JwtRegisteredClaimNames.Aud, audience));
         }
 
         foreach (var role in roles ?? [])
@@ -260,7 +282,7 @@ public class ApiFactory : WebApplicationFactory<Program>
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey));
         var token = new JwtSecurityToken(
             claims: claims,
-            expires: DateTime.UtcNow.AddHours(1),
+            expires: expiresAt ?? DateTime.UtcNow.AddHours(1),
             signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
 
         return new JwtSecurityTokenHandler().WriteToken(token);

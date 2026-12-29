@@ -224,11 +224,28 @@ public static class ApiServiceCollectionExtensions
             }
         });
 
+        // The audiences a token may be issued for. The identity provider issues a token
+        // for more than one audience - the backend-for-frontend and the platform - so the
+        // platform validates the token against the list and not against a single audience
+        // (CMS-P1-TS-001 §3). The single audience is the fallback for a deployment that
+        // names one and no list. An entry that is empty or whitespace is not an audience:
+        // a deployment that names none leaves the list empty, and the fallback is used.
+        var validAudiences = configuration
+            .GetSection("Authentication:ValidAudiences")
+            .Get<string[]>()?
+            .Where(audience => !string.IsNullOrWhiteSpace(audience))
+            .ToArray() ?? [];
+
+        // The tolerance of the clock: the hosts are NTP-synced and the skew is tight on
+        // purpose (§3, deliberately tighter than the ±300 s of the ai-manager). A token
+        // that is a little early or a little late is still accepted.
+        var clockSkew = TimeSpan.FromSeconds(
+            configuration.GetValue("Authentication:ClockSkewSeconds", 60));
+
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
             {
                 options.Authority = authority;
-                options.Audience = audience;
                 options.RequireHttpsMetadata = configuration.GetValue("Authentication:RequireHttpsMetadata", true);
 
                 // A browser cannot carry a header on a WebSocket, so the token of the
@@ -250,19 +267,50 @@ public static class ApiServiceCollectionExtensions
                     },
                 };
 
+                // The token validation parameters are set by hand: the audience and the
+                // skew are the platform's own, and the post-configure of the handler must
+                // not add an audience of its own. When the list of audiences is set, the
+                // single audience is left null, so the post-configure has nothing to copy
+                // and no second audience is validated against.
+                if (validAudiences.Length > 0)
+                {
+                    options.Audience = null;
+                }
+                else
+                {
+                    options.Audience = audience;
+                }
+
+                var tokenValidation = new TokenValidationParameters
+                {
+                    ValidateIssuer = !string.IsNullOrWhiteSpace(authority),
+                    ValidateAudience = validAudiences.Length > 0 || !string.IsNullOrWhiteSpace(audience),
+                    ValidateIssuerSigningKey = true,
+                    ValidateLifetime = true,
+                    ClockSkew = clockSkew,
+                };
+
+                if (validAudiences.Length > 0)
+                {
+                    tokenValidation.ValidAudiences = validAudiences;
+                }
+                else if (!string.IsNullOrWhiteSpace(audience))
+                {
+                    tokenValidation.ValidAudience = audience;
+                }
+
                 if (!string.IsNullOrWhiteSpace(signingKey))
                 {
                     // A symmetric key is only for local development and for the tests; a
                     // deployment uses the authority of the identity provider.
-                    options.TokenValidationParameters = new TokenValidationParameters
-                    {
-                        ValidateIssuer = !string.IsNullOrWhiteSpace(options.Authority),
-                        ValidateAudience = !string.IsNullOrWhiteSpace(options.Audience),
-                        ValidateIssuerSigningKey = true,
-                        IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(signingKey)),
-                        ValidateLifetime = true,
-                    };
+                    tokenValidation.IssuerSigningKey = new SymmetricSecurityKey(
+                        System.Text.Encoding.UTF8.GetBytes(signingKey));
                 }
+
+                // When the authority is set and no symmetric key is, the issuer and the
+                // signing keys are left null: the handler fills them from the discovery of
+                // the authority.
+                options.TokenValidationParameters = tokenValidation;
             });
 
         services.AddAuthorization(options =>

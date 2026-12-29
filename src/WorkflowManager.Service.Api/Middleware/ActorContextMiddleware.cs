@@ -17,6 +17,19 @@ public sealed class ActorContextMiddleware(RequestDelegate next)
     {
         if (context.User.Identity?.IsAuthenticated == true)
         {
+            // The token must say who the caller is and which tenant it is for. A token
+            // that carries neither cannot be served for: the platform refuses it with a
+            // 401 instead of answering for a caller it cannot place (CMS-P1-TS-001 §3).
+            // The claims are read as they are written - the tenant of the platform is a
+            // claim that is present, and it is refused further down, where the tenant of
+            // a caller is resolved and not here, where the claim is only checked for its
+            // presence.
+            if (ActorClaims.UserOf(context.User) is null || !ActorClaims.HasTenantClaim(context.User))
+            {
+                throw new UnauthorizedAccessException(
+                    "The token does not carry the claims that identify the caller: 'sub' and 'tenant_id'.");
+            }
+
             actorContext.UserId = ActorClaims.UserOf(context.User);
             actorContext.TenantId = ActorClaims.TenantOf(context.User);
         }

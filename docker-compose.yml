@@ -70,6 +70,16 @@ services:
       # a local stack belongs to the development overlay.
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:-}
+      # The audiences a token may be issued for, and the tolerance of the clock. The
+      # identity provider issues a token for more than one audience - the
+      # backend-for-frontend and the platform - so the platform validates the token
+      # against the list and not against a single audience (CMS-P1-TS-001 §3). A
+      # deployment names the audiences it issues tokens for; a deployment that names none
+      # keeps the single audience above. The skew is tight on purpose: the hosts are
+      # NTP-synced.
+      Authentication__ValidAudiences__0: ${AUTHENTICATION_VALID_AUDIENCE_0:-}
+      Authentication__ValidAudiences__1: ${AUTHENTICATION_VALID_AUDIENCE_1:-}
+      Authentication__ClockSkewSeconds: ${AUTHENTICATION_CLOCK_SKEW_SECONDS:-60}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:8081}
       ForwardedHeaders__KnownProxies__0: ${FORWARDED_KNOWN_PROXY:-}
       # The collector the traces and the metrics go to. Without it they are collected and
