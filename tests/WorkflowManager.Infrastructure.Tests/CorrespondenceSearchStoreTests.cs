@@ -188,6 +188,48 @@ public class CorrespondenceSearchStoreTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task The_item_the_caller_watches_is_found()
+    {
+        using var host = new IntegrationTestHost();
+
+        // The item is held by another officer and the caller watches it: the search
+        // covers the boxes of the caller, and the Follow Up box is one of them.
+        await GivenAsync(host, "the invoice of the supplier", holderUserId: "user-2");
+
+        await MembershipAsync(host, "user-1", CorrespondenceMembershipType.FollowUp);
+
+        var page = await SearchAsync(host, "invoice", "user-1");
+
+        Assert.Equal(1, page.Total);
+    }
+
+    [PostgresFact]
+    public async Task The_item_the_caller_watches_is_found_in_the_follow_up_box()
+    {
+        using var host = new IntegrationTestHost();
+
+        await GivenAsync(host, "the invoice of the supplier", holderUserId: "user-2");
+
+        await MembershipAsync(host, "user-1", CorrespondenceMembershipType.FollowUp);
+
+        var page = await SearchAsync(
+            host,
+            "invoice",
+            "user-1",
+            box: CorrespondenceBox.FollowUp);
+
+        Assert.Equal(1, page.Total);
+
+        var other = await SearchAsync(
+            host,
+            "invoice",
+            "user-1",
+            box: CorrespondenceBox.Drafts);
+
+        Assert.Equal(0, other.Total);
+    }
+
+    [PostgresFact]
     public async Task The_days_of_the_caller_are_counted()
     {
         using var host = new IntegrationTestHost();
@@ -286,6 +328,36 @@ public class CorrespondenceSearchStoreTests : IAsyncLifetime
                 classification,
                 Now),
             CancellationToken.None);
+
+        await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Writes a membership of the caller and commits it.
+    /// </summary>
+    /// <remarks>
+    /// The membership is what puts an item in the CCed box and in the Follow Up box of
+    /// the caller: the item is in no box of its holder, and the boxes of the caller are
+    /// what the search covers.
+    /// </remarks>
+    private static async Task MembershipAsync(
+        IntegrationTestHost host,
+        string userId,
+        CorrespondenceMembershipType membershipType)
+    {
+        await WriteAsync(
+            host,
+            """
+            INSERT INTO workflow_mgr.correspondence_memberships
+              ("Id", "TenantId", "CorrespondenceId", "UserId", "MembershipType", "CreatedAtUtc")
+            SELECT gen_random_uuid(), @tenantId, c."Id", @userId, @membershipType, @now
+            FROM workflow_mgr.correspondences c
+            LIMIT 1;
+            """,
+            ("tenantId", TenantId),
+            ("userId", userId),
+            ("membershipType", membershipType.ToWire()),
+            ("now", Now));
 
         await host.Get<IUnitOfWork>().CommitAsync(CancellationToken.None);
     }
