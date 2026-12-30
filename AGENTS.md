@@ -428,8 +428,9 @@ In the `cms` profile:
 - **The record of the request carries no subject and no body**: the subject and the body
   are the data of the caller, and Annex E forbids them in the trail. The record says the
   kind of the item and its level, and nothing else.
-- **What is not done yet**: the links, the delegation and the dispatch are the rest of
-  `M1-T8` and of the tasks after it. The routes of the platform that the frozen contract of the CMS declares are
+- **What is not done yet**: the **delivery notes** of the dispatch — the bilingual receipts
+  of the courier — are the rest of `M4-T1`, and the intake of a message by another
+  installation of the CMS is not built either. The routes of the platform that the frozen contract of the CMS declares are
   the ones of Annex D; the routes of the correspondences are an **amendment that the
   owner of the plan owes** — the frozen contract of the boundary between the BFF and the
   platform names the reference numbers, the directory, the links, the OCR jobs, the OCR
