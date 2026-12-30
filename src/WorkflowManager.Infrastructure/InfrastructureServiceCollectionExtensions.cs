@@ -39,6 +39,12 @@ public static class InfrastructureServiceCollectionExtensions
     /// names one. It needs a role that may delete, and the role of the sink may only
     /// write into the logs and read them.
     /// </param>
+    /// <param name="auditMaintenanceConnectionString">
+    /// The connection that keeps the partitions of the audit trail in step with the
+    /// calendar, when the deployment names one. PostgreSQL refuses a partition of a table
+    /// a role does not own, so the role of this connection must own the trail; a
+    /// deployment that names none keeps the partitions on the platform's own connection.
+    /// </param>
     /// <param name="roles">
     /// The roles of a deployment that splits its database. The run of the migrator grants
     /// them their rights; a deployment that names no role is left as it is.
@@ -50,6 +56,7 @@ public static class InfrastructureServiceCollectionExtensions
         SmtpOptions? smtp = null,
         string? logConnectionString = null,
         string? logMaintenanceConnectionString = null,
+        string? auditMaintenanceConnectionString = null,
         DatabaseRoleGrants? roles = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -81,9 +88,11 @@ public static class InfrastructureServiceCollectionExtensions
 
         // The partitions of the audit trail are brought up by the run that owns the
         // schema: the runtime of a deployment that splits its database may not create
-        // anything.
+        // anything. PostgreSQL refuses a partition of a table a role does not own, so a
+        // deployment that splits its database names the connection whose role owns the
+        // trail; a deployment that names none keeps the partitions on its own connection.
         services.AddScoped(provider => new AuditPartitionEnsurer(
-            connectionString,
+            auditMaintenanceConnectionString ?? connectionString,
             provider.GetRequiredService<ILogger<AuditPartitionEnsurer>>()));
 
         // The factory gives the audit writer its own context, so an audit record survives a

@@ -65,6 +65,13 @@ services:
       # role of the runtime, and it writes the logs with the role of the sink.
       ConnectionStrings__WorkflowManager: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${DATABASE_RUNTIME_ROLE:-workflow_manager_runtime};Password=${DATABASE_RUNTIME_PASSWORD:?DATABASE_RUNTIME_PASSWORD must be set in .env}"
       ConnectionStrings__WorkflowManagerLogs: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${DATABASE_LOGS_ROLE:-workflow_manager_logs};Password=${DATABASE_LOGS_PASSWORD:?DATABASE_LOGS_PASSWORD must be set in .env}"
+      # The connection that keeps the partitions of the audit trail in step with the
+      # calendar (the job "audit.partition-maintenance"). PostgreSQL refuses a partition of
+      # a table a role does not own, so the role of this connection must own the trail. The
+      # local stack points it at the owner of the database - the role that brought the trail
+      # up; a deployment that splits its database names the role that owns the trail
+      # instead (the audit maintainer, once the trail has been handed to it).
+      ConnectionStrings__WorkflowManagerAuditMaintenance: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
       # The secrets come from the environment, never from the image. A deployment
       # authenticates through the authority of its identity provider; the symmetric key of
       # a local stack belongs to the development overlay.

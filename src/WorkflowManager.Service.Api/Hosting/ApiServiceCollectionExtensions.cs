@@ -189,12 +189,23 @@ public static class ApiServiceCollectionExtensions
 
         services.Replace(
             ServiceDescriptor.Singleton(new TaskSlaPolicy(TimeSpan.FromHours(slaWindow))));
+
+        // The connection that keeps the partitions of the audit trail in step with the
+        // calendar: PostgreSQL refuses a partition of a table a role does not own, so the
+        // role of this connection must own the trail. The run that brings the schema up
+        // uses the platform's own connection - the role of it owns the schema - and the
+        // maintenance connection is named only by the runtime of a split deployment.
+        var auditMaintenanceConnectionString = migrateOnly
+            ? null
+            : configuration.GetConnectionString("WorkflowManagerAuditMaintenance");
+
         services.AddWorkflowManagerInfrastructure(
             connectionString,
             aiManagerEnabled ? ReadAiManagerOptions(configuration) : null,
             ReadSmtpOptions(configuration),
             logConnectionString,
             logMaintenanceConnectionString,
+            auditMaintenanceConnectionString,
             ReadDatabaseRoles(configuration));
 
         // The engine host: Elsa's own services, with its own schema and tables.

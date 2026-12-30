@@ -24,9 +24,10 @@ namespace WorkflowManager.Infrastructure.Jobs;
 /// <para>
 /// The round runs with the connection of the platform, which is the connection that owns
 /// the schema in a deployment that does not split it. A deployment that splits its
-/// database names the connection that may create the partitions - the role of the audit
-/// maintainer creates them only once the trail is its own, because PostgreSQL refuses a
-/// partition of a table a role does not own.
+/// database names the connection that may create the partitions -
+/// <c>ConnectionStrings:WorkflowManagerAuditMaintenance</c> - and the role of that
+/// connection must own the trail, because PostgreSQL refuses a partition of a table a
+/// role does not own.
 /// </para>
 /// <para>
 /// A round that fails is reported: the failure is written to the log of the round and the

@@ -393,11 +393,15 @@ In the `cms` profile:
   scheduler** (`audit.partition-maintenance`, daily at `02:00 UTC`): the round
   pre-creates the months that come (the window of the ensurer is three months back and
   twelve months forward) and it gives every partition its triggers. The round runs with
-  the connection of the platform, which is the connection that owns the schema — a
-  deployment that splits its database names the connection that may create the partitions
-  (the role of the audit maintainer, `workflow_manager_audit_maintainer`, creates them
-  only once the trail is its own, because PostgreSQL refuses a partition of a table a role
-  does not own).
+  the connection of the platform, which is the connection that owns the schema in a
+  deployment that does not split it. A deployment that splits its database names the
+  connection that may create the partitions with
+  `ConnectionStrings:WorkflowManagerAuditMaintenance`; the role of that connection must
+  own the trail, because PostgreSQL refuses a partition of a table a role does not own.
+  The role the baseline names for this work is the audit maintainer
+  (`workflow_manager_audit_maintainer`), and it creates the partitions only once the trail
+  is its own. A deployment that names no key keeps the partitions on the platform's own
+  connection.
 - **A record that lands in the partition that takes what no month takes is reported**:
   the round counts the default partition and warns when it holds a record — a record there
   is a record of a month that had no partition of its own when it was written. The record
