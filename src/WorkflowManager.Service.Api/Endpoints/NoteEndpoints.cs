@@ -67,6 +67,7 @@ public static class NoteEndpoints
                 new ListNotesRequest
                 {
                     TenantId = actor.TenantOf(),
+                    UserId = actor.UserOf(),
                     CorrespondenceId = correspondenceId,
                 },
                 cancellationToken);

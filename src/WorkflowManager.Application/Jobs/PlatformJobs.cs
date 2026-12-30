@@ -42,6 +42,12 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
     /// <summary>How many gates one round of the expiry looks at.</summary>
     public const int DefaultApprovalExpiryBatchSize = 100;
 
+    /// <summary>How often the hidden items are given back, in cron.</summary>
+    public const string DefaultCorrespondenceHiddenRestoreCron = "*/5 * * * * *";
+
+    /// <summary>How many items one round of the restore looks at.</summary>
+    public const int DefaultCorrespondenceHiddenRestoreBatchSize = 100;
+
     /// <summary>How often the diagnostic logs that are too old to keep are removed, in cron.</summary>
     public const string DefaultLogRetentionCron = "0 3 * * *";
 
@@ -185,6 +191,34 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
         return await scheduler.ScheduleRecurringAsync(
             BackgroundJobTenants.Platform,
             WorkflowJobNames.ApprovalExpiry,
+            cronExpression,
+            payload,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Schedules the round that gives the hidden items back.
+    /// </summary>
+    /// <remarks>
+    /// The round serves every tenant: the hidden box is a flag of the item, and an item
+    /// that waits for a moment comes back by itself whatever the tenant it belongs to.
+    /// </remarks>
+    public async Task<string> ScheduleCorrespondenceHiddenRestoreAsync(
+        string cronExpression,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cronExpression);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+
+        var payload = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["batchSize"] = batchSize.ToString(CultureInfo.InvariantCulture),
+        };
+
+        return await scheduler.ScheduleRecurringAsync(
+            BackgroundJobTenants.Platform,
+            WorkflowJobNames.CorrespondenceHiddenRestore,
             cronExpression,
             payload,
             cancellationToken);

@@ -88,6 +88,10 @@ public static class ApplicationServiceCollectionExtensions
 
         // The job that escalates the tasks whose deadline has passed.
         services.AddScoped<IWorkflowJobHandler, TaskEscalationJobHandler>();
+
+        // The job that gives the hidden items back when the moment of their return has
+        // passed.
+        services.AddScoped<IWorkflowJobHandler, HiddenCorrespondenceRestoreJobHandler>();
         services.AddScoped<EngineOutcomeReconciler>();
 
         // The job that drives the engine again for the workflows whose drive is still
@@ -223,6 +227,10 @@ public static class ApplicationServiceCollectionExtensions
             ListBoxesHandler>();
         services.AddScoped<IRequestHandler<ListBoxCorrespondencesRequest, ListBoxCorrespondencesResponse>,
             ListBoxCorrespondencesHandler>();
+        services.AddScoped<IRequestHandler<SearchCorrespondencesRequest, SearchCorrespondencesResponse>,
+            SearchCorrespondencesHandler>();
+        services.AddScoped<IRequestHandler<GetCorrespondenceDashboardRequest, GetCorrespondenceDashboardResponse>,
+            GetCorrespondenceDashboardHandler>();
         services.AddScoped<IRequestHandler<RegisterAttachmentRequest, RegisterAttachmentResponse>,
             RegisterAttachmentHandler>();
         services.AddScoped<IRequestHandler<ListAttachmentsRequest, ListAttachmentsResponse>,
@@ -263,6 +271,16 @@ public static class ApplicationServiceCollectionExtensions
 
         services.AddScoped<IRequestHandler<SetCorrespondenceFollowUpRequest, SetCorrespondenceFollowUpResponse>,
             SetCorrespondenceFollowUpHandler>();
+
+        // The hidden box of the caller: the flag that hides an item and the round that
+        // gives the items back.
+        services.AddScoped<IRequestHandler<HideCorrespondenceRequest, HideCorrespondenceResponse>,
+            HideCorrespondenceHandler>();
+
+        // The dispatch of an item: it leaves the organisation, and its message waits in
+        // the outbox of the mail for the relay of the deployment.
+        services.AddScoped<IRequestHandler<DispatchCorrespondenceRequest, DispatchCorrespondenceResponse>,
+            DispatchCorrespondenceHandler>();
 
         // The delegations of the officers of the CMS: the delegation itself, the tab of
         // the delegate, and the routing the delegate makes in the name of the officer

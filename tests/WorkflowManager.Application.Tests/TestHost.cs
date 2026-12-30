@@ -83,6 +83,12 @@ public sealed class TestHost : IDisposable
         // The links between the correspondences: they are kept in memory.
         services.AddSingleton<ICorrespondenceLinkRepository, FakeCorrespondenceLinkRepository>();
 
+        // The outbox of the mail of the CMS: the messages that wait for the relay are
+        // kept in memory.
+        services.AddSingleton<FakeEmailOutboxStore>();
+        services.AddSingleton<IEmailOutboxStore>(provider =>
+            provider.GetRequiredService<FakeEmailOutboxStore>());
+
         // The delegations of the officers of the CMS: they are kept in memory.
         services.AddSingleton<IDelegationRepository, FakeDelegationRepository>();
 
@@ -208,6 +214,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>The links between the correspondences of the CMS.</summary>
     public FakeCorrespondenceLinkRepository Links => (FakeCorrespondenceLinkRepository)Get<ICorrespondenceLinkRepository>();
+
+    /// <summary>The outbox of the mail of the CMS: the messages that wait for the relay.</summary>
+    public FakeEmailOutboxStore Mail => Get<FakeEmailOutboxStore>();
 
     /// <summary>The memberships of the callers in the boxes that need one of their own.</summary>
     public FakeCorrespondenceMembershipRepository Memberships =>

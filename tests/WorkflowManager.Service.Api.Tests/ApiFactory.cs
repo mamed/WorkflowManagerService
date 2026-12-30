@@ -335,6 +335,7 @@ public class ApiFactory : WebApplicationFactory<Program>
                      workflow_mgr.rendered_documents, workflow_mgr.rendered_document_locks,
                      workflow_mgr.signature_records, workflow_mgr.cms_audit_append_replay,
                      workflow_mgr.outbox_messages, workflow_mgr.system_settings,
+                     workflow_mgr.email_outbox,
                      workflow_mgr.resource_fences, workflow_mgr.dispatch_leases CASCADE;
             """);
 

@@ -126,6 +126,12 @@ public sealed class PlatformJobsRegistrationHostedService(
             "Jobs:ApprovalExpiryBatchSize",
             PlatformJobs.DefaultApprovalExpiryBatchSize);
 
+        var hiddenRestoreCron = configuration["Jobs:CorrespondenceHiddenRestoreCron"]
+            ?? PlatformJobs.DefaultCorrespondenceHiddenRestoreCron;
+        var hiddenRestoreBatchSize = configuration.GetValue(
+            "Jobs:CorrespondenceHiddenRestoreBatchSize",
+            PlatformJobs.DefaultCorrespondenceHiddenRestoreBatchSize);
+
         var retentionCron = configuration["Jobs:LogRetentionCron"] ?? PlatformJobs.DefaultLogRetentionCron;
         var retentionDays = configuration.GetValue(
             "Observability:LogRetentionDays",
@@ -149,6 +155,7 @@ public sealed class PlatformJobsRegistrationHostedService(
             (WorkflowJobNames.SlaCheck, token => jobs.ScheduleSlaCheckAsync(slaCron, slaBatchSize, token)),
             (WorkflowJobNames.TaskEscalation, token => jobs.ScheduleTaskEscalationAsync(escalationCron, escalationBatchSize, token)),
             (WorkflowJobNames.ApprovalExpiry, token => jobs.ScheduleApprovalExpiryAsync(expiryCron, expiryBatchSize, token)),
+            (WorkflowJobNames.CorrespondenceHiddenRestore, token => jobs.ScheduleCorrespondenceHiddenRestoreAsync(hiddenRestoreCron, hiddenRestoreBatchSize, token)),
             (WorkflowJobNames.LogRetention, token => jobs.ScheduleLogRetentionAsync(retentionCron, retentionDays, token)),
             (WorkflowJobNames.EngineSync, token => jobs.ScheduleEngineSyncAsync(engineSyncCron, engineSyncBatchSize, engineSyncMinimumDriveAge, token)),
             (WorkflowJobNames.AuditPartitionMaintenance, token => jobs.ScheduleAuditPartitionMaintenanceAsync(auditPartitionCron, token)),

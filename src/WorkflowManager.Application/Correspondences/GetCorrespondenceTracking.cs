@@ -169,7 +169,8 @@ public sealed record GetCorrespondenceTrackingResponse(
 public sealed class GetCorrespondenceTrackingHandler(
     ICorrespondenceRepository correspondences,
     ITransferRepository transfers,
-    IAuditReader trail)
+    IAuditReader trail,
+    IAclEvaluator aclEvaluator)
     : IRequestHandler<GetCorrespondenceTrackingRequest, GetCorrespondenceTrackingResponse>
 {
     public async Task<GetCorrespondenceTrackingResponse> HandleAsync(
@@ -188,6 +189,16 @@ public sealed class GetCorrespondenceTrackingHandler(
             throw new ResourceNotFoundException(
                 $"The correspondence '{request.CorrespondenceId}' is not there.");
         }
+
+        // The history of an item is behind the clearance of the level of the item: the
+        // trail of an item of a level the caller may not see is not read (§4.5).
+        await CorrespondenceClearance.EnsureVisibleAsync(
+            aclEvaluator,
+            correspondence.Classification,
+            request.UserId,
+            request.TenantId,
+            request.CorrespondenceId,
+            cancellationToken);
 
         var page = new PageRequest(request.PageNumber, request.PageSize);
 

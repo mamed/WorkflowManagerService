@@ -153,6 +153,7 @@ public static class InfrastructureServiceCollectionExtensions
         // The correspondences of the CMS: the aggregate of the system is written in the
         // transaction of the request that changes it.
         services.AddScoped<ICorrespondenceRepository, CorrespondenceRepository>();
+        services.AddScoped<ICorrespondenceSearchRepository, CorrespondenceSearchRepository>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
         services.AddScoped<INoteRepository, NoteRepository>();
         services.AddScoped<ITransferRepository, TransferRepository>();

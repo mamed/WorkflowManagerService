@@ -254,20 +254,30 @@ public sealed class Correspondence
     /// that is hidden leaves the other boxes of its holder and appears in the hidden one,
     /// and its state does not change (Annex A).
     /// </remarks>
-    public bool BelongsTo(CorrespondenceBox box) =>
-        box switch
+    public bool BelongsTo(CorrespondenceBox box)
+    {
+        var rule = CorrespondenceBoxRules.Of(box);
+
+        if (rule.IsMembershipBox)
         {
-            CorrespondenceBox.Drafts => !IsHidden && State is CorrespondenceState.Draft,
-            CorrespondenceBox.Inbox => !IsHidden && State is
-                CorrespondenceState.PendingSignature or
-                CorrespondenceState.InProgress or
-                CorrespondenceState.Signed,
-            CorrespondenceBox.Sent => !IsHidden && State is
-                CorrespondenceState.Sent or
-                CorrespondenceState.Dispatched,
-            CorrespondenceBox.Archive => State is CorrespondenceState.Archived,
-            _ => false,
-        };
+            // The two boxes that need a membership of their own hold the items of the
+            // memberships of the caller, and the state of the item does not decide them.
+            return false;
+        }
+
+        if (rule.RequiresHidden)
+        {
+            // The hidden box holds the items that are hidden, whatever their state is.
+            return IsHidden;
+        }
+
+        if (rule.ExcludesHidden && IsHidden)
+        {
+            return false;
+        }
+
+        return rule.States.Contains(State);
+    }
 
     /// <summary>
     /// Submits the draft: the number of the sequence is taken here and never before.
@@ -423,6 +433,46 @@ public sealed class Correspondence
     }
 
     /// <summary>
+    /// Dispatches the item: it leaves the organisation (Annex A:
+    /// <c>Sent | Signed → Dispatch</c>).
+    /// </summary>
+    /// <remarks>
+    /// The rule of Annex A: the dispatch leaves for <c>Dispatched</c> from <c>Sent</c>
+    /// and from <c>Signed</c> — an item that is signed already and was never sent may
+    /// go straight out. An item that is a draft, that is being worked on, that left the
+    /// organisation already or that is archived may not be dispatched.
+    /// <para>
+    /// The dispatch is the act of the officer who holds the item, and only of him: the
+    /// officer the item was copied on and the one who watches it do not let an item
+    /// leave.
+    /// </para>
+    /// </remarks>
+    /// <param name="dispatchedByUserId">The officer who dispatches the item.</param>
+    /// <param name="dispatchedAtUtc">When the item was dispatched.</param>
+    /// <exception cref="DomainConflictException">
+    /// The item may not be dispatched: it did not leave the organisation yet, it left it
+    /// already, it is archived, or the caller does not hold it.
+    /// </exception>
+    public void Dispatch(string dispatchedByUserId, DateTimeOffset dispatchedAtUtc)
+    {
+        if (State is not (CorrespondenceState.Sent or CorrespondenceState.Signed))
+        {
+            throw new DomainConflictException(
+                $"The correspondence is in the state '{State.ToWire()}' and cannot be dispatched.");
+        }
+
+        if (!string.Equals(HolderUserId, dispatchedByUserId, StringComparison.Ordinal))
+        {
+            throw new DomainConflictException(
+                "Only the officer who holds the correspondence may dispatch it.");
+        }
+
+        State = CorrespondenceState.Dispatched;
+        UpdatedAtUtc = dispatchedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
     /// Whether the item may be taken back: it is active, and nobody has read it yet.
     /// </summary>
     /// <remarks>
@@ -542,6 +592,54 @@ public sealed class Correspondence
         }
 
         Classification = effective;
+        UpdatedAtUtc = changedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
+    /// Hides the item: the flag goes up, and the state of the item does not change
+    /// (Annex A, <c>Hide</c>).
+    /// </summary>
+    /// <remarks>
+    /// The hidden box is a **flag** and not a state: the item keeps its state, its
+    /// holder and its number, and it leaves the boxes of its holder for the hidden one.
+    /// The moment the item comes back is optional: an item that is hidden without a
+    /// moment stays hidden until it is restored by hand.
+    /// </remarks>
+    /// <param name="hiddenUntilUtc">When the item comes back by itself, when it may.</param>
+    /// <param name="changedAtUtc">The moment of the change.</param>
+    public void Hide(DateTimeOffset? hiddenUntilUtc, DateTimeOffset changedAtUtc)
+    {
+        if (IsHidden && HiddenUntilUtc == hiddenUntilUtc)
+        {
+            return;
+        }
+
+        IsHidden = true;
+        HiddenUntilUtc = hiddenUntilUtc;
+        UpdatedAtUtc = changedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
+    /// Gives the item back: the flag goes down, and the state of the item does not change
+    /// (Annex A, <c>Restore</c>).
+    /// </summary>
+    /// <remarks>
+    /// The round of the scheduler restores the items whose moment has passed, and the
+    /// holder restores an item by hand. Both are the same change: the item is in the
+    /// boxes of its holder again.
+    /// </remarks>
+    /// <param name="changedAtUtc">The moment of the change.</param>
+    public void Show(DateTimeOffset changedAtUtc)
+    {
+        if (!IsHidden && HiddenUntilUtc is null)
+        {
+            return;
+        }
+
+        IsHidden = false;
+        HiddenUntilUtc = null;
         UpdatedAtUtc = changedAtUtc;
         Version++;
     }

@@ -44,6 +44,10 @@ public static class PostgresDatabase
         workflow_mgr.rendered_document_locks,
         workflow_mgr.signature_records,
         workflow_mgr.system_settings,
+        workflow_mgr.correspondences,
+        workflow_mgr.attachments,
+        workflow_mgr.correspondence_memberships,
+        workflow_mgr.ocr_search_index,
         workflow_mgr.resource_fences,
         workflow_mgr.dispatch_leases
         """;
