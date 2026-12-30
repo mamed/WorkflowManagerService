@@ -39,6 +39,17 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowAclManage = Create("Workflow.Acl.Manage");
     public static readonly PermissionKey WorkflowJobManage = Create("Workflow.Job.Manage");
     public static readonly PermissionKey WorkflowAuditRead = Create("Workflow.Audit.Read");
+
+    /// <summary>
+    /// The permission to append an audit record on behalf of the backend-for-frontend.
+    /// </summary>
+    /// <remarks>
+    /// The append is a write of the trail of the CMS, and it is a route of the internal
+    /// surface: the service principal of the backend-for-frontend holds it, and a browser
+    /// never does. The record is appended once - a retry answers with the record that is
+    /// there - so the permission is the one that lets the service principal write at all.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCmsAuditAppend = Create("Workflow.CmsAudit.Append");
     public static readonly PermissionKey WorkflowDirectoryRead = Create("Workflow.Directory.Read");
     public static readonly PermissionKey WorkflowReferenceNumberAllocate = Create("Workflow.ReferenceNumber.Allocate");
     public static readonly PermissionKey WorkflowCorrespondenceCreate = Create("Workflow.Correspondence.Create");
@@ -153,6 +164,19 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     /// reads the OCR of an item.
     /// </remarks>
     public static readonly PermissionKey WorkflowCorrespondenceOcrSweep = Create("Workflow.Correspondence.OcrSweep");
+
+    /// <summary>
+    /// The permission to schedule, claim and report the export jobs of the CMS.
+    /// </summary>
+    /// <remarks>
+    /// The platform schedules the export job and fences the work, and the
+    /// backend-for-frontend claims and reports it: the key that writes the jobs is not the
+    /// key that reads an item, and the claim and the report carry the monotonic fence of
+    /// the job (CMS-P1-TS-001 §1.2). The platform never renders - it references no
+    /// rendering library - so the key grants the scheduling and the fencing, and not the
+    /// rendering.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceExport = Create("Workflow.Correspondence.Export");
 
     /// <summary>
     /// The permission to record the runs of the AI, and to read them.
@@ -370,6 +394,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowAclManage,
         WorkflowJobManage,
         WorkflowAuditRead,
+        WorkflowCmsAuditAppend,
         WorkflowDirectoryRead,
         WorkflowReferenceNumberAllocate,
         WorkflowCorrespondenceCreate,
@@ -388,6 +413,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceDispatch,
         WorkflowCorrespondenceOcr,
         WorkflowCorrespondenceOcrSweep,
+        WorkflowCorrespondenceExport,
         WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,

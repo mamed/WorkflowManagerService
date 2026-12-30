@@ -60,6 +60,9 @@ jobs:
           psql "host=localhost port=5432 user=workflow_manager dbname=workflow_manager" \
             --set ON_ERROR_STOP=1 \
             --file docker/postgres/init/02-create-runtime-roles.sql
+          psql "host=localhost port=5432 user=workflow_manager dbname=workflow_manager" \
+            --set ON_ERROR_STOP=1 \
+            --file docker/postgres/init/03-create-cms-phase1-roles.sql
 
       - name: The roles of the deployment are there
         env:
@@ -68,12 +71,12 @@ jobs:
           psql "host=localhost port=5432 user=workflow_manager dbname=workflow_manager" \
             --set ON_ERROR_STOP=1 \
             --tuples-only --no-align \
-            --command "select rolname from pg_roles where rolname in ('workflow_manager_runtime', 'workflow_manager_logs') order by rolname;"
+            --command "select rolname from pg_roles where rolname in ('workflow_manager_runtime', 'workflow_manager_logs', 'workflow_manager_migrator', 'workflow_manager_audit_maintainer', 'cms_bff_migrator', 'cms_bff_runtime') order by rolname;"
           roles=$(psql "host=localhost port=5432 user=workflow_manager dbname=workflow_manager" \
             --set ON_ERROR_STOP=1 \
             --tuples-only --no-align \
-            --command "select count(*) from pg_roles where rolname in ('workflow_manager_runtime', 'workflow_manager_logs');")
-          if [ "$roles" != "2" ]; then
+            --command "select count(*) from pg_roles where rolname in ('workflow_manager_runtime', 'workflow_manager_logs', 'workflow_manager_migrator', 'workflow_manager_audit_maintainer', 'cms_bff_migrator', 'cms_bff_runtime');")
+          if [ "$roles" != "6" ]; then
             echo "The roles of the deployment are not there."
             exit 1
           fi

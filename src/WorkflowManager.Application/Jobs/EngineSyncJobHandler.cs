@@ -36,12 +36,34 @@ namespace WorkflowManager.Application.Jobs;
 public sealed class EngineSyncJobHandler(
     IWorkflowRepository repository,
     IJobItemScopeFactory itemScopes,
+    IDispatcherLease lease,
     IClock clock,
     ILogger<EngineSyncJobHandler> logger)
     : IPlatformInternalJobHandler
 {
     /// <summary>How many workflows one round looks at.</summary>
     public const int DefaultBatchSize = 100;
+
+    /// <summary>
+    /// The key of the lease of the single active dispatcher of the engine.
+    /// </summary>
+    /// <remarks>
+    /// The engine is dispatched by one worker at a time. The lease is taken on this key,
+    /// so the workers that run the round of the platform contend for one dispatch and not
+    /// for a dispatch of their own.
+    /// </remarks>
+    public const string DispatchLeaseKey = "engine-dispatch";
+
+    /// <summary>
+    /// How long the dispatcher holds the lease before it expires.
+    /// </summary>
+    /// <remarks>
+    /// The holder renews the lease with a heartbeat while the round dispatches, so the
+    /// lease outlives a round that takes its time. A worker that dies stops heartbeating,
+    /// and the lease expires after this long - another worker takes it and the dispatch is
+    /// not lost with the worker that died.
+    /// </remarks>
+    public static readonly TimeSpan DispatchLeaseDuration = TimeSpan.FromSeconds(30);
 
     /// <summary>How many workflows one round looks at at most.</summary>
     public const int MaxBatchSize = 500;
@@ -61,6 +83,50 @@ public sealed class EngineSyncJobHandler(
 
     public async Task ExecuteAsync(
         IReadOnlyDictionary<string, string?> payload,
+        CancellationToken cancellationToken)
+    {
+        // The single active dispatcher: the engine is dispatched by one worker at a time.
+        // The round takes the lease of the dispatch; a round that finds the lease held by
+        // another worker leaves the dispatch to it and does not dispatch beside it.
+        var holder = $"engine-sync-{Guid.NewGuid():N}";
+
+        var acquired = await lease.TryAcquireAsync(
+            DispatchLeaseKey,
+            holder,
+            DispatchLeaseDuration,
+            clock.UtcNow,
+            cancellationToken);
+
+        if (!acquired)
+        {
+            logger.LogInformation(
+                "The engine dispatch is held by another worker; this round is left to it.");
+
+            return;
+        }
+
+        try
+        {
+            await DispatchAsync(payload, holder, cancellationToken);
+        }
+        finally
+        {
+            // The lease is released when the round is done, so the next round - on this
+            // worker or on another one - takes it at once and does not wait for the expiry.
+            await lease.ReleaseAsync(DispatchLeaseKey, holder, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// The round itself: it drives the engine again for the workflows whose drive is open.
+    /// </summary>
+    /// <remarks>
+    /// The lease is renewed with a heartbeat while the round works, so a round that takes
+    /// its time does not lose the lease to another worker.
+    /// </remarks>
+    private async Task DispatchAsync(
+        IReadOnlyDictionary<string, string?> payload,
+        string holder,
         CancellationToken cancellationToken)
     {
         var minimumAge = ReadMinimumDriveAge(payload);
@@ -101,6 +167,14 @@ public sealed class EngineSyncJobHandler(
             {
                 failures.Add(failure);
             }
+
+            // The heartbeat: the lease is renewed while the round dispatches.
+            await lease.RenewAsync(
+                DispatchLeaseKey,
+                holder,
+                DispatchLeaseDuration,
+                clock.UtcNow,
+                cancellationToken);
         }
 
         if (failures.Count > 0)

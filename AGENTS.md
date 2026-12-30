@@ -124,6 +124,10 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 
 - **The tenant comes from the token, never from the request body.** The endpoints take the tenant from the actor context, so a client cannot reach another tenant's data by sending one.
 - **The tenant of the platform is reserved** ✓: `ActorClaims.TenantOf` reads the tenant of the token as `null` when the token claims `BackgroundJobTenants.Platform` (`__platform__`), so the tenant of the jobs of the platform is never the tenant of a caller. A token that claims it is refused like a token without a tenant.
+- **The token is validated against a list of audiences and a tight clock skew** ✓ (CMS-P1-TS-001 §3, P1-T5): the identity provider issues a token for more than one audience — the backend-for-frontend and the platform — so the platform validates it against `Authentication:ValidAudiences` and not against a single audience. The single `Authentication:Audience` is the fallback for a deployment that names one and no list, and an entry of the list that is empty is not an audience. The skew is `Authentication:ClockSkewSeconds` (60 by default, tight on purpose — the hosts are NTP-synced): a token that is a little early or a little late is still accepted, and one that is beyond the skew is refused. A token whose audience is outside the list is refused with a `401`.
+- **A token that does not say who the caller is is refused with a `401`** ✓ (P1-T5): the actor context is filled only when the token carries a subject and a tenant claim. A token that carries neither cannot be served for — the platform refuses it with a `401` instead of answering for a caller it cannot place. The claims are read as they are written: the tenant of the platform is a claim that is *present*, and it is refused further down, where the tenant of a caller is resolved and not here, where the claim is only checked for its presence. The data of one tenant is not there for another: a read or a write that names an aggregate of another tenant is answered with a `404` (the aggregate is not there), and not with a `403` that would say it is hidden.
+- **The deployment of the CMS enforces the matrix of the caller classes** ✓ (CMS-P1-TS-001 §3 Appendix A, P1-T6): in the deployment of the CMS the routes a caller class may not reach are refused even when a request arrives anyway — the defence in depth of the proxy in front of the platform. The jobs of a tenant, the mobile surface of the platform and the dashboard of the scheduler are refused for every caller; the definitions, the instances, the approvals, the users, the groups and the permissions are relayed to an administrator only, and a caller that is present and is not an administrator is refused with a `403`; and a path that is not in the matrix is refused with the posture of default-deny, so the platform does not tell which of its paths exist. The routes of an ordinary user and the routes of the service principal pass through to the authorization of the platform, which checks the permission of the caller. The matrix is enforced only in the deployment of the CMS: the platform on its own serves its own portal and its own mobile companion, and the routes of those are not the routes of the CMS.
+- **The record of a signature is created under the path of the records** ✓ (OBS-1, P1-T6): the matrix of the caller classes names `POST /api/v1/signatures`, and the route the platform serves is `POST /api/v1/signature-records` — the record of a signature is created under the path of the records and not under the path of the signatures. The discovery is recorded here so the task that adds the signature routes skips the creation: the route is there, and it writes the record into `workflow_mgr.signature_records`.
 - **Every endpoint goes through the Application layer**, so the permission is checked on reads as well as on writes. An endpoint that reads a repository directly bypasses the ACL — that was a bug in the first version of the definitions endpoint.
 - **The whole life of a workflow is proved through the API** (`WorkflowLifecycleTests`): a definition is published with the payload of `docs/workflow-definition-payload.md`, an instance is started, a gate is raised on it, the gate is decided from the mobile surface, the engine runs the workflow and the engine's own table shows it **finished** — while the platform's own row says **completed**. The API test host runs the real host, so the engine is wired in it.
 - **The engine's workflow waits; the platform drives it.** `IWorkflowEngineAdapter.StartAsync` creates the workflow of the engine **without running it** (`CreateInstanceAsync`, not `CreateAndRunInstanceAsync`), so the platform can park the instance on a gate while the engine is still alive. The platform's steps are the signals that run it: `AdvanceAsync` and `ResumeAsync` call `RunInstanceAsync` on the engine's instance. Running the workflow at the start would leave the platform with a workflow that is over before the first gate is raised, and a gate could never be raised at all.
@@ -138,6 +142,9 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The traces and the metrics leave the process only when a collector is named** (`Observability:OtlpEndpoint` ✓, the protocol in `Observability:OtlpProtocol` ✓): without an exporter they were collected and dropped, which is the same as not collecting them at all. The stack names the collector in its environment (`OBSERVABILITY_OTLP_ENDPOINT` ✓).
 - **The operator's guide lists the variables of the stack** (`.env.example` ✓): the ports, the origin the API lets a browser call it from, the identity provider and the collector were not in it.
 - **The path of the signal is part of the endpoint**: an exporter whose endpoint is set by hand does not add it, so the endpoint of the traces ends in `/v1/traces` and the endpoint of the metrics in `/v1/metrics`. An exporter that posts to the root of the collector is heard by nobody.
+- **The telemetry carries the eleven fields of the specification and nothing else** ✓ (§5, `TelemetryFieldAllowList` + `TelemetryScrubProcessor`): the collector of a deployment exports only `correlation_id`, `trace_id`, `span_id`, `http.method`, `http.route`, `http.status_code`, `service.name`, `tenant_id`, `reservation_id`, `error.code` and `duration_ms` - every other attribute of a span is dropped **before the export**, by a processor that runs on the end of the span and before the exporter reads it. A payload - a prompt, a body, a subject, a recipient, an email, a file name, the text of an OCR, a PIN - is never on the allow-list, so it never reaches the telemetry; the attributes of the HTTP instrumentation that the specification does not name (`url.path`, `net.peer.ip`, `http.scheme`) are dropped with it. `TelemetryScrubTests` drives the real pipeline into a fake collector and reads the export back.
+- **The trace of the caller continues the trace of the platform** ✓ (§5, W3C `traceparent`): the platform extracts the `traceparent` of the incoming request, so a trace that starts at the backend-for-frontend is one trace across the whole chain and not a new trace at every hop. The propagation is the W3C Trace Context one the OTel SDK carries by default. `TraceParentTests` sends a `traceparent` and reads the trace of the served span back.
+- **The correlation id the caller sends holds the shape of the specification** ✓ (§5, `^[A-Za-z0-9._:@-]{1,128}$`): a header that carries a character outside the shape - a newline, a space, a slash - is not carried, and the request keeps the id of its trace. The correlation id ends up in a log line and in a column of a row, so the shape is the one the specification names and not a looser one.
 - **The rate limit belongs to a tenant** ✓ (`RateLimiting:PermitLimit` per tenant and per minute ✓): the limiter was configured but **no endpoint asked for it**, so the platform limited nothing at all - and the limit it had would have been one counter for the whole platform, so a tenant that asked a lot would have taken the room of the others. The limiter runs after the token has been validated, so the partition is the tenant of the caller; the health probes are not limited.
 - **The rate limit is read once, when the host starts** ✓: a limit that is not a number of permits is a mistake of the deployment, and the host says so at once (`InvalidOperationException` while the container is built) instead of throwing at the first request that is limited. A limit of zero or less stops the host.
 - **The scheduler's storage belongs to the host**: the API creates it and hands it to the scheduler and to Hangfire, so the dashboard, the worker and the adapter all use one storage.
@@ -172,6 +179,8 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **A drive that fails does not undo the decision** ✓: the decision of the platform is a fact, and the engine is behind - the workflow of the engine waits for a step that is not coming. The request does not fail; it answers with the state the platform committed. The drive that is pending is recorded on the instance (`PendingDrive`, a `jsonb` column) with the decision, so a job finds it even when the request that asked for it is gone, and it carries the moment the engine's workflow was last written before the drive - the job tells a drive that never happened from a drive whose outcome was never written without asking a clock of two hosts.
 - **The job `engine.sync` repairs the workflows whose drive is pending** ✓ (`EngineSyncJobHandler`): it is a job of the platform (a tenant may not schedule it), the host schedules it (`Jobs:EngineSyncCron`, `Jobs:EngineSyncBatchSize`), and it drives the engine again when the engine did not move, writes the outcome of the engine when it did, and closes the drive when the engine has no workflow for the instance. Every workflow of the batch is repaired in a scope of its own, like every other batch of the platform.
 - **The round that drives the engine again leaves a drive that is still in flight alone** ✓: the platform commits the record of the open drive **before** it drives the engine, so the round sees a drive while the request that asked for it is still working on it. The round cannot tell such a drive from an abandoned one, so it leaves a drive that is younger than the window of the deployment (`Jobs:EngineSyncMinimumDriveAgeSeconds`, two minutes by default) to the request that asked for it - otherwise the engine runs the step twice and the request loses the race for its own workflow and answers with a `409` although its decision was committed. A deployment that wants the old behaviour sets the window to zero.
+- **The engine is dispatched by a single active dispatcher** ✓ (CMS-P1-TS-001 §2, P1-T7): the timers and the dispatch of the engine run on **one** worker at a time, so two workers never dispatch the same workflow - the round of the platform (`engine.sync`) takes the lease of the dispatch (`dispatch_leases`, keyed `engine-dispatch`) before it works, and a round that finds the lease held by another worker leaves the dispatch to it and does nothing. The holder renews the lease with a heartbeat while the round dispatches, so a round that takes its time does not lose the lease; a worker that dies stops heartbeating and the lease expires after thirty seconds, so the dispatch is not lost with the worker that died. The lease is released when the round is done, so the next round takes it at once. The port is `IDispatcherLease` (Core/Abstractions) and the implementation is `PostgresDispatcherLease` (Infrastructure): the acquire is one statement (`INSERT … ON CONFLICT … WHERE expired OR holder = taker RETURNING`), so two workers that take the lease at the same moment get one holder and not two.
+- **A write that lost the lease is refused** ✓ (`resource_fences`, CMS-P1-TS-001 §1.2, P1-T7): every protected write carries the fencing token of the lease it holds, and the row of the resource carries the fence (`resource_fences(resource_id text PK, fence bigint)`). The fence is incremented atomically when the lease is acquired, and a protected write is `UPDATE … SET …, fence = :token WHERE resource_id = :id AND fence <= :token` - a write whose token is behind the fence of the row changed no row and is refused, so a worker whose lease expired and whose fence moved on cannot write over the worker that holds the lease now. The port is `IResourceFenceStore` (Core/Abstractions) and the implementation is `ResourceFenceStore` (Infrastructure). The comparison is `<=` and not the literal `<` of the specification: the token the acquirer receives **is** the fence of the row after the acquire, so a write with the token of the current lease must go through and only a token that is behind the fence is refused. The failover is proved against the real database (`ResourceFenceTests`): a stale token is refused, the newer token goes through, and two acquires at the same moment get two distinct tokens.
 - **The host of the tests does not run the jobs of the platform** ✓: every recurring job of the platform is scheduled with the cron that never fires (`ApiFactory.IdleCron`), the round that drives the engine included. A round that ran beside a test would read and write the tables of the tests in the middle of a test, and it took the row of a workflow away from the request that owns it.
 - **The Hangfire dashboard is mapped with `MapHangfireDashboardWithAuthorizationPolicy(policy, pattern, options, storage)`** — the policy comes *before* the pattern, and the title is `DashboardTitle`, not `Title`.
 - **The dashboard is only for the administrators** ✓ (`Roles.Administrator` in the contracts ✓): the dashboard shows the jobs of every tenant, so a caller without the role is refused. The role was in the code and in no contract, so an upper system could not know it.
@@ -298,10 +307,30 @@ In the `cms` profile:
   work of the platform, which does it with the connection of the maintenance
   (`ConnectionStrings:WorkflowManagerLogsMaintenance`, the connection of the platform by
   default).
+- **The roles of the CMS Phase 1 baseline** (CMS-P1-TS-001 v3.3.6) join the split:
+  `workflow_manager_migrator` (`Database:MigratorRole`) is the DDL role of the platform
+  and a runtime pod never runs with it; `workflow_manager_audit_maintainer`
+  (`Database:AuditMaintainerRole`) is the bounded role that keeps the partitions of the
+  audit trail in step with the calendar — it creates, attaches and detaches the monthly
+  partitions and it writes no row of the trail — and its credential is managed by
+  OpenBao in a deployment (a 30 d rotated secret). `cms_bff_migrator` and
+  `cms_bff_runtime` are the two roles of the backend-for-frontend: they hold the
+  `cms_bff` schema alone, and the rights on it are handed over by the migrator of the
+  backend-for-frontend and not by the platform — the platform grants nothing on a schema
+  it does not own, and `DatabaseRoleMatrixTests` proves that the two roles hold nothing
+  in the schemas of the platform and of the other services.
 - **The roles are created by the initialisation of the database**
-  (`docker/postgres/init/02-create-runtime-roles.sql`) with the passwords of the
-  environment (`WM_RUNTIME_PASSWORD`, `WM_LOGS_PASSWORD`). The script refuses to run
-  without them, and it revokes `CREATE` on the schema `public` from `PUBLIC`.
+  (`docker/postgres/init/02-create-runtime-roles.sql` for the roles of the split and
+  `docker/postgres/init/03-create-cms-phase1-roles.sql` for the roles of the baseline)
+  with the passwords of the environment (`WM_RUNTIME_PASSWORD`, `WM_LOGS_PASSWORD`, and
+  the optional `WM_MIGRATOR_PASSWORD`, `WM_AUDIT_MAINTAINER_PASSWORD`,
+  `CMS_BFF_MIGRATOR_PASSWORD`, `CMS_BFF_RUNTIME_PASSWORD`). The script of the split
+  refuses to run without its two passwords; the script of the baseline creates a role
+  that names no password without `LOGIN`, and the deployment that manages the credential
+  sets it itself. Both scripts revoke `CREATE` on the schema `public` from `PUBLIC`, and
+  the run of the migrator locks the schemas of the platform down (`REVOKE ALL ... FROM
+  PUBLIC`) and gives the default privileges that carry the rights of the runtime to the
+  tables that come later.
 - The stack of `docker-compose.yml` runs the three of them: `postgres` (the owner), the
   `migrate` run (the owner) and the `api` (the runtime role and the role of the sink).
 
@@ -336,6 +365,52 @@ In the `cms` profile:
 - **A connection that was opened with a role that is dropped stays in the pool**: the
   next test that opens one with a role of the same name gets a connection of a role that
   is not there any more (`invalid role OID`). The tests that drop a role clear the pools.
+
+## The audit appends of the CMS
+
+- **The backend-for-frontend appends the audit records of the CMS to the trail of the
+  platform** (`POST /api/v1/cms-audit/events`, P1-T4): the trail is the trail of the
+  platform, and the CMS writes to it through this route. The wire shape of the route is
+  the one of the CMS (`snake_case`: `action`, `resource_type`, `resource_id`, `outcome`),
+  like the routes of the correspondences themselves.
+- **The append is idempotent** (`workflow_mgr.cms_audit_append_replay`): the key of the
+  write (`Idempotency-Key`, required — a write without one is refused with a `400`) is
+  claimed in the same transaction as the record, so a retry of an append that already
+  went through answers with the record that is there (`replayed: true`) and writes no
+  second one. The claim and the record are one fact: a claim without its record would
+  answer a retry with an id that names no record, and a record without its claim would be
+  written twice by a retry.
+- **The caller is the service principal of the backend-for-frontend**, and the permission
+  is a new key — `Workflow.CmsAudit.Append` — in the domain and in the contract of the
+  clients, and the two catalogues are pinned to each other by a test. When the service
+  principal acts on behalf of a human user it names that user in `X-Actor-Id`, and the
+  platform validates the actor against the tenant of the token (through the projection of
+  the identity) before recording him; a pure system call records `system:cms-bff`. An
+  actor of another tenant is refused with a `400`.
+- **The record of the request carries no subject and no body**, like every other record of
+  a correspondence (Annex E): the record says the action, the resource and the outcome.
+- **The partitions of the trail are kept in step with the calendar by a job of the
+  scheduler** (`audit.partition-maintenance`, daily at `02:00 UTC`): the round
+  pre-creates the months that come (the window of the ensurer is three months back and
+  twelve months forward) and it gives every partition its triggers. The round runs with
+  the connection of the platform, which is the connection that owns the schema in a
+  deployment that does not split it. A deployment that splits its database names the
+  connection that may create the partitions with
+  `ConnectionStrings:WorkflowManagerAuditMaintenance`; the role of that connection must
+  own the trail, because PostgreSQL refuses a partition of a table a role does not own.
+  The role the baseline names for this work is the audit maintainer
+  (`workflow_manager_audit_maintainer`), and it creates the partitions only once the trail
+  is its own. A deployment that names no key keeps the partitions on the platform's own
+  connection.
+- **A record that lands in the partition that takes what no month takes is reported**:
+  the round counts the default partition and warns when it holds a record — a record there
+  is a record of a month that had no partition of its own when it was written. The record
+  is never moved (the trail is appended), so the round reports the fact and the deployment
+  alerts on it.
+- **A round that fails is reported**: the failure is written to the log of the round and
+  the round is left to fail, so the scheduler records it and tries it again — the
+  deployment alerts on the failure the way it alerts on the records that land in the
+  partition of the unknown.
 
 ## The directory of the HR/AD projection
 
@@ -382,10 +457,20 @@ In the `cms` profile:
   requests are given two different numbers.
 - **A repeated submit burns no number**: the claim is found before the sequence is
   touched at all.
+- **A retried allocation answers the identical number for seven days** ✓ (P1-T8): the
+  `request_key` of the allocation is the `Idempotency-Key` of the request, and the
+  `ref_number_idempotency` store remembers the allocation it made for that key inside a
+  seven-day window (`RefNumberIdempotencyStore.RetentionWindow`). A retried allocation that
+  arrives inside the window answers the **identical** `DGS/...` reference and the identical
+  `allocated_at_utc`, and it burns no second number of the sequence. The store is keyed by
+  `(tenant_id, request_key)`, so the same key in two tenants is two allocations, and a key
+  outside the window is a key the store does not remember. The placeholder claim remains the
+  business-level guarantee underneath it: the store is what makes the **retry** answer the
+  same number, and the placeholder is what makes the **submit** burn one.
 - **The key of idempotency is required** (`Idempotency-Key`): a write without one is
   refused with a `400` before it touches anything (D11). The replay store of D11 itself
-  lives in the CMS and is not built; the placeholder is what makes this allocation
-  idempotent.
+  lives in the CMS and is not built; the placeholder and the `ref_number_idempotency` store
+  are what make this allocation idempotent.
 - **The wire shape of this route is the one of the CMS** (`snake_case`:
   `correspondence_id`, `draft_placeholder`, `ref_number`, `sequence_name`,
   `allocated_at_utc`).
@@ -1437,6 +1522,39 @@ In the `cms` profile:
   domain and in the contract of the clients, and the two catalogues are pinned to each
   other by a test. The sweep has a key of its own because it crosses the tenants.
 
+## The export jobs of the CMS (§1.2)
+
+- **The platform schedules the exports and fences the work** ✓ (P1-T8): the table
+  `export_jobs` lives in the schema `workflow_mgr` and is a **table of the CMS** (named
+  apart in the published list of the tables as a table of the CMS). The backend-for-frontend
+  claims the pending jobs and reports the work; the platform owns the state and the fence.
+- **The three routes** ✓: `POST /api/v1/exports/jobs` (the platform schedules a job for a
+  correspondence), `POST /api/v1/exports/jobs:claim` (the worker claims a job and **receives
+  the monotonic fencing token** of the lease it took) and `PATCH
+  /api/v1/exports/jobs/{job_id}` (the worker reports the outcome, **carrying the same
+  token**). The wire of the group is the wire of the CMS (`snake_case`: `job_id`,
+  `fencing_token`, `artifact_storage_key`, `artifact_content_type`, `artifact_size_bytes`,
+  `artifact_sha256`, `failure_reason`, `claimed_by_user_id`, `claimed_at_utc`,
+  `completed_at_utc`).
+- **The state machine is the one of the specification**: `pending → claimed → completed |
+  failed`, and the two last states are **terminal** — nothing leaves them. A claim of a job
+  that is not pending is refused, and a report of a job that is not claimed is refused.
+- **The claim takes the fence** ✓: the claim acquires the dispatch lease of the job
+  (`IResourceFenceStore.AcquireAsync`, the same store the engine dispatch leases) and hands
+  the token to the worker. The report is a **fenced write**
+  (`IResourceFenceStore.ExecuteFencedAsync`): a report whose token is behind the fence of
+  the job changed no row and is refused with a `409` (`ExportJobConflictException`) — the
+  acceptance criterion of P1-T8 is proved by `ExportJobTests`: a worker whose lease expired
+  and whose token moved on cannot report over the worker that holds the lease now.
+- **The artifact is a reference and never bytes** ✓: the report carries the storage key of
+  the clean object and its metadata (content type, size, SHA-256), and the platform stores
+  the reference — the bytes of an export are the object store's business, and the platform
+  writes no byte of a document (D17).
+- **The permission is a new key** — `Workflow.Correspondence.Export` — in the domain and in
+  the contract of the clients, and the two catalogues are pinned to each other by a test.
+  All three routes ask for it, and the tenant of the caller bounds every route: a job of
+  another tenant is not there for the caller.
+
 ## The studio of the templates of the documents
 
 - **The tables are tables of the CMS** (`document_templates`, `document_template_versions`
@@ -1600,6 +1718,39 @@ In the `cms` profile:
   approval is a permission of its own, so that the two eyes may be two different
   officers.
 
+## The hash of the rendering of a document (A-20)
+
+- **The read and the write of the render hash** ✓ (P1-T8): `GET
+  /api/v1/documents/{document_id}/render-hash` is relayed with the token of the caller and
+  is **tenant and ACL filtered**; `PUT` and `PATCH` on the same path are the report of the
+  backend-for-frontend, which renders the document in-process and reports the hash. The
+  wire of the group is the wire of the CMS (`snake_case`: `document_id`, `sha256`,
+  `classification`, `template_id`, `version`, `rendered_at_utc`, `storage_key`).
+- **The platform writes no byte of the document** (D17): it holds the **record** of the
+  rendering (D36), and the record carries the hash. The read reads the hash of the newest
+  record of the document, and the write appends a record of its own — the record of a
+  rendering is appended, and the newest record is the one that says how the document stands
+  now.
+- **The read is tenant and ACL filtered** ✓: a document that was never rendered is not
+  there, and a document of a level the caller may not see is not there either. **The two
+  refusals carry the same words** (`The document '...' is not there.`), so a caller cannot
+  probe the existence of a classified document (§4.5). The clearance is the one of the
+  studio (`Workflow.DocumentTemplate.ReadRestricted`), because the level of the rendering
+  is the level of the template it was rendered from.
+- **The write is the service principal with `X-Actor-Id`** ✓: the caller is the service
+  principal of the backend-for-frontend, and when it acts for a human user it names that
+  user in `X-Actor-Id`. The platform validates the actor against the tenant of the token
+  (through the projection of the identity) before recording him; a pure system call records
+  `system:cms-bff`. The write asks for the key of the write (D11).
+- **The level of the rendering is the level of the template** (§4.5): the platform does not
+  take the level from the caller, and the key of the clean object is checked against the
+  prefix of that level (`AttachmentStoragePrefixes`). The lock of the studio is **not**
+  taken on the write — the lock is the concern of the interactive studio, and the report of
+  the backend-for-frontend is not an interactive rendering.
+- **The permissions are the ones of the studio**: the read asks for
+  `Workflow.DocumentTemplate.Read` and the write asks for `Workflow.DocumentTemplate.Render`.
+  No new key is minted for this group.
+
 ## The records of the signatures of the documents of the CMS (D18, D51, A-21)
 
 - **The record of a signature is the work of the platform** (D-8, D-15, D-36, D-51): the
@@ -1612,16 +1763,32 @@ In the `cms` profile:
   named apart in the published list of the tables as a table of the CMS).
 - **The routes are the amendment `A-21`** and not the frozen contract of the boundary:
   `POST /api/v1/signature-records` (the write of the record), `GET
-  /api/v1/documents/{document_id}/signatures` (the list of the signatures of a document)
-  and `GET /api/v1/signature-records/{signature_id}` (the read of one signature). The
-  wire of the group is the wire of the CMS (`snake_case`: `document_id`, `method`,
+  /api/v1/documents/{document_id}/signatures` (the list of the signatures of a document),
+  `GET /api/v1/signature-records/{signature_id}` (the read of one signature), `GET
+  /api/v1/signature-records/{signature_id}/artifact` (the bytes of the CMS detached) and
+  `POST /api/v1/signature-records/{signature_id}/verify` (the verification of the record).
+  The wire of the group is the wire of the CMS (`snake_case`: `document_id`, `method`,
   `status`, `cert_thumbprint`, `timestamp_token`, `rendered_pdf_sha256`,
   `classification`, `signed_at_utc`), and the envelope of the page is the one of the
   platform (`page_number`, `page_size`, `total_count`, `has_more`).
-- **The bytes of the signature stay with the record** ✓: the row carries them and **no
-  route carries them out again**. The contract of the web client declares no route that
-  downloads the signature, and a route that is not declared is a route that is not
-  served.
+- **The artifact and the verification live under the path of the records** ✓ (P1-T8, the
+  `OBS-1` discovery): the matrix of the caller classes names `/api/v1/signatures/{id}/...`,
+  and the platform serves them under `/api/v1/signature-records/{id}/...` — the record of a
+  signature is served under the path of the records and not under the path of the
+  signatures, the way its create route is. The two paths are one resource, and one prefix
+  serves it.
+- **The artifact carries the bytes of the CMS detached** ✓ (P1-T8): the row carries them
+  and the artifact route is the one route that carries them out. It is **tenant and ACL
+  filtered**: a record of a level the caller may not see is not there for the caller, and
+  the refusal carries the same words as the refusal of a record that does not exist. The
+  platform serves the byte as it is — it verifies nothing and holds no trust chain of its
+  own (D-2p is owed by the owner of the plan).
+- **The verification reports the state and the consistency** ✓ (P1-T8): the platform holds
+  no trust chain (D-2p), so the verification does not verify a signature cryptographically.
+  It reports the state the backend-for-frontend established and the consistency of the
+  record with the rendering of the document: the hash of the bytes that were signed against
+  the hash the document carries now. The signature holds when the state is *valid* and the
+  hashes agree. It is **tenant and ACL filtered** like the read.
 - **The signer is the caller** (D-20): the backend-for-frontend writes the record
   through the token of the caller, and the platform reads the identity of the signer out
   of that token and mints nothing. The record of the request carries the document, the

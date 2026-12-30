@@ -83,6 +83,44 @@ public sealed class AuditPartitionEnsurer(
     }
 
     /// <summary>
+    /// How many records the partition that takes what no month takes holds.
+    /// </summary>
+    /// <remarks>
+    /// A record of that partition is a record of a month that had no partition of its own
+    /// when it was written, and it is never moved into the partition of its month: the
+    /// trail is appended and never changed. The count is therefore the measure of a window
+    /// that was not kept in step with the calendar, and the round that maintains the
+    /// partitions reports it when it is not zero.
+    /// <para>
+    /// A deployment whose trail is not there yet has no partition to count, and the count
+    /// is zero.
+    /// </para>
+    /// </remarks>
+    /// <param name="cancellationToken">The token of the round.</param>
+    public async Task<int> CountDefaultPartitionRowsAsync(CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        if (!await PartitionExistsAsync(connection, AuditTrail.DefaultPartition, cancellationToken))
+        {
+            return 0;
+        }
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            select count(*)
+            from "{AuditTrail.Schema}"."{AuditTrail.DefaultPartition}";
+            """;
+
+        var count = await command.ExecuteScalarAsync(cancellationToken);
+
+        return count is null or DBNull ? 0 : Convert.ToInt32(count);
+    }
+
+    /// <summary>
     /// The months that have a partition of their own.
     /// </summary>
     /// <param name="today">The month the window is counted from.</param>

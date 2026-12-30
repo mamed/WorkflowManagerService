@@ -5,11 +5,13 @@ using WorkflowManager.Application.Approvals;
 using WorkflowManager.Application.Attachments;
 using WorkflowManager.Application.Auditing;
 using WorkflowManager.Application.Behaviors;
+using WorkflowManager.Application.CmsAudit;
 using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Delegations;
 using WorkflowManager.Application.Directory;
 using WorkflowManager.Application.DocumentTemplates;
 using WorkflowManager.Application.Email;
+using WorkflowManager.Application.Exports;
 using WorkflowManager.Application.GraphSpecs;
 using WorkflowManager.Application.Jobs;
 using WorkflowManager.Application.Notes;
@@ -210,6 +212,8 @@ public static class ApplicationServiceCollectionExtensions
             ListDirectoryOrgUnitsHandler>();
         services.AddScoped<IRequestHandler<AllocateReferenceNumberRequest, AllocateReferenceNumberResponse>,
             AllocateReferenceNumberHandler>();
+        services.AddScoped<IRequestHandler<AppendCmsAuditEventRequest, AppendCmsAuditEventResponse>,
+            AppendCmsAuditEventHandler>();
 
         // The correspondences of the CMS: the draft is created here, and the submit is
         // what takes the number of the sequence.
@@ -313,6 +317,15 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestHandler<SweepOcrJobsRequest, SweepOcrJobsResponse>,
             SweepOcrJobsHandler>();
 
+        // The export jobs of the CMS: the platform schedules them and fences the work,
+        // and the backend-for-frontend claims and reports them under the fencing token.
+        services.AddScoped<IRequestHandler<CreateExportJobRequest, CreateExportJobResponse>,
+            CreateExportJobHandler>();
+        services.AddScoped<IRequestHandler<ClaimExportJobRequest, ClaimExportJobResponse>,
+            ClaimExportJobHandler>();
+        services.AddScoped<IRequestHandler<ReportExportJobRequest, ReportExportJobResponse>,
+            ReportExportJobHandler>();
+
         // The links between the runs of the AI and the items they were made for.
         services.AddScoped<IRequestHandler<CreateAiRunRequest, CreateAiRunResponse>,
             CreateAiRunHandler>();
@@ -390,6 +403,10 @@ public static class ApplicationServiceCollectionExtensions
             ListGraphSpecTemplatesHandler>();
         services.AddScoped<IRequestHandler<RecordRenderedDocumentRequest, RecordRenderedDocumentResponse>,
             RecordRenderedDocumentHandler>();
+        services.AddScoped<IRequestHandler<GetDocumentRenderHashRequest, GetDocumentRenderHashResponse>,
+            GetDocumentRenderHashHandler>();
+        services.AddScoped<IRequestHandler<UpdateDocumentRenderHashRequest, UpdateDocumentRenderHashResponse>,
+            UpdateDocumentRenderHashHandler>();
 
         // The records of the signatures of the documents of the CMS.
         services.AddScoped<IRequestHandler<RecordSignatureRecordRequest, RecordSignatureRecordResponse>,
@@ -398,6 +415,10 @@ public static class ApplicationServiceCollectionExtensions
             ReadSignatureRecordHandler>();
         services.AddScoped<IRequestHandler<ListSignatureRecordsRequest, ListSignatureRecordsResponse>,
             ListSignatureRecordsHandler>();
+        services.AddScoped<IRequestHandler<ReadSignatureArtifactRequest, ReadSignatureArtifactResponse>,
+            ReadSignatureArtifactHandler>();
+        services.AddScoped<IRequestHandler<VerifySignatureRequest, VerifySignatureResponse>,
+            VerifySignatureHandler>();
 
         return services;
     }

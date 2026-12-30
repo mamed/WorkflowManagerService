@@ -39,6 +39,12 @@ public static class InfrastructureServiceCollectionExtensions
     /// names one. It needs a role that may delete, and the role of the sink may only
     /// write into the logs and read them.
     /// </param>
+    /// <param name="auditMaintenanceConnectionString">
+    /// The connection that keeps the partitions of the audit trail in step with the
+    /// calendar, when the deployment names one. PostgreSQL refuses a partition of a table
+    /// a role does not own, so the role of this connection must own the trail; a
+    /// deployment that names none keeps the partitions on the platform's own connection.
+    /// </param>
     /// <param name="roles">
     /// The roles of a deployment that splits its database. The run of the migrator grants
     /// them their rights; a deployment that names no role is left as it is.
@@ -50,6 +56,7 @@ public static class InfrastructureServiceCollectionExtensions
         SmtpOptions? smtp = null,
         string? logConnectionString = null,
         string? logMaintenanceConnectionString = null,
+        string? auditMaintenanceConnectionString = null,
         DatabaseRoleGrants? roles = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -81,9 +88,11 @@ public static class InfrastructureServiceCollectionExtensions
 
         // The partitions of the audit trail are brought up by the run that owns the
         // schema: the runtime of a deployment that splits its database may not create
-        // anything.
+        // anything. PostgreSQL refuses a partition of a table a role does not own, so a
+        // deployment that splits its database names the connection whose role owns the
+        // trail; a deployment that names none keeps the partitions on its own connection.
         services.AddScoped(provider => new AuditPartitionEnsurer(
-            connectionString,
+            auditMaintenanceConnectionString ?? connectionString,
             provider.GetRequiredService<ILogger<AuditPartitionEnsurer>>()));
 
         // The factory gives the audit writer its own context, so an audit record survives a
@@ -121,6 +130,25 @@ public static class InfrastructureServiceCollectionExtensions
         // The allocation of the reference numbers: the sequence of the CMS and the claims
         // of the drafts are written in the transaction of the request that asks.
         services.AddScoped<IReferenceNumberAllocator, ReferenceNumberAllocator>();
+
+        // The idempotency of the allocations of the CMS: the key of the request and the
+        // allocation it made are written in the transaction of the request that asks, so
+        // a retry answers with the allocation that is there and burns no second number.
+        services.AddScoped<IRefNumberIdempotencyStore, RefNumberIdempotencyStore>();
+
+        // The audit appends of the CMS: the key of the write and the record it wrote are
+        // written in the transaction of the request that asks, so a retry answers with
+        // the record that is there and writes no second one.
+        services.AddScoped<ICmsAuditAppendStore, CmsAuditAppendStore>();
+
+        // The monotonic fence of the resources a lease is taken on: a lease acquisition
+        // takes the next value of the counter, and a write is refused when the fence has
+        // moved past the token, so a worker whose lease expired cannot write.
+        services.AddScoped<IResourceFenceStore, ResourceFenceStore>();
+
+        // The lease of the single active dispatcher: the engine is dispatched by one
+        // worker at a time, and the lease is taken, renewed with a heartbeat and released.
+        services.AddScoped<IDispatcherLease, PostgresDispatcherLease>();
 
         // The correspondences of the CMS: the aggregate of the system is written in the
         // transaction of the request that changes it.
@@ -161,6 +189,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOcrJobRepository, OcrJobRepository>();
         services.AddScoped<IOcrPageRepository, OcrPageRepository>();
         services.AddScoped<IOcrIndexRepository, OcrIndexRepository>();
+
+        // The export jobs of the CMS: the platform schedules them and fences the work,
+        // and the backend-for-frontend claims and reports them.
+        services.AddScoped<IExportJobRepository, ExportJobRepository>();
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IAiInvocationReader, AiInvocationReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
@@ -192,6 +224,12 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IDiagnosticLogStore, PostgresDiagnosticLogStore>();
         services.AddScoped<IWorkflowJobHandler, LogRetentionJobHandler>();
         services.AddScoped<DiagnosticLogTableProvisioner>();
+
+        // The partitions of the audit trail are kept in step with the calendar by a round
+        // of the platform. The round is wired here and not in the application layer,
+        // because the ensurer it needs is a component of the infrastructure - a host that
+        // only uses the application layer is not asked for it.
+        services.AddScoped<IWorkflowJobHandler, AuditPartitionMaintenanceJobHandler>();
 
         // The engine adapter is resolved lazily from DI because the Elsa host services
         // are registered by Service.Api via AddWorkflowManagerEngine. A host that omits

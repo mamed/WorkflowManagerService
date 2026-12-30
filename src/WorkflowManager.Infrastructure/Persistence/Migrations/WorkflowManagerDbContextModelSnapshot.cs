@@ -458,6 +458,23 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.ToTable("checkpoints", "workflow_mgr");
                 });
 
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.CmsAuditAppendReplayEntity", b =>
+                {
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("IdempotencyKey");
+
+                    b.ToTable("cms_audit_append_replay", "workflow_mgr");
+                });
+
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.CmsTaskEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -833,6 +850,23 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.ToTable("directory_users", "workflow_mgr");
                 });
 
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.DispatchLeaseEntity", b =>
+                {
+                    b.Property<string>("LeaseKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Holder")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("LeaseKey");
+
+                    b.ToTable("dispatch_leases", "workflow_mgr");
+                });
+
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.DocumentTemplateEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1037,6 +1071,71 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("email_outbox", "workflow_mgr");
+                });
+
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.ExportJobEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ArtifactContentType")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ArtifactSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long?>("ArtifactSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ArtifactStorageKey")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<DateTimeOffset>("ClaimedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ClaimedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CorrespondenceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id", "TenantId");
+
+                    b.HasIndex("Status", "UpdatedAtUtc");
+
+                    b.ToTable("export_jobs", "workflow_mgr");
                 });
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.GraphSpecTemplateEntity", b =>
@@ -1429,6 +1528,43 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox_messages", "workflow_mgr");
                 });
 
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.RefNumberIdempotencyEntity", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("RequestKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("AllocatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CorrespondenceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DraftPlaceholder")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RefNumber")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SequenceName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("TenantId", "RequestKey");
+
+                    b.ToTable("ref_number_idempotency", "workflow_mgr");
+                });
+
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.ReferenceNumberAllocationEntity", b =>
                 {
                     b.Property<string>("TenantId")
@@ -1565,6 +1701,19 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.HasKey("TenantId", "DocumentId");
 
                     b.ToTable("rendered_document_locks", "workflow_mgr");
+                });
+
+            modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.ResourceFenceEntity", b =>
+                {
+                    b.Property<string>("ResourceId")
+                        .HasColumnType("text");
+
+                    b.Property<long>("Fence")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ResourceId");
+
+                    b.ToTable("resource_fences", "workflow_mgr");
                 });
 
             modelBuilder.Entity("WorkflowManager.Infrastructure.Persistence.Entities.SignatureRecordEntity", b =>

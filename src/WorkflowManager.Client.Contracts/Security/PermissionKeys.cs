@@ -19,6 +19,7 @@ public static class PermissionKeys
     public const string WorkflowAclManage = "Workflow.Acl.Manage";
     public const string WorkflowJobManage = "Workflow.Job.Manage";
     public const string WorkflowAuditRead = "Workflow.Audit.Read";
+    public const string WorkflowCmsAuditAppend = "Workflow.CmsAudit.Append";
     public const string WorkflowDirectoryRead = "Workflow.Directory.Read";
     public const string WorkflowReferenceNumberAllocate = "Workflow.ReferenceNumber.Allocate";
     public const string WorkflowCorrespondenceCreate = "Workflow.Correspondence.Create";
@@ -57,6 +58,9 @@ public static class PermissionKeys
 
     /// <summary>The permission to close the jobs of the OCR that are stalled.</summary>
     public const string WorkflowCorrespondenceOcrSweep = "Workflow.Correspondence.OcrSweep";
+
+    /// <summary>The permission to schedule, claim and report the export jobs of the CMS.</summary>
+    public const string WorkflowCorrespondenceExport = "Workflow.Correspondence.Export";
 
     /// <summary>The permission to record the runs of the AI, and to read them.</summary>
     public const string WorkflowCorrespondenceAiRun = "Workflow.Correspondence.AiRun";
@@ -138,6 +142,7 @@ public static class PermissionKeys
         WorkflowAclManage,
         WorkflowJobManage,
         WorkflowAuditRead,
+        WorkflowCmsAuditAppend,
         WorkflowDirectoryRead,
         WorkflowReferenceNumberAllocate,
         WorkflowCorrespondenceCreate,
@@ -156,6 +161,7 @@ public static class PermissionKeys
         WorkflowCorrespondenceDispatch,
         WorkflowCorrespondenceOcr,
         WorkflowCorrespondenceOcrSweep,
+        WorkflowCorrespondenceExport,
         WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,

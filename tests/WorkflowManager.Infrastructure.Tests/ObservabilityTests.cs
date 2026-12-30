@@ -230,7 +230,7 @@ public class ObservabilityTests
     /// A collector that stands in for the one a deployment watches: it receives the
     /// exports of the platform over HTTP.
     /// </summary>
-    private sealed class Collector : IDisposable
+    internal sealed class Collector : IDisposable
     {
         private readonly HttpListener _listener = new();
         private readonly List<(string Path, string Body)> _received = [];

@@ -52,4 +52,15 @@ public static class ActorClaims
     public static string? UserOf(ClaimsPrincipal? user) =>
         user?.FindFirst(ClaimTypes.NameIdentifier)?.Value
         ?? user?.FindFirst(OidcIdentityMapper.SubjectClaim)?.Value;
+
+    /// <summary>
+    /// Whether the token carries a tenant claim, read as it is written. The tenant of the
+    /// platform is a claim that is present: it is read as a caller without a tenant by
+    /// <see cref="TenantOf"/>, and it is refused where the tenant of a caller is resolved.
+    /// This helper answers the narrower question - does the token say which tenant it is
+    /// for at all - so a token that carries no tenant claim can be told apart from one
+    /// that claims the tenant of the platform.
+    /// </summary>
+    public static bool HasTenantClaim(ClaimsPrincipal? user) =>
+        user?.FindFirst(Tenant) is not null || user?.FindFirst(TenantFallback) is not null;
 }

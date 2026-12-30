@@ -71,11 +71,16 @@ public static class ObservabilitySetup
 
         // The name of the service is a resource attribute of every trace and every
         // metric: a collector that watches several services tells them apart by it.
+        //
+        // The scrub processor is registered before the exporter of the traces, so it runs
+        // first: the attributes of a span that are not on the allow-list of the telemetry
+        // are dropped before the exporter reads them (§5 of the specification of the CMS).
         var tracing = services.AddOpenTelemetry()
             .WithTracing(tracing => tracing
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddSource(serviceName)
+                .AddProcessor(new TelemetryScrubProcessor())
                 .ConfigureResource(resource => resource.AddService(serviceName)));
 
         var metrics = services.AddOpenTelemetry()

@@ -47,6 +47,10 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     public DbSet<ReferenceNumberAllocationEntity> ReferenceNumberAllocations => Set<ReferenceNumberAllocationEntity>();
 
+    public DbSet<RefNumberIdempotencyEntity> RefNumberIdempotencies => Set<RefNumberIdempotencyEntity>();
+
+    public DbSet<ExportJobEntity> ExportJobs => Set<ExportJobEntity>();
+
     public DbSet<CorrespondenceEntity> Correspondences => Set<CorrespondenceEntity>();
 
     public DbSet<AttachmentEntity> Attachments => Set<AttachmentEntity>();
@@ -105,6 +109,15 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     /// <summary>The records of the signatures of the documents of the CMS.</summary>
     public DbSet<SignatureRecordEntity> SignatureRecords => Set<SignatureRecordEntity>();
+
+    /// <summary>The store of the replay of the audit appends of the CMS.</summary>
+    public DbSet<CmsAuditAppendReplayEntity> CmsAuditAppendReplays => Set<CmsAuditAppendReplayEntity>();
+
+    /// <summary>The monotonic fence of the resources a lease is taken on.</summary>
+    public DbSet<ResourceFenceEntity> ResourceFences => Set<ResourceFenceEntity>();
+
+    /// <summary>The lease of the single active dispatcher of the engine.</summary>
+    public DbSet<DispatchLeaseEntity> DispatchLeases => Set<DispatchLeaseEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
