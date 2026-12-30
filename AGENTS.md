@@ -1728,6 +1728,39 @@ All eight phases of the execution plan are implemented, and the engine works end
 
 Nothing is known to be broken; what remains is a Flutter app in its own repository.
 
+## The handoff package of Phase 3
+
+The handoff to the integration phase is split between the two platforms, and
+each repository carries the half that is its own:
+
+| Artifact | Whose |
+|---|---|
+| `handoff/seed/workflow_mgr.sql` | **this repository** — the seed of the schema of the platform |
+| `contracts/`, `handoff/signing_client.py`, `handoff/seed/ai_mgr.sql` | **Platform 2** (the AI Manager) |
+
+- **The seed of `workflow_mgr` is here, and the seed of `ai_mgr` is not.**
+  A seed that reaches into the schema of another service is a fixture that
+  owns the data of another service, and **no seed grants a right**: the
+  rights of the roles are the work of the initialisation of the database
+  (`docker/postgres/init/02-create-runtime-roles.sql`).
+- **The seed is idempotent**: it may be applied again and again and the
+  state of the database stays the same, and its ids are written down and not
+  generated — a seed that generates a new id on every application writes a
+  new list of the tenant every time it runs.
+- **The round trip over the two live schemas is proved** — the platform of
+  this repository asked the AI Manager for an evaluation through its own
+  shipped client (`AiManagerClient`), against a live model, and the money of
+  the call was booked and settled in the schema of Platform 2. The
+  transcript is
+  `docs/evidence/2026-12-30-the-round-trip-over-two-live-schemas.md` and the
+  report of the round is
+  `docs/audit/2026-12-30-the-round-trip-over-two-live-schemas.md`. The
+  package itself is described in `handoff/README.md`.
+- **The money of the round trip was booked on the tenant of the deployment
+  of the AI Manager**, not on the tenant of the platform: the shipped client
+  names no tenant, and the compatibility surface answers for the tenant of
+  the deployment. The two seeds are not symmetric, and the report says so.
+
 ## Git and host tooling
 
 - `develop` is the base branch, `master` the release target. Never commit straight to `develop`.
