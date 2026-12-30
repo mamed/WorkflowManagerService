@@ -1,12 +1,13 @@
 # The handoff package of Phase 3 — the half of Platform 1
 
 This directory is the **handoff of Platform 1** (the `WorkflowManager`) to
-the integration phase. It holds the one artifact of the package that
-belongs to this repository:
+the integration phase. It holds the artifact of the package that belongs to
+this repository, and the probe that proves the round trip:
 
 | Artifact | What it is |
 |---|---|
 | `seed/workflow_mgr.sql` | the seed of the schema of this platform |
+| `roundtrip_probe.py` | the repeatable probe of the round trip over the two live schemas |
 
 The other two artifacts of the package belong to **Platform 2** (the AI
 Manager) and are in **its** repository: the OpenAPI document and the JSON
@@ -53,7 +54,10 @@ What it writes:
   `Workflow.Definition.Read`, `Workflow.Definition.Write`,
   `Workflow.Instance.Start`, `Workflow.Instance.Read`,
   `Workflow.Instance.Advance` and `Workflow.Audit.Read`, one entry each,
-  every one of them an `Allow` for the user of the demo.
+  every one of them an `Allow` for the user of the demo. The list is
+  written **only when the tenant has no list of its own** — the platform
+  holds one list per scope — and the entries are written only into the
+  list of the seed.
 - **the definition of the demo**, version 1, with the key `phase3-demo`: a
   flowchart of the engine (Elsa 3.5) with one activity that writes a line.
   The shape of the payload is the one of
@@ -66,6 +70,29 @@ of the tenant grows with the runs of the seed.
 The **key** of the definition is unique per tenant — the table carries a
 unique index on the key, the tenant and the version — so the seed may be
 applied again without a second definition of the demo.
+
+## The probe of the round trip
+
+`roundtrip_probe.py` asks the platform of Platform 1 to start an instance of
+the **seeded** definition and to advance it with an evaluation, and it reads
+the two schemas afterwards. It uses **nothing** of the services but their own
+surfaces: the platform is called over HTTP with the token of a local stack,
+and the AI Manager is called by the platform itself, through the client the
+platform ships. The probe imports nothing of the service and copies no rule
+of it.
+
+```console
+$ WORKFLOW_MANAGER_URL=http://127.0.0.1:8092 \
+  WORKFLOW_MANAGER_SIGNING_KEY=local-dev-signing-key-long-enough-for-hmac-sha256 \
+  python3 handoff/roundtrip_probe.py
+```
+
+The address is the one of the platform to ask; the default is a second
+instance of the API on the host, and the container of the operator is **not
+touched** — it carries no configuration of an AI Manager, and the round trip
+needs one. The transcript of the run of 2026-12-30 keeps the **control**:
+the same step against that container answers HTTP 200 with `succeeded: false`
+and the reason of the failure in the body.
 
 ## The rules that the callers have to know
 

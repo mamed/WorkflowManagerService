@@ -108,7 +108,16 @@ $ psql … -c "select (select count(*) from workflow_mgr.users where \"TenantId\
      1 |    1 |    6 |    1
 ```
 
+The **first** application was proved on its own, inside a transaction that
+was rolled back: the four rows of the demo were removed, the seed was
+applied again, and the state came back the same — `INSERT 0 1`, `INSERT 0 1`,
+`INSERT 0 6`, `INSERT 0 1`. So the seed writes exactly the rows it names,
+and the second application writes none.
+
 The seed grants **nothing** and touches the schema `workflow_mgr` only.
+The list of the tenant is written **only when the tenant has no list of
+its own** — the platform holds one list per scope, and the entries of the
+seed are written only into the list of the seed.
 
 ## The round trip
 
