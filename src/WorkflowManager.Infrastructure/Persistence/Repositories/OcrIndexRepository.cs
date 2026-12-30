@@ -23,13 +23,18 @@ public sealed class OcrIndexRepository(WorkflowManagerDbContext context)
         // vector is computed from the clean text, and the row of the same page is
         // replaced rather than duplicated. The statement is atomic, so a reader of the
         // index never sees the row without its vector.
+        //
+        // The folded text is **not** written: the database computes it with the same
+        // function that folds the words of the query, so a write cannot set it to
+        // something else.
         await context.Database.ExecuteSqlInterpolatedAsync(
             $$"""
               INSERT INTO workflow_mgr.ocr_search_index
                 ("Id", "TenantId", "CorrespondenceId", "AttachmentId", "PageNo", "Text", "Tsv", "Classification", "UpdatedAtUtc")
               VALUES
                 ({{entry.Id}}, {{entry.TenantId}}, {{entry.CorrespondenceId}}, {{entry.AttachmentId}}, {{entry.PageNo}}, {{entry.Text}},
-                 to_tsvector('simple', {{entry.Text}}), {{entry.Classification.ToWire()}}, {{entry.UpdatedAtUtc}})
+                 to_tsvector('simple', workflow_mgr.normalize_arabic({{entry.Text}})),
+                 {{entry.Classification.ToWire()}}, {{entry.UpdatedAtUtc}})
               ON CONFLICT ("TenantId", "CorrespondenceId", "AttachmentId", "PageNo")
               DO UPDATE SET
                 "Text" = EXCLUDED."Text",

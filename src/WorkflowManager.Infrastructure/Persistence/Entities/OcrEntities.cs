@@ -92,6 +92,18 @@ public sealed class OcrIndexEntryEntity
     /// <summary>The clean text of the page, as the request carried it.</summary>
     public string Text { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The text of the page, folded the way Arabic is folded.
+    /// </summary>
+    /// <remarks>
+    /// The column is **generated**: the database computes it with the very function
+    /// that folds the words of the query, so the two cannot drift apart. The trigram
+    /// half of the search reads it, and the index over it carries the statistics of its
+    /// own — an index over an expression has none, and the planner then reads the whole
+    /// table when it guesses wrong.
+    /// </remarks>
+    public string FoldedText { get; set; } = string.Empty;
+
     /// <summary>The level of sensitivity the row carries.</summary>
     public string Classification { get; set; } = string.Empty;
 

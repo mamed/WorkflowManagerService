@@ -428,8 +428,9 @@ In the `cms` profile:
 - **The record of the request carries no subject and no body**: the subject and the body
   are the data of the caller, and Annex E forbids them in the trail. The record says the
   kind of the item and its level, and nothing else.
-- **What is not done yet**: the links, the delegation and the dispatch are the rest of
-  `M1-T8` and of the tasks after it. The routes of the platform that the frozen contract of the CMS declares are
+- **What is not done yet**: the **delivery notes** of the dispatch — the bilingual receipts
+  of the courier — are the rest of `M4-T1`, and the intake of a message by another
+  installation of the CMS is not built either. The routes of the platform that the frozen contract of the CMS declares are
   the ones of Annex D; the routes of the correspondences are an **amendment that the
   owner of the plan owes** — the frozen contract of the boundary between the BFF and the
   platform names the reference numbers, the directory, the links, the OCR jobs, the OCR
@@ -634,7 +635,8 @@ In the `cms` profile:
 - **The four boxes of the first stage** (`GET /api/v1/boxes`): `inbox`, `drafts`, `sent`
   and `archive`. The box of an item follows its state - a draft is in the drafts, an item
   that is worked on is in the inbox, an item that was sent is in the sent, an archived
-  item is in the archive - and the items are the newest first.
+  item is in the archive - and the items are the newest first. The three other boxes of
+  the caller are the two that need a membership of their own and the hidden box.
 - **The count never changes with the level of an item** (§4.5): the count of a box is the
   count of the caller, and an item of a level the caller may not see is not counted and
   is not in the list.
@@ -645,9 +647,9 @@ In the `cms` profile:
   refused with a `403` that does not say whether such an item exists. The ask is audited:
   the record says which box was read and whether the ask was made, and nothing about the
   items themselves.
-- **The hidden box is not served yet**: it belongs to the stage that owns the flag and
-  the scheduler that gives the hidden items back (`M4-T2`). The flag is honoured from the
-  first day all the same - a hidden item is in no box of its holder.
+- **The hidden box is served now** (the stage that owns the flag and the scheduler that
+  gives the hidden items back, `M4-T2`): it is the seventh box of the caller, and a
+  hidden item is in no other box of its holder. See "The hidden box of the caller" below.
 - **The CCed box and the Follow Up box are served now** (the second piece of `M2-T2`):
   they need a membership of their own, and the membership is the row that says that the
   item is in the box of the caller. See "The two boxes that need a membership" below.
@@ -686,8 +688,113 @@ In the `cms` profile:
 - **The permissions are keys of their own** — `Workflow.Correspondence.DismissCc` and
   `Workflow.Correspondence.FollowUp` — in the domain and in the contract of the clients,
   and the two catalogues are pinned to each other by a test.
-- **The hidden box is still not served**: it belongs to the stage that owns the flag and
-  the scheduler that gives the hidden items back (`M4-T2`).
+- **The hidden box is served now** (the stage that owns the flag and the scheduler that
+  gives the hidden items back, `M4-T2`): it is the seventh box of the caller. See "The
+  hidden box of the caller" below.
+
+## The search and the dashboard of the CMS
+
+- **The search runs over the OCR of the documents** (`GET /api/v1/search`): the words are
+  looked for in the clean text of the pages, so a word that was only written on a scanned
+  page is found. The route is not in the frozen contract of the boundary between the BFF
+  and the platform: it is an **amendment the owner of the plan owes**, like the routes of
+  the correspondences themselves.
+- **The search covers the boxes of the caller** and nothing else: the items he holds and
+  the items he was copied on or watches. A search never sees the items of another holder,
+  and it never sees the items of another tenant.
+- **The rule of a box is written down once** (`CorrespondenceBoxRules` in the domain): the
+  store that reads a box, the store that searches over the boxes and the store that counts
+  the days of the dashboard read the same rule, so an item that is in the inbox of the
+  caller is the item a search finds in the inbox, and it is an item the dashboard counts.
+  The same holds for the rule of the level (`CorrespondenceLevelRules`).
+- **The words are matched two ways** and a hit is a row that one of them found: the vector
+  of the row holds the words of the page, and the trigram of the text holds the words that
+  the OCR read wrongly. The two halves are read in parallel by the database (`BitmapOr` of
+  the two scans), and the trigram half needs a word of three characters at least.
+- **The folding of the Arabic is one function of the database**
+  (`workflow_mgr.normalize_arabic(text)`, IMMUTABLE, STRICT, PARALLEL SAFE): the text of
+  the index and the words of the query are folded by it, so the two cannot drift apart.
+  There is no second implementation in the code of the platform — a word that is written
+  with the hamza of the alef or with the marks of the pronunciation is found when it is
+  looked for without them.
+- **The extension lives in the schema of the platform** (`pg_trgm` in `workflow_mgr`), so
+  a statement names its operators and its classes with the schema
+  (`OPERATOR(workflow_mgr.%>)`, `workflow_mgr.gin_trgm_ops`).
+- **The folded text is a column of its own** (`FoldedText`, generated by the folding
+  function), and the trigram index is over it. The column is **generated**, so the
+  database computes it with the very function that folds the words of the query and the
+  two cannot drift apart. The column is not a matter of taste: an index over an
+  *expression* has no statistics of its own, so the planner guesses how many rows the
+  trigram matches and reads the whole table when it guesses wrong — the guess cost
+  300–500 ms on a corpus of a hundred thousand pages, and the column with its statistics
+  costs 3–150 ms on the same corpus and on the same questions.
+- **The query is folded in the database and not in the code of the platform**, in a
+  separate round-trip: the folded words travel as a plain parameter, because an
+  expression on the side of the operator is not a value the index of the trigram can be
+  used for.
+- **The snippet is the passage of the page that holds the words** (`ts_headline`): the
+  words of the caller are the ones the snippet is built from, and the passage names the
+  page it was found in.
+- **The level is a default-deny** (§4.5): the level of the item and the level of the row
+  of the index are both read, and a row of a level the caller may not see is left out
+  unless the caller is cleared and asks for it with `include_restricted`. The clearance is
+  the permission `Workflow.Correspondence.ReadRestricted`, and a caller that does not hold
+  it is refused with a `403` that does not say whether such an item exists. The ask is
+  audited, and the record says nothing about the words that were looked for.
+- **The dashboard carries the counts of the boxes and the charts of the last period**
+  (`GET /api/v1/dashboard`): the counts are the counts of the caller, and the charts are
+  read from the facts the platform holds — the items that were **created** on a day, and
+  the items that **left the office** on it. Every day of the period is a point, even the
+  days that hold nothing.
+- **The route of the dashboard is not in the frozen contract** either: it is an
+  **amendment the owner of the plan owes**, and the frozen contract declares no
+  `include_restricted` for it — the clearance is described and the parameter is not, so
+  the parameter is an amendment too.
+- **The permission of both routes is `Workflow.Correspondence.Read`**, and the
+  `include_restricted` of both is `Workflow.Correspondence.ReadRestricted`.
+- **The time of the search is written down, not asserted** (the benchmark of the store):
+  on a corpus of a hundred thousand pages the search answers in **3 ms** for a word that
+  is rare, in **17 ms** for a word that names one page, and in **140–580 ms** for a word
+  that is in tens of thousands of pages — the last one is the cost of *counting* and
+  *ordering* that many rows and not the cost of the index. A test that asserts a time
+  fails the build when the machine is slow, so the number is written to the output of the
+  test and a reader reads it.
+
+## The hidden box of the caller
+
+- **The hidden box is a flag and not a state** (Annex A: `Hide / Restore`): the state of
+  the item does not change, and the item leaves the boxes of its holder for the hidden
+  one. The flag belongs to the **holder**: the officer the item was copied on and the
+  officer who watches it do not hide it, and a caller that is not the holder is refused
+  with a `422` that names the field.
+- **A hidden item is in no other box of its holder**: the inbox, the drafts, the sent
+  **and the archive** do not hold it. The archive held the hidden items before the hidden
+  box existed — it does not hold them any more.
+- **The hidden box is the seventh box of the caller** (`hidden`): `GET /api/v1/boxes`
+  answers with it, and the counts of the dashboard carry it. The rule of the boxes lives
+  in one place (`CorrespondenceBoxRules`), so the store that reads a box, the store that
+  searches over the boxes and the store that counts the days of the dashboard read the
+  same rule.
+- **A search does not reach the hidden box**: the caller hid the item, and a search that
+  found it would bring it back to a box he never asked for. A search that names the hidden
+  box is refused with a `400` that names the field, and a search that names no box covers
+  every box of the caller but that one (`CorrespondenceBoxes.Searchable`).
+- **The route is `POST /api/v1/correspondences/{id}/hidden`** (`hidden`,
+  `hidden_until_utc`), and the key of the write is required (D11). The route is not in
+  the frozen contract of the boundary: it is an **amendment the owner of the plan owes**
+  (`A-24`).
+- **The permission is a key of its own** — `Workflow.Correspondence.Hide` — in the domain
+  and in the contract of the clients: the hidden box is a box of the holder, and hiding an
+  item is not the transfer, which moves the item to another officer. The two catalogues
+  are pinned to each other by a test.
+- **The item comes back by itself** (`correspondence.hidden.restore`, a job of the
+  platform, every five minutes by default): the round gives back the items whose moment
+  has passed, and the holder gives an item back by hand. A moment that has passed is
+  refused with a `422` that names the field, and an item that is hidden **without** a
+  moment stays hidden until it is restored by hand.
+- **The round restores every item on its own**, in a scope of its own, and it writes a
+  record in the trail (`correspondence.restored`) after the commit — a record that says
+  something that was rolled back is never written.
 
 ## The outbox of the mail of the CMS
 
@@ -717,9 +824,46 @@ In the `cms` profile:
   messages instead of marking them as carried out and losing them.
 - **The round is a job of the platform** (`email-outbox.dispatch`, every 30 seconds by
   default, a batch of 100 messages and a lease of 5 minutes).
-- **What is not done yet**: **which** mails are written and **to whom** is the work of
-  the dispatch (`M4-T1`), and the frozen contract of the boundary declares no route for
+- **The dispatch writes the message** (`M4-T1`): the dispatch of an item queues the
+  message that carries it, in the transaction of the request that dispatched it - see
+  "The dispatch of an item" below.
+- **What is not done yet**: the frozen contract of the boundary declares no route for
   the outbox - it is a table of the CMS, and the CMS names it in `CmsTableNames`.
+
+## The dispatch of an item
+
+- **The dispatch is the work of the platform** (Annex A: `Sent | Signed → Dispatch`): the
+  item leaves the organisation, and the state machine of Annex A belongs to the platform.
+  The route is `POST /api/v1/correspondences/{id}/dispatch` (`destination`, `recipient`,
+  `note`), and it is not in the frozen contract of the boundary: it is an **amendment
+  the owner of the plan owes** (`A-25`).
+- **The two destinations are the ones of the plan** (`mail_relay` and `other_cms`): the
+  relay of the mail of the deployment and another installation of the CMS. The
+  destination is a **name** and not an address, and the address is the data of the
+  caller: it travels with the message, not with the state of the item.
+- **The dispatch leaves for `Dispatched` from `Sent` and from `Signed`**: an item that
+  is signed already and was never sent may go straight out. A draft, an item that is
+  being worked on, an item that left the organisation already and an archived item may
+  not be dispatched, and the refusal is a `409`.
+- **The dispatch is the act of the officer who holds the item**: the officer the item
+  was copied on and the one who watches it do not let an item leave.
+- **The message of the dispatch waits in the outbox of the mail** and it is written in
+  the transaction of the request that dispatched it: an item that was dispatched is an
+  item whose message is on its way out. The **key of the write is the identity of the
+  mail** (`Message-ID`), so a relay that carries the message out twice carries the same
+  identity out.
+- **The note of the caller travels with the message** and not with the state of the
+  item: it is meant for the receiver, and Annex E forbids it in the trail.
+- **The trail carries the destination and nothing else** (`correspondence.dispatched`):
+  the address of the receiver, the note, the subject and the body of the item are the
+  data of the caller.
+- **The permission is a key of its own** - `Workflow.Correspondence.Dispatch` - in the
+  domain and in the contract of the clients: it says that the caller may let an item
+  leave the organisation, and it is not the permission of the signature.
+- **What is not done yet**: the **delivery notes** of the plan - the bilingual receipts
+  of the courier - are not built, and the intake of a message by another installation of
+  the CMS is not built either: the message is carried out by the relay of the
+  deployment, and the peer that reads it is outside this service.
 
 ## The attachments and the notes of a correspondence
 
@@ -748,6 +892,33 @@ In the `cms` profile:
 - **What is not done yet**: the upload itself, the quarantine and the write of the object
   belong to the backend-for-frontend, and the frozen contract of the web client has no
   path that uploads an enclosure (the amendment A-2 of the CMS).
+
+## The level of an item and the clearance of the caller (§4.5)
+
+- **The clearance of a level above the default one is one rule in one place**
+  (`CorrespondenceClearance` in the Application): the item itself, its attachments, its
+  notes and its history ask the same question, and a copy of the question is a copy that
+  drifts. The rule lives in the Application and not in the Core because the **question**
+  needs the evaluator of the permissions, and the Core holds no evaluator.
+- **The refusal of a hidden item says the same thing as an item that is not there**
+  (`404`): a caller that may not see the level of an item must not learn whether such an
+  item exists.
+- **The clearance is the permission `Workflow.Correspondence.ReadRestricted`** and it is
+  granted and revoked like any other one.
+- **The lists of the boxes and the search carry an `include_restricted` of their own**:
+  there the caller asks for the levels on that call, and the clearance is needed beside
+  the ask. The two ways of asking are both asked against the chain of the tenant.
+- **The level of a row of the index never goes down** (§4.5): the effective level of a run
+  of the AI is the higher of the level of the item and the level that was asked for, so
+  a downgrade is ignored.
+- **The consolidated suite is the cross-surface proof** ✓
+  (`tests/WorkflowManager.Service.Api.Tests/Section45ExclusionSuiteTests.cs`): the rule of
+  every surface is asserted in one place, because a proof that lives next to its surface
+  cannot say whether the surfaces agree with one another. The CMS proves the surfaces it
+  owns in its own repository (`CMS-126`).
+- **The workflows carry no level at all** — §4.5 names the workflow *variable*, and no
+  aggregate of the workflow carries one — so the default-deny has nothing to exclude
+  there.
 
 ## The administration of the tenant
 
@@ -1583,6 +1754,39 @@ All eight phases of the execution plan are implemented, and the engine works end
 - **The host of the tests wrote its logs into the trail of a stack the tests do not own**: the host of the tests took the log connection of the configuration of the development, so the tests filled the log table of the live stack, and the CI - whose password does not authenticate - saw a host that could not start at all (92 of the 122 API tests failed). The host of the tests names the database of the tests now, and a deployment that names no database for the logs keeps them next to its data.
 
 Nothing is known to be broken; what remains is a Flutter app in its own repository.
+
+## The handoff package of Phase 3
+
+The handoff to the integration phase is split between the two platforms, and
+each repository carries the half that is its own:
+
+| Artifact | Whose |
+|---|---|
+| `handoff/seed/workflow_mgr.sql` | **this repository** — the seed of the schema of the platform |
+| `contracts/`, `handoff/signing_client.py`, `handoff/seed/ai_mgr.sql` | **Platform 2** (the AI Manager) |
+
+- **The seed of `workflow_mgr` is here, and the seed of `ai_mgr` is not.**
+  A seed that reaches into the schema of another service is a fixture that
+  owns the data of another service, and **no seed grants a right**: the
+  rights of the roles are the work of the initialisation of the database
+  (`docker/postgres/init/02-create-runtime-roles.sql`).
+- **The seed is idempotent**: it may be applied again and again and the
+  state of the database stays the same, and its ids are written down and not
+  generated — a seed that generates a new id on every application writes a
+  new list of the tenant every time it runs.
+- **The round trip over the two live schemas is proved** — the platform of
+  this repository asked the AI Manager for an evaluation through its own
+  shipped client (`AiManagerClient`), against a live model, and the money of
+  the call was booked and settled in the schema of Platform 2. The
+  transcript is
+  `docs/evidence/2026-12-30-the-round-trip-over-two-live-schemas.md` and the
+  report of the round is
+  `docs/audit/2026-12-30-the-round-trip-over-two-live-schemas.md`. The
+  package itself is described in `handoff/README.md`.
+- **The money of the round trip was booked on the tenant of the deployment
+  of the AI Manager**, not on the tenant of the platform: the shipped client
+  names no tenant, and the compatibility surface answers for the tenant of
+  the deployment. The two seeds are not symmetric, and the report says so.
 
 ## Git and host tooling
 

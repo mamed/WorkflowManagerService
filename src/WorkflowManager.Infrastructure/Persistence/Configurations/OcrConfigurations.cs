@@ -66,6 +66,11 @@ public sealed class OcrIndexEntryEntityConfiguration : IEntityTypeConfiguration<
         builder.Property(entry => entry.TenantId).HasMaxLength(128);
         builder.Property(entry => entry.Classification).HasMaxLength(16);
 
+        // The folded text is computed by the database: it is the folding of the text of
+        // the row, and a write may not set it to something else.
+        builder.Property(entry => entry.FoldedText)
+            .HasComputedColumnSql("workflow_mgr.normalize_arabic(\"Text\")", stored: true);
+
         // One row per page of an attachment: the write of the index replaces the row of
         // the same page rather than adding a second copy of it.
         builder.HasIndex(entry => new

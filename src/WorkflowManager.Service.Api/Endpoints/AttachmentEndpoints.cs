@@ -76,6 +76,7 @@ public static class AttachmentEndpoints
                 new ListAttachmentsRequest
                 {
                     TenantId = actor.TenantOf(),
+                    UserId = actor.UserOf(),
                     CorrespondenceId = correspondenceId,
                 },
                 cancellationToken);

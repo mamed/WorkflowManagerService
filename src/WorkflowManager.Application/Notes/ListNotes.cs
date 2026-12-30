@@ -1,3 +1,4 @@
+using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -20,6 +21,9 @@ public sealed record ListNotesRequest
 
     /// <summary>The item the notes are about.</summary>
     public Guid CorrespondenceId { get; init; }
+
+    /// <summary>The caller who reads the notes.</summary>
+    public string UserId { get; init; } = string.Empty;
 
     public string Action => "correspondence.notes_read";
 
@@ -53,7 +57,8 @@ public sealed record ListNotesResponse(IReadOnlyList<NoteView> Notes);
 /// </summary>
 public sealed class ListNotesHandler(
     INoteRepository repository,
-    ICorrespondenceRepository correspondences)
+    ICorrespondenceRepository correspondences,
+    IAclEvaluator aclEvaluator)
     : IRequestHandler<ListNotesRequest, ListNotesResponse>
 {
     public async Task<ListNotesResponse> HandleAsync(
@@ -73,11 +78,31 @@ public sealed class ListNotesHandler(
                 $"The correspondence '{request.CorrespondenceId}' is not there.");
         }
 
+        // The item is behind the clearance of its level, and so are the notes it holds:
+        // a note of a level the caller may not see is not read (§4.5).
+        await CorrespondenceClearance.EnsureVisibleAsync(
+            aclEvaluator,
+            correspondence.Classification,
+            request.UserId,
+            request.TenantId,
+            request.CorrespondenceId,
+            cancellationToken);
+
+        var visible = await CorrespondenceClearance.LevelsVisibleToAsync(
+            aclEvaluator,
+            request.UserId,
+            request.TenantId,
+            cancellationToken);
+
         var notes = await repository.ListAsync(
             request.CorrespondenceId,
             request.TenantId,
             cancellationToken);
 
-        return new ListNotesResponse(notes.Select(NoteView.Of).ToArray());
+        return new ListNotesResponse(
+            notes
+                .Where(note => visible.Contains(note.Classification))
+                .Select(NoteView.Of)
+                .ToArray());
     }
 }

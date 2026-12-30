@@ -50,7 +50,10 @@ public sealed record GetCorrespondenceResponse(CorrespondenceView Correspondence
 /// <summary>
 /// Reads one correspondence of the tenant.
 /// </summary>
-public sealed class GetCorrespondenceHandler(ICorrespondenceRepository repository, IClock clock)
+public sealed class GetCorrespondenceHandler(
+    ICorrespondenceRepository repository,
+    IAclEvaluator aclEvaluator,
+    IClock clock)
     : IRequestHandler<GetCorrespondenceRequest, GetCorrespondenceResponse>
 {
     public async Task<GetCorrespondenceResponse> HandleAsync(
@@ -69,6 +72,17 @@ public sealed class GetCorrespondenceHandler(ICorrespondenceRepository repositor
             throw new ResourceNotFoundException(
                 $"The correspondence '{request.CorrespondenceId}' is not there.");
         }
+
+        // The level of the item is a default-deny (§4.5): an item of a level the caller
+        // may not see is not read, and the refusal says the same thing as an item that
+        // is not there.
+        await CorrespondenceClearance.EnsureVisibleAsync(
+            aclEvaluator,
+            correspondence.Classification,
+            request.UserId,
+            request.TenantId,
+            request.CorrespondenceId,
+            cancellationToken);
 
         // The opening of the item is recorded here: the item that the officer holds is
         // opened for the first time, and the recall of an item nobody has read yet

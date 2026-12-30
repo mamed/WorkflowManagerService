@@ -103,6 +103,16 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceFollowUp = Create("Workflow.Correspondence.FollowUp");
 
     /// <summary>
+    /// The permission to hide an item, and to give it back.
+    /// </summary>
+    /// <remarks>
+    /// The hidden box is a box of the holder of the item, so hiding an item and taking it
+    /// out of the hidden box are two acts of the same permission — and not the permission
+    /// of the transfer, which moves the item to another officer.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceHide = Create("Workflow.Correspondence.Hide");
+
+    /// <summary>
     /// The permission to sign an item, and to send it in the same write.
     /// </summary>
     /// <remarks>
@@ -110,6 +120,18 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     /// of its own: it says that the caller may put his signature on an item of the CMS.
     /// </remarks>
     public static readonly PermissionKey WorkflowCorrespondenceSign = Create("Workflow.Correspondence.Sign");
+
+    /// <summary>
+    /// The permission to dispatch an item: to send it out to the relay of the mail or to
+    /// another installation.
+    /// </summary>
+    /// <remarks>
+    /// The dispatch is the act of the officer who holds the item, and it is a permission
+    /// of its own: it says that the caller may let an item leave the organisation — and
+    /// it is not the permission of the signature, which puts the signature of the holder
+    /// on the item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceDispatch = Create("Workflow.Correspondence.Dispatch");
 
     /// <summary>
     /// The permission to ask for the OCR of an attachment, and to read what it read.
@@ -361,7 +383,9 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceRecall,
         WorkflowCorrespondenceDismissCc,
         WorkflowCorrespondenceFollowUp,
+        WorkflowCorrespondenceHide,
         WorkflowCorrespondenceSign,
+        WorkflowCorrespondenceDispatch,
         WorkflowCorrespondenceOcr,
         WorkflowCorrespondenceOcrSweep,
         WorkflowCorrespondenceAiRun,

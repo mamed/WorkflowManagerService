@@ -119,6 +119,7 @@ public class NoteTests
             new ListNotesRequest
             {
                 TenantId = "tenant-1",
+                UserId = "user-1",
                 CorrespondenceId = item.Correspondence.Id,
             },
             CancellationToken.None);

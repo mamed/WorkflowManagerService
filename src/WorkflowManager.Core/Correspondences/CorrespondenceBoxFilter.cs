@@ -28,13 +28,7 @@ public sealed record CorrespondenceBoxFilter(
     /// </para>
     /// </remarks>
     public IReadOnlyList<CorrespondenceClassification> AllowedLevels =>
-        IncludeRestricted
-            ? [
-                CorrespondenceClassification.Normal,
-                CorrespondenceClassification.Secret,
-                CorrespondenceClassification.Restricted,
-            ]
-            : [CorrespondenceClassification.Normal];
+        CorrespondenceLevelRules.AllowedLevels(IncludeRestricted);
 
     /// <summary>
     /// Whether an item of this level is part of the box.

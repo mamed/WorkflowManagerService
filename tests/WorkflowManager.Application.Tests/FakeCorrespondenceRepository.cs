@@ -157,6 +157,82 @@ public sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
         CancellationToken cancellationToken) =>
         Task.FromResult(ItemsOf(filter).Count());
 
+    /// <summary>
+    /// The number of the items the caller created and sent, day by day.
+    /// </summary>
+    /// <remarks>
+    /// The store counts the days of the items of the caller: an item of another holder is
+    /// not counted, and an item of a level the caller may not see is not counted either.
+    /// </remarks>
+    public Task<IReadOnlyList<CorrespondenceDayCount>> CountDaysAsync(
+        CorrespondenceDashboardFilter filter,
+        DateOnly fromDay,
+        DateOnly toDay,
+        CancellationToken cancellationToken)
+    {
+        var items = Correspondences.Values
+            .Where(correspondence =>
+                string.Equals(correspondence.TenantId, filter.TenantId, StringComparison.Ordinal) &&
+                filter.AllowedLevels.Contains(correspondence.Classification))
+            .ToArray();
+
+        var days = new Dictionary<DateOnly, CorrespondenceDayCount>();
+
+        foreach (var item in items.Where(item =>
+                     string.Equals(item.CreatedByUserId, filter.UserId, StringComparison.Ordinal)))
+        {
+            var day = DateOnly.FromDateTime(item.CreatedAtUtc.UtcDateTime);
+
+            if (day < fromDay || day >= toDay)
+            {
+                continue;
+            }
+
+            days[day] = days.TryGetValue(day, out var found)
+                ? found with { Created = found.Created + 1 }
+                : new CorrespondenceDayCount(day, 1, 0);
+        }
+
+        foreach (var item in items.Where(item =>
+                     string.Equals(item.HolderUserId, filter.UserId, StringComparison.Ordinal) &&
+                     item.State is CorrespondenceState.Sent or CorrespondenceState.Dispatched))
+        {
+            var day = DateOnly.FromDateTime(item.UpdatedAtUtc.UtcDateTime);
+
+            if (day < fromDay || day >= toDay)
+            {
+                continue;
+            }
+
+            days[day] = days.TryGetValue(day, out var found)
+                ? found with { Sent = found.Sent + 1 }
+                : new CorrespondenceDayCount(day, 0, 1);
+        }
+
+        return Task.FromResult<IReadOnlyList<CorrespondenceDayCount>>(
+            days.Values.OrderBy(day => day.Day).ToArray());
+    }
+
+    /// <summary>
+    /// The items that are hidden and whose moment of return has passed.
+    /// </summary>
+    public Task<IReadOnlyList<Correspondence>> ListHiddenExpiredAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        var items = Correspondences.Values
+            .Where(correspondence =>
+                correspondence.IsHidden &&
+                correspondence.HiddenUntilUtc is { } until &&
+                until <= now)
+            .OrderBy(correspondence => correspondence.HiddenUntilUtc)
+            .Take(batchSize)
+            .ToArray();
+
+        return Task.FromResult<IReadOnlyList<Correspondence>>(items);
+    }
+
     public Task<CorrespondenceBoxPage> PageInBoxAsync(
         CorrespondenceBoxFilter filter,
         PageRequest page,

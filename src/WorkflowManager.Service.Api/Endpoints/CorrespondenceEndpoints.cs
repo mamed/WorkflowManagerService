@@ -162,6 +162,53 @@ public static class CorrespondenceEndpoints
 
             return Results.NoContent();
         });
+
+        group.MapPost("/{correspondenceId:guid}/hidden", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            HttpContext http,
+            Guid correspondenceId,
+            [FromBody] HiddenCorrespondenceBody? body,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<HideCorrespondenceRequest, HideCorrespondenceResponse>(
+                new HideCorrespondenceRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    CorrespondenceId = correspondenceId,
+                    UserId = actor.UserOf(),
+                    Hidden = body?.Hidden ?? false,
+                    HiddenUntilUtc = body?.HiddenUntilUtc,
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
+                },
+                cancellationToken);
+
+            return Results.Ok(ToDto(response.Correspondence));
+        });
+
+        group.MapPost("/{correspondenceId:guid}/dispatch", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            HttpContext http,
+            Guid correspondenceId,
+            [FromBody] DispatchCorrespondenceBody? body,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<DispatchCorrespondenceRequest, DispatchCorrespondenceResponse>(
+                new DispatchCorrespondenceRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    CorrespondenceId = correspondenceId,
+                    UserId = actor.UserOf(),
+                    Destination = body?.Destination ?? string.Empty,
+                    Recipient = body?.Recipient ?? string.Empty,
+                    Note = body?.Note,
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
+                },
+                cancellationToken);
+
+            return Results.Ok(ToDto(response.Correspondence));
+        });
     }
 
     /// <summary>
@@ -235,6 +282,21 @@ public sealed record CreateCorrespondenceBody(
 /// <summary>The classification asked for on a submit.</summary>
 public sealed record SubmitCorrespondenceBody(
     [property: JsonPropertyName("classification")] string? Classification);
+
+/// <summary>
+/// Whether the item is hidden, and until when, as the contract of the CMS carries it.
+/// </summary>
+public sealed record HiddenCorrespondenceBody(
+    [property: JsonPropertyName("hidden")] bool Hidden,
+    [property: JsonPropertyName("hidden_until_utc")] DateTimeOffset? HiddenUntilUtc);
+
+/// <summary>
+/// Where the item goes, as the contract of the CMS carries it.
+/// </summary>
+public sealed record DispatchCorrespondenceBody(
+    [property: JsonPropertyName("destination")] string? Destination,
+    [property: JsonPropertyName("recipient")] string? Recipient,
+    [property: JsonPropertyName("note")] string? Note);
 
 /// <summary>The correspondence, as the contract of the CMS carries it.</summary>
 public sealed record CorrespondenceDto(
