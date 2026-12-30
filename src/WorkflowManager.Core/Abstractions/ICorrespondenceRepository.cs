@@ -94,6 +94,29 @@ public interface ICorrespondenceRepository
     Task<int> CountInBoxAsync(CorrespondenceBoxFilter filter, CancellationToken cancellationToken);
 
     /// <summary>
+    /// The number of the items the caller created and sent, day by day, over a period.
+    /// </summary>
+    /// <remarks>
+    /// The two numbers are the two facts the platform holds about a day: the items that
+    /// were **created** on it, and the items that **left the office** on it. The period
+    /// is the one of the caller, and the days of the period that hold nothing are not in
+    /// the answer — the caller of the dashboard fills them in.
+    /// <para>
+    /// The count is the count of the caller: an item of a level the caller may not see is
+    /// not counted (§4.5).
+    /// </para>
+    /// </remarks>
+    /// <param name="filter">The caller whose days are counted.</param>
+    /// <param name="fromDay">The first day of the period.</param>
+    /// <param name="toDay">The day after the last day of the period.</param>
+    /// <param name="cancellationToken">The token of the request.</param>
+    Task<IReadOnlyList<CorrespondenceDayCount>> CountDaysAsync(
+        CorrespondenceDashboardFilter filter,
+        DateOnly fromDay,
+        DateOnly toDay,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// A page of the items of the box of the caller, newest first, and the number of items
     /// the box holds.
     /// </summary>

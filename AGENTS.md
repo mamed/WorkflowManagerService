@@ -689,6 +689,61 @@ In the `cms` profile:
 - **The hidden box is still not served**: it belongs to the stage that owns the flag and
   the scheduler that gives the hidden items back (`M4-T2`).
 
+## The search and the dashboard of the CMS
+
+- **The search runs over the OCR of the documents** (`GET /api/v1/search`): the words are
+  looked for in the clean text of the pages, so a word that was only written on a scanned
+  page is found. The route is not in the frozen contract of the boundary between the BFF
+  and the platform: it is an **amendment the owner of the plan owes**, like the routes of
+  the correspondences themselves.
+- **The search covers the boxes of the caller** and nothing else: the items he holds and
+  the items he was copied on or watches. A search never sees the items of another holder,
+  and it never sees the items of another tenant.
+- **The rule of a box is written down once** (`CorrespondenceBoxRules` in the domain): the
+  store that reads a box, the store that searches over the boxes and the store that counts
+  the days of the dashboard read the same rule, so an item that is in the inbox of the
+  caller is the item a search finds in the inbox, and it is an item the dashboard counts.
+  The same holds for the rule of the level (`CorrespondenceLevelRules`).
+- **The words are matched two ways** and a hit is a row that one of them found: the vector
+  of the row holds the words of the page, and the trigram of the text holds the words that
+  the OCR read wrongly. The two halves are read in parallel by the database (`BitmapOr` of
+  the two scans), and the trigram half needs a word of three characters at least.
+- **The folding of the Arabic is one function of the database**
+  (`workflow_mgr.normalize_arabic(text)`, IMMUTABLE, STRICT, PARALLEL SAFE): the text of
+  the index and the words of the query are folded by it, so the two cannot drift apart.
+  There is no second implementation in the code of the platform — a word that is written
+  with the hamza of the alef or with the marks of the pronunciation is found when it is
+  looked for without them.
+- **The extension lives in the schema of the platform** (`pg_trgm` in `workflow_mgr`), so
+  a statement names its operators and its classes with the schema
+  (`OPERATOR(workflow_mgr.%>)`, `workflow_mgr.gin_trgm_ops`). The index of the folded text
+  is an expression index over the folding function, so the index and the statement fold
+  the text the same way.
+- **The query is folded in the database and not in the code of the platform**, in a
+  separate round-trip: the folded words travel as a plain parameter, because an
+  expression on the side of the operator is not a value the index of the trigram can be
+  used for.
+- **The snippet is the passage of the page that holds the words** (`ts_headline`): the
+  words of the caller are the ones the snippet is built from, and the passage names the
+  page it was found in.
+- **The level is a default-deny** (§4.5): the level of the item and the level of the row
+  of the index are both read, and a row of a level the caller may not see is left out
+  unless the caller is cleared and asks for it with `include_restricted`. The clearance is
+  the permission `Workflow.Correspondence.ReadRestricted`, and a caller that does not hold
+  it is refused with a `403` that does not say whether such an item exists. The ask is
+  audited, and the record says nothing about the words that were looked for.
+- **The dashboard carries the counts of the boxes and the charts of the last period**
+  (`GET /api/v1/dashboard`): the counts are the counts of the caller, and the charts are
+  read from the facts the platform holds — the items that were **created** on a day, and
+  the items that **left the office** on it. Every day of the period is a point, even the
+  days that hold nothing.
+- **The route of the dashboard is not in the frozen contract** either: it is an
+  **amendment the owner of the plan owes**, and the frozen contract declares no
+  `include_restricted` for it — the clearance is described and the parameter is not, so
+  the parameter is an amendment too.
+- **The permission of both routes is `Workflow.Correspondence.Read`**, and the
+  `include_restricted` of both is `Workflow.Correspondence.ReadRestricted`.
+
 ## The outbox of the mail of the CMS
 
 - **The table is a table of the CMS** (`email_outbox` in the schema `workflow_mgr`, named

@@ -22,11 +22,44 @@ platform does not serve yet is named here with what is owed.
 | **A-18** | the studio of the templates of the documents | `GET`/`POST /api/v1/document-templates`, `GET`/`PATCH /api/v1/document-templates/{template_id}`, `GET`/`POST /api/v1/document-templates/{template_id}/versions`, `POST /api/v1/document-templates/{template_id}/versions/{version_id}/approve`, `POST /api/v1/rendered-documents` | served |
 | **A-19** | the GraphSpec templates of the AI | `GET`/`POST /api/v1/graph-specs`, `GET`/`PATCH /api/v1/graph-specs/{id}`, `POST /api/v1/graph-specs/{id}/approve` | served |
 | **A-21** | the records of the signatures | `POST /api/v1/signature-records`, `GET /api/v1/documents/{document_id}/signatures`, `GET /api/v1/signature-records/{signature_id}` | served |
+| **A-23** | the search and the dashboard of the caller | `GET /api/v1/search`, `GET /api/v1/dashboard` | served |
 | **A-20** | the studio of the PDF | `GET`/`PATCH /api/v1/rendered-documents/{document_id}` | **owed** — the read of the record of a rendered document and the move of its hash to the bytes the object holds now |
 
 The routes of the groups of the frozen contract — the reference numbers, the directory,
 the links, the jobs of the OCR, the index of the clean text, the runs of the AI and the
 audit trail — are not listed here: the frozen contract declares them.
+
+## The deviations of A-23 — the search and the dashboard of the caller
+
+The frozen contract of the boundary between the backend-for-frontend and Platform 1
+declares neither the search nor the dashboard. The **contract of the web client** declares
+both (`/api/v1/search` and `/api/v1/dashboard` of `cms-web-cms-bff.v1.yaml`), and the
+backend-for-frontend relays them. The platform serves them under the names the contract
+of the web client uses, with three deviations that the owner of the plan is asked to
+accept.
+
+- **The envelope of the page is the one of the platform** (`page_number`, `page_size`,
+  `total_count`, `has_more`) and not the one of the contract of the web client (`page`,
+  `page_size`, `total`). The backend-for-frontend translates it, exactly as it does for
+  the boxes of the caller (`GET /api/v1/boxes/{box_id}/correspondences`).
+- **The dashboard declares no `include_restricted`**, and the platform asks for one
+  anyway. The contract describes the clearance — "a `Secret` or `Restricted` item never
+  enters a count unless the caller is cleared and asks for it on this call (§4.5)" — and
+  declares no parameter for the ask, so the ask has no way to be made. The platform reads
+  `include_restricted` on both routes and audits it, and the parameter is owed in the
+  contract of the web client.
+- **The charts of the dashboard are read from the facts the platform holds**: the items
+  that were **created** on a day, and the items that **left the office** on it. The
+  contract of the web client names the shape of the chart (`name`, `points`, `day`,
+  `value`) and not the two series, so the platform names them `created` and `sent`.
+
+The search itself is the work of the platform, because the platform owns the table of the
+index (`workflow_mgr.ocr_search_index`, a table of the CMS that the platform stores). The
+folding of the Arabic is a function of the database
+(`workflow_mgr.normalize_arabic(text)`), and the trigram half of the search is the
+extension `pg_trgm` in the schema of the platform — the operator is named with its
+schema (`OPERATOR(workflow_mgr.%>)`), so a statement of the platform never depends on
+the `search_path` of the connection.
 
 ## The deviations of A-21 — the table of the records of the signatures
 
@@ -72,6 +105,10 @@ other record of the CMS is the parent of a signature.
 
 ## What is owed
 
+- **The routes of A-23 in the frozen contract of the boundary.** The search and the
+  dashboard are served by the platform, and the owner of the plan owes the amendment that
+  declares them between the backend-for-frontend and Platform 1 — and the
+  `include_restricted` of the dashboard in the contract of the web client.
 - **The name of the table in the CMS.** The tables of the CMS that the platform stores
   are written down in `CmsTableNames` in the CMS repository, and `signature_records` is
   owed there.

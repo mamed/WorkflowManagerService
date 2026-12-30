@@ -67,6 +67,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapReferenceNumberEndpoints();
         app.MapCorrespondenceEndpoints();
         app.MapBoxEndpoints();
+        app.MapSearchEndpoints();
         app.MapAttachmentEndpoints();
         app.MapNoteEndpoints();
         app.MapTransferEndpoints();

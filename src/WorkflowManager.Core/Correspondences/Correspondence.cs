@@ -254,20 +254,24 @@ public sealed class Correspondence
     /// that is hidden leaves the other boxes of its holder and appears in the hidden one,
     /// and its state does not change (Annex A).
     /// </remarks>
-    public bool BelongsTo(CorrespondenceBox box) =>
-        box switch
+    public bool BelongsTo(CorrespondenceBox box)
+    {
+        var rule = CorrespondenceBoxRules.Of(box);
+
+        if (rule.IsMembershipBox)
         {
-            CorrespondenceBox.Drafts => !IsHidden && State is CorrespondenceState.Draft,
-            CorrespondenceBox.Inbox => !IsHidden && State is
-                CorrespondenceState.PendingSignature or
-                CorrespondenceState.InProgress or
-                CorrespondenceState.Signed,
-            CorrespondenceBox.Sent => !IsHidden && State is
-                CorrespondenceState.Sent or
-                CorrespondenceState.Dispatched,
-            CorrespondenceBox.Archive => State is CorrespondenceState.Archived,
-            _ => false,
-        };
+            // The two boxes that need a membership of their own hold the items of the
+            // memberships of the caller, and the state of the item does not decide them.
+            return false;
+        }
+
+        if (rule.ExcludesHidden && IsHidden)
+        {
+            return false;
+        }
+
+        return rule.States.Contains(State);
+    }
 
     /// <summary>
     /// Submits the draft: the number of the sequence is taken here and never before.
