@@ -1271,6 +1271,12 @@ namespace WorkflowManager.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CorrespondenceId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("FoldedText")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("workflow_mgr.normalize_arabic(\"Text\")", true);
+
                     b.Property<int>("PageNo")
                         .HasColumnType("integer");
 
