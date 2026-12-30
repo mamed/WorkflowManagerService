@@ -158,6 +158,18 @@ public sealed class MembershipRefusedException(string field, string message) : R
 }
 
 /// <summary>
+/// The hidden box was refused by a rule of the domain.
+/// </summary>
+/// <remarks>
+/// The answer is a <c>422</c> and not the <c>400</c> of a payload that cannot be read:
+/// the payload of the request was fine, and it is the moment of the return of the item —
+/// which has passed — that forbids it.
+/// </remarks>
+public sealed class HiddenRefusedException(string field, string message) : RuleRefusedException(field, message)
+{
+}
+
+/// <summary>
 /// A request was refused by a rule of the domain and not by a payload that cannot be read.
 /// </summary>
 /// <remarks>

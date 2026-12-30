@@ -23,11 +23,39 @@ platform does not serve yet is named here with what is owed.
 | **A-19** | the GraphSpec templates of the AI | `GET`/`POST /api/v1/graph-specs`, `GET`/`PATCH /api/v1/graph-specs/{id}`, `POST /api/v1/graph-specs/{id}/approve` | served |
 | **A-21** | the records of the signatures | `POST /api/v1/signature-records`, `GET /api/v1/documents/{document_id}/signatures`, `GET /api/v1/signature-records/{signature_id}` | served |
 | **A-23** | the search and the dashboard of the caller | `GET /api/v1/search`, `GET /api/v1/dashboard` | served |
+| **A-24** | the hidden box of the caller | `POST /api/v1/correspondences/{id}/hidden` | served |
 | **A-20** | the studio of the PDF | `GET`/`PATCH /api/v1/rendered-documents/{document_id}` | **owed** — the read of the record of a rendered document and the move of its hash to the bytes the object holds now |
 
 The routes of the groups of the frozen contract — the reference numbers, the directory,
 the links, the jobs of the OCR, the index of the clean text, the runs of the AI and the
 audit trail — are not listed here: the frozen contract declares them.
+
+## The deviations of A-24 — the hidden box of the caller
+
+The frozen contract of the boundary between the backend-for-frontend and Platform 1
+declares neither the hidden box nor the route that hides an item. The **contract of the
+web client** declares the route (`POST /api/v1/correspondences/{correspondence_id}/hidden`
+of `cms-web-cms-bff.v1.yaml`), and the backend-for-frontend relays it. The platform
+serves it under the name the contract of the web client uses, with three deviations that
+the owner of the plan is asked to accept.
+
+- **The hidden box is a box of the caller of its own**, and the platform serves it as the
+  seventh box: `GET /api/v1/boxes` answers with it, and the counts of the dashboard carry
+  it. The contract of the web client names no list of boxes — the `box_id` of its
+  contract is a free string — so the name of the box is the name of the platform
+  (`hidden`), and the web client shows it as it is.
+- **A hidden item is in no other box of its holder.** The flag that hides an item belongs
+  to its holder, so the item leaves the inbox, the drafts, the sent **and the archive**
+  for the hidden box. The archive held the hidden items before this amendment — the
+  hidden box did not exist then — and it does not hold them any more.
+- **A search does not reach the hidden box.** The caller hid the item, and a search that
+  found it would bring it back to a box he never asked for. A search that names the
+  hidden box is refused, and the hidden box is read on its own.
+
+The hidden box is a **flag** and not a state (Annex A): the state of the item does not
+change, and the item comes back when the caller gives it back or when the round that
+gives the items back (`correspondence.hidden.restore`) finds that the moment the caller
+named has passed.
 
 ## The deviations of A-23 — the search and the dashboard of the caller
 

@@ -51,14 +51,38 @@ public class CorrespondenceRuleTests
     }
 
     [Fact]
-    public void The_archive_does_not_hide_the_items_of_its_holder()
+    public void The_archive_hides_the_items_of_its_holder_as_well()
     {
-        // The flag that hides an item belongs to its holder, and the archive is the one
-        // box that holds the items that are hidden.
+        // The flag that hides an item belongs to its holder: the item leaves every box of
+        // its holder for the hidden one, the archive included.
         var rule = CorrespondenceBoxRules.Of(CorrespondenceBox.Archive);
 
         Assert.Equal([CorrespondenceState.Archived], rule.States);
+        Assert.True(rule.ExcludesHidden);
+    }
+
+    [Fact]
+    public void The_hidden_box_holds_the_items_that_are_hidden()
+    {
+        // The hidden box is the one box that asks for the flag instead of refusing it.
+        var rule = CorrespondenceBoxRules.Of(CorrespondenceBox.Hidden);
+
+        Assert.True(rule.IsHiddenBox);
         Assert.False(rule.ExcludesHidden);
+        Assert.False(rule.IsMembershipBox);
+
+        // The state of an item does not decide the box: the flag is not a state.
+        Assert.Empty(rule.States);
+    }
+
+    [Fact]
+    public void A_search_covers_every_box_of_the_caller_but_the_hidden_one()
+    {
+        var rules = CorrespondenceBoxRules.Searchable();
+
+        Assert.Equal(CorrespondenceBoxes.Searchable.Count, rules.Count);
+        Assert.DoesNotContain(rules, rule => rule.IsHiddenBox);
+        Assert.Contains(rules, rule => rule.MembershipType == CorrespondenceMembershipType.Cc);
     }
 
     [Fact]

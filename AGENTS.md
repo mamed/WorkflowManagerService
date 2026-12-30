@@ -634,7 +634,8 @@ In the `cms` profile:
 - **The four boxes of the first stage** (`GET /api/v1/boxes`): `inbox`, `drafts`, `sent`
   and `archive`. The box of an item follows its state - a draft is in the drafts, an item
   that is worked on is in the inbox, an item that was sent is in the sent, an archived
-  item is in the archive - and the items are the newest first.
+  item is in the archive - and the items are the newest first. The three other boxes of
+  the caller are the two that need a membership of their own and the hidden box.
 - **The count never changes with the level of an item** (§4.5): the count of a box is the
   count of the caller, and an item of a level the caller may not see is not counted and
   is not in the list.
@@ -645,9 +646,9 @@ In the `cms` profile:
   refused with a `403` that does not say whether such an item exists. The ask is audited:
   the record says which box was read and whether the ask was made, and nothing about the
   items themselves.
-- **The hidden box is not served yet**: it belongs to the stage that owns the flag and
-  the scheduler that gives the hidden items back (`M4-T2`). The flag is honoured from the
-  first day all the same - a hidden item is in no box of its holder.
+- **The hidden box is served now** (the stage that owns the flag and the scheduler that
+  gives the hidden items back, `M4-T2`): it is the seventh box of the caller, and a
+  hidden item is in no other box of its holder. See "The hidden box of the caller" below.
 - **The CCed box and the Follow Up box are served now** (the second piece of `M2-T2`):
   they need a membership of their own, and the membership is the row that says that the
   item is in the box of the caller. See "The two boxes that need a membership" below.
@@ -686,8 +687,9 @@ In the `cms` profile:
 - **The permissions are keys of their own** — `Workflow.Correspondence.DismissCc` and
   `Workflow.Correspondence.FollowUp` — in the domain and in the contract of the clients,
   and the two catalogues are pinned to each other by a test.
-- **The hidden box is still not served**: it belongs to the stage that owns the flag and
-  the scheduler that gives the hidden items back (`M4-T2`).
+- **The hidden box is served now** (the stage that owns the flag and the scheduler that
+  gives the hidden items back, `M4-T2`): it is the seventh box of the caller. See "The
+  hidden box of the caller" below.
 
 ## The search and the dashboard of the CMS
 
@@ -756,6 +758,42 @@ In the `cms` profile:
   *ordering* that many rows and not the cost of the index. A test that asserts a time
   fails the build when the machine is slow, so the number is written to the output of the
   test and a reader reads it.
+
+## The hidden box of the caller
+
+- **The hidden box is a flag and not a state** (Annex A: `Hide / Restore`): the state of
+  the item does not change, and the item leaves the boxes of its holder for the hidden
+  one. The flag belongs to the **holder**: the officer the item was copied on and the
+  officer who watches it do not hide it, and a caller that is not the holder is refused
+  with a `422` that names the field.
+- **A hidden item is in no other box of its holder**: the inbox, the drafts, the sent
+  **and the archive** do not hold it. The archive held the hidden items before the hidden
+  box existed — it does not hold them any more.
+- **The hidden box is the seventh box of the caller** (`hidden`): `GET /api/v1/boxes`
+  answers with it, and the counts of the dashboard carry it. The rule of the boxes lives
+  in one place (`CorrespondenceBoxRules`), so the store that reads a box, the store that
+  searches over the boxes and the store that counts the days of the dashboard read the
+  same rule.
+- **A search does not reach the hidden box**: the caller hid the item, and a search that
+  found it would bring it back to a box he never asked for. A search that names the hidden
+  box is refused with a `400` that names the field, and a search that names no box covers
+  every box of the caller but that one (`CorrespondenceBoxes.Searchable`).
+- **The route is `POST /api/v1/correspondences/{id}/hidden`** (`hidden`,
+  `hidden_until_utc`), and the key of the write is required (D11). The route is not in
+  the frozen contract of the boundary: it is an **amendment the owner of the plan owes**
+  (`A-24`).
+- **The permission is a key of its own** — `Workflow.Correspondence.Hide` — in the domain
+  and in the contract of the clients: the hidden box is a box of the holder, and hiding an
+  item is not the transfer, which moves the item to another officer. The two catalogues
+  are pinned to each other by a test.
+- **The item comes back by itself** (`correspondence.hidden.restore`, a job of the
+  platform, every five minutes by default): the round gives back the items whose moment
+  has passed, and the holder gives an item back by hand. A moment that has passed is
+  refused with a `422` that names the field, and an item that is hidden **without** a
+  moment stays hidden until it is restored by hand.
+- **The round restores every item on its own**, in a scope of its own, and it writes a
+  record in the trail (`correspondence.restored`) after the commit — a record that says
+  something that was rolled back is never written.
 
 ## The outbox of the mail of the CMS
 

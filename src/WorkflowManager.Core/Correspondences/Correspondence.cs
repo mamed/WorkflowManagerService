@@ -265,6 +265,12 @@ public sealed class Correspondence
             return false;
         }
 
+        if (rule.RequiresHidden)
+        {
+            // The hidden box holds the items that are hidden, whatever their state is.
+            return IsHidden;
+        }
+
         if (rule.ExcludesHidden && IsHidden)
         {
             return false;
@@ -546,6 +552,54 @@ public sealed class Correspondence
         }
 
         Classification = effective;
+        UpdatedAtUtc = changedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
+    /// Hides the item: the flag goes up, and the state of the item does not change
+    /// (Annex A, <c>Hide</c>).
+    /// </summary>
+    /// <remarks>
+    /// The hidden box is a **flag** and not a state: the item keeps its state, its
+    /// holder and its number, and it leaves the boxes of its holder for the hidden one.
+    /// The moment the item comes back is optional: an item that is hidden without a
+    /// moment stays hidden until it is restored by hand.
+    /// </remarks>
+    /// <param name="hiddenUntilUtc">When the item comes back by itself, when it may.</param>
+    /// <param name="changedAtUtc">The moment of the change.</param>
+    public void Hide(DateTimeOffset? hiddenUntilUtc, DateTimeOffset changedAtUtc)
+    {
+        if (IsHidden && HiddenUntilUtc == hiddenUntilUtc)
+        {
+            return;
+        }
+
+        IsHidden = true;
+        HiddenUntilUtc = hiddenUntilUtc;
+        UpdatedAtUtc = changedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
+    /// Gives the item back: the flag goes down, and the state of the item does not change
+    /// (Annex A, <c>Restore</c>).
+    /// </summary>
+    /// <remarks>
+    /// The round of the scheduler restores the items whose moment has passed, and the
+    /// holder restores an item by hand. Both are the same change: the item is in the
+    /// boxes of its holder again.
+    /// </remarks>
+    /// <param name="changedAtUtc">The moment of the change.</param>
+    public void Show(DateTimeOffset changedAtUtc)
+    {
+        if (!IsHidden && HiddenUntilUtc is null)
+        {
+            return;
+        }
+
+        IsHidden = false;
+        HiddenUntilUtc = null;
         UpdatedAtUtc = changedAtUtc;
         Version++;
     }

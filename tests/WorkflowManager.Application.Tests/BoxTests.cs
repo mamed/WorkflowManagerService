@@ -12,7 +12,7 @@ namespace WorkflowManager.Application.Tests;
 public class BoxTests
 {
     [Fact]
-    public async Task The_caller_gets_the_six_boxes_of_the_stage()
+    public async Task The_caller_gets_the_boxes_of_the_stage()
     {
         using var host = new TestHost();
         _ = host.Actor;
@@ -23,10 +23,9 @@ public class BoxTests
 
         // The boxes of the first stage are the inbox, the drafts, the sent and the
         // archive, and the two boxes that need a membership of their own, the CCed box
-        // and the Follow Up box. The hidden box belongs to the stage that owns the flag
-        // and the scheduler.
+        // and the Follow Up box. The hidden box holds the items the caller hid.
         Assert.Equal(
-            ["inbox", "drafts", "sent", "archive", "cced", "follow_up"],
+            ["inbox", "drafts", "sent", "archive", "cced", "follow_up", "hidden"],
             response.Boxes.Select(box => box.Id).ToArray());
         Assert.All(response.Boxes, box => Assert.Equal(0, box.Count));
     }

@@ -10,10 +10,9 @@ namespace WorkflowManager.Core.Correspondences;
 /// rows of the caller - the two boxes that need a membership of their own, the CCed box
 /// and the Follow Up box.
 /// <para>
-/// The hidden box belongs to the stage that owns the flag and the scheduler that gives
-/// the items back (M4-T2), and it is not served here. An item that is hidden is in no
-/// box of its holder all the same: the flag is honoured from the first day, so a hidden
-/// item never shows up in the inbox of its holder.
+/// The hidden box (M4-T2) holds the items the caller hid: the flag is honoured from the
+/// first day, so a hidden item never shows up in the inbox of its holder, and it is in
+/// the hidden box until it is restored by hand or by the round that gives the items back.
 /// </para>
 /// </remarks>
 public enum CorrespondenceBox
@@ -35,6 +34,9 @@ public enum CorrespondenceBox
 
     /// <summary>The items the caller watches.</summary>
     FollowUp,
+
+    /// <summary>The items the caller hid.</summary>
+    Hidden,
 }
 
 /// <summary>The names of the boxes, as the contract of the CMS carries them.</summary>
@@ -57,6 +59,9 @@ public static class CorrespondenceBoxes
 
     /// <summary>The name of the box of the items the caller watches.</summary>
     public const string FollowUp = "follow_up";
+
+    /// <summary>The name of the box of the items the caller hid.</summary>
+    public const string Hidden = "hidden";
 
     /// <summary>The name of the box of the items the caller works on, in the language of the caller.</summary>
     public const string InboxName = "Inbox";
@@ -94,10 +99,35 @@ public static class CorrespondenceBoxes
     /// <summary>The name of the box of the items the caller watches, in Arabic.</summary>
     public const string FollowUpNameAr = "للتابعة";
 
+    /// <summary>The name of the box of the items the caller hid, in the language of the caller.</summary>
+    public const string HiddenName = "Hidden";
+
+    /// <summary>The name of the box of the items the caller hid, in Arabic.</summary>
+    public const string HiddenNameAr = "المخفية";
+
     /// <summary>
     /// Every box the platform serves, in the order the client shows them.
     /// </summary>
     public static IReadOnlyList<CorrespondenceBox> All { get; } =
+    [
+        CorrespondenceBox.Inbox,
+        CorrespondenceBox.Drafts,
+        CorrespondenceBox.Sent,
+        CorrespondenceBox.Archive,
+        CorrespondenceBox.Cced,
+        CorrespondenceBox.FollowUp,
+        CorrespondenceBox.Hidden,
+    ];
+
+    /// <summary>
+    /// The boxes a search covers: every box of the caller but the hidden one.
+    /// </summary>
+    /// <remarks>
+    /// An item the caller hid is out of the reach of a search: the caller hid it, and a
+    /// search that found it would bring it back to a box he never asked for. The hidden
+    /// box is read on its own, when the caller asks for it.
+    /// </remarks>
+    public static IReadOnlyList<CorrespondenceBox> Searchable { get; } =
     [
         CorrespondenceBox.Inbox,
         CorrespondenceBox.Drafts,
@@ -117,6 +147,7 @@ public static class CorrespondenceBoxes
             CorrespondenceBox.Archive => Archive,
             CorrespondenceBox.Cced => Cced,
             CorrespondenceBox.FollowUp => FollowUp,
+            CorrespondenceBox.Hidden => Hidden,
             _ => throw new ArgumentOutOfRangeException(nameof(box), box, "The box is not known."),
         };
 
@@ -132,6 +163,7 @@ public static class CorrespondenceBoxes
             CorrespondenceBox.Archive => ArchiveName,
             CorrespondenceBox.Cced => CcedName,
             CorrespondenceBox.FollowUp => FollowUpName,
+            CorrespondenceBox.Hidden => HiddenName,
             _ => throw new ArgumentOutOfRangeException(nameof(box), box, "The box is not known."),
         };
 
@@ -147,6 +179,7 @@ public static class CorrespondenceBoxes
             CorrespondenceBox.Archive => ArchiveNameAr,
             CorrespondenceBox.Cced => CcedNameAr,
             CorrespondenceBox.FollowUp => FollowUpNameAr,
+            CorrespondenceBox.Hidden => HiddenNameAr,
             _ => throw new ArgumentOutOfRangeException(nameof(box), box, "The box is not known."),
         };
 
@@ -174,6 +207,9 @@ public static class CorrespondenceBoxes
                 return true;
             case FollowUp:
                 box = CorrespondenceBox.FollowUp;
+                return true;
+            case Hidden:
+                box = CorrespondenceBox.Hidden;
                 return true;
             default:
                 box = default;

@@ -203,7 +203,9 @@ public class SearchTests : IClassFixture<ApiFactory>, IAsyncLifetime
 
         var counts = dashboard.GetProperty("counts").EnumerateArray().ToArray();
 
-        Assert.Equal(6, counts.Length);
+        // The counts are the counts of the caller, one per box: the six boxes of the
+        // first stage and the hidden box.
+        Assert.Equal(7, counts.Length);
         Assert.Equal(1, Count(dashboard, "drafts"));
         Assert.Equal(0, Count(dashboard, "inbox"));
     }

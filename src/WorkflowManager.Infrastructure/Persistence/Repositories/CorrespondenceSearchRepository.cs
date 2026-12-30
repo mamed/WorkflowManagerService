@@ -231,9 +231,12 @@ public sealed class CorrespondenceSearchRepository(WorkflowManagerDbContext cont
         var scope = CorrespondenceScopeSql.Build(
             tenantIndex,
             query.UserId,
-            CorrespondenceBoxRules.Of(query.Box),
+            // A search covers every box of the caller but the hidden one: an item the
+            // caller hid is out of the reach of a search.
+            query.Box is null
+                ? CorrespondenceBoxRules.Searchable()
+                : CorrespondenceBoxRules.Of((CorrespondenceBox?)query.Box.Value),
             parameters);
-
         var levels = levelIndices.Length == 0
             ? "NULL"
             : string.Join(", ", levelIndices.Select(Placeholder));

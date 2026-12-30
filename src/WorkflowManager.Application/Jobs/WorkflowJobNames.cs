@@ -45,6 +45,16 @@ public static class WorkflowJobNames
     public const string ApprovalExpiry = "approval.expiry";
 
     /// <summary>
+    /// The job that gives the hidden items back when the moment of their return has passed.
+    /// </summary>
+    /// <remarks>
+    /// The hidden box is a flag and not a state: an item that is hidden comes back by
+    /// itself when the moment the caller named has passed, and this job is what gives it
+    /// back.
+    /// </remarks>
+    public const string CorrespondenceHiddenRestore = "correspondence.hidden.restore";
+
+    /// <summary>
     /// The job that removes the diagnostic logs that are too old to keep.
     /// </summary>
     /// <remarks>
