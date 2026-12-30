@@ -247,43 +247,37 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
     /// level of the item is the default-deny of §4.5: an item of a level the caller did
     /// not ask for is not in the list, whatever the state of it.
     /// <para>
-    /// The two boxes that need a membership of their own — the CCed box and the Follow Up
-    /// box — do not follow from the holder: they hold the items of the memberships of the
-    /// caller. The flag that hides an item is the flag of its **holder**, so it is honoured
-    /// in the boxes of the holder and not in the box of an officer who watches the item.
+    /// The rule of the box comes from the domain
+    /// (<see cref="CorrespondenceBoxRules"/>), so the store that reads a box and the
+    /// store that searches over the boxes see the same items.
     /// </para>
     /// </remarks>
     private IQueryable<CorrespondenceEntity> Query(CorrespondenceBoxFilter filter)
     {
-        var query = filter.Box is CorrespondenceBox.Cced or CorrespondenceBox.FollowUp
-            ? MembershipQuery(filter)
+        var rule = CorrespondenceBoxRules.Of(filter.Box);
+
+        var query = rule.IsMembershipBox
+            ? MembershipQuery(filter, rule.MembershipType!.Value)
             : context.Correspondences
                 .Where(correspondence =>
                     correspondence.TenantId == filter.TenantId &&
                     correspondence.HolderUserId == filter.HolderUserId);
 
-        query = filter.Box switch
+        if (rule.States.Count > 0)
         {
-            CorrespondenceBox.Drafts => query.Where(correspondence =>
-                !correspondence.IsHidden && correspondence.State == CorrespondenceStates.Draft),
-            CorrespondenceBox.Inbox => query.Where(correspondence =>
-                !correspondence.IsHidden &&
-                (correspondence.State == CorrespondenceStates.PendingSignature ||
-                 correspondence.State == CorrespondenceStates.InProgress ||
-                 correspondence.State == CorrespondenceStates.Signed)),
-            CorrespondenceBox.Sent => query.Where(correspondence =>
-                !correspondence.IsHidden &&
-                (correspondence.State == CorrespondenceStates.Sent ||
-                 correspondence.State == CorrespondenceStates.Dispatched)),
-            CorrespondenceBox.Archive => query.Where(correspondence =>
-                correspondence.State == CorrespondenceStates.Archived),
-            CorrespondenceBox.Cced => query,
-            CorrespondenceBox.FollowUp => query,
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(filter),
-                filter.Box,
-                "The box is not known."),
-        };
+            var states = rule.States
+                .Select(state => state.ToWire())
+                .ToArray();
+
+            query = query.Where(correspondence => states.Contains(correspondence.State));
+        }
+
+        if (rule.ExcludesHidden)
+        {
+            // The flag that hides an item belongs to the holder of the item: the drafts,
+            // the inbox and the sent do not hold a hidden item, and the archive does.
+            query = query.Where(correspondence => !correspondence.IsHidden);
+        }
 
         // The rule of the total order lives in the filter, so the store of the platform
         // and the store of the tests exclude the same levels.
@@ -299,12 +293,10 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
     /// <summary>
     /// The items of the caller that a membership of his own puts in a box of his own.
     /// </summary>
-    private IQueryable<CorrespondenceEntity> MembershipQuery(CorrespondenceBoxFilter filter)
+    private IQueryable<CorrespondenceEntity> MembershipQuery(
+        CorrespondenceBoxFilter filter,
+        CorrespondenceMembershipType membershipType)
     {
-        var membershipType = filter.Box == CorrespondenceBox.Cced
-            ? CorrespondenceMembershipType.Cc
-            : CorrespondenceMembershipType.FollowUp;
-
         var items = context.CorrespondenceMemberships
             .Where(membership =>
                 membership.TenantId == filter.TenantId &&
@@ -316,5 +308,99 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
             .Where(correspondence =>
                 correspondence.TenantId == filter.TenantId &&
                 items.Contains(correspondence.Id));
+    }
+
+    /// <summary>
+    /// The number of the items the caller created and sent, day by day, over a period.
+    /// </summary>
+    /// <remarks>
+    /// The count is read in one statement: the days of the items that were created and
+    /// the days of the items that left the office are two sets of days, and the answer
+    /// holds one row per day that one of the two sets holds.
+    /// </remarks>
+    public async Task<IReadOnlyList<CorrespondenceDayCount>> CountDaysAsync(
+        CorrespondenceDashboardFilter filter,
+        DateOnly fromDay,
+        DateOnly toDay,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        var parameters = new SqlParameters();
+
+        var tenantIndex = parameters.Add(filter.TenantId);
+        var creatorIndex = parameters.Add(filter.UserId);
+        var holderIndex = parameters.Add(filter.UserId);
+        var levels = parameters.Add(filter.AllowedLevels.Select(level => level.ToWire()).ToArray());
+
+        var stateIndices = new[]
+            {
+                CorrespondenceState.Sent,
+                CorrespondenceState.Dispatched,
+            }
+            .Select(state => parameters.Add(state.ToWire()))
+            .ToArray();
+
+        var states = string.Join(", ", stateIndices.Select(SqlParameters.Placeholder));
+
+        var fromIndex = parameters.Add(FromUtc(fromDay));
+        var toIndex = parameters.Add(FromUtc(toDay));
+
+        var sql =
+            $$"""
+              WITH created AS (
+                  SELECT (c."CreatedAtUtc" AT TIME ZONE 'UTC')::date AS "Day",
+                         COUNT(*)::int AS "Created"
+                  FROM workflow_mgr.correspondences c
+                  WHERE c."TenantId" = {{SqlParameters.Placeholder(tenantIndex)}}
+                    AND c."CreatedByUserId" = {{SqlParameters.Placeholder(creatorIndex)}}
+                    AND c."Classification" = ANY ({{SqlParameters.Placeholder(levels)}})
+                    AND c."CreatedAtUtc" >= {{SqlParameters.Placeholder(fromIndex)}}
+                    AND c."CreatedAtUtc" < {{SqlParameters.Placeholder(toIndex)}}
+                  GROUP BY 1
+              ),
+              sent AS (
+                  SELECT (c."UpdatedAtUtc" AT TIME ZONE 'UTC')::date AS "Day",
+                         COUNT(*)::int AS "Sent"
+                  FROM workflow_mgr.correspondences c
+                  WHERE c."TenantId" = {{SqlParameters.Placeholder(tenantIndex)}}
+                    AND c."HolderUserId" = {{SqlParameters.Placeholder(holderIndex)}}
+                    AND c."State" IN ({{states}})
+                    AND c."Classification" = ANY ({{SqlParameters.Placeholder(levels)}})
+                    AND c."UpdatedAtUtc" >= {{SqlParameters.Placeholder(fromIndex)}}
+                    AND c."UpdatedAtUtc" < {{SqlParameters.Placeholder(toIndex)}}
+                  GROUP BY 1
+              )
+              SELECT COALESCE(created."Day", sent."Day") AS "Day",
+                     COALESCE(created."Created", 0) AS "Created",
+                     COALESCE(sent."Sent", 0) AS "Sent"
+              FROM created
+              FULL OUTER JOIN sent ON sent."Day" = created."Day"
+              ORDER BY 1
+              """;
+
+        var rows = await context.Database
+            .SqlQueryRaw<DayCountRow>(sql, parameters.Values)
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .Select(row => new CorrespondenceDayCount(row.Day, row.Created, row.Sent))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// The moment the day begins, in UTC.
+    /// </summary>
+    private static DateTime FromUtc(DateOnly day) =>
+        day.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+
+    /// <summary>One day of the answer of the dashboard.</summary>
+    private sealed class DayCountRow
+    {
+        public DateOnly Day { get; set; }
+
+        public int Created { get; set; }
+
+        public int Sent { get; set; }
     }
 }

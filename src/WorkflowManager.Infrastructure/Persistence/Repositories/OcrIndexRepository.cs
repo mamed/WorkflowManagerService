@@ -29,7 +29,8 @@ public sealed class OcrIndexRepository(WorkflowManagerDbContext context)
                 ("Id", "TenantId", "CorrespondenceId", "AttachmentId", "PageNo", "Text", "Tsv", "Classification", "UpdatedAtUtc")
               VALUES
                 ({{entry.Id}}, {{entry.TenantId}}, {{entry.CorrespondenceId}}, {{entry.AttachmentId}}, {{entry.PageNo}}, {{entry.Text}},
-                 to_tsvector('simple', {{entry.Text}}), {{entry.Classification.ToWire()}}, {{entry.UpdatedAtUtc}})
+                 to_tsvector('simple', workflow_mgr.normalize_arabic({{entry.Text}})),
+                 {{entry.Classification.ToWire()}}, {{entry.UpdatedAtUtc}})
               ON CONFLICT ("TenantId", "CorrespondenceId", "AttachmentId", "PageNo")
               DO UPDATE SET
                 "Text" = EXCLUDED."Text",

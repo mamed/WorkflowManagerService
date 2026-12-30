@@ -219,6 +219,10 @@ public static class ApplicationServiceCollectionExtensions
             ListBoxesHandler>();
         services.AddScoped<IRequestHandler<ListBoxCorrespondencesRequest, ListBoxCorrespondencesResponse>,
             ListBoxCorrespondencesHandler>();
+        services.AddScoped<IRequestHandler<SearchCorrespondencesRequest, SearchCorrespondencesResponse>,
+            SearchCorrespondencesHandler>();
+        services.AddScoped<IRequestHandler<GetCorrespondenceDashboardRequest, GetCorrespondenceDashboardResponse>,
+            GetCorrespondenceDashboardHandler>();
         services.AddScoped<IRequestHandler<RegisterAttachmentRequest, RegisterAttachmentResponse>,
             RegisterAttachmentHandler>();
         services.AddScoped<IRequestHandler<ListAttachmentsRequest, ListAttachmentsResponse>,
