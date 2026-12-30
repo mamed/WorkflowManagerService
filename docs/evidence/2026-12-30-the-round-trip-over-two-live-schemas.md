@@ -108,7 +108,16 @@ $ psql … -c "select (select count(*) from workflow_mgr.users where \"TenantId\
      1 |    1 |    6 |    1
 ```
 
+The **first** application was proved on its own, inside a transaction that
+was rolled back: the four rows of the demo were removed, the seed was
+applied again, and the state came back the same — `INSERT 0 1`, `INSERT 0 1`,
+`INSERT 0 6`, `INSERT 0 1`. So the seed writes exactly the rows it names,
+and the second application writes none.
+
 The seed grants **nothing** and touches the schema `workflow_mgr` only.
+The list of the tenant is written **only when the tenant has no list of
+its own** — the platform holds one list per scope, and the entries of the
+seed are written only into the list of the seed.
 
 ## The round trip
 
@@ -277,6 +286,41 @@ Three reservations are there, because the probe was run **three times** (the
 run of this transcript is the second one, with `0.000388`; the run of the
 probe that is in the repository is the third): the probe is repeatable, and
 each run books its own money.
+
+## The round trip after the hardening of the seed
+
+The seed was **hardened** after those runs: the list of the tenant is now
+written **only when the tenant has no list of its own**, and the entries are
+written only into the list of the seed. The hardened seed was applied
+against the live schema — it changed nothing (`INSERT 0 0` on all four
+statements) — and the round trip was run **again** over the seeded rows, to
+prove that the hardened seed still answers a platform:
+
+```console
+$ psql … -c "select reservation_id, tenant_id, status, amount_micro_usd, tokens,
+                    correlation_id, pricing_version_id
+             from ai_mgr.budget_reservations
+             where correlation_id='phase3-demo-roundtrip-final' order by created_at;"
+            reservation_id            | tenant_id | status  | amount_micro_usd | tokens |       correlation_id        | pricing_version_id
+--------------------------------------+-----------+---------+------------------+--------+-----------------------------+--------------------
+ 735241f5-9a58-458a-9ba9-2821f39bb15c | default   | settled |         0.000390 |    210 | phase3-demo-roundtrip-final |                744
+ 38a1aaf4-64d4-4e30-a04c-c175bdc61a51 | default   | settled |         0.000472 |    251 | phase3-demo-roundtrip-final |                744
+(2 rows)
+
+$ psql … -c "select tenant_id, used_micro_usd from ai_mgr.budget_tenant_usage where tenant_id='default';"
+ tenant_id |    used_micro_usd
+-----------+---------------------
+ default   | 53000000.912421
+(1 row)
+```
+
+The answer of the platform was the same as before — HTTP 201 for the
+instance, HTTP 200 for the advance, `succeeded: true`,
+`modelId: local-model`, and the money of the call **held and settled** in
+`ai_mgr` with its own reservation and its own price version (`744`). The
+probe of the repository was run **twice** against the hardened seed, and
+both runs booked their own money: the probe is repeatable, and a repeatable
+probe is a probe that may be trusted.
 
 ## What the round trip does **not** say
 

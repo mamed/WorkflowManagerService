@@ -74,6 +74,11 @@ ON CONFLICT ("TenantId", "UserId") DO NOTHING;
 -- what the rules of the platform ask for — and the list of the demo
 -- grants the six permissions of the round trip on the resources of the
 -- demo and on nothing else.
+--
+-- The list is written **only when the tenant has no list of its own**:
+-- the platform holds **one** list per scope, and a seed that writes a
+-- second one for a scope that is already held gives the chain two lists
+-- for the same resource.
 INSERT INTO workflow_mgr.acls (
     "Id",
     "ResourceType",
@@ -83,16 +88,21 @@ INSERT INTO workflow_mgr.acls (
     "Inheritance",
     "ParentAclId"
 )
-VALUES (
-    'a1c0de00-0000-4000-8000-000000000001',
+SELECT
+    'a1c0de00-0000-4000-8000-000000000001'::uuid,
     'Tenant',
     'phase3-demo',
     'phase3-demo',
     'Tenant',
     'Explicit',
     NULL
-)
-ON CONFLICT ("Id") DO NOTHING;
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM workflow_mgr.acls
+    WHERE "ResourceType" = 'Tenant'
+      AND "ResourceId" = 'phase3-demo'
+      AND "TenantId" = 'phase3-demo'
+);
 
 -- The entries of that list: the six permissions the round trip needs, one
 -- entry each, and the same id for the same permission.
@@ -104,6 +114,75 @@ ON CONFLICT ("Id") DO NOTHING;
 -- A **deny** beats an allow whatever the precedence is, so a list that
 -- grants a permission and a list that denies it do not agree — and the
 -- walk of the chain of the tenant reads the list of the tenant only.
+--
+-- The entries are written **only when the list is the one of the seed**: a
+-- tenant that already holds a list of its own keeps it, and the entries
+-- of the seed are not written into a list that is not the one of the seed.
+WITH seed_entries (
+    "Id",
+    "AclId",
+    "SubjectType",
+    "SubjectId",
+    "PermissionKey",
+    "Effect",
+    "Precedence"
+) AS (
+    VALUES
+        (
+            'a1c0de00-0000-4000-8000-000000000011'::uuid,
+            'a1c0de00-0000-4000-8000-000000000001'::uuid,
+            'User',
+            'phase3-demo-user',
+            'Workflow.Definition.Read',
+            'Allow',
+            0
+        ),
+        (
+            'a1c0de00-0000-4000-8000-000000000012'::uuid,
+            'a1c0de00-0000-4000-8000-000000000001'::uuid,
+            'User',
+            'phase3-demo-user',
+            'Workflow.Definition.Write',
+            'Allow',
+            0
+        ),
+        (
+            'a1c0de00-0000-4000-8000-000000000013'::uuid,
+            'a1c0de00-0000-4000-8000-000000000001'::uuid,
+            'User',
+            'phase3-demo-user',
+            'Workflow.Instance.Start',
+            'Allow',
+            0
+        ),
+        (
+            'a1c0de00-0000-4000-8000-000000000014'::uuid,
+            'a1c0de00-0000-4000-8000-000000000001'::uuid,
+            'User',
+            'phase3-demo-user',
+            'Workflow.Instance.Read',
+            'Allow',
+            0
+        ),
+        (
+            'a1c0de00-0000-4000-8000-000000000015'::uuid,
+            'a1c0de00-0000-4000-8000-000000000001'::uuid,
+            'User',
+            'phase3-demo-user',
+            'Workflow.Instance.Advance',
+            'Allow',
+            0
+        ),
+        (
+            'a1c0de00-0000-4000-8000-000000000016'::uuid,
+            'a1c0de00-0000-4000-8000-000000000001'::uuid,
+            'User',
+            'phase3-demo-user',
+            'Workflow.Audit.Read',
+            'Allow',
+            0
+        )
+)
 INSERT INTO workflow_mgr.aces (
     "Id",
     "AclId",
@@ -113,61 +192,20 @@ INSERT INTO workflow_mgr.aces (
     "Effect",
     "Precedence"
 )
-VALUES
-    (
-        'a1c0de00-0000-4000-8000-000000000011',
-        'a1c0de00-0000-4000-8000-000000000001',
-        'User',
-        'phase3-demo-user',
-        'Workflow.Definition.Read',
-        'Allow',
-        0
-    ),
-    (
-        'a1c0de00-0000-4000-8000-000000000012',
-        'a1c0de00-0000-4000-8000-000000000001',
-        'User',
-        'phase3-demo-user',
-        'Workflow.Definition.Write',
-        'Allow',
-        0
-    ),
-    (
-        'a1c0de00-0000-4000-8000-000000000013',
-        'a1c0de00-0000-4000-8000-000000000001',
-        'User',
-        'phase3-demo-user',
-        'Workflow.Instance.Start',
-        'Allow',
-        0
-    ),
-    (
-        'a1c0de00-0000-4000-8000-000000000014',
-        'a1c0de00-0000-4000-8000-000000000001',
-        'User',
-        'phase3-demo-user',
-        'Workflow.Instance.Read',
-        'Allow',
-        0
-    ),
-    (
-        'a1c0de00-0000-4000-8000-000000000015',
-        'a1c0de00-0000-4000-8000-000000000001',
-        'User',
-        'phase3-demo-user',
-        'Workflow.Instance.Advance',
-        'Allow',
-        0
-    ),
-    (
-        'a1c0de00-0000-4000-8000-000000000016',
-        'a1c0de00-0000-4000-8000-000000000001',
-        'User',
-        'phase3-demo-user',
-        'Workflow.Audit.Read',
-        'Allow',
-        0
-    )
+SELECT
+    "Id",
+    "AclId",
+    "SubjectType",
+    "SubjectId",
+    "PermissionKey",
+    "Effect",
+    "Precedence"
+FROM seed_entries
+WHERE EXISTS (
+    SELECT 1
+    FROM workflow_mgr.acls
+    WHERE "Id" = 'a1c0de00-0000-4000-8000-000000000001'::uuid
+)
 ON CONFLICT ("Id") DO NOTHING;
 
 -- The definition of the demo, version 1.
