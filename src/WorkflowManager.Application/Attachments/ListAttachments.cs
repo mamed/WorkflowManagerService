@@ -1,3 +1,4 @@
+using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Security;
@@ -20,6 +21,9 @@ public sealed record ListAttachmentsRequest
 
     /// <summary>The item the attachments belong to.</summary>
     public Guid CorrespondenceId { get; init; }
+
+    /// <summary>The caller who reads the attachments.</summary>
+    public string UserId { get; init; } = string.Empty;
 
     public string Action => "correspondence.attachments_read";
 
@@ -53,7 +57,8 @@ public sealed record ListAttachmentsResponse(IReadOnlyList<AttachmentView> Attac
 /// </summary>
 public sealed class ListAttachmentsHandler(
     IAttachmentRepository repository,
-    ICorrespondenceRepository correspondences)
+    ICorrespondenceRepository correspondences,
+    IAclEvaluator aclEvaluator)
     : IRequestHandler<ListAttachmentsRequest, ListAttachmentsResponse>
 {
     public async Task<ListAttachmentsResponse> HandleAsync(
@@ -73,11 +78,31 @@ public sealed class ListAttachmentsHandler(
                 $"The correspondence '{request.CorrespondenceId}' is not there.");
         }
 
+        // The item is behind the clearance of its level, and so are the attachments it
+        // holds: an attachment of a level the caller may not see is not read (§4.5).
+        await CorrespondenceClearance.EnsureVisibleAsync(
+            aclEvaluator,
+            correspondence.Classification,
+            request.UserId,
+            request.TenantId,
+            request.CorrespondenceId,
+            cancellationToken);
+
+        var visible = await CorrespondenceClearance.LevelsVisibleToAsync(
+            aclEvaluator,
+            request.UserId,
+            request.TenantId,
+            cancellationToken);
+
         var attachments = await repository.ListAsync(
             request.CorrespondenceId,
             request.TenantId,
             cancellationToken);
 
-        return new ListAttachmentsResponse(attachments.Select(AttachmentView.Of).ToArray());
+        return new ListAttachmentsResponse(
+            attachments
+                .Where(attachment => visible.Contains(attachment.Classification))
+                .Select(AttachmentView.Of)
+                .ToArray());
     }
 }

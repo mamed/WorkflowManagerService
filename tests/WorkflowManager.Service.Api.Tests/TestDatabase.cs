@@ -16,6 +16,16 @@ public static class TestDatabase
 {
     private const string DatabaseName = "workflow_manager_api_test";
 
+    /// <summary>
+    /// The name of the database of the tests, when the environment names one.
+    /// </summary>
+    /// <remarks>
+    /// Two worktrees of the repository would otherwise share one database and would
+    /// empty the tables of one another in the middle of a test.
+    /// </remarks>
+    private static readonly string TheDatabase =
+        Environment.GetEnvironmentVariable("WM_TEST_DATABASE") ?? DatabaseName;
+
     private static bool _ready;
 
     public static string ConnectionString { get; } = BuildConnectionString();
@@ -70,13 +80,13 @@ public static class TestDatabase
         _ready = true;
     }
 
-    private static string BuildConnectionString(string database = DatabaseName)
+    private static string BuildConnectionString(string? database = null)
     {
         var builder = new NpgsqlConnectionStringBuilder(
             Environment.GetEnvironmentVariable("ConnectionStrings__WorkflowManager")
             ?? "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=change-me-local-only")
         {
-            Database = database,
+            Database = database ?? TheDatabase,
         };
 
         return builder.ConnectionString;

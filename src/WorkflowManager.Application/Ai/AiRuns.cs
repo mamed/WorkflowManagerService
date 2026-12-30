@@ -191,13 +191,19 @@ public sealed class CreateAiRunHandler(
                 $"The run '{request.RunId}' is already recorded.");
         }
 
+        // The level of the run is the **effective** level: the higher of the level of the
+        // item and the level the caller asked for (§4.5). A downgrade is ignored — the
+        // row of the run is the evidence of what was sent to the model, and a row that
+        // says less than the item carried would be a false record.
+        var classification = correspondence.Classification.Effective(request.Classification);
+
         var run = AiRun.Create(
             request.RunId,
             request.TenantId,
             request.CorrespondenceId,
             request.TemplateId,
             request.TemplateVersion,
-            request.Classification,
+            classification,
             request.Status,
             request.LastEventId,
             request.ReservationId,

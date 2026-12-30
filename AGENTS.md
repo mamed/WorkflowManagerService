@@ -893,6 +893,33 @@ In the `cms` profile:
   belong to the backend-for-frontend, and the frozen contract of the web client has no
   path that uploads an enclosure (the amendment A-2 of the CMS).
 
+## The level of an item and the clearance of the caller (§4.5)
+
+- **The clearance of a level above the default one is one rule in one place**
+  (`CorrespondenceClearance` in the Application): the item itself, its attachments, its
+  notes and its history ask the same question, and a copy of the question is a copy that
+  drifts. The rule lives in the Application and not in the Core because the **question**
+  needs the evaluator of the permissions, and the Core holds no evaluator.
+- **The refusal of a hidden item says the same thing as an item that is not there**
+  (`404`): a caller that may not see the level of an item must not learn whether such an
+  item exists.
+- **The clearance is the permission `Workflow.Correspondence.ReadRestricted`** and it is
+  granted and revoked like any other one.
+- **The lists of the boxes and the search carry an `include_restricted` of their own**:
+  there the caller asks for the levels on that call, and the clearance is needed beside
+  the ask. The two ways of asking are both asked against the chain of the tenant.
+- **The level of a row of the index never goes down** (§4.5): the effective level of a run
+  of the AI is the higher of the level of the item and the level that was asked for, so
+  a downgrade is ignored.
+- **The consolidated suite is the cross-surface proof** ✓
+  (`tests/WorkflowManager.Service.Api.Tests/Section45ExclusionSuiteTests.cs`): the rule of
+  every surface is asserted in one place, because a proof that lives next to its surface
+  cannot say whether the surfaces agree with one another. The CMS proves the surfaces it
+  owns in its own repository (`CMS-126`).
+- **The workflows carry no level at all** — §4.5 names the workflow *variable*, and no
+  aggregate of the workflow carries one — so the default-deny has nothing to exclude
+  there.
+
 ## The administration of the tenant
 
 - **The administration is opened by the role and decided by the permission** (D13): the

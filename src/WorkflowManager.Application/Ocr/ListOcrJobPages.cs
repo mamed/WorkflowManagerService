@@ -1,3 +1,4 @@
+using WorkflowManager.Application.Correspondences;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Core.Abstractions;
 using WorkflowManager.Core.Ocr;
@@ -69,7 +70,8 @@ public sealed record ListOcrJobPagesResponse(IReadOnlyList<OcrPageView> Pages);
 /// </summary>
 public sealed class ListOcrJobPagesHandler(
     IOcrJobRepository jobs,
-    IOcrPageRepository pages)
+    IOcrPageRepository pages,
+    IAclEvaluator aclEvaluator)
     : IRequestHandler<ListOcrJobPagesRequest, ListOcrJobPagesResponse>
 {
     public async Task<ListOcrJobPagesResponse> HandleAsync(
@@ -88,6 +90,19 @@ public sealed class ListOcrJobPagesHandler(
 
         var stored = await pages.ListAsync(request.OcrJobId, request.TenantId, cancellationToken);
 
-        return new ListOcrJobPagesResponse(stored.Select(OcrPageView.Of).ToArray());
+        // The text of a page of a level above the default one is not read by a caller
+        // that has no clearance over that level (§4.5): the OCR is one of the surfaces
+        // the total order holds.
+        var visible = await CorrespondenceClearance.LevelsVisibleToAsync(
+            aclEvaluator,
+            request.UserId,
+            request.TenantId,
+            cancellationToken);
+
+        return new ListOcrJobPagesResponse(
+            stored
+                .Where(page => visible.Contains(page.Classification))
+                .Select(OcrPageView.Of)
+                .ToArray());
     }
 }
