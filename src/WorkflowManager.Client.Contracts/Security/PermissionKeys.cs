@@ -49,6 +49,9 @@ public static class PermissionKeys
     /// <summary>The permission to sign an item, and to send it in the same write.</summary>
     public const string WorkflowCorrespondenceSign = "Workflow.Correspondence.Sign";
 
+    /// <summary>The permission to dispatch an item out of the organisation.</summary>
+    public const string WorkflowCorrespondenceDispatch = "Workflow.Correspondence.Dispatch";
+
     /// <summary>The permission to ask for the OCR of an attachment, and to read what it read.</summary>
     public const string WorkflowCorrespondenceOcr = "Workflow.Correspondence.Ocr";
 
@@ -150,6 +153,7 @@ public static class PermissionKeys
         WorkflowCorrespondenceFollowUp,
         WorkflowCorrespondenceHide,
         WorkflowCorrespondenceSign,
+        WorkflowCorrespondenceDispatch,
         WorkflowCorrespondenceOcr,
         WorkflowCorrespondenceOcrSweep,
         WorkflowCorrespondenceAiRun,

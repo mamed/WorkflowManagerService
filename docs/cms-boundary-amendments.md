@@ -24,11 +24,39 @@ platform does not serve yet is named here with what is owed.
 | **A-21** | the records of the signatures | `POST /api/v1/signature-records`, `GET /api/v1/documents/{document_id}/signatures`, `GET /api/v1/signature-records/{signature_id}` | served |
 | **A-23** | the search and the dashboard of the caller | `GET /api/v1/search`, `GET /api/v1/dashboard` | served |
 | **A-24** | the hidden box of the caller | `POST /api/v1/correspondences/{id}/hidden` | served |
+| **A-25** | the dispatch of an item | `POST /api/v1/correspondences/{id}/dispatch` | served |
 | **A-20** | the studio of the PDF | `GET`/`PATCH /api/v1/rendered-documents/{document_id}` | **owed** — the read of the record of a rendered document and the move of its hash to the bytes the object holds now |
 
 The routes of the groups of the frozen contract — the reference numbers, the directory,
 the links, the jobs of the OCR, the index of the clean text, the runs of the AI and the
 audit trail — are not listed here: the frozen contract declares them.
+
+## The deviations of A-25 — the dispatch of an item
+
+The frozen contract of the boundary between the backend-for-frontend and Platform 1
+declares neither the dispatch of an item nor the outbox of the mail. The **contract of
+the web client declares the route** (`POST /api/v1/correspondences/{correspondence_id}/dispatch`
+of `cms-web-cms-bff.v1.yaml`, with the body `DispatchRequest`), and the
+backend-for-frontend relays it. The platform serves it under the name the contract of
+the web client uses, with the deviations that the owner of the plan is asked to accept.
+
+- **The outbox of the mail is a table of the CMS that the platform stores and serves**
+  (`workflow_mgr.email_outbox`), and the frozen contract of the boundary declares no
+  route for it: the message of the dispatch is written by the platform, and the round
+  that carries it out (`email-outbox.dispatch`) hands it to the relay of the
+  deployment. The name of the table is the one of the frozen specification (`email_outbox`
+  and never `outbox_messages`), and the collision rule of the specification is the reason.
+- **The two destinations of the plan are the ones the platform serves** (`mail_relay` and
+  `other_cms`): the relay of the mail of the deployment and another installation of the
+  CMS. The **destination is a name** and not an address, and the **address is the data of
+  the caller**: it travels with the message and not with the state of the item.
+- **The dispatch leaves for `Dispatched` from `Sent` and from `Signed`** (Annex A): an
+  item that is signed already and was never sent may go straight out.
+- **The permission is a key of its own** — `Workflow.Correspondence.Dispatch` — in the
+  domain and in the contract of the clients: it says that the caller may let an item
+  leave the organisation, and it is not the permission of the signature.
+- **What the owner of the plan is asked to accept:** the route of the platform, the
+  destination of the dispatch and the permission of it.
 
 ## The deviations of A-24 — the hidden box of the caller
 

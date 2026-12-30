@@ -273,6 +273,11 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<IRequestHandler<HideCorrespondenceRequest, HideCorrespondenceResponse>,
             HideCorrespondenceHandler>();
 
+        // The dispatch of an item: it leaves the organisation, and its message waits in
+        // the outbox of the mail for the relay of the deployment.
+        services.AddScoped<IRequestHandler<DispatchCorrespondenceRequest, DispatchCorrespondenceResponse>,
+            DispatchCorrespondenceHandler>();
+
         // The delegations of the officers of the CMS: the delegation itself, the tab of
         // the delegate, and the routing the delegate makes in the name of the officer
         // who delegated to him.

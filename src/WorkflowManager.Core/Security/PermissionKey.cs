@@ -122,6 +122,18 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceSign = Create("Workflow.Correspondence.Sign");
 
     /// <summary>
+    /// The permission to dispatch an item: to send it out to the relay of the mail or to
+    /// another installation.
+    /// </summary>
+    /// <remarks>
+    /// The dispatch is the act of the officer who holds the item, and it is a permission
+    /// of its own: it says that the caller may let an item leave the organisation — and
+    /// it is not the permission of the signature, which puts the signature of the holder
+    /// on the item.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceDispatch = Create("Workflow.Correspondence.Dispatch");
+
+    /// <summary>
     /// The permission to ask for the OCR of an attachment, and to read what it read.
     /// </summary>
     /// <remarks>
@@ -373,6 +385,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceFollowUp,
         WorkflowCorrespondenceHide,
         WorkflowCorrespondenceSign,
+        WorkflowCorrespondenceDispatch,
         WorkflowCorrespondenceOcr,
         WorkflowCorrespondenceOcrSweep,
         WorkflowCorrespondenceAiRun,

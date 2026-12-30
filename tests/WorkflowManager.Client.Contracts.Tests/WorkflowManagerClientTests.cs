@@ -647,6 +647,7 @@ public class WorkflowManagerClientTests
             PermissionKeys.WorkflowCorrespondenceDismissCc,
             PermissionKeys.WorkflowCorrespondenceFollowUp,
             PermissionKeys.WorkflowCorrespondenceHide,
+            PermissionKeys.WorkflowCorrespondenceDispatch,
             PermissionKeys.WorkflowCorrespondenceSign,
             PermissionKeys.WorkflowCorrespondenceOcr,
             PermissionKeys.WorkflowCorrespondenceOcrSweep,

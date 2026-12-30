@@ -433,6 +433,46 @@ public sealed class Correspondence
     }
 
     /// <summary>
+    /// Dispatches the item: it leaves the organisation (Annex A:
+    /// <c>Sent | Signed → Dispatch</c>).
+    /// </summary>
+    /// <remarks>
+    /// The rule of Annex A: the dispatch leaves for <c>Dispatched</c> from <c>Sent</c>
+    /// and from <c>Signed</c> — an item that is signed already and was never sent may
+    /// go straight out. An item that is a draft, that is being worked on, that left the
+    /// organisation already or that is archived may not be dispatched.
+    /// <para>
+    /// The dispatch is the act of the officer who holds the item, and only of him: the
+    /// officer the item was copied on and the one who watches it do not let an item
+    /// leave.
+    /// </para>
+    /// </remarks>
+    /// <param name="dispatchedByUserId">The officer who dispatches the item.</param>
+    /// <param name="dispatchedAtUtc">When the item was dispatched.</param>
+    /// <exception cref="DomainConflictException">
+    /// The item may not be dispatched: it did not leave the organisation yet, it left it
+    /// already, it is archived, or the caller does not hold it.
+    /// </exception>
+    public void Dispatch(string dispatchedByUserId, DateTimeOffset dispatchedAtUtc)
+    {
+        if (State is not (CorrespondenceState.Sent or CorrespondenceState.Signed))
+        {
+            throw new DomainConflictException(
+                $"The correspondence is in the state '{State.ToWire()}' and cannot be dispatched.");
+        }
+
+        if (!string.Equals(HolderUserId, dispatchedByUserId, StringComparison.Ordinal))
+        {
+            throw new DomainConflictException(
+                "Only the officer who holds the correspondence may dispatch it.");
+        }
+
+        State = CorrespondenceState.Dispatched;
+        UpdatedAtUtc = dispatchedAtUtc;
+        Version++;
+    }
+
+    /// <summary>
     /// Whether the item may be taken back: it is active, and nobody has read it yet.
     /// </summary>
     /// <remarks>

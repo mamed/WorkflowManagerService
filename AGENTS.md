@@ -823,9 +823,46 @@ In the `cms` profile:
   messages instead of marking them as carried out and losing them.
 - **The round is a job of the platform** (`email-outbox.dispatch`, every 30 seconds by
   default, a batch of 100 messages and a lease of 5 minutes).
-- **What is not done yet**: **which** mails are written and **to whom** is the work of
-  the dispatch (`M4-T1`), and the frozen contract of the boundary declares no route for
+- **The dispatch writes the message** (`M4-T1`): the dispatch of an item queues the
+  message that carries it, in the transaction of the request that dispatched it - see
+  "The dispatch of an item" below.
+- **What is not done yet**: the frozen contract of the boundary declares no route for
   the outbox - it is a table of the CMS, and the CMS names it in `CmsTableNames`.
+
+## The dispatch of an item
+
+- **The dispatch is the work of the platform** (Annex A: `Sent | Signed → Dispatch`): the
+  item leaves the organisation, and the state machine of Annex A belongs to the platform.
+  The route is `POST /api/v1/correspondences/{id}/dispatch` (`destination`, `recipient`,
+  `note`), and it is not in the frozen contract of the boundary: it is an **amendment
+  the owner of the plan owes** (`A-25`).
+- **The two destinations are the ones of the plan** (`mail_relay` and `other_cms`): the
+  relay of the mail of the deployment and another installation of the CMS. The
+  destination is a **name** and not an address, and the address is the data of the
+  caller: it travels with the message, not with the state of the item.
+- **The dispatch leaves for `Dispatched` from `Sent` and from `Signed`**: an item that
+  is signed already and was never sent may go straight out. A draft, an item that is
+  being worked on, an item that left the organisation already and an archived item may
+  not be dispatched, and the refusal is a `409`.
+- **The dispatch is the act of the officer who holds the item**: the officer the item
+  was copied on and the one who watches it do not let an item leave.
+- **The message of the dispatch waits in the outbox of the mail** and it is written in
+  the transaction of the request that dispatched it: an item that was dispatched is an
+  item whose message is on its way out. The **key of the write is the identity of the
+  mail** (`Message-ID`), so a relay that carries the message out twice carries the same
+  identity out.
+- **The note of the caller travels with the message** and not with the state of the
+  item: it is meant for the receiver, and Annex E forbids it in the trail.
+- **The trail carries the destination and nothing else** (`correspondence.dispatched`):
+  the address of the receiver, the note, the subject and the body of the item are the
+  data of the caller.
+- **The permission is a key of its own** - `Workflow.Correspondence.Dispatch` - in the
+  domain and in the contract of the clients: it says that the caller may let an item
+  leave the organisation, and it is not the permission of the signature.
+- **What is not done yet**: the **delivery notes** of the plan - the bilingual receipts
+  of the courier - are not built, and the intake of a message by another installation of
+  the CMS is not built either: the message is carried out by the relay of the
+  deployment, and the peer that reads it is outside this service.
 
 ## The attachments and the notes of a correspondence
 
