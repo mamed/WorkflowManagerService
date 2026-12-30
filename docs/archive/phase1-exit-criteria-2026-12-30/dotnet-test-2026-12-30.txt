@@ -1,0 +1,68 @@
+================================================================================
+CMS Phase 1 — Exit Criteria Evidence: dotnet test
+================================================================================
+Date:        2026-12-30
+Repository:  mamed/WorkflowManagerService
+Branch:      feature/cms-phase1-platform1
+Commit:      ba9206179fccf4427c2de25f74f8fe23e69a5b96
+Base:        5b735c0 (develop HEAD at pin)
+SDK:         10.0.405 (pinned by global.json to 10.0.301, rollForward latestFeature)
+Database:    local PostgreSQL on port 5433 (ConnectionStrings__WorkflowManager)
+Command:     dotnet test WorkflowManager.slnx --nologo
+Result:      1383 passed, 0 failed, 0 skipped — exit code 0
+
+Per assembly:
+  WorkflowManager.Client.Contracts.Tests    34 passed
+  WorkflowManager.Core.Tests               269 passed
+  WorkflowManager.Application.Tests        343 passed
+  WorkflowManager.UI.Web.Tests              57 passed
+  WorkflowManager.ArchTests                 22 passed
+  WorkflowManager.Infrastructure.Tests     238 passed
+  WorkflowManager.Service.Api.Tests        420 passed
+
+--------------------------------------------------------------------------------
+Raw output:
+--------------------------------------------------------------------------------
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  WorkflowManager.Client.Contracts -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/src/WorkflowManager.Client.Contracts/bin/Debug/net10.0/WorkflowManager.Client.Contracts.dll
+  WorkflowManager.Core -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/src/WorkflowManager.Core/bin/Debug/net10.0/WorkflowManager.Core.dll
+  WorkflowManager.Client.Contracts.Tests -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Client.Contracts.Tests/bin/Debug/net10.0/WorkflowManager.Client.Contracts.Tests.dll
+Test run for /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Client.Contracts.Tests/bin/Debug/net10.0/WorkflowManager.Client.Contracts.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  WorkflowManager.Core.Tests -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Core.Tests/bin/Debug/net10.0/WorkflowManager.Core.Tests.dll
+Test run for /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Core.Tests/bin/Debug/net10.0/WorkflowManager.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    34, Skipped:     0, Total:    34, Duration: 106 ms - WorkflowManager.Client.Contracts.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:   269, Skipped:     0, Total:   269, Duration: 71 ms - WorkflowManager.Core.Tests.dll (net10.0)
+  WorkflowManager.Application -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/src/WorkflowManager.Application/bin/Debug/net10.0/WorkflowManager.Application.dll
+  WorkflowManager.UI.Web -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/src/WorkflowManager.UI.Web/bin/Debug/net10.0/WorkflowManager.UI.Web.dll
+  WorkflowManager.Application.Tests -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Application.Tests/bin/Debug/net10.0/WorkflowManager.Application.Tests.dll
+Test run for /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Application.Tests/bin/Debug/net10.0/WorkflowManager.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+  WorkflowManager.UI.Web.Tests -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.UI.Web.Tests/bin/Debug/net10.0/WorkflowManager.UI.Web.Tests.dll
+A total of 1 test files matched the specified pattern.
+Test run for /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.UI.Web.Tests/bin/Debug/net10.0/WorkflowManager.UI.Web.Tests.dll (.NETCoreApp,Version=v10.0)
+
+Passed!  - Failed:     0, Passed:   343, Skipped:     0, Total:   343, Duration: 633 ms - WorkflowManager.Application.Tests.dll (net10.0)
+A total of 1 test files matched the specified pattern.
+  WorkflowManager.Infrastructure -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/src/WorkflowManager.Infrastructure/bin/Debug/net10.0/WorkflowManager.Infrastructure.dll
+  WorkflowManager.Infrastructure.Tests -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Infrastructure.Tests/bin/Debug/net10.0/WorkflowManager.Infrastructure.Tests.dll
+Test run for /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Infrastructure.Tests/bin/Debug/net10.0/WorkflowManager.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    57, Skipped:     0, Total:    57, Duration: 8 s - WorkflowManager.UI.Web.Tests.dll (net10.0)
+  WorkflowManager.Service.Api -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/src/WorkflowManager.Service.Api/bin/Debug/net10.0/WorkflowManager.Service.Api.dll
+  WorkflowManager.ArchTests -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.ArchTests/bin/Debug/net10.0/WorkflowManager.ArchTests.dll
+Test run for /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.ArchTests/bin/Debug/net10.0/WorkflowManager.ArchTests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  WorkflowManager.Service.Api.Tests -> /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Service.Api.Tests/bin/Debug/net10.0/WorkflowManager.Service.Api.Tests.dll
+Test run for /Volumes/Ext/Projects/CMS Solution/WF-ManagerService/tests/WorkflowManager.Service.Api.Tests/bin/Debug/net10.0/WorkflowManager.Service.Api.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    22, Skipped:     0, Total:    22, Duration: 1 s - WorkflowManager.ArchTests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:   238, Skipped:     0, Total:   238, Duration: 51 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+
+Passed!  - Failed:     0, Passed:   420, Skipped:     0, Total:   420, Duration: 3 m 51 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
