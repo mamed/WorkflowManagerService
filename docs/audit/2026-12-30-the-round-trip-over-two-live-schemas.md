@@ -25,6 +25,10 @@ The two that are left are the ones of this round.
 1. The seed of `workflow_mgr` was written
    (`handoff/seed/workflow_mgr.sql`) and applied against the **live**
    schema of the stack — twice, and the second application changed nothing.
+   The seed was **hardened** afterwards — the list of the tenant is written
+   **only when the tenant holds no list of its own**, and the entries are
+   written only into the list of the seed — and the hardened seed was
+   applied against the live schema again: it changed nothing there either.
 2. The round trip was run over the **seeded** rows: the tenant
    `phase3-demo`, the user `phase3-demo-user` and the definition
    `phase3-demo` version 1 — with the platform of Platform 1 calling the AI
@@ -32,6 +36,10 @@ The two that are left are the ones of this round.
    with its own **shipped** compatibility surface, against a **live** model.
    The probe is in the repository (`handoff/roundtrip_probe.py`) and it is
    repeatable: it was run three times, and each run booked its own money.
+   It was run **twice more** against the hardened seed, with the same
+   answer — HTTP 201 for the instance, HTTP 200 for the advance,
+   `succeeded: true`, `modelId: local-model` — and each of those runs
+   booked its own money as well.
 3. The two schemas were read back after the run: the outbox of the platform
    and the money of the AI Manager.
 
@@ -62,6 +70,12 @@ No line of `src/` of either repository was changed: the round changed the
   six permissions and the definition are all that a test of Phase 3 needs
   from the platform of Platform 1, and the seed writes **no** right and
   **no** row of any other schema.
+- The **seed** is **idempotent** and **safe against a tenant that has a
+  list of its own**: a second application changed nothing, the hardened
+  seed changed nothing against the live schema either, and the round trip
+  answered the same over the seeded rows — so a deployment that applies
+  the seed over a schema that is in use keeps the list of its tenant and
+  still gets a platform that answers.
 
 ## What it does **not** prove
 
