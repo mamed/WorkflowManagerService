@@ -294,7 +294,7 @@ public sealed class CorrespondenceSearchRepository(WorkflowManagerDbContext cont
             " AND ",
             trigramIndices.Select(index =>
                 $$"""
-                  workflow_mgr.normalize_arabic(i."Text") OPERATOR(workflow_mgr.%>) {{Placeholder(index)}}
+                  i."FoldedText" OPERATOR(workflow_mgr.%>) {{Placeholder(index)}}
                   """));
 
         return $"{vectorHalf}\n OR ({trigramHalf})";

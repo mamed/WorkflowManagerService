@@ -35,7 +35,7 @@ The frozen contract of the boundary between the backend-for-frontend and Platfor
 declares neither the search nor the dashboard. The **contract of the web client** declares
 both (`/api/v1/search` and `/api/v1/dashboard` of `cms-web-cms-bff.v1.yaml`), and the
 backend-for-frontend relays them. The platform serves them under the names the contract
-of the web client uses, with three deviations that the owner of the plan is asked to
+of the web client uses, with four deviations that the owner of the plan is asked to
 accept.
 
 - **The envelope of the page is the one of the platform** (`page_number`, `page_size`,
@@ -52,6 +52,15 @@ accept.
   that were **created** on a day, and the items that **left the office** on it. The
   contract of the web client names the shape of the chart (`name`, `points`, `day`,
   `value`) and not the two series, so the platform names them `created` and `sent`.
+- **The table of the index carries one column more.** The frozen model of the CMS names
+  the columns of `ocr_search_index`; the platform adds **`FoldedText`** beside them —
+  the text of the page, folded the way Arabic is folded. The column is **generated**
+  (`workflow_mgr.normalize_arabic("Text")`), so the database computes it and a write
+  cannot set it to something else. The reason is a **plan**: an index over the folding
+  *expression* has no statistics of its own, so the planner guesses how many rows the
+  trigram matches and reads the whole table when it guesses wrong. On a corpus of a
+  hundred thousand pages the guess cost 300–500 ms and the column with its statistics
+  costs 3–150 ms on the same corpus and on the same questions.
 
 The search itself is the work of the platform, because the platform owns the table of the
 index (`workflow_mgr.ocr_search_index`, a table of the CMS that the platform stores). The
