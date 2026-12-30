@@ -22,6 +22,8 @@ public static class PostgresDatabase
         workflow_mgr.directory_org_units,
         workflow_mgr.ref_number_sequences,
         workflow_mgr.ref_number_allocations,
+        workflow_mgr.ref_number_idempotency,
+        workflow_mgr.export_jobs,
         workflow_mgr.approval_tasks,
         workflow_mgr.acls,
         workflow_mgr.aces,

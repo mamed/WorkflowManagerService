@@ -47,6 +47,10 @@ public sealed class WorkflowManagerDbContext(DbContextOptions<WorkflowManagerDbC
 
     public DbSet<ReferenceNumberAllocationEntity> ReferenceNumberAllocations => Set<ReferenceNumberAllocationEntity>();
 
+    public DbSet<RefNumberIdempotencyEntity> RefNumberIdempotencies => Set<RefNumberIdempotencyEntity>();
+
+    public DbSet<ExportJobEntity> ExportJobs => Set<ExportJobEntity>();
+
     public DbSet<CorrespondenceEntity> Correspondences => Set<CorrespondenceEntity>();
 
     public DbSet<AttachmentEntity> Attachments => Set<AttachmentEntity>();

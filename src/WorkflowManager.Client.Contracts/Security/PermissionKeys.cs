@@ -53,6 +53,9 @@ public static class PermissionKeys
     /// <summary>The permission to close the jobs of the OCR that are stalled.</summary>
     public const string WorkflowCorrespondenceOcrSweep = "Workflow.Correspondence.OcrSweep";
 
+    /// <summary>The permission to schedule, claim and report the export jobs of the CMS.</summary>
+    public const string WorkflowCorrespondenceExport = "Workflow.Correspondence.Export";
+
     /// <summary>The permission to record the runs of the AI, and to read them.</summary>
     public const string WorkflowCorrespondenceAiRun = "Workflow.Correspondence.AiRun";
 
@@ -150,6 +153,7 @@ public static class PermissionKeys
         WorkflowCorrespondenceSign,
         WorkflowCorrespondenceOcr,
         WorkflowCorrespondenceOcrSweep,
+        WorkflowCorrespondenceExport,
         WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,

@@ -450,10 +450,20 @@ In the `cms` profile:
   requests are given two different numbers.
 - **A repeated submit burns no number**: the claim is found before the sequence is
   touched at all.
+- **A retried allocation answers the identical number for seven days** ✓ (P1-T8): the
+  `request_key` of the allocation is the `Idempotency-Key` of the request, and the
+  `ref_number_idempotency` store remembers the allocation it made for that key inside a
+  seven-day window (`RefNumberIdempotencyStore.RetentionWindow`). A retried allocation that
+  arrives inside the window answers the **identical** `DGS/...` reference and the identical
+  `allocated_at_utc`, and it burns no second number of the sequence. The store is keyed by
+  `(tenant_id, request_key)`, so the same key in two tenants is two allocations, and a key
+  outside the window is a key the store does not remember. The placeholder claim remains the
+  business-level guarantee underneath it: the store is what makes the **retry** answer the
+  same number, and the placeholder is what makes the **submit** burn one.
 - **The key of idempotency is required** (`Idempotency-Key`): a write without one is
   refused with a `400` before it touches anything (D11). The replay store of D11 itself
-  lives in the CMS and is not built; the placeholder is what makes this allocation
-  idempotent.
+  lives in the CMS and is not built; the placeholder and the `ref_number_idempotency` store
+  are what make this allocation idempotent.
 - **The wire shape of this route is the one of the CMS** (`snake_case`:
   `correspondence_id`, `draft_placeholder`, `ref_number`, `sequence_name`,
   `allocated_at_utc`).
@@ -1334,6 +1344,39 @@ In the `cms` profile:
   domain and in the contract of the clients, and the two catalogues are pinned to each
   other by a test. The sweep has a key of its own because it crosses the tenants.
 
+## The export jobs of the CMS (§1.2)
+
+- **The platform schedules the exports and fences the work** ✓ (P1-T8): the table
+  `export_jobs` lives in the schema `workflow_mgr` and is a **table of the CMS** (named
+  apart in the published list of the tables as a table of the CMS). The backend-for-frontend
+  claims the pending jobs and reports the work; the platform owns the state and the fence.
+- **The three routes** ✓: `POST /api/v1/exports/jobs` (the platform schedules a job for a
+  correspondence), `POST /api/v1/exports/jobs:claim` (the worker claims a job and **receives
+  the monotonic fencing token** of the lease it took) and `PATCH
+  /api/v1/exports/jobs/{job_id}` (the worker reports the outcome, **carrying the same
+  token**). The wire of the group is the wire of the CMS (`snake_case`: `job_id`,
+  `fencing_token`, `artifact_storage_key`, `artifact_content_type`, `artifact_size_bytes`,
+  `artifact_sha256`, `failure_reason`, `claimed_by_user_id`, `claimed_at_utc`,
+  `completed_at_utc`).
+- **The state machine is the one of the specification**: `pending → claimed → completed |
+  failed`, and the two last states are **terminal** — nothing leaves them. A claim of a job
+  that is not pending is refused, and a report of a job that is not claimed is refused.
+- **The claim takes the fence** ✓: the claim acquires the dispatch lease of the job
+  (`IResourceFenceStore.AcquireAsync`, the same store the engine dispatch leases) and hands
+  the token to the worker. The report is a **fenced write**
+  (`IResourceFenceStore.ExecuteFencedAsync`): a report whose token is behind the fence of
+  the job changed no row and is refused with a `409` (`ExportJobConflictException`) — the
+  acceptance criterion of P1-T8 is proved by `ExportJobTests`: a worker whose lease expired
+  and whose token moved on cannot report over the worker that holds the lease now.
+- **The artifact is a reference and never bytes** ✓: the report carries the storage key of
+  the clean object and its metadata (content type, size, SHA-256), and the platform stores
+  the reference — the bytes of an export are the object store's business, and the platform
+  writes no byte of a document (D17).
+- **The permission is a new key** — `Workflow.Correspondence.Export` — in the domain and in
+  the contract of the clients, and the two catalogues are pinned to each other by a test.
+  All three routes ask for it, and the tenant of the caller bounds every route: a job of
+  another tenant is not there for the caller.
+
 ## The studio of the templates of the documents
 
 - **The tables are tables of the CMS** (`document_templates`, `document_template_versions`
@@ -1497,6 +1540,39 @@ In the `cms` profile:
   approval is a permission of its own, so that the two eyes may be two different
   officers.
 
+## The hash of the rendering of a document (A-20)
+
+- **The read and the write of the render hash** ✓ (P1-T8): `GET
+  /api/v1/documents/{document_id}/render-hash` is relayed with the token of the caller and
+  is **tenant and ACL filtered**; `PUT` and `PATCH` on the same path are the report of the
+  backend-for-frontend, which renders the document in-process and reports the hash. The
+  wire of the group is the wire of the CMS (`snake_case`: `document_id`, `sha256`,
+  `classification`, `template_id`, `version`, `rendered_at_utc`, `storage_key`).
+- **The platform writes no byte of the document** (D17): it holds the **record** of the
+  rendering (D36), and the record carries the hash. The read reads the hash of the newest
+  record of the document, and the write appends a record of its own — the record of a
+  rendering is appended, and the newest record is the one that says how the document stands
+  now.
+- **The read is tenant and ACL filtered** ✓: a document that was never rendered is not
+  there, and a document of a level the caller may not see is not there either. **The two
+  refusals carry the same words** (`The document '...' is not there.`), so a caller cannot
+  probe the existence of a classified document (§4.5). The clearance is the one of the
+  studio (`Workflow.DocumentTemplate.ReadRestricted`), because the level of the rendering
+  is the level of the template it was rendered from.
+- **The write is the service principal with `X-Actor-Id`** ✓: the caller is the service
+  principal of the backend-for-frontend, and when it acts for a human user it names that
+  user in `X-Actor-Id`. The platform validates the actor against the tenant of the token
+  (through the projection of the identity) before recording him; a pure system call records
+  `system:cms-bff`. The write asks for the key of the write (D11).
+- **The level of the rendering is the level of the template** (§4.5): the platform does not
+  take the level from the caller, and the key of the clean object is checked against the
+  prefix of that level (`AttachmentStoragePrefixes`). The lock of the studio is **not**
+  taken on the write — the lock is the concern of the interactive studio, and the report of
+  the backend-for-frontend is not an interactive rendering.
+- **The permissions are the ones of the studio**: the read asks for
+  `Workflow.DocumentTemplate.Read` and the write asks for `Workflow.DocumentTemplate.Render`.
+  No new key is minted for this group.
+
 ## The records of the signatures of the documents of the CMS (D18, D51, A-21)
 
 - **The record of a signature is the work of the platform** (D-8, D-15, D-36, D-51): the
@@ -1509,16 +1585,32 @@ In the `cms` profile:
   named apart in the published list of the tables as a table of the CMS).
 - **The routes are the amendment `A-21`** and not the frozen contract of the boundary:
   `POST /api/v1/signature-records` (the write of the record), `GET
-  /api/v1/documents/{document_id}/signatures` (the list of the signatures of a document)
-  and `GET /api/v1/signature-records/{signature_id}` (the read of one signature). The
-  wire of the group is the wire of the CMS (`snake_case`: `document_id`, `method`,
+  /api/v1/documents/{document_id}/signatures` (the list of the signatures of a document),
+  `GET /api/v1/signature-records/{signature_id}` (the read of one signature), `GET
+  /api/v1/signature-records/{signature_id}/artifact` (the bytes of the CMS detached) and
+  `POST /api/v1/signature-records/{signature_id}/verify` (the verification of the record).
+  The wire of the group is the wire of the CMS (`snake_case`: `document_id`, `method`,
   `status`, `cert_thumbprint`, `timestamp_token`, `rendered_pdf_sha256`,
   `classification`, `signed_at_utc`), and the envelope of the page is the one of the
   platform (`page_number`, `page_size`, `total_count`, `has_more`).
-- **The bytes of the signature stay with the record** ✓: the row carries them and **no
-  route carries them out again**. The contract of the web client declares no route that
-  downloads the signature, and a route that is not declared is a route that is not
-  served.
+- **The artifact and the verification live under the path of the records** ✓ (P1-T8, the
+  `OBS-1` discovery): the matrix of the caller classes names `/api/v1/signatures/{id}/...`,
+  and the platform serves them under `/api/v1/signature-records/{id}/...` — the record of a
+  signature is served under the path of the records and not under the path of the
+  signatures, the way its create route is. The two paths are one resource, and one prefix
+  serves it.
+- **The artifact carries the bytes of the CMS detached** ✓ (P1-T8): the row carries them
+  and the artifact route is the one route that carries them out. It is **tenant and ACL
+  filtered**: a record of a level the caller may not see is not there for the caller, and
+  the refusal carries the same words as the refusal of a record that does not exist. The
+  platform serves the byte as it is — it verifies nothing and holds no trust chain of its
+  own (D-2p is owed by the owner of the plan).
+- **The verification reports the state and the consistency** ✓ (P1-T8): the platform holds
+  no trust chain (D-2p), so the verification does not verify a signature cryptographically.
+  It reports the state the backend-for-frontend established and the consistency of the
+  record with the rendering of the document: the hash of the bytes that were signed against
+  the hash the document carries now. The signature holds when the state is *valid* and the
+  hashes agree. It is **tenant and ACL filtered** like the read.
 - **The signer is the caller** (D-20): the backend-for-frontend writes the record
   through the token of the caller, and the platform reads the identity of the signer out
   of that token and mints nothing. The record of the request carries the document, the

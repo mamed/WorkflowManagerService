@@ -111,6 +111,10 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IReferenceNumberAllocator>(
             provider => provider.GetRequiredService<FakeReferenceNumberAllocator>());
 
+        // The request-level idempotency of the allocations: the tests run on one clock
+        // that does not move, so a key that was recorded is always replayed.
+        services.AddSingleton<IRefNumberIdempotencyStore, FakeRefNumberIdempotencyStore>();
+
         // A deployment that has no AI Manager has no client for it: the platform must not
         // call out to a service it was not given.
         if (aiManagerEnabled)

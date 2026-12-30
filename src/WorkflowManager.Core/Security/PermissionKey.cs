@@ -144,6 +144,19 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceOcrSweep = Create("Workflow.Correspondence.OcrSweep");
 
     /// <summary>
+    /// The permission to schedule, claim and report the export jobs of the CMS.
+    /// </summary>
+    /// <remarks>
+    /// The platform schedules the export job and fences the work, and the
+    /// backend-for-frontend claims and reports it: the key that writes the jobs is not the
+    /// key that reads an item, and the claim and the report carry the monotonic fence of
+    /// the job (CMS-P1-TS-001 §1.2). The platform never renders - it references no
+    /// rendering library - so the key grants the scheduling and the fencing, and not the
+    /// rendering.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceExport = Create("Workflow.Correspondence.Export");
+
+    /// <summary>
     /// The permission to record the runs of the AI, and to read them.
     /// </summary>
     /// <remarks>
@@ -376,6 +389,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceSign,
         WorkflowCorrespondenceOcr,
         WorkflowCorrespondenceOcrSweep,
+        WorkflowCorrespondenceExport,
         WorkflowCorrespondenceAiRun,
         WorkflowDelegationManage,
         WorkflowDelegationRead,

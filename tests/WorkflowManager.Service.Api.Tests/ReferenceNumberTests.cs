@@ -95,6 +95,44 @@ public class ReferenceNumberTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task A_retried_request_answers_with_the_identical_number()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.ReferenceNumber.Allocate");
+
+        // The request is retried: the same tenant and the same key of the write. The
+        // request-level deduplication of the platform answers with the allocation that was
+        // made the first time, and no second number of the sequence is burned.
+        var first = await AllocateAsync(client, Correspondence, Placeholder, key: "the-key-of-the-write");
+        var retry = await AllocateAsync(client, Correspondence, Placeholder, key: "the-key-of-the-write");
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+
+        var firstBody = JsonSerializer.Deserialize<JsonElement>(await first.Content.ReadAsStringAsync());
+        var retryBody = JsonSerializer.Deserialize<JsonElement>(await retry.Content.ReadAsStringAsync());
+
+        // The AC of P1-T8: the retried allocate returns the identical DGS reference.
+        Assert.Equal(
+            firstBody.GetProperty("ref_number").GetString(),
+            retryBody.GetProperty("ref_number").GetString());
+
+        // The retry is a replay of the allocation that was made: the moment of the
+        // allocation is the one of the first request, not a new one.
+        Assert.Equal(
+            firstBody.GetProperty("allocated_at_utc").GetDateTimeOffset(),
+            retryBody.GetProperty("allocated_at_utc").GetDateTimeOffset());
+
+        // The sequence moved once: the retry burned no second number.
+        var sequences = _factory.Query(
+            """SELECT "NextValue" FROM workflow_mgr.ref_number_sequences WHERE "TenantId" = 'tenant-1';""");
+
+        Assert.Single(sequences);
+        Assert.Equal(1L, Convert.ToInt64(sequences[0]["NextValue"]));
+    }
+
+    [PostgresFact]
     public async Task A_placeholder_of_another_correspondence_is_a_conflict()
     {
         using var client = _factory.CreateAuthenticatedClient();

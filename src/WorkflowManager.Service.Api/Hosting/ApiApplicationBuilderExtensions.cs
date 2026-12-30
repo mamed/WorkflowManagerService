@@ -89,10 +89,12 @@ public static class ApiApplicationBuilderExtensions
         app.MapCorrespondenceLinkEndpoints();
         app.MapDelegationEndpoints();
         app.MapOcrJobEndpoints();
+        app.MapExportJobEndpoints();
         app.MapAiRunEndpoints();
         app.MapDocumentTemplateEndpoints();
         app.MapGraphSpecEndpoints();
         app.MapSignatureRecordEndpoints();
+        app.MapDocumentRenderHashEndpoints();
         app.MapMobileEndpoints();
 
         // The invocations of the AI Manager are the record of the calls the platform made

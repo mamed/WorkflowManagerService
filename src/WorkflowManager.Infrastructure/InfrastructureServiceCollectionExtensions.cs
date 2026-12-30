@@ -122,6 +122,11 @@ public static class InfrastructureServiceCollectionExtensions
         // of the drafts are written in the transaction of the request that asks.
         services.AddScoped<IReferenceNumberAllocator, ReferenceNumberAllocator>();
 
+        // The idempotency of the allocations of the CMS: the key of the request and the
+        // allocation it made are written in the transaction of the request that asks, so
+        // a retry answers with the allocation that is there and burns no second number.
+        services.AddScoped<IRefNumberIdempotencyStore, RefNumberIdempotencyStore>();
+
         // The audit appends of the CMS: the key of the write and the record it wrote are
         // written in the transaction of the request that asks, so a retry answers with
         // the record that is there and writes no second one.
@@ -174,6 +179,10 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IOcrJobRepository, OcrJobRepository>();
         services.AddScoped<IOcrPageRepository, OcrPageRepository>();
         services.AddScoped<IOcrIndexRepository, OcrIndexRepository>();
+
+        // The export jobs of the CMS: the platform schedules them and fences the work,
+        // and the backend-for-frontend claims and reports them.
+        services.AddScoped<IExportJobRepository, ExportJobRepository>();
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IAiInvocationReader, AiInvocationReader>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
