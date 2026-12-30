@@ -92,6 +92,19 @@ internal static class CorrespondenceScopeSql
 
             if (rule.States.Count == 0)
             {
+                // A box that asks for the flag and not for a state holds the items of the
+                // caller whatever their state is: the hidden box.
+                var hiddenOnly =
+                    rule.RequiresHidden
+                        ? " AND c.\"IsHidden\""
+                        : string.Empty;
+
+                parts.Add(
+                    $"""
+                     c."HolderUserId" = {SqlParameters.Placeholder(userIndex)}
+                     {hiddenOnly}
+                     """);
+
                 continue;
             }
 
@@ -112,6 +125,11 @@ internal static class CorrespondenceScopeSql
                 // The flag that hides an item belongs to its holder: the drafts, the
                 // inbox and the sent do not hold a hidden item, and the archive does.
                 part += " AND NOT c.\"IsHidden\"";
+            }
+
+            if (rule.RequiresHidden)
+            {
+                part += " AND c.\"IsHidden\"";
             }
 
             parts.Add(part);

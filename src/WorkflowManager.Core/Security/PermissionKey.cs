@@ -103,6 +103,16 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
     public static readonly PermissionKey WorkflowCorrespondenceFollowUp = Create("Workflow.Correspondence.FollowUp");
 
     /// <summary>
+    /// The permission to hide an item, and to give it back.
+    /// </summary>
+    /// <remarks>
+    /// The hidden box is a box of the holder of the item, so hiding an item and taking it
+    /// out of the hidden box are two acts of the same permission — and not the permission
+    /// of the transfer, which moves the item to another officer.
+    /// </remarks>
+    public static readonly PermissionKey WorkflowCorrespondenceHide = Create("Workflow.Correspondence.Hide");
+
+    /// <summary>
     /// The permission to sign an item, and to send it in the same write.
     /// </summary>
     /// <remarks>
@@ -361,6 +371,7 @@ public sealed class PermissionKey : IEquatable<PermissionKey>
         WorkflowCorrespondenceRecall,
         WorkflowCorrespondenceDismissCc,
         WorkflowCorrespondenceFollowUp,
+        WorkflowCorrespondenceHide,
         WorkflowCorrespondenceSign,
         WorkflowCorrespondenceOcr,
         WorkflowCorrespondenceOcrSweep,

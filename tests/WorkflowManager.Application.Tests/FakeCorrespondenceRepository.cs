@@ -213,6 +213,26 @@ public sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
             days.Values.OrderBy(day => day.Day).ToArray());
     }
 
+    /// <summary>
+    /// The items that are hidden and whose moment of return has passed.
+    /// </summary>
+    public Task<IReadOnlyList<Correspondence>> ListHiddenExpiredAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        var items = Correspondences.Values
+            .Where(correspondence =>
+                correspondence.IsHidden &&
+                correspondence.HiddenUntilUtc is { } until &&
+                until <= now)
+            .OrderBy(correspondence => correspondence.HiddenUntilUtc)
+            .Take(batchSize)
+            .ToArray();
+
+        return Task.FromResult<IReadOnlyList<Correspondence>>(items);
+    }
+
     public Task<CorrespondenceBoxPage> PageInBoxAsync(
         CorrespondenceBoxFilter filter,
         PageRequest page,

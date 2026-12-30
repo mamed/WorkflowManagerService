@@ -117,6 +117,22 @@ public interface ICorrespondenceRepository
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// The items that are hidden and whose moment of return has passed.
+    /// </summary>
+    /// <remarks>
+    /// The round that gives the hidden items back reads the items of every tenant at
+    /// once: the hidden box is a flag of the item, and a flag that waits for a moment is
+    /// given back by the round and not by a request of a caller.
+    /// </remarks>
+    /// <param name="now">The moment of the round.</param>
+    /// <param name="batchSize">How many items one round looks at.</param>
+    /// <param name="cancellationToken">The token of the round.</param>
+    Task<IReadOnlyList<Correspondence>> ListHiddenExpiredAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// A page of the items of the box of the caller, newest first, and the number of items
     /// the box holds.
     /// </summary>

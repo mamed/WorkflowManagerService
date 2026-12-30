@@ -213,6 +213,36 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
             .CountAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// The items that are hidden and whose moment of return has passed.
+    /// </summary>
+    /// <remarks>
+    /// The round reads the items of every tenant at once: the hidden box is a flag of
+    /// the item, and a flag that waits for a moment is given back by the round and not
+    /// by a request of a caller. The items are read without tracking, because the round
+    /// reads them again in the scope of their own write.
+    /// </remarks>
+    public async Task<IReadOnlyList<Correspondence>> ListHiddenExpiredAsync(
+        DateTimeOffset now,
+        int batchSize,
+        CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+
+        var entities = await context.Correspondences
+            .Where(correspondence =>
+                correspondence.IsHidden &&
+                correspondence.HiddenUntilUtc != null &&
+                correspondence.HiddenUntilUtc <= now)
+            .OrderBy(correspondence => correspondence.HiddenUntilUtc)
+            .ThenBy(correspondence => correspondence.Id)
+            .Take(batchSize)
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        return entities.Select(entity => entity.ToDomain()).ToArray();
+    }
+
     public async Task<CorrespondenceBoxPage> PageInBoxAsync(
         CorrespondenceBoxFilter filter,
         PageRequest page,
@@ -277,6 +307,13 @@ public sealed class CorrespondenceRepository(WorkflowManagerDbContext context) :
             // The flag that hides an item belongs to the holder of the item: the drafts,
             // the inbox and the sent do not hold a hidden item, and the archive does.
             query = query.Where(correspondence => !correspondence.IsHidden);
+        }
+
+        if (rule.RequiresHidden)
+        {
+            // The hidden box is the one box that asks for the flag: it holds the items the
+            // caller hid, whatever their state is.
+            query = query.Where(correspondence => correspondence.IsHidden);
         }
 
         // The rule of the total order lives in the filter, so the store of the platform

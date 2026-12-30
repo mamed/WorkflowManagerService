@@ -101,6 +101,13 @@ public sealed record SearchCorrespondencesRequest
                 nameof(Words),
                 $"The words to look for are at most {MaxWordsLength} characters long.");
         }
+
+        if (Box is CorrespondenceBox.Hidden)
+        {
+            // The hidden box is the box of the items the caller hid: a search that found
+            // them would bring them back to a box he never asked for.
+            yield return new ValidationFailure(nameof(Box), "The hidden box is not searched.");
+        }
     }
 
     /// <summary>The largest number of characters the words of a search may hold.</summary>

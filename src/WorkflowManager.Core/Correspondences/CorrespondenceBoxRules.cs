@@ -11,7 +11,8 @@ namespace WorkflowManager.Core.Correspondences;
 /// <para>
 /// Four of the boxes follow from the state of the item and from the user who holds it;
 /// the two boxes that need a membership of their own — the CCed box and the Follow Up
-/// box — hold the items of the memberships of the caller.
+/// box — hold the items of the memberships of the caller, and the hidden box holds the
+/// items the flag hides.
 /// </para>
 /// </remarks>
 public static class CorrespondenceBoxRules
@@ -42,7 +43,9 @@ public static class CorrespondenceBoxRules
             MembershipType: null),
         CorrespondenceBox.Archive => new(
             [CorrespondenceState.Archived],
-            ExcludesHidden: false,
+            // The flag that hides an item belongs to its holder: the item leaves every
+            // box of its holder for the hidden one, the archive included.
+            ExcludesHidden: true,
             MembershipType: null),
         CorrespondenceBox.Cced => new(
             [],
@@ -52,6 +55,14 @@ public static class CorrespondenceBoxRules
             [],
             ExcludesHidden: false,
             MembershipType: CorrespondenceMembershipType.FollowUp),
+        CorrespondenceBox.Hidden => new(
+            // The hidden box holds the items the flag hides, whatever their state is:
+            // the flag is not a state, and an item that was hidden while it was a draft
+            // stays hidden when it is submitted.
+            [],
+            ExcludesHidden: false,
+            MembershipType: null,
+            RequiresHidden: true),
         _ => throw new ArgumentOutOfRangeException(nameof(box), box, "The box is not known."),
     };
 
@@ -60,12 +71,21 @@ public static class CorrespondenceBoxRules
     /// </summary>
     /// <remarks>
     /// A caller that names no box asks for every box of his own: the rules of all of them
-    /// are the rules of the item he may see. The hidden box is not among them: it belongs
-    /// to a stage that does not exist yet, and a hidden item is in no box of its holder.
+    /// are the rules of the item he may see.
     /// </remarks>
     /// <param name="box">The box the caller named, or nothing for every box of his own.</param>
     public static IReadOnlyList<CorrespondenceVisibility> Of(CorrespondenceBox? box) =>
         box is null
             ? CorrespondenceBoxes.All.Select(Of).ToArray()
             : [Of(box.Value)];
+
+    /// <summary>
+    /// The rules of the boxes a search covers.
+    /// </summary>
+    /// <remarks>
+    /// A search covers every box of the caller but the hidden one: an item the caller hid
+    /// is out of the reach of a search, and the hidden box is read on its own.
+    /// </remarks>
+    public static IReadOnlyList<CorrespondenceVisibility> Searchable() =>
+        CorrespondenceBoxes.Searchable.Select(Of).ToArray();
 }
