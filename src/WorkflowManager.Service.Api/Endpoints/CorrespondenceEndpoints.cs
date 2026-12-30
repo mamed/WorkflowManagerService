@@ -185,6 +185,30 @@ public static class CorrespondenceEndpoints
 
             return Results.Ok(ToDto(response.Correspondence));
         });
+
+        group.MapPost("/{correspondenceId:guid}/dispatch", async (
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            HttpContext http,
+            Guid correspondenceId,
+            [FromBody] DispatchCorrespondenceBody? body,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher.SendAsync<DispatchCorrespondenceRequest, DispatchCorrespondenceResponse>(
+                new DispatchCorrespondenceRequest
+                {
+                    TenantId = actor.TenantOf(),
+                    CorrespondenceId = correspondenceId,
+                    UserId = actor.UserOf(),
+                    Destination = body?.Destination ?? string.Empty,
+                    Recipient = body?.Recipient ?? string.Empty,
+                    Note = body?.Note,
+                    IdempotencyKey = EndpointHelpers.KeyOf(http),
+                },
+                cancellationToken);
+
+            return Results.Ok(ToDto(response.Correspondence));
+        });
     }
 
     /// <summary>
@@ -265,6 +289,14 @@ public sealed record SubmitCorrespondenceBody(
 public sealed record HiddenCorrespondenceBody(
     [property: JsonPropertyName("hidden")] bool Hidden,
     [property: JsonPropertyName("hidden_until_utc")] DateTimeOffset? HiddenUntilUtc);
+
+/// <summary>
+/// Where the item goes, as the contract of the CMS carries it.
+/// </summary>
+public sealed record DispatchCorrespondenceBody(
+    [property: JsonPropertyName("destination")] string? Destination,
+    [property: JsonPropertyName("recipient")] string? Recipient,
+    [property: JsonPropertyName("note")] string? Note);
 
 /// <summary>The correspondence, as the contract of the CMS carries it.</summary>
 public sealed record CorrespondenceDto(
