@@ -23,7 +23,7 @@ the wiring of the two services are not part of it.
 | | |
 |---|---|
 | the platform | a **second** instance of the API of this platform, on `127.0.0.1:8092`, from the build of the working tree |
-| the container of the operator | `workflow-manager-api` on `127.0.0.1:8090` — **not touched**: it carries no AI Manager, and the round trip needs one |
+| the container of the operator | `workflow-manager-api` on `127.0.0.1:8090` — **not touched**: it carries no configuration of an AI Manager, and the round trip needs one |
 | the AI Manager | `uv run --env-file … ai-manager` on `127.0.0.1:5100` (Platform 2, on its own branch) |
 | the database of the platform | the PostgreSQL of the stack, `127.0.0.1:5432`, `workflow_manager` |
 | the database of the AI Manager | the PostgreSQL of the stack of Platform 2, `127.0.0.1:5433`, `ai_manager` |
@@ -33,12 +33,45 @@ the wiring of the two services are not part of it.
 | the identity of the caller | the platform of a local stack has no identity provider: it signs its own tokens with a symmetric key, and the token carries the tenant and the user |
 
 The second instance of the API is on the **host**, and not in the compose
-stack, for one reason: the container of the operator carries no AI Manager
-(`AiManager__BaseAddress` names a host that the stack of the operator does
-not run, and no key), so a step with an evaluation is refused there with a
-`400` — the wiring of the `Cms` profile. The container was **not** stopped
-and **not** reconfigured: the operator's stack was left as it was, and the
-probe talked to an instance of its own.
+stack, for one reason: the container of the operator carries **no**
+configuration of an AI Manager at all — it was created on 2026-12-18, before
+the compose file grew the `AiManager__` settings — so the client of the
+platform in it answers to the default address `http://localhost:5100`,
+which is **inside** the container, where no AI Manager answers. The
+container was **not** stopped and **not** reconfigured: the operator's
+stack was left as it was, and the probe talked to an instance of its own.
+
+## The control: the same step against the container
+
+The same step, against the container of the operator, is the **control** of
+the probe: the platform of the container is asked for an evaluation and
+there is no AI Manager to answer.
+
+```console
+$ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+       -d '{"stepKey":"manager-review","context":{"invoice":"1042"},
+            "aiEvaluation":{"prompt":"Say hello in one short sentence.","taskType":"classification"}}' \
+       http://127.0.0.1:8090/api/v1/workflow-instances/1318cc4b-5d12-4983-bb5b-c538bce5250f/advance
+HTTP 200
+{
+  "instanceId": "1318cc4b-5d12-4983-bb5b-c538bce5250f",
+  "currentStepKey": "manager-review",
+  "status": 5,
+  "aiEvaluation": {
+    "succeeded": false,
+    "output": null,
+    "modelId": null,
+    "failureReason": "The AI Manager could not be reached: Connection refused (localhost:5100)",
+    "metadata": {}
+  }
+}
+```
+
+The answer is **HTTP 200** and the failure is in the **body** — and the
+instance **failed** (`status: 5`), because a failure of an evaluation is
+fatal by default (`fatalOnFailure`). That is the rule of the compatibility
+surface of the AI Manager, seen from the side of the platform: a failure
+never comes back as a status of the transport.
 
 ## The seed of `workflow_mgr`
 
@@ -257,8 +290,10 @@ each run books its own money.
 - **The probe ran on the host**, against the databases of the two stacks,
   and not in the pipeline of the continuous integration: a CI runner has
   no model of its own and no vault of its own.
-- **The container of the operator was not touched**: it carries no AI
-  Manager, and the round trip needs one. The wiring of the stack of the
-  operator is a deployment decision and not a part of this probe.
+- **The container of the operator was not touched**: it carries no
+  configuration of an AI Manager, and the round trip needs one. The wiring
+  of the stack of the operator is a deployment decision and not a part of
+  this probe — the control above says what the container answers, and it
+  answers it in the body.
 - **The seed is not a fixture of the suite**: it writes the schema of the
   platform, and the suite of this repository builds its own rows.

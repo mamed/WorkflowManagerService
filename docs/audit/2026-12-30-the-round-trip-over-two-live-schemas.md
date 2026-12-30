@@ -53,6 +53,11 @@ No line of `src/` of either repository was changed: the round changed the
   the record of the invocation (`AiManagerInvocationRecorded`, with the
   length of the prompt and not the prompt), and `ai_mgr` holds the money
   and the run.
+- The **failure** travels the same way: the control of the transcript — the
+  same step against a platform that cannot reach an AI Manager — answers
+  **HTTP 200** with `succeeded: false` and the reason in the body, and the
+  instance fails. A failure of an evaluation never comes back as a status
+  of the transport.
 - The **seed** is enough to make the round trip: the tenant, the user, the
   six permissions and the definition are all that a test of Phase 3 needs
   from the platform of Platform 1, and the seed writes **no** right and
@@ -69,10 +74,15 @@ No line of `src/` of either repository was changed: the round changed the
   money of a tenant that only the native surface reaches.
 - The probe ran on the **host** and not in the pipeline of the continuous
   integration: a CI runner has no model and no vault of its own.
-- The **container of the operator** was not touched: it carries no AI
-  Manager, so a step with an evaluation is refused there with a `400`. The
-  probe used a second instance of the API on the host, and the stack of the
-  operator was left as it was.
+- The **container of the operator** was not touched: it carries no
+  configuration of an AI Manager — it was created before the compose file
+  grew the `AiManager__` settings — so the client of the platform in it
+  answers to the default address `http://localhost:5100`, which is inside
+  the container, where no AI Manager answers. The probe used a second
+  instance of the API on the host, and the stack of the operator was left
+  as it was. The transcript keeps the **control**: the same step against
+  the container answers HTTP 200 with `succeeded: false` and the reason of
+  the failure in the body.
 - The **seed is not a fixture of the suite**: it writes the schema of the
   platform, and the suites of this repository build their own rows.
 
