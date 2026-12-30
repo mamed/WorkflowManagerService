@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using WorkflowManager.Application.Requests;
 using WorkflowManager.Service.Api.Hosting;
 
@@ -12,6 +13,21 @@ public sealed class ActorContextMiddleware(RequestDelegate next)
 {
     /// <summary>The longest correlation id the platform accepts.</summary>
     public const int MaxCorrelationIdLength = 128;
+
+    /// <summary>
+    /// The shape of a correlation id the platform carries (§5 of the specification of the
+    /// CMS): alphanumerics and the characters <c>.</c> <c>_</c> <c>:</c> <c>@</c>
+    /// <c>-</c>, and at most <see cref="MaxCorrelationIdLength"/> of them.
+    /// </summary>
+    /// <remarks>
+    /// The correlation id ends up in a log line and in a column of a row, so the shape is
+    /// the one the specification names and not a looser one: a header that holds a
+    /// character outside the shape is not carried, and the request keeps the id of its
+    /// trace.
+    /// </remarks>
+    private static readonly Regex CorrelationIdPattern =
+        new($"^[A-Za-z0-9._:@-]{{1,{MaxCorrelationIdLength}}}$",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public async Task InvokeAsync(HttpContext context, IActorContext actorContext, CorrelationContext correlation)
     {
@@ -58,29 +74,11 @@ public sealed class ActorContextMiddleware(RequestDelegate next)
     }
 
     /// <summary>
-    /// Whether the correlation id the caller sent can be carried: it is not empty, it is
-    /// not longer than the column of the row, and it holds no control character.
+    /// Whether the correlation id the caller sent can be carried: it holds the shape the
+    /// specification of the CMS names (<see cref="CorrelationIdPattern"/>), so a newline, a
+    /// space, a slash or a very long text is refused and the request keeps the id of its
+    /// trace.
     /// </summary>
-    private static bool IsUsable(string? correlationId)
-    {
-        if (string.IsNullOrWhiteSpace(correlationId))
-        {
-            return false;
-        }
-
-        if (correlationId.Length > MaxCorrelationIdLength)
-        {
-            return false;
-        }
-
-        foreach (var character in correlationId)
-        {
-            if (char.IsControl(character))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    private static bool IsUsable(string? correlationId) =>
+        correlationId is not null && CorrelationIdPattern.IsMatch(correlationId);
 }
