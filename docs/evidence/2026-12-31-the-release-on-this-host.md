@@ -933,3 +933,74 @@ not the thing that decides whether the gate passes. The change is in the **test
 suite** and not in the service, so the tree of `src/` of the release
 (`3790dff7480bf8b0f43234afa068833ee5a1161a`) is the tree that the host runs. The
 card is **`WM-136`**.
+
+## The promotion of the round, and the trail after it
+
+The merge of the last three commits of the branch — the documentation of the
+round, the fix of `WM-135` and the fix of `WM-136` — reached `develop` through
+the pull request **#262**, and `develop` was promoted into `master` through the
+pull request **#263** (a **squash**). The gate of the promotion was green:
+
+```console
+Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30 - WorkflowManager.ArchTests.dll
+Passed!  - Failed: 0, Passed: 57, Skipped: 0, Total: 57 - WorkflowManager.UI.Web.Tests.dll
+Passed!  - Failed: 0, Passed: 260, Skipped: 0, Total: 260 - WorkflowManager.Infrastructure.Tests.dll
+Passed!  - Failed: 0, Passed: 467, Skipped: 0, Total: 467 - WorkflowManager.Service.Api.Tests.dll
+TESTS PASSED
+PASS
+Checked languages: csharp, python, shell
+Findings: 0
+
+merged : develop -> master (via PR, squashed)
+```
+
+The gate breaks the password of the **cluster-wide** role of the logs (the card
+`WM-133`), so the **deployment** of this host was repaired again — the password
+of the role was restored to the value of the deployment (`.env`,
+`DATABASE_LOGS_PASSWORD`) at **22:53:25 UTC**, and the role authenticated with
+its own password right after:
+
+```console
+$ psql -U workflow_manager_logs -d workflow_manager -tAc "select 'logs-role-authenticates', now()"
+ logs-role-authenticates | 2026-12-31 22:53:25.369886+00
+```
+
+The trail of the deployment was then proved by the **rows the deployment wrote**
+— a row that carries the **request of the deployment** and a timestamp **after**
+the repair, and not by the count of the table (the tests of the repository write
+into the same table):
+
+```console
+$ psql -U workflow_manager_logs -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs
+      where message like 'Request finished%' and timestamp > '2026-12-31 22:53:25'"
+ 8
+```
+
+The newest rows of the deployment:
+
+```console
+2026-12-31 22:57:15.345051|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 0.5385ms
+2026-12-31 22:56:45.245837|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 0.5331ms
+2026-12-31 22:56:15.117014|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 1.8783ms
+```
+
+The **state of the release** after the promotion of the round:
+
+- `origin/develop` and `origin/master` carry the **same tree** — the difference
+  between them is empty — and the tree of `src/` is
+  **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on both. The image
+  `ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is therefore the
+  image of the promoted code, and the promotion of this round moved **no** line
+  of the platform.
+- The tag `v0.25.0` is **unmoved**: it still names the commit
+  `60baa1ab8cce82910774870e5010452e6551bf42`.
+- The **registry** still holds the two digests the containers run:
+  `sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b`
+  (the API) and
+  `sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618`
+  (the UI), and both containers answer, are **healthy** and have never been
+  restarted (`RestartCount 0`).
+- The databases of the **round** are gone: only `workflow_manager`,
+  `workflow_manager_api_test` and `workflow_manager_infrastructure_test` are
+  left on the cluster.
