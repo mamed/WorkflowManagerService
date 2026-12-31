@@ -211,6 +211,45 @@ Three rules came out of it:
 - **The trail of a deployment is proved by the rows the deployment wrote** and not by
   the rows of the table: the table of the logs is shared on this host.
 
+## The collision of two runs, and the card that closes it
+
+The **promotion** of the round needs the gate as well, and its gate failed on
+**sixteen** tests of the **Infrastructure** project — and only there; the API project
+was green in the very same run. The round read the **log of the database** and
+proved the cause: the row that the test wrote was **emptied by another run** between
+the write and the read, and the empty of the other run is a legitimate write of the
+database — so the test failed with `Expected: 1, Actual: 0` and with no error at
+all. The whole of the proof is in the transcript of the release, the section *The
+gate of the promotion collided with another run of the suite*.
+
+The **Infrastructure** project named its database **in the code**
+(`workflow_manager_infrastructure_test`) while the **API** project read the name
+from the environment (`WM_TEST_DATABASE`) — so the rule that the section above adds
+held for one project and not for the other, and two runs of the suite shared the
+tables of one project. The card of the fix is **`WM-134`**.
+
+**The round closed the card.** The **Infrastructure** project reads the name of its
+database from the environment now (`WM_INFRA_TEST_DATABASE`), and **both** projects
+**create** the database they name — the API project read the name but created the
+one of the suite, so a round that named a database of its own found it missing. The
+rule has a test of its own in each project (`TestDatabaseNameTests`).
+
+The change is in the **test suite** and not in the service: **no line of `src/`
+changed**, so the tree of `src/` of the release is the tree of `src/` of the head
+that is promoted, and the image of the release is the image of that code.
+
+Two more rules came out of it:
+
+- **the name of the database of a test project is read from the environment, or it is
+  a shared table waiting to be emptied**: the suite empties the tables of the
+  platform before every test, so two runs at the same moment empty the tables of one
+  another, and the failure is reported by the test and not by the run that caused
+  it. A round that runs the gate of this host names **both** databases.
+- **two runs of the suite are one run**, and **a run that is stopped leaves its
+  sessions behind**: a session of a killed run holds its locks — the advisory lock
+  of the migration, the tables of the suite — and the next run waits for them. **One
+  gate runs at a time on this host.**
+
 ## The limits of this round
 
 - **The gate of the branch failed twice and the state that made it fail was not
@@ -253,7 +292,25 @@ Three rules came out of it:
 
 ## The state of the board
 
-The issue of the round is **WM-131**, and the branch is `feature/WM-131`. The
-transcript of the round is `docs/evidence/2026-12-31-the-release-on-this-host.md`,
-and the report of the round that made the release an image is
+The issue of the round is **WM-131**, and the branch was `feature/WM-131` (the
+pull request **#257**). The transcript of the round is
+`docs/evidence/2026-12-31-the-release-on-this-host.md`, and the report of the round
+that made the release an image is
 `docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`.
+
+The round left three cards behind. **One of them is closed by the round itself**
+and two are **open**:
+
+- **`WM-132`** — the audit record of a request that names no resource of its own is
+  lost (`AuditEvent.Create` refuses an empty id, and the requests that touch no
+  resource of their own name one). **Open.**
+- **`WM-133`** — the test suite of this repository changes the password of the
+  **cluster-wide** role of the logs and breaks every deployment that shares the
+  cluster. **Open.**
+- **`WM-134`** — the **Infrastructure** project of the test suite names its own
+  database in the code and does not read the name from the environment, so two runs
+  of the suite that are alive at the same moment empty the tables of one another.
+  The gate of the promotion of this round failed on sixteen tests of that project for
+  that reason, and the same project was green when it ran alone. **Closed by the
+  round**: the project reads `WM_INFRA_TEST_DATABASE` now, both projects create the
+  database they name, and the rule has a test of its own in each project.

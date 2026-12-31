@@ -2101,6 +2101,28 @@ each repository carries the half that is its own:
   green on this host afterwards, and **no line of `src/` changed** in that round.
   The transcript is `docs/evidence/2026-12-31-the-release-on-this-host.md`, the
   section *The gate of the branch that failed twice*.
+- **the name of the database of a test project is read from the environment, or it is
+  a shared table waiting to be emptied**: the suite empties the tables of the
+  platform before every test, so two runs at the same moment empty the tables of one
+  another — the test that writes a row while the other run empties the table reads
+  nothing back, and the failure is reported by the test and not by the run that
+  caused it. The **API** project reads `WM_TEST_DATABASE` and the **Infrastructure**
+  project reads `WM_INFRA_TEST_DATABASE` (`TestDatabase.TheDatabase` of each), and a
+  round that runs the gate of this host names **both**: a database of its own for
+  each project of the suite. The card is `WM-134`, and the round of the release of
+  the day closed it: **the change was in the test suite and not in the service**, so
+  no line of `src/` changed and the image of the release is the image of the code
+  that is promoted. The proof of the collision is the log of the database — the
+  `INSERT` of the row of the test and the `SELECT` that found nothing — and it is
+  in the transcript of the release, the section *The gate of the promotion
+  collided with another run of the suite*.
+- **two runs of the suite are one run**: the gate of a promotion and a run of the
+  solution that another round started at the same moment are not two independent
+  measurements — they are one measurement of one database, and the failures that come
+  out of it belong to the collision and not to the code that is promoted. **Only one
+  gate runs at a time on this host**, and a run that is stopped leaves its sessions
+  behind: a session of a killed run holds its locks, and the next run waits for them
+  (`IO` on the `TRUNCATE` of the suite is the witness of it).
 - **the trail of a deployment may be broken by the test suite of this repository**
   ✓: a **role** belongs to the **cluster** and not to a database, and
   `tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs:181` runs
@@ -2111,6 +2133,16 @@ each repository carries the half that is its own:
   **rows of the deployment** are the proof and not the rows of the table: the
   table of the logs is shared on this host (the suite of the CMS repository writes
   into it), so the count of the table grows while the deployment writes nothing.
+- **the name of the database of a test project is part of the measurement of the
+  gate** ✓: the rule of `WM_TEST_DATABASE` above holds for the **API** project
+  (`tests/WorkflowManager.Service.Api.Tests/TestDatabase.cs:27` reads it) and **not**
+  for the **Infrastructure** one
+  (`tests/WorkflowManager.Infrastructure.Tests/TestDatabase.cs:17` names
+  `workflow_manager_infrastructure_test` in the code), so two runs of the suite that
+  are alive at the same moment empty the tables of one another. The gate of the
+  promotion of `WM-131` failed on **sixteen** tests of that project for that
+  reason, the API project was green in the same run, and the Infrastructure project
+  was green (258/258) when it ran **alone**. The card of the fix is `WM-134`.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow

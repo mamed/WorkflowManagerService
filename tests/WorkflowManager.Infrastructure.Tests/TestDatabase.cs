@@ -16,12 +16,37 @@ public static class TestDatabase
 {
     private const string DatabaseName = "workflow_manager_infrastructure_test";
 
+    /// <summary>
+    /// The name of the database of the tests, when the environment names one.
+    /// </summary>
+    /// <remarks>
+    /// The tables of the platform are emptied before every test, so two runs of the
+    /// suite at the same time empty the tables of one another: a test that writes a row
+    /// while the other run empties the table reads nothing back, and the failure is
+    /// reported by the test and not by the run that caused it. The environment gives
+    /// every run a database of its own.
+    /// </remarks>
+    private static readonly string TheDatabase = DatabaseNameFor(
+        Environment.GetEnvironmentVariable("WM_INFRA_TEST_DATABASE"));
+
     private static bool _ready;
+
+    /// <summary>
+    /// The name of the database of the suite.
+    /// </summary>
+    public static string Database => TheDatabase;
 
     /// <summary>
     /// The connection string of the test database.
     /// </summary>
     public static string ConnectionString { get; } = BuildConnectionString();
+
+    /// <summary>
+    /// The name of the database of the run: the one the environment names, or the one of
+    /// the suite.
+    /// </summary>
+    public static string DatabaseNameFor(string? named) =>
+        string.IsNullOrWhiteSpace(named) ? DatabaseName : named;
 
     /// <summary>
     /// Creates the database if it is missing and applies the migrations.
@@ -40,7 +65,7 @@ public static class TestDatabase
             connection.Open();
 
             using var command = connection.CreateCommand();
-            command.CommandText = $"CREATE DATABASE \"{DatabaseName}\";";
+            command.CommandText = $"CREATE DATABASE \"{TheDatabase}\";";
 
             try
             {
@@ -88,13 +113,13 @@ public static class TestDatabase
     /// </summary>
     public static string AdminConnectionString => BuildConnectionString("postgres");
 
-    private static string BuildConnectionString(string database = DatabaseName)
+    private static string BuildConnectionString(string? database = null)
     {
         var builder = new NpgsqlConnectionStringBuilder(
             Environment.GetEnvironmentVariable("ConnectionStrings__WorkflowManager")
             ?? "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=change-me-local-only")
         {
-            Database = database,
+            Database = database ?? TheDatabase,
         };
 
         return builder.ConnectionString;
