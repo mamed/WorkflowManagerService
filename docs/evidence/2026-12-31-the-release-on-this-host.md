@@ -400,3 +400,68 @@ $ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
 **trail** of the platform and not by the health of its container — the health of a
 container is the health of the route it answers, and the trail is the whole of the
 platform.
+
+## The trail that went silent a second time, and the cause that was in the repository
+
+The remedy above worked — the trail grew — and the trail went **silent again**
+while nothing was wrong with the deployment. The first row of the container that
+was missing was this one:
+
+```console
+$ docker logs workflow-manager-api 2>&1 | grep "Exception while emitting periodic batch" \
+    | head -2 | cut -c1-150
+2026-12-31T20:01:05.0887501Z Exception while emitting periodic batch from Serilog.Sinks.PostgreSQL.PostgreSQLSink: Npgsql.PostgresException (0x80004005): 28P01: password authentication failed for user "workflow_manager_logs"
+2026-12-31T20:01:10.0977930Z Exception while emitting periodic batch from Serilog.Sinks.PostgreSQL.PostgreSQLSink: Npgsql.PostgresException (0x80004005): 28P01: password authentication failed for user "workflow_manager_logs"
+```
+
+The container started at **19:55:59Z** and the sink was refused at **20:01:05Z** —
+inside the window of the run of the **test suite** of this repository
+(`gitwf test`, whose log ended at `00:06:57` local = `20:06:57Z`). The role
+carried a password that the deployment did not know, and the password was the
+password of the **test**:
+
+```console
+$ PGPASSWORD=writer-identity-test-password psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -tAc "select current_user"
+ workflow_manager_logs
+```
+
+The cause is in the repository itself:
+`tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs:181` runs
+`ALTER ROLE workflow_manager_logs PASSWORD 'writer-identity-test-password';`
+and never puts the password of the deployment back. A **role** belongs to the
+**cluster** and not to a database, so a run of the test suite against a cluster
+that a deployment also uses **breaks the sink of the logs of that deployment** —
+and it breaks it **silently**: the container keeps answering, its health stays
+`Healthy`, and the trail stops growing.
+
+The card of the fix is **`WM-133`**. The round did not fix it: the round is about
+the release, and a change of the test suite is a change of the repository.
+
+## The count of the trail is not proof; the rows of the deployment are
+
+The check of the trail above counted the **rows of the table**, and the table is
+**shared** on this host: the test suite of the **CMS** repository writes its own
+lines into `workflow_mgr.logs` of this database (the fallback of its
+`Postgres.ConnectionString` names the database `workflow_manager`), and so the
+count of the table grew while the release wrote nothing.
+
+The check that is worth something counts the rows **the deployment itself
+wrote** — the lines of the requests of the container:
+
+```console
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs where message like '%localhost:8080%'"
+ 624
+$ for i in 1 2 3 4 5 6; do curl -s -o /dev/null http://127.0.0.1:8090/api/v1/workflow-definitions; sleep 10; done
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs where message like '%localhost:8080%'"
+ 628
+```
+
+**The rule that this round adds, the second one:** the count of the **table** of
+the logs proves that *something* wrote; the rows **of the deployment** prove that
+the deployment wrote. A table that other suites write into is shared ground, and
+a proof that cannot tell who wrote a row proves nothing about the deployment.

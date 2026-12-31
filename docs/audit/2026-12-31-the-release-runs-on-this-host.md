@@ -128,12 +128,45 @@ Two rules came out of it:
   `workflow_mgr.logs`, twice, and the difference of the two counts. A trail that
   does not grow is a failure that says nothing: the platform is healthy and it has
   no trail.
+- **The rows of the deployment prove more than the rows of the table.** The table
+  of the logs is **shared** on this host — the test suite of the CMS repository
+  writes its own lines into it — so the count of the table grows while the
+  deployment writes nothing. The proof counts the rows **the deployment wrote**
+  (the lines of its own requests).
+- **The trail of a deployment may be broken by the test suite of the
+  repository.** A run of the suite changed the password of the **cluster-wide**
+  role of the logs and silenced the trail of the running deployment, silently:
+  the container stayed `Healthy` and its trail stopped. The card of the fix is
+  **`WM-133`**.
 
 The remedy is the one the repository names — the role was given the password of
 `.env` by the owner of the database (`ALTER ROLE … PASSWORD`), the check from
 **outside** the container of the database turned green over both paths (the
 published port and the network of the stack), the API was replaced with the
 released image again, and the trail began to grow.
+
+It went **silent again**, and the cause was **in this repository**: the run of the
+test suite (`gitwf test`) executes
+`ALTER ROLE workflow_manager_logs PASSWORD '…'` in
+`tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs:181` and
+never restores the password of the deployment. A role belongs to the **cluster**,
+so the suite broke the sink of the logs of the running deployment — at
+**20:01:05Z**, five minutes after the container had started. The card of the fix
+is **`WM-133`**, and the round did not fix it: a change of the test suite is a
+change of the repository, and this round is about the release.
+
+The trail was given its password again and the rows of the deployment began to
+grow again — **624 → 628** over six requests of the caller.
+
+Three rules came out of the second silence as well:
+
+- **A healthy container is not proof that the deployment works.**
+- **A deployment is proved by the trail**, and by the rows **of the deployment**:
+  the table of the logs is shared on this host (the suite of the CMS repository
+  writes into it), so the count of the table grows while the deployment writes
+  nothing.
+- **The trail of a deployment may be broken by the test suite of the repository**,
+  and it breaks it **silently**: the container stays healthy and its trail stops.
 
 ## The limits of this round
 

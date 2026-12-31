@@ -2086,6 +2086,16 @@ each repository carries the half that is its own:
   on the error stream of the container, which nobody reads. **A deployment is
   proved by the trail**: the count of the rows of `workflow_mgr.logs`, twice, and
   the difference of the two counts.
+- **the trail of a deployment may be broken by the test suite of this repository**
+  ✓: a **role** belongs to the **cluster** and not to a database, and
+  `tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs:181` runs
+  `ALTER ROLE workflow_manager_logs PASSWORD '…'` and never puts the password of
+  the deployment back — so a run of the suite against a cluster that a deployment
+  also uses silences the **trail** of that deployment, silently: the container
+  stays `Healthy` and its trail stops. The card of the fix is `WM-133`. The
+  **rows of the deployment** are the proof and not the rows of the table: the
+  table of the logs is shared on this host (the suite of the CMS repository writes
+  into it), so the count of the table grows while the deployment writes nothing.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow
