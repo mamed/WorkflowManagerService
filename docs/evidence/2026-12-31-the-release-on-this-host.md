@@ -747,3 +747,89 @@ that code.
   `canceling statement due to lock timeout` on `pg_advisory_lock` are the witness of
   it. **One gate runs at a time on this host**, and a run that is stopped is waited
   for until its sessions are gone.
+
+## The release reached `master`
+
+The story was merged into `develop` through a pull request, and `develop` was
+promoted into `master` through another one. The gate of each of them ran **alone**
+and named a database of its own for **both** projects of the suite:
+
+```console
+$ WM_TEST_DATABASE=workflow_manager_api_test_wm131c \
+  WM_INFRA_TEST_DATABASE=workflow_manager_infrastructure_test_wm131c gitwf finish
+Passed!  - Failed:     0, Passed:   467, ... - WorkflowManager.Service.Api.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   260, ... - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+TESTS PASSED
+PASS
+Findings: 0
+merged : feature/WM-131 -> develop (via PR)
+
+$ WM_TEST_DATABASE=workflow_manager_api_test_wm131d \
+  WM_INFRA_TEST_DATABASE=workflow_manager_infrastructure_test_wm131d gitwf promote
+Passed!  - Failed:     0, Passed:   467, ... - WorkflowManager.Service.Api.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   260, ... - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+TESTS PASSED
+PASS
+Findings: 0
+merged : develop -> master (via PR, squashed)
+```
+
+The state that the promotion left:
+
+```console
+$ git rev-parse origin/master:src origin/develop:src
+3790dff7480bf8b0f43234afa068833ee5a1161a
+3790dff7480bf8b0f43234afa068833ee5a1161a
+$ git diff --stat origin/master origin/develop | tail -1
+        (the trees are identical)
+$ git rev-parse v0.25.0^{commit}
+60baa1ab8cce82910774870e5010452e6551bf42
+$ gh pr list --state open
+        (none)
+```
+
+The tree of `src/` of the release is the tree of `src/` of the promoted head, so the
+image that the host runs (`ghcr.io/mamed/workflow-manager:0.25.0`,
+`sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b`, and the
+image of the portal beside it) is the image of the code that was promoted.
+
+## The trail of the deployment writes again
+
+Every gate of this round ran the suite of the repository, and the suite changes the
+password of the **cluster-wide** role of the logs (the card `WM-133`). The role of
+the deployment lives in the same cluster, so the sink of the platform lost its
+credential and the **trail of the deployment went silent** — while the container
+answered `Healthy`, because the route of the health check does not touch the table
+of the logs.
+
+The error stream of the container carries the proof, one line every ten minutes —
+the sink writes its batch on a tick:
+
+```console
+2026-12-31T21:26:17Z Exception while emitting periodic batch from
+  Serilog.Sinks.PostgreSQL.PostgreSQLSink: Npgsql.PostgresException: 28P01:
+  password authentication failed for user "workflow_manager_logs"
+```
+
+The round repaired the deployment — the password of the role was restored to the
+value of the deployment (`.env`, `DATABASE_LOGS_PASSWORD`) — and the trail was
+proved by the **rows the deployment wrote**:
+
+```console
+$ psql -c "select count(*), max(timestamp) from workflow_mgr.logs
+            where message like 'Request finished%'"
+    33383 | 2026-12-31 21:47:26.961953
+```
+
+and the rows keep coming, one every tick of the health check of the container:
+
+```console
+2026-12-31 21:47:26.961953 | Request finished "HTTP/1.1" "GET" "http"://"localhost:8080""/health/ready - 200
+2026-12-31 21:46:56.845672 | Request finished "HTTP/1.1" "GET" "http"://"localhost:8080""/health/ready - 200
+```
+
+**The repair of the deployment is not the repair of the card.** The suite still
+changes the password of a role that belongs to the cluster, and every gate of this
+host breaks the deployment that shares it. The card `WM-133` stays **open**, and
+the round that closes it has to make the suite restore what it changed — or give
+the role of the logs of the tests a name of its own.
