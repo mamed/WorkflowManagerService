@@ -113,6 +113,19 @@ public static class TestDatabase
     /// </summary>
     public static string AdminConnectionString => BuildConnectionString("postgres");
 
+    /// <summary>
+    /// The wait of a statement of the suite.
+    /// </summary>
+    /// <remarks>
+    /// The suite empties the tables of the platform before every test, and the emptying
+    /// of thirty-five tables with their cascades is a statement that takes seconds — and
+    /// more than the default wait of the driver when the host carries the deployment and
+    /// the other work of the machine. A statement that is slow is not a broken
+    /// statement, and the wait of the driver is not the thing that decides whether the
+    /// gate passes.
+    /// </remarks>
+    private const int CommandTimeoutSeconds = 180;
+
     private static string BuildConnectionString(string? database = null)
     {
         var builder = new NpgsqlConnectionStringBuilder(
@@ -120,6 +133,7 @@ public static class TestDatabase
             ?? "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=change-me-local-only")
         {
             Database = database ?? TheDatabase,
+            CommandTimeout = CommandTimeoutSeconds,
         };
 
         return builder.ConnectionString;
