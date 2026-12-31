@@ -2077,7 +2077,15 @@ each repository carries the half that is its own:
   transcript of it is `docs/evidence/2026-12-31-the-release-on-this-host.md` and the
   report of it is `docs/audit/2026-12-31-the-release-runs-on-this-host.md`. The
   round changed **no** line of `src/`: the crash loop that the deployment found was
-  in the **state** of the database of this host and not in the platform.
+  in the **state** of the database of this host and not in the platform. **A
+  healthy container is not a proof that the deployment works**: the probe of the
+  image answers about the API, and the route of the health check of the API does
+  not touch the table of the logs — the API of the release answered `Healthy` for
+  the whole of the deployment while its **trail** was silent, because the
+  credential of the role of the logs was broken and the sink reports its failure
+  on the error stream of the container, which nobody reads. **A deployment is
+  proved by the trail**: the count of the rows of `workflow_mgr.logs`, twice, and
+  the difference of the two counts.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow

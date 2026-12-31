@@ -304,3 +304,99 @@ whole.
 The stack of the **CMS** of this host (`cms-postgres`, `cms-openbao`, the other
 containers of the CMS) and the containers of the **AI Manager** were not touched by
 this deployment, and the runner of the pipeline of this repository was not stopped.
+
+## The state that the verification of the round found
+
+The deployment of the release was **whole** — the two images ran by their digest,
+the probe of each of them answered, and the API did not restart once — and the
+**trail** of the platform was **not**: the sink of the diagnostic logs had written
+nothing since the deployment, and the platform looked healthy while it had no trail
+at all.
+
+The check that answers the truth about the credential of the role of the logs is the
+one that comes from **outside** the container of the database, and it was **red**:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -c "select current_user"
+psql: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password authentication failed for user "workflow_manager_logs"
+```
+
+while the role of the **runtime** was green over the same path:
+
+```console
+$ PGPASSWORD="$DATABASE_RUNTIME_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_runtime -d workflow_manager -c "select current_user"
+ current_user
+------------------
+ workflow_manager_runtime
+(1 row)
+```
+
+The remedy of the round above had reached the role of the **runtime** and not the
+role of the **logs**, and the API of the release had **started anyway**: the sink
+opens its connection and reports its own failure through Serilog's own channel — a
+failure of the sink is a line on the **error stream** of the container — and nobody
+reads the error stream of a healthy container.
+
+## The two things a healthy container does not prove
+
+- **A healthy container is not proof that the deployment works.** The probe of the
+  image answers about the API, and the route of the health check of the API does
+  not touch the table of the logs. The API answered `Healthy` for the whole of the
+  deployment while its trail was silent.
+- **A trail that does not grow is a failure that says nothing.** The check of the
+  trail is the **count** of the rows of `workflow_mgr.logs`, and the difference of
+  two counts over a minute is the whole check:
+
+```console
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs"
+ 1261726
+```
+
+## The remedy that had not reached the role
+
+The role of the logs was given the password of `.env` by the owner of the
+database. The statement is written down here in full — the round above left the
+statement out of the transcript, and a remedy that is not written down is a remedy
+that may not have been given. The password is not written down here either:
+
+```console
+$ docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -v ON_ERROR_STOP=1
+ALTER ROLE workflow_manager_logs PASSWORD '<the password of .env>';
+```
+
+and the check from **outside** turned green — over the published port of the
+database and over the network of the stack, which are the two paths the API takes:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -tAc "select current_user"
+ workflow_manager_logs
+$ docker exec -e PGPASSWORD="$DATABASE_LOGS_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager_logs -d workflow_manager -tAc "select current_user"
+ workflow_manager_logs
+```
+
+The API was replaced with the released image again, and the trail began to grow:
+
+```console
+$ docker compose -f docker-compose.yml -f docker-compose.image.yml \
+    -f docker-compose.override.yml up -d --force-recreate api ui
+ Container workflow-manager-api Started
+ Container workflow-manager-api Healthy
+ Container workflow-manager-ui Started
+
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs"
+ 1261875
+```
+
+**The rule that this round adds:** a deployment of a release is proved by the
+**trail** of the platform and not by the health of its container — the health of a
+container is the health of the route it answers, and the trail is the whole of the
+platform.

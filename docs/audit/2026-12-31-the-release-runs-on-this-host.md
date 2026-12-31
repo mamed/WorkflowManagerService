@@ -98,12 +98,42 @@ platform started.
 | the schema of the platform | the tables of `workflow_mgr` | **67** — the schema of this host, carried by the migrations of the release of the day |
 | the migrations of the release | the run of the migrator, **inside the image** | the schema is up and the roles of the split are granted |
 | the authorisation of the release | a call with the token of the development mode | `PermissionDenied` — the chain of the authentication and of the authorisation is whole |
+| the **trail** of the release | the count of the rows of `workflow_mgr.logs`, twice | it **grew** — the sink of the logs writes, and it does not write when the credential of its role is broken |
 
 The number of the tables of the schema of **this host** is **67** and the number of
 the probe of the release is **61**: the probe starts from an **empty** volume, and
 this host carries the tables of the **CMS Phase 1** baseline and the **monthly
 partitions** of the trail of the audit. The two numbers are numbers of two
 different schemas and neither of them is wrong.
+
+## The second failure the round found: a healthy container with no trail
+
+The deployment of the release was whole on the first day of it, and the **trail**
+of the platform was not: the sink of the diagnostic logs had written **nothing**
+since the deployment, and the platform looked healthy while it had no trail at all.
+
+The cause was the **credential of the role of the logs** — the remedy of the day had
+reached the role of the **runtime** and not the role of the **logs** — and the
+platform **started anyway**: the sink opens its connection and reports its own
+failure through Serilog's own channel (a line on the error stream of the
+container), and nobody reads the error stream of a healthy container.
+
+Two rules came out of it:
+
+- **A healthy container is not proof that the deployment works.** The probe of the
+  image answers about the API, and the route of the health check of the API does
+  not touch the table of the logs. The API answered `Healthy` for the whole of the
+  deployment while its trail was silent.
+- **A deployment is proved by the trail** — the count of the rows of
+  `workflow_mgr.logs`, twice, and the difference of the two counts. A trail that
+  does not grow is a failure that says nothing: the platform is healthy and it has
+  no trail.
+
+The remedy is the one the repository names — the role was given the password of
+`.env` by the owner of the database (`ALTER ROLE … PASSWORD`), the check from
+**outside** the container of the database turned green over both paths (the
+published port and the network of the stack), the API was replaced with the
+released image again, and the trail began to grow.
 
 ## The limits of this round
 
