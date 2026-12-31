@@ -322,10 +322,12 @@ Merge develop into master
 ## The runs of the later heads
 
 The release of the day is the head `60baa1a`, and the rounds that followed it
-moved `develop` and `master` **six** times. Every one of those heads has **its
-own** runs and **its own** images: a name of a commit is not the address of an
-image, and the number of a run is not the number of a release. The table is
-every **push** of the repository after the release of the day:
+moved `develop` and `master` again and again. Every one of those heads has
+**its own** runs and **its own** images: a name of a commit is not the address
+of an image, and the number of a run is not the number of a release. The table
+names the **pushes** of the heads that the rounds of the record carried; a head
+that comes after it has its **own** runs, and this section does not promise to
+name them:
 
 | Run | Trigger | Head | Publish | Probe |
 |---|---|---|---|---|
@@ -343,6 +345,10 @@ every **push** of the repository after the release of the day:
 | `52975466406` | `push` (`master`, the build) | `f91de02` | success | — |
 | `52992737528` | `push` (`develop`) | `62e8dd1` | success | success |
 | `52992737518` | `push` (`develop`, the build) | `62e8dd1` | success | — |
+| `52998270110` | `push` (`develop`) | `997b464` | success | success |
+| `52998270092` | `push` (`develop`, the build) | `997b464` | success | — |
+| `52999544974` | `push` (`master`) | `1ebab14` | success | success |
+| `52999544978` | `push` (`master`, the build) | `1ebab14` | success | — |
 
 The heads are the rounds themselves: `fabc6ac` is the merge of the round of the
 **release** into `develop` (the pull request **#244**), `84d8b5b` is the
@@ -352,9 +358,12 @@ request **#246**), `9f03c34` is the promotion that carried the **second**
 record (the pull request **#247**, a **merge commit**), `d9d001c` is the merge
 of the round of the **shape** (the pull request **#248**), `f91de02` is the
 promotion that carried the **third** record (the pull request **#249**, a
-**squash** again), and `62e8dd1` is the merge of the round of the
+**squash** again), `62e8dd1` is the merge of the round of the
 **permissions of the build** (the pull request **#250**, which touched
-`ci.yml` and not the path of the publish).
+`ci.yml` and not the path of the publish), `997b464` is the merge of the round
+of the **runs of the later heads** (the pull request **#251**), and `1ebab14` is
+the promotion that carried the **fourth** record (the pull request **#252**, a
+**merge commit** again).
 
 Every one of those runs published the two images under the name of **its own**
 head, and every one of them has **its own** digest:
@@ -368,6 +377,8 @@ head, and every one of them has **its own** digest:
 | `d9d001c` | `sha256:3740f47dc8c0442fa9d1d4eed1b53ad153843b9e1d8f2874dd84b9b792a4d434` | `sha256:aa25fcfd4eedbfd229f1098190681addf8a36b67509ae9186c654ccf16528295` |
 | `f91de02` | `sha256:c7aa6632ab3cb352ab502deec9f1f77586fc427b7c9f379b12d721c934a70e66` | `sha256:93cb983a3ba26639aca706874249cdaa5ed5390bc159e1afc07e9be4b63251c6` |
 | `62e8dd1` | `sha256:740735e4771a84c4c724cb86f1d75caf62d9dcc8a8d213ac00e540909d120903` | `sha256:fcf186cee035e5a38c7a91a37be53d57a1d67fb13650e48953f2886d209976c5` |
+| `997b464` | `sha256:a6f760038a16843f499b91bd23bb890478c969967b202d31b31e68785f678033` | `sha256:1f16f9cbeaf5ce505714714441b73ea1d4a7196d98c1d85e76a98bffa46552b8` |
+| `1ebab14` | `sha256:320b2c7247cc5e81e5a93cb95673ce7beb84111e50840b477df56b337426a7df` | `sha256:d2df115b60ef7cd13593d5d4444018e4310302e63439e619fa5b9a888fd84113` |
 
 The digests are read from the **registry**, under the names the runs published:
 

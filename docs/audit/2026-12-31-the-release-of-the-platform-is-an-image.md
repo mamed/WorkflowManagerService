@@ -254,8 +254,10 @@ image that a deployment may pin.
 ## The promotions that carried the records
 
 The record of the release is a **document**, and it reached `master` after the
-release itself — **three times**, and the three promotions did not land in the
-same shape.
+release itself — **four times** so far, and the promotions did not land in the
+same shape. The list grows with every promotion that follows, and the shape of
+the next one is whatever its way it landed makes it: what holds in every one of
+them is the **content**, and not the graph.
 
 The **first** promotion of the record is the pull request **#245**, and it
 landed as a **squash** — the head of `master` became **`84d8b5b`**
@@ -285,14 +287,30 @@ landed as a **squash** again — the head of `master` became **`f91de02`**
 (*`WM-127: the shape of a promotion is the shape of the way it landed - the
 content is what holds (#249)`*) — and **`develop` was not its ancestor** again.
 
-| | the release of the day | the first promotion | the second promotion | the third promotion |
-|---|---|---|---|---|
-| the pull request | **#243** | **#245** | **#247** | **#249** |
-| the shape | a **merge** commit | a **squash** | a **merge** commit (the fallback) | a **squash** |
-| the head of `master` | `60baa1a` | `84d8b5b` | `9f03c34` | `f91de02` |
-| `develop` is an ancestor of `master` | **yes** | **no** | **yes** | **no** |
-| the tree of `master` | `f090547e3ea596d1c33e133663045c31edb22c9a` | `9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03` | `6d04da9f66e8969da0065e8cba308f98087977c4` | `ecbf8bc37d1538ff0c763801f2a0831282110fba` |
-| the tree of `develop` | `f090547e3ea596d1c33e133663045c31edb22c9a` | `9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03` | `6d04da9f66e8969da0065e8cba308f98087977c4` | `ecbf8bc37d1538ff0c763801f2a0831282110fba` |
+The **fourth** promotion of the record is the pull request **#252**, and it
+landed as a **merge commit** again (`1ebab14`, *`Merge develop into master`*) —
+because **GitHub refused the squash** once more, and the merge conflicted with
+itself for the same reason as the second promotion:
+
+```console
+https://github.com/mamed/WorkflowManagerService/pull/252
+warn   : the pull request could not be merged (GraphQL: Pull Request has merge conflicts (mergePullRequest)); merging locally.
+warn   : the release merge conflicted in 2 file(s); the release takes the content of develop.
+```
+
+So **`develop` was an ancestor of `master`** again, and the two trees answered
+the **same** value — `90b7b26f2d20ac0c7ecdd077e62a208658459fca`. The tree of
+`src/` was the same in the release and in the new head of `master`:
+`3790dff7480bf8b0f43234afa068833ee5a1161a`.
+
+| | the release of the day | the first promotion | the second promotion | the third promotion | the fourth promotion |
+|---|---|---|---|---|---|
+| the pull request | **#243** | **#245** | **#247** | **#249** | **#252** |
+| the shape | a **merge** commit | a **squash** | a **merge** commit (the fallback) | a **squash** | a **merge** commit (the fallback) |
+| the head of `master` | `60baa1a` | `84d8b5b` | `9f03c34` | `f91de02` | `1ebab14` |
+| `develop` is an ancestor of `master` | **yes** | **no** | **yes** | **no** | **yes** |
+| the tree of `master` | `f090547e3ea596d1c33e133663045c31edb22c9a` | `9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03` | `6d04da9f66e8969da0065e8cba308f98087977c4` | `ecbf8bc37d1538ff0c763801f2a0831282110fba` | `90b7b26f2d20ac0c7ecdd077e62a208658459fca` |
+| the tree of `develop` | `f090547e3ea596d1c33e133663045c31edb22c9a` | `9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03` | `6d04da9f66e8969da0065e8cba308f98087977c4` | `ecbf8bc37d1538ff0c763801f2a0831282110fba` | `90b7b26f2d20ac0c7ecdd077e62a208658459fca` |
 
 **The shape of a promotion is not the shape of a release, and a promotion has
 no one shape — it has the shape of the way it landed.** What holds in every one
@@ -354,5 +372,8 @@ the promotion **#245**). The round that carried the first record into `master`
 is **WM-126** (the pull request **#246**, and the promotion **#247**), and the
 round that named the **shape** of a promotion is **WM-127** (the pull request
 **#248**, and the promotion **#249**). The round that carried the **runs of the
-later heads** into the transcript is **WM-128**. Every issue of the round is
+later heads** into the transcript is **WM-128** (the pull request **#251**, and
+the promotion **#252**), and the round that carried the **fourth** shape of a
+promotion — and the rule that a promotion needs no record of its own to hold
+the content — is **WM-129**. Every issue of the round is
 **merged**, and every issue of the round is **verified**.
