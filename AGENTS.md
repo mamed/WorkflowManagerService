@@ -1980,7 +1980,11 @@ each repository carries the half that is its own:
   that carried the **second** one (the pull request **#247**) landed as a **merge commit**
   (`9f03c34`), because **GitHub refused the squash**: the release branch already carried
   the same content under other hashes, so the merge **conflicted**, and the fallback of
-  the promotion took the side of `develop` and committed the merge. **What holds in every
+  the promotion took the side of `develop` and committed the merge. The promotion that
+  carried the **third** one (the pull request **#249**) landed as a **squash** again —
+  the head of `master` was **`f91de02`** and **`develop` was not its ancestor** — which
+  is the rule itself: the shape is whatever the way it landed made it, and the content
+  is the same in every one of them. **What holds in every
   promotion is the content, not the graph**: the tree of `master` and the tree of
   `develop` answer the **same** value, and the **tree of `src/`** is the same in the
   release and in the head of `master` —
