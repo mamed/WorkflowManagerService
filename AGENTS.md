@@ -1987,11 +1987,18 @@ each repository carries the half that is its own:
   the tree of a release does not travel, and the **workflow** `.github/workflows/publish.yml`
   publishes the **two** images of the platform — the API (`ghcr.io/mamed/workflow-manager`)
   and the portal (`ghcr.io/mamed/workflow-manager-ui`) — under the name of the owner of
-  the repository. The names are **two**: `sha-<commit>` is the image of one tree and never
-  moves, and the **number** of the release (`<major>.<minor>[.<patch>]`, the tag without
+  the repository. The names are **two**: `sha-<commit>` is the image of one **tree**, and
+  the **number** of the release (`<major>.<minor>[.<patch>]`, the tag without
   its `v`) is the image of the release. The **override** `docker-compose.image.yml` runs
   those images and builds nothing (`build: !reset null`): a deployment that runs the
   release pulls it, and a deployment that builds the tree runs another thing.
+- **the name of a commit is not the address of an image — the digest is**: a build of
+  this repository is **not reproducible byte for byte** (the layers carry the time of the
+  build), so two builds of one commit are **two** images, and the registry holds the
+  digest of the **last** push under a name. The push of `master` and the push of the
+  tag of `v0.25.0` carried the same commit and published **different** digests under the
+  same name `sha-60baa1ab…`. A deployment that wants a fixed image pins the **digest**
+  and not the name.
 - **the publish is proved by a probe that pulls the image back by its digest**: a job that
   probes the image it built proves that a build works, and a job that probes the image the
   **registry** holds proves that the registry holds it. The probe runs the migrations of
