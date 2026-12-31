@@ -19,11 +19,24 @@ public class CorrelationIdTests
         Assert.Equal("corr-42", correlation.CorrelationId);
     }
 
+    [Fact]
+    public async Task A_correlation_id_that_holds_the_shape_of_the_specification_is_kept()
+    {
+        // The shape of §5: alphanumerics and the characters . _ : @ -.
+        var correlation = await CorrelationOfAsync("corr.id_1:2@3-4");
+
+        Assert.Equal("corr.id_1:2@3-4", correlation.CorrelationId);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("corr\n42")]
     [InlineData("corr\u000042")]
+    [InlineData("corr 42")]
+    [InlineData("corr/42")]
+    [InlineData("corr#42")]
+    [InlineData("corr=42")]
     public async Task A_correlation_id_that_cannot_be_carried_is_refused(string sent)
     {
         var correlation = await CorrelationOfAsync(sent);

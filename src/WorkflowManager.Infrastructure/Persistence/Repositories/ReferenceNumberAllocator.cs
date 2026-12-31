@@ -30,7 +30,9 @@ public sealed class ReferenceNumberAllocator(WorkflowManagerDbContext context, I
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        var now = clock.UtcNow;
+        // The moment is rounded to the precision the database stores it at, so the
+        // first answer of an allocation and a replay of it carry the identical moment.
+        var now = RoundToMicroseconds(clock.UtcNow);
 
         var claimed = await ClaimAsync(command, now, cancellationToken);
 
@@ -217,4 +219,36 @@ public sealed class ReferenceNumberAllocator(WorkflowManagerDbContext context, I
     private static bool IsUniqueViolation(Exception failure) =>
         failure is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
         || failure is DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } };
+
+    /// <summary>
+    /// Rounds a moment to the precision the database stores it at: to the nearest
+    /// microsecond, with ties to even, the way PostgreSQL rounds a value written to a
+    /// <c>timestamp with time zone</c> column.
+    /// </summary>
+    /// <remarks>
+    /// A moment that is not rounded carries a sub-microsecond part the database drops.
+    /// The first answer of an allocation carries the moment in memory and a replay of
+    /// it carries the moment the database stored, so the two are identical only when
+    /// the moment in memory is already what the database stores.
+    /// </remarks>
+    private static DateTimeOffset RoundToMicroseconds(DateTimeOffset moment)
+    {
+        // Ten ticks are one microsecond: the precision of the column.
+        const long ticksPerMicrosecond = 10L;
+        long ticks = moment.UtcTicks;
+        long remainder = ticks % ticksPerMicrosecond;
+        long rounded = ticks - remainder;
+
+        // Round up when the remainder is past the half, and on an exact half when the
+        // microsecond it would land on is odd - ties to even, the way PostgreSQL rounds.
+        bool roundsUp = remainder * 2 > ticksPerMicrosecond
+            || (remainder * 2 == ticksPerMicrosecond && (rounded / ticksPerMicrosecond) % 2 != 0);
+
+        if (roundsUp)
+        {
+            rounded += ticksPerMicrosecond;
+        }
+
+        return new DateTimeOffset(new DateTime(rounded, DateTimeKind.Utc), TimeSpan.Zero);
+    }
 }

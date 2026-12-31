@@ -49,6 +49,10 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IWorkflowEngineAdapter, FakeWorkflowEngineAdapter>();
         services.AddSingleton<IWorkflowPayloadValidator, FakeWorkflowPayloadValidator>();
         services.AddSingleton<IBackgroundJobScheduler, FakeBackgroundJobScheduler>();
+
+        // The lease of the single active dispatcher: the tests run on one worker, so the
+        // lease is always free and the round of the engine is not contended.
+        services.AddSingleton<IDispatcherLease, FakeDispatcherLease>();
         services.AddSingleton<IAuditWriter, FakeAuditWriter>();
         services.AddSingleton<IAuditReader, FakeAuditReader>();
         services.AddSingleton<IOutboxWriter, FakeOutboxWriter>();
@@ -112,6 +116,10 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<FakeReferenceNumberAllocator>();
         services.AddSingleton<IReferenceNumberAllocator>(
             provider => provider.GetRequiredService<FakeReferenceNumberAllocator>());
+
+        // The request-level idempotency of the allocations: the tests run on one clock
+        // that does not move, so a key that was recorded is always replayed.
+        services.AddSingleton<IRefNumberIdempotencyStore, FakeRefNumberIdempotencyStore>();
 
         // A deployment that has no AI Manager has no client for it: the platform must not
         // call out to a service it was not given.

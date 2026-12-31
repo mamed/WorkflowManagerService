@@ -58,6 +58,13 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
     public const int DefaultEngineSyncBatchSize = 100;
 
     /// <summary>
+    /// How often the partitions of the audit trail are kept in step with the calendar, in
+    /// cron. The baseline names the daily <c>02:00 UTC</c> round; the deployment names the
+    /// timezone its scheduler runs in.
+    /// </summary>
+    public const string DefaultAuditPartitionMaintenanceCron = "0 2 * * *";
+
+    /// <summary>
     /// Schedules the recurring jobs of the platform.
     /// </summary>
     /// <remarks>
@@ -268,6 +275,31 @@ public sealed class PlatformJobs(IBackgroundJobScheduler scheduler)
         return await scheduler.ScheduleRecurringAsync(
             BackgroundJobTenants.Platform,
             WorkflowJobNames.EngineSync,
+            cronExpression,
+            payload,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Schedules the round that keeps the partitions of the audit trail in step with the
+    /// calendar.
+    /// </summary>
+    /// <remarks>
+    /// The round pre-creates the months that come and it says when the partition that
+    /// takes what no month takes receives a record. It carries no payload: the window of
+    /// the months is the one of the platform, and the deployment names only the cron.
+    /// </remarks>
+    public async Task<string> ScheduleAuditPartitionMaintenanceAsync(
+        string cronExpression,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cronExpression);
+
+        var payload = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        return await scheduler.ScheduleRecurringAsync(
+            BackgroundJobTenants.Platform,
+            WorkflowJobNames.AuditPartitionMaintenance,
             cronExpression,
             payload,
             cancellationToken);

@@ -22,6 +22,8 @@ public static class PostgresDatabase
         workflow_mgr.directory_org_units,
         workflow_mgr.ref_number_sequences,
         workflow_mgr.ref_number_allocations,
+        workflow_mgr.ref_number_idempotency,
+        workflow_mgr.export_jobs,
         workflow_mgr.approval_tasks,
         workflow_mgr.acls,
         workflow_mgr.aces,
@@ -45,7 +47,9 @@ public static class PostgresDatabase
         workflow_mgr.correspondences,
         workflow_mgr.attachments,
         workflow_mgr.correspondence_memberships,
-        workflow_mgr.ocr_search_index
+        workflow_mgr.ocr_search_index,
+        workflow_mgr.resource_fences,
+        workflow_mgr.dispatch_leases
         """;
 
     private static bool? _reachable;

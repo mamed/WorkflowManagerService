@@ -65,7 +65,17 @@ public static class TestDatabase
             connection.Open();
 
             using var command = connection.CreateCommand();
+            // The schemas of the scheduler and of the engine are brought up here, the
+            // way the run of the migrator brings them up: a privilege of a schema that
+            // is not there is not a zero, it is a question that cannot be asked, and
+            // the role matrix asks what the roles hold in every schema of the platform.
+            // The engine's migrations bring the engine's schema up when they run - they
+            // create it when it is not there - so the empty schema brought up here is
+            // found already there and is filled by them.
             command.CommandText = """CREATE SCHEMA IF NOT EXISTS hangfire;""";
+            command.ExecuteNonQuery();
+
+            command.CommandText = """CREATE SCHEMA IF NOT EXISTS "Elsa";""";
             command.ExecuteNonQuery();
         }
 

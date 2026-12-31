@@ -99,8 +99,19 @@ public sealed record AllocateReferenceNumberResponse(
 /// <summary>
 /// Hands the reference number of a correspondence to the allocator of the platform.
 /// </summary>
+/// <remarks>
+/// The request is deduplicated twice. The request-level deduplication (the key of the
+/// write, scoped to the tenant, retained for seven days) answers a request that is
+/// retried with the allocation that was made the first time, and it burns no number of
+/// the sequence. Underneath it, the placeholder claim is the business-level guarantee:
+/// the same placeholder always yields the same number, whatever the key of the request
+/// was. The two agree, because the request-level row is written in the transaction of the
+/// allocation it remembers.
+/// </remarks>
 public sealed class AllocateReferenceNumberHandler(
     IReferenceNumberAllocator allocator,
+    IRefNumberIdempotencyStore idempotency,
+    IClock clock,
     IUnitOfWork unitOfWork)
     : IRequestHandler<AllocateReferenceNumberRequest, AllocateReferenceNumberResponse>
 {
@@ -109,6 +120,23 @@ public sealed class AllocateReferenceNumberHandler(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        var now = clock.UtcNow;
+
+        // The request-level deduplication: a request that is retried - the same tenant and
+        // the same key - answers with the allocation that was made the first time, and no
+        // second number of the sequence is burned. The check is made before the
+        // transaction is opened, so a replayed request writes nothing at all.
+        var replay = await idempotency.TryReplayAsync(
+            request.TenantId,
+            request.IdempotencyKey,
+            now,
+            cancellationToken);
+
+        if (replay is not null)
+        {
+            return ToResponse(replay);
+        }
 
         // The transaction of the request is opened before the allocation: the claim of
         // the placeholder and the number of the sequence are written together, or not at
@@ -123,11 +151,23 @@ public sealed class AllocateReferenceNumberHandler(
                 ReferenceNumberFormat.DefaultSequenceName),
             cancellationToken);
 
-        return new AllocateReferenceNumberResponse(
+        // The allocation is remembered for the key of the request, in the transaction of
+        // the request, so a retry answers with it and the two deduplication layers agree.
+        await idempotency.RecordAsync(
+            request.TenantId,
+            request.IdempotencyKey,
+            allocation,
+            now,
+            cancellationToken);
+
+        return ToResponse(allocation);
+    }
+
+    private static AllocateReferenceNumberResponse ToResponse(ReferenceNumberAllocation allocation) =>
+        new(
             allocation.CorrespondenceId,
             allocation.RefNumber,
             allocation.DraftPlaceholder,
             allocation.SequenceName,
             allocation.AllocatedAtUtc);
-    }
 }
