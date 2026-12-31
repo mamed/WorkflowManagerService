@@ -319,3 +319,107 @@ them back by their digest.
 Merge develop into master
 ```
 
+## The runs of the later heads
+
+The release of the day is the head `60baa1a`, and the rounds that followed it
+moved `develop` and `master` **six** times. Every one of those heads has **its
+own** runs and **its own** images: a name of a commit is not the address of an
+image, and the number of a run is not the number of a release. The table is
+every **push** of the repository after the release of the day:
+
+| Run | Trigger | Head | Publish | Probe |
+|---|---|---|---|---|
+| `52968900852` | `push` (`develop`) | `fabc6ac` | success | **failure** (the network of the runner), then **success** after the re-run of the failed job |
+| `52968900932` | `push` (`develop`, the build) | `fabc6ac` | success | — |
+| `52970253335` | `push` (`master`) | `84d8b5b` | success | success |
+| `52970253384` | `push` (`master`, the build) | `84d8b5b` | success | — |
+| `52971755776` | `push` (`develop`) | `7a05050` | success | success |
+| `52971755914` | `push` (`develop`, the build) | `7a05050` | success | — |
+| `52972691271` | `push` (`master`) | `9f03c34` | success | success |
+| `52972691282` | `push` (`master`, the build) | `9f03c34` | success | — |
+| `52974330225` | `push` (`develop`) | `d9d001c` | success | success |
+| `52974330198` | `push` (`develop`, the build) | `d9d001c` | success | — |
+| `52975466477` | `push` (`master`) | `f91de02` | success | success |
+| `52975466406` | `push` (`master`, the build) | `f91de02` | success | — |
+| `52992737528` | `push` (`develop`) | `62e8dd1` | success | success |
+| `52992737518` | `push` (`develop`, the build) | `62e8dd1` | success | — |
+
+The heads are the rounds themselves: `fabc6ac` is the merge of the round of the
+**release** into `develop` (the pull request **#244**), `84d8b5b` is the
+promotion that carried the **first** record (the pull request **#245**, a
+**squash**), `7a05050` is the merge of the round of the first record (the pull
+request **#246**), `9f03c34` is the promotion that carried the **second**
+record (the pull request **#247**, a **merge commit**), `d9d001c` is the merge
+of the round of the **shape** (the pull request **#248**), `f91de02` is the
+promotion that carried the **third** record (the pull request **#249**, a
+**squash** again), and `62e8dd1` is the merge of the round of the
+**permissions of the build** (the pull request **#250**, which touched
+`ci.yml` and not the path of the publish).
+
+Every one of those runs published the two images under the name of **its own**
+head, and every one of them has **its own** digest:
+
+| Head | the digest of the API | the digest of the portal |
+|---|---|---|
+| `fabc6ac` | `sha256:b46b2689045fd13b8f400de9d1bf7068594ec3f4e32e19576c5dc2de0fa0b773` | `sha256:9271ba8a41e64c93ea54910ea229daf626c7c79f25fd04176524516ee24647ed` |
+| `84d8b5b` | `sha256:e0ea41f8cfce85dd7d9b040a48688928f11e2c46ebd6ba3be47a69252648aea7` | `sha256:a43748d10cf9671baa6f3ba4bed5d8566da9898a9a4ce36e1655d18ece273242` |
+| `7a05050` | `sha256:3433104362aed2af965218bef3315f9bab6c053bb52fd77616cfe7da7d0bc34a` | `sha256:537900ac488e69d8d07ccfb82ad49d72def6efeabbd30dcfefcd53cae18f6eed` |
+| `9f03c34` | `sha256:f33169fb857a74104c811c331ddb362056d48eb13064eca00a6a7ecdaf8553b4` | `sha256:363d1d296b21285a8acc26bec68e0f35e1e522e4131adae34c89804b9f4ab2bc` |
+| `d9d001c` | `sha256:3740f47dc8c0442fa9d1d4eed1b53ad153843b9e1d8f2874dd84b9b792a4d434` | `sha256:aa25fcfd4eedbfd229f1098190681addf8a36b67509ae9186c654ccf16528295` |
+| `f91de02` | `sha256:c7aa6632ab3cb352ab502deec9f1f77586fc427b7c9f379b12d721c934a70e66` | `sha256:93cb983a3ba26639aca706874249cdaa5ed5390bc159e1afc07e9be4b63251c6` |
+| `62e8dd1` | `sha256:740735e4771a84c4c724cb86f1d75caf62d9dcc8a8d213ac00e540909d120903` | `sha256:fcf186cee035e5a38c7a91a37be53d57a1d67fb13650e48953f2886d209976c5` |
+
+The digests are read from the **registry**, under the names the runs published:
+
+```console
+$ docker buildx imagetools inspect ghcr.io/mamed/workflow-manager:sha-f91de02a3fefac63f209448967cc98b97932b273
+Name:      ghcr.io/mamed/workflow-manager:sha-f91de02a3fefac63f209448967cc98b97932b273
+Digest:    sha256:c7aa6632ab3cb352ab502deec9f1f77586fc427b7c9f379b12d721c934a70e66
+```
+
+and they are the digests of the **runs**, not a promise about the future: the
+registry holds the digest of the **last** push under a name, and every head of
+the table was pushed **once**.
+
+Every probe of a later head answered the same numbers as the probe of the
+release of the day — the schema of the platform, the API and the portal:
+
+```console
+the tables of the platform: 61
+the API of the image is ready: Healthy
+the portal of the image is alive: Healthy
+```
+
+The **number** of the release did not move: the later heads published under
+their **own** names, and the number `0.25.0` still answers the digests of the
+run of the tag:
+
+```console
+$ docker buildx imagetools inspect ghcr.io/mamed/workflow-manager:0.25.0
+Name:      ghcr.io/mamed/workflow-manager:0.25.0
+Digest:    sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+```
+
+The probe of the run of `fabc6ac` failed the way the probes of the release
+failed — the network of the runner and not the images:
+
+```console
+the published images answer	the images are pulled again	2026-12-31T15:46:59.2001453Z Error response from daemon: Get "https://ghcr.io/v2/mamed/workflow-manager-ui/manifests/sha256:9271ba8a41e64c93ea54910ea229daf626c7c79f25fd04176524516ee24647ed": dial tcp 20.233.83.147:443: i/o timeout
+```
+
+and the remedy of a transient failure is the one that is already written down
+above: the failed job was re-run (`gh run rerun 52968900852 --failed`), the
+publish was **not** repeated, and the probe pulled the **same** two digests and
+answered:
+
+```console
+the published images answer	the schema is there	2026-12-31T16:12:50.5602289Z the tables of the platform: 61
+the published images answer	the API answers	2026-12-31T16:12:52.9294790Z the API of the image is ready: Healthy
+the published images answer	the portal answers	2026-12-31T16:12:54.1340187Z the portal of the image is alive: Healthy
+```
+
+A pull request publishes **nothing**, so the runs of the pull requests of the
+later heads are not in this table: the round of the first record (`e710b91`),
+the round of the shape (`2668774`) and the round of the permissions of the
+build (`85aa18b`) have their runs, and the publish of them pushed no image.
+
