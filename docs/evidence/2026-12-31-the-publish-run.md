@@ -29,7 +29,9 @@ more, and the step was run again.
 
 ## The first refusal: the package of another token
 
-Every publish of the first four runs ended in the same line:
+Every publish of the first three runs that published at all ended in the same
+line (the two runs of the pull request published nothing, and a pull request
+publishes nothing):
 
 ```console
 the published images	the image of the API	2026-12-31T09:42:00.2700800Z #16 ERROR: failed to push ghcr.io/mamed/workflow-manager:sha-baeb5893f85f7ecc928fb57b3e222b45c07c591a: denied: permission_denied: read_package
