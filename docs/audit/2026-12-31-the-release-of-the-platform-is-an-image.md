@@ -251,41 +251,58 @@ rule of the names stays as it is (`sha-<commit>` names a commit, the number of
 the release names a release), and the **digest** is the only address of an
 image that a deployment may pin.
 
-## The promotion that carried the record
+## The promotions that carried the records
 
 The record of the release is a **document**, and it reached `master` after the
-release itself: the promotion of `develop` into `master` is the pull request
-**#245**, and it landed as a **squash** — the head of `master` is now
-**`84d8b5b`** (*`Release develop into master (#245)`*).
+release itself — **twice**, and the two promotions did not land in the same
+shape.
 
-The suite ran before the merge, and it was green: **1494** tests, **0**
-failures — `Client.Contracts` **34**, `Core` **293**, `Application` **357**,
-`Infrastructure` **258**, `Service.Api` **465**, `ArchTests` **30**,
-`UI.Web` **57** — and `codecheck` answered **0 findings**.
+The **first** promotion of the record is the pull request **#245**, and it
+landed as a **squash** — the head of `master` became **`84d8b5b`**
+(*`Release develop into master (#245)`*). The suite ran before the merge, and
+it was green: **1494** tests, **0** failures — `Client.Contracts` **34**,
+`Core` **293**, `Application` **357**, `Infrastructure` **258**, `Service.Api`
+**465**, `ArchTests` **30**, `UI.Web` **57** — and `codecheck` answered **0
+findings**.
 
-A squash is a **different shape** from the shape of the release of the day,
-and the difference is worth naming plainly:
+The **second** promotion of the record is the pull request **#247**, and it
+landed as a **merge commit** (`9f03c34`, *`Merge develop into master`*) —
+because **GitHub refused the squash**:
 
-| | the release of the day | the promotion of the record |
-|---|---|---|
-| the pull request | **#243** | **#245** |
-| the head of `master` | `60baa1a` (a **merge** commit) | `84d8b5b` (a **squash**) |
-| `develop` is an ancestor of `master` | **yes** | **no** |
-| the tree of `master` | `f090547e3ea596d1c33e133663045c31edb22c9a` | `9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03` |
-| the tree of `develop` | `f090547e3ea596d1c33e133663045c31edb22c9a` | `9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03` |
+```console
+https://github.com/mamed/WorkflowManagerService/pull/247
+warn   : the pull request could not be merged (GraphQL: Pull Request has merge conflicts (mergePullRequest)); merging locally.
+warn   : the release merge conflicted in 2 file(s); the release takes the content of develop.
+```
 
-The **content** is the same in both — the tree of `master` answers the tree of
-`develop` — and the **tree of `src/`** is the same in the release and in the head
-of `master`:
-**`3790dff7480bf8b0f43234afa068833ee5a1161a`**. The **platform** of the release
-of the day is therefore the platform of the head of `master`: the round that
-wrote the record changed **no** line of the service.
+The reason of the conflict is the squash of the round before it: the release
+branch carried the same content under **other hashes**, so the merge of
+`develop` into `master` conflicted **with itself**, and the fallback of the
+promotion took the side of `develop` and committed the merge.
 
-What a squash changes is the **history** of the release branch, and a reader
-who wants to know whether the content of `develop` reached `master` asks the
-**trees** and not the graph. The tag `v0.25.0` still names the release commit
-`60baa1a`, and the number `0.25.0` still names the image that the run of the tag
-built and that the run of the tag proved.
+| | the release of the day | the first promotion | the second promotion |
+|---|---|---|---|
+| the pull request | **#243** | **#245** | **#247** |
+| the shape | a **merge** commit | a **squash** | a **merge** commit (the fallback) |
+| the head of `master` | `60baa1a` | `84d8b5b` | `9f03c34` |
+| `develop` is an ancestor of `master` | **yes** | **no** | **yes** |
+| the tree of `master` | `f090547e3ea596d1c33e133663045c31edb22c9a` | `9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03` | `6d04da9f66e8969da0065e8cba308f98087977c4` |
+| the tree of `develop` | `f090547e3ea596d1c33e133663045c31edb22c9a` | `9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03` | `6d04da9f66e8969da0065e8cba308f98087977c4` |
+
+**The shape of a promotion is not the shape of a release, and a promotion has
+no one shape — it has the shape of the way it landed.** What holds in every one
+of them is the **content**, not the graph: the tree of `master` and the tree of
+`develop` answer the **same** value, and the **tree of `src/`** is the same in
+the release and in the head of `master` —
+**`3790dff7480bf8b0f43234afa068833ee5a1161a`** in both. The **platform** of the
+release of the day is therefore the platform of the head of `master`: the
+rounds that wrote the records changed **no** line of the service.
+
+A reader who wants to know whether the content of `develop` reached `master`
+asks the **trees** and not the graph: a squash breaks the graph and keeps the
+content. The tag `v0.25.0` still names the release commit `60baa1a`, and the
+number `0.25.0` still names the image that the run of the tag built and that
+the run of the tag proved.
 
 ## The limits of this round
 
@@ -313,4 +330,7 @@ The issue of the round is **WM-123**, and the branch is `feature/WM-123` (the
 pull request **#242**). The round of the **release** — the tag, the promotion to
 `master`, the images of the release and the probe of them — is the issue
 **WM-125**, and the branch is `feature/WM-125` (the pull request **#244**, and
-the promotion **#245**). Both issues are **merged**, and both are **verified**.
+the promotion **#245**). The round that carried the first record into `master`
+is **WM-126** (the pull request **#246**, and the promotion **#247**), and the
+round that named the **shape** of a promotion is **WM-127**. Every issue of the
+round is **merged**, and every issue of the round is **verified**.
