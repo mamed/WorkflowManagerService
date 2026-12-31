@@ -1,0 +1,259 @@
+# The release of the platform runs on the containers of this host — 2026-12-31
+
+## What the round did
+
+The release of the platform of the day (`v0.25.0`) was an **image** in the registry
+and nothing else: the images were published and they were proved by the probe of
+the workflow, and the stack of **this host** was still running the images of the
+**previous** release (`0.24.0`). A release that nothing runs is a tag in a
+registry, and the point of an image is that it can be run **somewhere else** —
+so this round runs the release on this host and proves it there.
+
+The stack of this host now runs the images of the release of the day, and it runs
+them **by their digest**: the digest of the API container is
+`sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b` and the
+digest of the portal container is
+`sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618` — the
+digests of the run of the tag `v0.25.0`, unchanged.
+
+The deployment was made with the **files of the repository** and not with a file
+of a person: `docker-compose.yml` (the stack), `docker-compose.image.yml` (the
+override of the published images, `build: !reset null` and the number of the
+release) and `docker-compose.override.yml` (the overlay of the local stack — the
+symmetric key of the development mode and the token of the portal). The stack of
+the repository is therefore the deployment of the release, and a deployment that
+runs the release **pulls** it and builds nothing.
+
+## The failure that the deployment found
+
+The API of the platform was in a **crash loop** before this round — **512**
+restarts — and it died at startup on the connection of the sink of the diagnostic
+logs:
+
+```console
+    Severity: FATAL
+    SqlState: 28P01
+    MessageText: password authentication failed for user "workflow_manager_logs"
+```
+
+The cause was **not** in the platform and **not** in the image: it was in the
+**state** of the database of this host. The scripts of the initialisation of the
+database run **once**, on the first start of an **empty** volume, and they created
+the roles of the split with the passwords of the environment of that day
+(`docker/postgres/init/02-create-runtime-roles.sql`). The volume of this host was
+created on **2026-12-17**, the password of the role of the logs was **changed** in
+`.env` afterwards, and the role kept the password of the day of its creation. The
+repository says the rule in one line — **a password that was changed is changed by
+the deployment itself** (`ALTER ROLE`) — and the deployment had not changed it.
+
+### The check that was green and was worth nothing
+
+The cause was nearly missed, because the **first** check of the credentials looked
+perfect:
+
+```console
+$ docker exec -e PGPASSWORD="$DATABASE_LOGS_PASSWORD" workflow-manager-postgres \
+    psql -U workflow_manager_logs -d workflow_manager -c "select current_user"
+     current_user
+----------------------
+ workflow_manager_logs
+(1 row)
+```
+
+That check runs **inside** the container of the database, and the `pg_hba.conf` of
+that database **trusts the loopback** — so the password was never asked. The API
+connects over the **network** of the stack (`Host=postgres`), and the last line of
+the `pg_hba.conf` is the only one that asks the password:
+
+```
+host all all all scram-sha-256
+```
+
+The check that answers the truth comes from **outside** the container of the
+database, and it is the one that failed:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -c "select current_user"
+psql: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password authentication failed for user "workflow_manager_logs"
+```
+
+**The rule of the check of a credential of a database is the path it comes from:**
+a check over the loopback of the container of the database asks the `trust` lines
+of its `pg_hba.conf` and not the password, and a check that asks the `trust` lines
+proves **nothing** about the password.
+
+The remedy is the one the repository names: the role was given the password of
+`.env` by the owner of the database (`ALTER ROLE … PASSWORD`), and the API of the
+platform started.
+
+## The proof of the deployment
+
+| What | How it was asked | What it answered |
+|---|---|---|
+| the API of the **released** image | `GET http://127.0.0.1:8090/health/ready` | `Healthy` |
+| the portal of the **released** image | `GET http://127.0.0.1:8091/health` | `Healthy` |
+| the digest of the API container | `docker inspect workflow-manager-api --format '{{.Image}}'` | `sha256:e62e221b…` — the digest of the run of the tag |
+| the digest of the portal container | `docker inspect workflow-manager-ui --format '{{.Image}}'` | `sha256:c3102f29…` — the digest of the run of the tag |
+| the schema of the platform | the tables of `workflow_mgr` | **67** — the schema of this host, carried by the migrations of the release of the day |
+| the migrations of the release | the run of the migrator, **inside the image** | the schema is up and the roles of the split are granted |
+| the authorisation of the release | a call with the token of the development mode | `PermissionDenied` — the chain of the authentication and of the authorisation is whole |
+| the **trail** of the release | the count of the rows of `workflow_mgr.logs` **that the deployment wrote**, twice | it **grew** — the sink of the logs writes, and it does not write when the credential of its role is broken |
+
+The number of the tables of the schema of **this host** is **67** and the number of
+the probe of the release is **61**: the probe starts from an **empty** volume, and
+this host carries the tables of the **CMS Phase 1** baseline and the **monthly
+partitions** of the trail of the audit. The two numbers are numbers of two
+different schemas and neither of them is wrong.
+
+## The second failure the round found: a healthy container with no trail
+
+The deployment of the release was whole on the first day of it, and the **trail**
+of the platform was not: the sink of the diagnostic logs had written **nothing**
+since the deployment, and the platform looked healthy while it had no trail at all.
+
+The cause was the **credential of the role of the logs** — the remedy of the day had
+reached the role of the **runtime** and not the role of the **logs** — and the
+platform **started anyway**: the sink opens its connection and reports its own
+failure through Serilog's own channel (a line on the error stream of the
+container), and nobody reads the error stream of a healthy container.
+
+Two rules came out of it:
+
+- **A healthy container is not proof that the deployment works.** The probe of the
+  image answers about the API, and the route of the health check of the API does
+  not touch the table of the logs. The API answered `Healthy` for the whole of the
+  deployment while its trail was silent.
+- **A deployment is proved by the trail** — the count of the rows of
+  `workflow_mgr.logs`, twice, and the difference of the two counts. A trail that
+  does not grow is a failure that says nothing: the platform is healthy and it has
+  no trail.
+- **The rows of the deployment prove more than the rows of the table.** The table
+  of the logs is **shared** on this host — the test suite of the CMS repository
+  writes its own lines into it — so the count of the table grows while the
+  deployment writes nothing. The proof counts the rows **the deployment wrote**
+  (the lines of its own requests).
+- **The trail of a deployment may be broken by the test suite of the
+  repository.** A run of the suite changed the password of the **cluster-wide**
+  role of the logs and silenced the trail of the running deployment, silently:
+  the container stayed `Healthy` and its trail stopped. The card of the fix is
+  **`WM-133`**.
+
+The remedy is the one the repository names — the role was given the password of
+`.env` by the owner of the database (`ALTER ROLE … PASSWORD`), the check from
+**outside** the container of the database turned green over both paths (the
+published port and the network of the stack), the API was replaced with the
+released image again, and the trail began to grow.
+
+It went **silent again**, and the cause was **in this repository**: the run of the
+test suite (`gitwf test`) executes
+`ALTER ROLE workflow_manager_logs PASSWORD '…'` in
+`tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs:181` and
+never restores the password of the deployment. A role belongs to the **cluster**,
+so the suite broke the sink of the logs of the running deployment — at
+**20:01:05Z**, five minutes after the container had started. The card of the fix
+is **`WM-133`**, and the round did not fix it: a change of the test suite is a
+change of the repository, and this round is about the release.
+
+The trail was given its password again and the rows of the deployment began to
+grow again — **624 → 628** over six requests of the caller.
+
+Three rules came out of the second silence as well:
+
+- **A healthy container is not proof that the deployment works.**
+- **A deployment is proved by the trail**, and by the rows **of the deployment**:
+  the table of the logs is shared on this host (the suite of the CMS repository
+  writes into it), so the count of the table grows while the deployment writes
+  nothing.
+- **The trail of a deployment may be broken by the test suite of the repository**,
+  and it breaks it **silently**: the container stays healthy and its trail stops.
+
+## The gate of the branch that failed twice
+
+The merge of the round needs the **gate** (`gitwf test`), and the gate **failed
+twice** before it passed: **21** failures and then **26**, every one of them in the
+project of the tests of the API, and every one of them a **refusal of a permission**
+(`403`, `Permission 'Workflow.Correspondence.Create' was denied on Correspondence
+'…'`) or a row that the test could not find afterwards. The two runs failed on
+**two different sets of tests**, so the failure was the property of the **state**
+that the runs measured and not the property of a test.
+
+The state is the **database of the tests of this host** (`workflow_manager_api_test`):
+it is **persistent** — it lives in the volume of the database of this host — while
+the pipeline of the repository runs against a database that is **made fresh** every
+time.
+
+The state **could not be reproduced**: a run of the whole solution afterwards was
+green (`465` of the API, `258` of the infrastructure, **0** failures) and the gate
+was green as well (`TESTS PASSED`, `codecheck` **0** findings). **The round does
+not claim a cause it did not prove.** What the evidence says is this:
+
+- the same commit is **green** in the pipeline of the repository (the run
+  `53024472137` on `develop`) and green on this host afterwards;
+- the failure was in the **state** that the suite of this host measures and not in
+  the **code** of the release — **no line of `src/` changed** in this round;
+- the two databases of the tests of this host were **dropped** afterwards, so the
+  next run of the suite starts from a fresh database — the state of the pipeline —
+  and the database of the **deployment** was not touched (`67` tables, `15` lists,
+  `46` entries).
+
+Three rules came out of it:
+
+- **A gate that runs against the database of the host measures the database of the
+  host.** A round that runs the gate on this host gives the suite **a database of
+  its own** — `WM_TEST_DATABASE=workflow_manager_api_test_<the round>` — so that
+  two rounds and two worktrees never empty the tables of one another.
+- **The suite of this repository measures a cluster and not a database.** It changes
+  the **role** of the cluster (`ALTER ROLE workflow_manager_logs PASSWORD …`), and a
+  role belongs to the cluster: a run of the suite against a cluster that a
+  deployment also uses **silences the trail of that deployment**, silently. The
+  card of the fix is `WM-133`.
+- **The trail of a deployment is proved by the rows the deployment wrote** and not by
+  the rows of the table: the table of the logs is shared on this host.
+
+## The limits of this round
+
+- **The gate of the branch failed twice and the state that made it fail was not
+  reproduced.** The section above tells the whole of it. A reader who wants to know
+  whether the code of the release is sound may ask the **pipeline** (the run
+  `53024472137`, green) and the **tree of `src/`** (unchanged by this round) — and
+  the reader who wants to know why the gate of this host failed twice has to read
+  the state of the database of the tests, which is gone now.
+
+- **No line of `src/` changed.** The cause of the crash loop was in the state of
+  the database of this host, and the remedy was an operation of the deployment
+  (`ALTER ROLE`). The state of the platform is the state of the release.
+- **The stack of the CMS of this host was not touched**, and neither were the
+  containers of the AI Manager nor the runner of the pipeline of this repository.
+- **A defect of the trail was found by the round and was not fixed by it.** The
+  trail of the test database carries the failures of the write of an audit
+  record: `AuditEvent.Create` refuses an empty id
+  (`src/WorkflowManager.Core/Auditing/AuditEvent.cs:54`), and the requests that
+  touch no resource of their own name one (`SweepOcrJobs`, `CreateOcrJob`,
+  `IngestOcrIndex`, `AiRuns`). The record of such a request is therefore never
+  written, and the answer of the request stands — the request succeeds and the
+  trail says nothing about it. The run of the suite of the night of the round
+  left **57** of those failures in the trail of the test database, between
+  `00:09:06` and `00:35:59` — one per request that named no resource. The round
+  wrote it down and left it alone: the fix is the card **`WM-132`**, and a story
+  that changes the platform is not this one.
+- **The deployment of this host is a deployment of a development stack**: it runs
+  the mode of the development of the platform, because this host has no identity
+  provider. The release image refuses a symmetric key outside that mode, and a
+  deployment with an identity provider names its authority and its audience in the
+  environment and drops the overlay of the local stack.
+- **The number of the release is the name of the images, and the digest is their
+  address.** A deployment that wants a fixed address pins the digest
+  (`WORKFLOW_MANAGER_IMAGE=ghcr.io/mamed/workflow-manager@sha256:…`), and the
+  number of the release answers the digest of the **last** push under that name.
+- **A volume of a database carries the state of the day it was made.** A password
+  that is changed afterwards is changed by the deployment itself, and a
+  deployment that cannot change it starts from an empty volume
+  (`docker compose down -v`).
+
+## The state of the board
+
+The issue of the round is **WM-131**, and the branch is `feature/WM-131`. The
+transcript of the round is `docs/evidence/2026-12-31-the-release-on-this-host.md`,
+and the report of the round that made the release an image is
+`docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`.

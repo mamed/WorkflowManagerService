@@ -2047,6 +2047,70 @@ each repository carries the half that is its own:
   The rule of the files of the release — the names of the images, the runner that builds
   them and the name of a release — is proved by
   `tests/WorkflowManager.ArchTests/ReleaseImageContractTests.cs`.
+- **a deployment of the release is made with the files of the repository**: the stack
+  (`docker-compose.yml`), the override of the published images
+  (`docker-compose.image.yml`, which resets the build and names the number of the
+  release) and, for a stack without an identity provider, the overlay of the local
+  stack (`docker-compose.override.yml`, the symmetric key of the development mode and
+  the token of the portal). The command is
+  `docker compose -f docker-compose.yml -f docker-compose.image.yml -f docker-compose.override.yml up -d`,
+  and it **pulls** the release and builds nothing. The ports come from the
+  environment (`API_PORT`, `UI_PORT`).
+- **the digest of a running container is the proof that the release runs**: the digest
+  of the container of the API and the digest of the container of the portal are read
+  with `docker inspect <container> --format '{{.Image}}'` and are compared with the
+  digest that the registry answers under the number of the release. A container that
+  answers a **name** proves nothing — the name is the name of the last push.
+- **a check of a credential of a database answers nothing over the loopback of the
+  container of that database**: the `pg_hba.conf` of the database **trusts**
+  `127.0.0.1`, so a `psql` that runs **inside** the container of the database never
+  asks the password, and it answers as if every password were right. The check that
+  answers the truth comes from **outside** (`psql -h 127.0.0.1 -p <port> -U <role>`)
+  or over the network of the stack, which is the path the API takes.
+- **the scripts of the initialisation of the database run once, on an empty volume**:
+  the roles of the split are created with the passwords of the environment of that
+  moment, and a password that is **changed** afterwards is changed by the deployment
+  itself (`ALTER ROLE`). A volume that was made before the split, or a password that
+  was changed after the volume was made, is a deployment that has to change the role
+  by hand — or that starts from an empty volume (`docker compose down -v`).
+- **the release of the platform runs on the containers of this host**, and the
+  transcript of it is `docs/evidence/2026-12-31-the-release-on-this-host.md` and the
+  report of it is `docs/audit/2026-12-31-the-release-runs-on-this-host.md`. The
+  round changed **no** line of `src/`: the crash loop that the deployment found was
+  in the **state** of the database of this host and not in the platform. **A
+  healthy container is not a proof that the deployment works**: the probe of the
+  image answers about the API, and the route of the health check of the API does
+  not touch the table of the logs — the API of the release answered `Healthy` for
+  the whole of the deployment while its **trail** was silent, because the
+  credential of the role of the logs was broken and the sink reports its failure
+  on the error stream of the container, which nobody reads. **A deployment is
+  proved by the trail**: the count of the rows of `workflow_mgr.logs` that the
+  **deployment** wrote, twice, and the difference of the two counts.
+- **a gate that runs against the database of the host measures the database of the
+  host**: the database of the tests of this host (`workflow_manager_api_test`) is
+  **persistent** — it lives in the volume of the database of this host and carries
+  every run that came before it — while the pipeline of the repository runs against
+  a database that is **made fresh** every time. A round that runs `gitwf test` on
+  this host gives the suite **a database of its own** —
+  `WM_TEST_DATABASE=workflow_manager_api_test_<the round>` (`TestDatabase.TheDatabase`
+  reads it) — so that two rounds and two worktrees never empty the tables of one
+  another. The gate of the branch `feature/WM-131` **failed twice** before it
+  passed (21 and then 26 failures, every one of them a refusal of a permission),
+  on **two different sets of tests**, and the state that made it fail could not be
+  reproduced: the same commit is green in the pipeline (the run `53024472137`) and
+  green on this host afterwards, and **no line of `src/` changed** in that round.
+  The transcript is `docs/evidence/2026-12-31-the-release-on-this-host.md`, the
+  section *The gate of the branch that failed twice*.
+- **the trail of a deployment may be broken by the test suite of this repository**
+  ✓: a **role** belongs to the **cluster** and not to a database, and
+  `tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs:181` runs
+  `ALTER ROLE workflow_manager_logs PASSWORD '…'` and never puts the password of
+  the deployment back — so a run of the suite against a cluster that a deployment
+  also uses silences the **trail** of that deployment, silently: the container
+  stays `Healthy` and its trail stops. The card of the fix is `WM-133`. The
+  **rows of the deployment** are the proof and not the rows of the table: the
+  table of the logs is shared on this host (the suite of the CMS repository writes
+  into it), so the count of the table grows while the deployment writes nothing.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow
@@ -2054,7 +2118,10 @@ each repository carries the half that is its own:
   deleted (the images of the release of the day were preserved, with their digests
   unchanged) and the workflow created them itself. The report is
   `docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`, and the transcript
-  is `docs/evidence/2026-12-31-the-publish-run.md`.
+  is `docs/evidence/2026-12-31-the-publish-run.md`. The round that **ran** the release
+  on the containers of this host is `WM-131`: its transcript is
+  `docs/evidence/2026-12-31-the-release-on-this-host.md` and its report is
+  `docs/audit/2026-12-31-the-release-runs-on-this-host.md`.
 - **the runner of the publish is the runner of the house** (`[self-hosted, Linux, X64,
   workflow-manager]`), like every other job of this repository: the house never uses a
   runner of GitHub.
