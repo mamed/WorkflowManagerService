@@ -377,6 +377,9 @@ the promotion **#252**), and the round that carried the **fourth** shape of a
 promotion — and the rule that a promotion needs no record of its own to hold
 the content — is **WM-129** (the pull request **#253**, and the promotion
 **#254**). The round that carried the **runs and the digests** of the two
-heads that the last promotion made into the transcript is **WM-130**. Every
+heads that the last promotion made into the transcript is **WM-130**. The round
+that **ran** the release on the containers of this host is **WM-131** (the
+transcript `docs/evidence/2026-12-31-the-release-on-this-host.md`, the report
+`docs/audit/2026-12-31-the-release-runs-on-this-host.md`). Every
 issue of the round is
 **merged**, and every issue of the round is **verified**.

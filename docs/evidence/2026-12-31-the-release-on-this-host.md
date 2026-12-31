@@ -1,0 +1,306 @@
+# The release of the platform on the containers of this host — 2026-12-31
+
+The transcript of the deployment of the **released** images of the platform on this
+host: the stack that ran the images of the **previous** release was replaced by the
+stack that runs the images of the release of the day, and the deployment was proved
+by the containers themselves.
+
+A failure that is not in this transcript is a failure that a reader cannot learn
+from, and there was one: the API of the platform was in a **crash loop** before the
+deployment, and the cause of it was neither the image nor the code.
+
+## The state that was found
+
+The stack of this host ran the images of the **previous** release (`0.24.0`), and the
+API of it was restarting:
+
+```console
+$ docker ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}'
+workflow-manager-ui	ghcr.io/mamed/workflow-manager-ui:0.24.0	Up 12 hours (healthy)
+workflow-manager-api	ghcr.io/mamed/workflow-manager:0.24.0	Restarting (139) 53 seconds ago
+workflow-manager-postgres	postgres:16-alpine	Up 8 hours (healthy)
+```
+
+and the log of the API said why:
+
+```console
+$ docker logs --tail 30 workflow-manager-api
+   at WorkflowManager.Infrastructure.Observability.DiagnosticLogTableProvisioner.EnsureTableAsync(CancellationToken cancellationToken) in /src/src/WorkflowManager.Infrastructure/Observability/DiagnosticLogTableProvisioner.cs:line 35
+   at Program.<Main>$(String[] args) in /src/src/WorkflowManager.Service.Api/Program.cs:line 64
+  Exception data:
+    Severity: FATAL
+    SqlState: 28P01
+    MessageText: password authentication failed for user "workflow_manager_logs"
+```
+
+The API died **at startup**, on the connection of the sink of the diagnostic logs,
+before it answered anything. The container had restarted **512** times.
+
+## The check that looked green and was not
+
+The first two checks of the credentials of the roles **answered as if everything was
+in order**, and both of them were worthless:
+
+```console
+$ docker exec -e PGPASSWORD="$DATABASE_LOGS_PASSWORD" workflow-manager-postgres \
+    psql -U workflow_manager_logs -d workflow_manager -c "select current_user"
+     current_user
+----------------------
+ workflow_manager_logs
+(1 row)
+```
+
+The check ran **inside** the container of the database, and the `pg_hba.conf` of that
+database **trusts** the loopback:
+
+```console
+$ docker exec workflow-manager-postgres psql -U workflow_manager -d workflow_manager -tAc "show hba_file"
+/var/lib/postgresql/data/pg_hba.conf
+
+$ docker exec workflow-manager-postgres cat /var/lib/postgresql/data/pg_hba.conf | grep -vE '^\s*#' | grep -v '^$'
+local   all             all                                     trust
+host    all             all             127.0.0.1/32            trust
+host    all             all             ::1/128                 trust
+local   replication     all                                     trust
+host    replication     all             127.0.0.1/32            trust
+host    replication     all             ::1/128                 trust
+host all all all scram-sha-256
+```
+
+A check of a password that runs over the **loopback** of the container of the
+database **never asks the password**: the last line is the only one that asks it,
+and the API connects over the **network** of the stack (`Host=postgres`). The check
+that answers the truth is the one that comes from **outside**:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -c "select current_user"
+psql: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password authentication failed for user "workflow_manager_logs"
+```
+
+The same check on the other role of the split was green, and it was green **for the
+same reason** (the loopback of the container) and not because the password was
+right:
+
+```console
+$ docker exec -e PGPASSWORD="$DATABASE_RUNTIME_PASSWORD" workflow-manager-postgres \
+    psql -h 127.0.0.1 -U workflow_manager_runtime -d workflow_manager -c "select current_user"
+     current_user
+----------------------
+ workflow_manager_runtime
+(1 row)
+```
+
+## The cause
+
+The scripts of the initialisation of the database run **once**, on the first start
+of an **empty** volume, and the roles of the split are created by them with the
+passwords of the environment of that moment
+(`docker/postgres/init/02-create-runtime-roles.sql`):
+
+```sql
+-- The roles are created once: a deployment that starts on an existing volume finds them
+-- already there, and a password that was changed is changed by the deployment itself.
+SELECT format('CREATE ROLE workflow_manager_runtime LOGIN PASSWORD %L', :'runtime_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'workflow_manager_runtime')
+\gexec
+
+SELECT format('CREATE ROLE workflow_manager_logs LOGIN PASSWORD %L', :'logs_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'workflow_manager_logs')
+\gexec
+```
+
+The volume of this host was created on **2026-12-17**, and the password of the role
+of the logs was **changed** in `.env` afterwards. The role kept the password of the
+day of its creation, and the API of the platform carries the password of `.env`:
+
+```console
+$ docker volume inspect workflow-manager_workflow-manager-postgres-data --format '{{.CreatedAt}}'
+2026-12-17T16:39:25+04:00
+```
+
+The rule of the repository says it in one line: **a password that was changed is
+changed by the deployment itself** (`ALTER ROLE`). The deployment had not changed it,
+and the API of the platform could not start.
+
+## The remedy
+
+The password of the role was set to the value of `.env`, by the owner of the
+database (`workflow_manager`):
+
+```console
+$ docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h 127.0.0.1 -U workflow_manager -d workflow_manager -v ON_ERROR_STOP=1
+ALTER ROLE
+```
+
+and the check that comes from **outside** turned green:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -c "select current_user"
+     current_user
+----------------------
+ workflow_manager_logs
+(1 row)
+```
+
+The API of the platform started and answered:
+
+```console
+$ docker logs --tail 3 workflow-manager-api
+ WHERE "LeaseKey" = @p0
+   AND "Holder" = @p1
+[19:49:09 INF] Removed 1000 outdated record(s) from 'job' table.
+```
+
+**No line of `src/` changed.** The cause was in the **state** of the database of
+this host and not in the platform.
+
+## The deployment of the release
+
+The first deployment of the round was made with a **file of a person** — an
+override written outside the repository, which pinned the images and carried the
+settings of the development mode — and it was **replaced** by the deployment with
+the **files of the repository**, which is the one that runs now. The file of the
+person is not a part of the release, and a deployment that is written by hand is a
+deployment that nobody else may run.
+
+The stack that was running the images of the previous release was replaced by the
+stack that runs the images of the release of the day, and it was replaced with the
+**files of the repository** — the override of the published images
+(`docker-compose.image.yml`) and the overlay of the local stack
+(`docker-compose.override.yml`):
+
+```console
+$ export API_PORT=8090 UI_PORT=8091
+$ export AUTHENTICATION_DEVELOPMENT_TOKEN=<the token of the portal>
+$ set -a && . ./.env && set +a
+$ docker compose -f docker-compose.yml -f docker-compose.image.yml \
+    -f docker-compose.override.yml up -d --force-recreate migrate api ui
+ Container workflow-manager-migrate Starting
+ Container workflow-manager-migrate Started
+ Container workflow-manager-migrate Waiting
+ Container workflow-manager-postgres Waiting
+ Container workflow-manager-postgres Healthy
+ Container workflow-manager-migrate Exited
+ Container workflow-manager-api Starting
+ Container workflow-manager-api Started
+ Container workflow-manager-api Waiting
+ Container workflow-manager-api Healthy
+ Container workflow-manager-ui Starting
+ Container workflow-manager-ui Started
+```
+
+The run of the migrations ran **inside** the image of the release — the same image
+that the API runs — and it brought the schema of the platform up:
+
+```console
+$ docker logs workflow-manager-migrate | tail -2
+[19:49:57 INF] The role workflow_manager_runtime of the runtime may read and write the data of the platform.
+[19:49:57 INF] The role workflow_manager_logs of the sink may write into the table of the logs and read it.
+```
+
+The stack that runs now, and the images it runs:
+
+```console
+$ docker compose -f docker-compose.yml -f docker-compose.image.yml \
+    -f docker-compose.override.yml ps --format '{{.Name}}\t{{.Image}}\t{{.State}}\t{{.Status}}\t{{.Ports}}'
+workflow-manager-api	ghcr.io/mamed/workflow-manager:0.25.0	running	Up 50 seconds (healthy)	0.0.0.0:8090->8080/tcp
+workflow-manager-postgres	postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93	running	Up 2 minutes (healthy)	0.0.0.0:5432->5432/tcp
+workflow-manager-ui	ghcr.io/mamed/workflow-manager-ui:0.25.0	running	Up 44 seconds (healthy)	0.0.0.0:8091->8080/tcp
+```
+
+The **digest** of the running containers is the digest of the registry, and the
+digest of the registry is the digest of the run of the tag `v0.25.0`:
+
+```console
+$ docker inspect workflow-manager-api --format '{{.Image}}'
+sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+$ docker inspect workflow-manager-ui --format '{{.Image}}'
+sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618
+
+$ docker inspect --format '{{index .RepoDigests 0}}' \
+    ghcr.io/mamed/workflow-manager:0.25.0 ghcr.io/mamed/workflow-manager-ui:0.25.0
+ghcr.io/mamed/workflow-manager@sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+ghcr.io/mamed/workflow-manager-ui@sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618
+```
+
+The **third** program of the stack — the run that brought the schema up — ran the
+**same** image of the API and the **same** digest, and it exited with **0**:
+
+```console
+$ docker ps -a --filter name=workflow-manager-migrate --format '{{.Names}} {{.Image}} {{.Status}}'
+workflow-manager-migrate ghcr.io/mamed/workflow-manager:0.25.0 Exited (0) 2 minutes ago
+$ docker inspect workflow-manager-migrate --format '{{.Image}}'
+sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+```
+
+And the API of the release did not restart **once** since the deployment:
+
+```console
+$ docker inspect workflow-manager-api --format '{{.RestartCount}} {{.State.Status}}'
+0 running
+```
+
+The two images were **pulled by the deployment** and not built by it, and the pull
+answered the digests of the release:
+
+```console
+$ docker pull ghcr.io/mamed/workflow-manager:0.25.0
+Digest: sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+Status: Image is up to date for ghcr.io/mamed/workflow-manager:0.25.0
+```
+
+## The proof of the deployment
+
+The two programs of the stack answer on the host:
+
+```console
+$ curl -s http://127.0.0.1:8090/health/ready
+Healthy
+$ curl -s http://127.0.0.1:8091/health
+Healthy
+```
+
+The schema of the platform is the schema of the release — the schema that the
+**image** of the release brought up with its own migrations:
+
+```console
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h 127.0.0.1 -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from information_schema.tables where table_schema='workflow_mgr'"
+67
+```
+
+(The count of the schema of this host is **67** and not the **61** of the probe of
+the release, and the difference is the state of this host and not the release: the
+probe of the release starts from an **empty** volume, and the volume of this host
+was created on **2026-12-17** and has been carried by the migrations of every
+release that ran on it since. What the extra tables are is visible in the list of
+the schema — the tables of the **CMS Phase 1** baseline (`cms_audit_append_replay`,
+`cms_tasks`, `export_jobs_cms_bff`) and the **monthly partitions** of the trail of
+the audit (`audit_events_2026_09` … `audit_events_2027_12`, and
+`audit_events_default`) — and the number of the tables of a schema that a host has
+been carrying for a while is **not** the number of the tables of a schema that was
+made a moment ago.)
+
+And the platform **refuses** what it has no right to do, with the body of the
+failure of the platform and not with an empty answer:
+
+```console
+$ curl -s -H "Authorization: Bearer $AUTHENTICATION_DEVELOPMENT_TOKEN" \
+    http://127.0.0.1:8090/api/v1/boxes
+{"code":"PermissionDenied","message":"Permission 'Workflow.Correspondence.Read' was denied on Correspondence ...
+```
+
+The token of the development mode names a user that holds **no** right in the
+database of this host, so the platform refuses it — and the refusal proves that the
+chain of the authentication and of the authorisation of the **released** image is
+whole.
+
+## What was not touched
+
+The stack of the **CMS** of this host (`cms-postgres`, `cms-openbao`, the other
+containers of the CMS) and the containers of the **AI Manager** were not touched by
+this deployment, and the runner of the pipeline of this repository was not stopped.

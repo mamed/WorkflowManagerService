@@ -2047,6 +2047,37 @@ each repository carries the half that is its own:
   The rule of the files of the release — the names of the images, the runner that builds
   them and the name of a release — is proved by
   `tests/WorkflowManager.ArchTests/ReleaseImageContractTests.cs`.
+- **a deployment of the release is made with the files of the repository**: the stack
+  (`docker-compose.yml`), the override of the published images
+  (`docker-compose.image.yml`, which resets the build and names the number of the
+  release) and, for a stack without an identity provider, the overlay of the local
+  stack (`docker-compose.override.yml`, the symmetric key of the development mode and
+  the token of the portal). The command is
+  `docker compose -f docker-compose.yml -f docker-compose.image.yml -f docker-compose.override.yml up -d`,
+  and it **pulls** the release and builds nothing. The ports come from the
+  environment (`API_PORT`, `UI_PORT`).
+- **the digest of a running container is the proof that the release runs**: the digest
+  of the container of the API and the digest of the container of the portal are read
+  with `docker inspect <container> --format '{{.Image}}'` and are compared with the
+  digest that the registry answers under the number of the release. A container that
+  answers a **name** proves nothing — the name is the name of the last push.
+- **a check of a credential of a database answers nothing over the loopback of the
+  container of that database**: the `pg_hba.conf` of the database **trusts**
+  `127.0.0.1`, so a `psql` that runs **inside** the container of the database never
+  asks the password, and it answers as if every password were right. The check that
+  answers the truth comes from **outside** (`psql -h 127.0.0.1 -p <port> -U <role>`)
+  or over the network of the stack, which is the path the API takes.
+- **the scripts of the initialisation of the database run once, on an empty volume**:
+  the roles of the split are created with the passwords of the environment of that
+  moment, and a password that is **changed** afterwards is changed by the deployment
+  itself (`ALTER ROLE`). A volume that was made before the split, or a password that
+  was changed after the volume was made, is a deployment that has to change the role
+  by hand — or that starts from an empty volume (`docker compose down -v`).
+- **the release of the platform runs on the containers of this host**, and the
+  transcript of it is `docs/evidence/2026-12-31-the-release-on-this-host.md` and the
+  report of it is `docs/audit/2026-12-31-the-release-runs-on-this-host.md`. The
+  round changed **no** line of `src/`: the crash loop that the deployment found was
+  in the **state** of the database of this host and not in the platform.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow
@@ -2054,7 +2085,10 @@ each repository carries the half that is its own:
   deleted (the images of the release of the day were preserved, with their digests
   unchanged) and the workflow created them itself. The report is
   `docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`, and the transcript
-  is `docs/evidence/2026-12-31-the-publish-run.md`.
+  is `docs/evidence/2026-12-31-the-publish-run.md`. The round that **ran** the release
+  on the containers of this host is `WM-131`: its transcript is
+  `docs/evidence/2026-12-31-the-release-on-this-host.md` and its report is
+  `docs/audit/2026-12-31-the-release-runs-on-this-host.md`.
 - **the runner of the publish is the runner of the house** (`[self-hosted, Linux, X64,
   workflow-manager]`), like every other job of this repository: the house never uses a
   runner of GitHub.

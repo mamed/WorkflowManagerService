@@ -1,0 +1,134 @@
+# The release of the platform runs on the containers of this host — 2026-12-31
+
+## What the round did
+
+The release of the platform of the day (`v0.25.0`) was an **image** in the registry
+and nothing else: the images were published and they were proved by the probe of
+the workflow, and the stack of **this host** was still running the images of the
+**previous** release (`0.24.0`). A release that nothing runs is a tag in a
+registry, and the point of an image is that it can be run **somewhere else** —
+so this round runs the release on this host and proves it there.
+
+The stack of this host now runs the images of the release of the day, and it runs
+them **by their digest**: the digest of the API container is
+`sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b` and the
+digest of the portal container is
+`sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618` — the
+digests of the run of the tag `v0.25.0`, unchanged.
+
+The deployment was made with the **files of the repository** and not with a file
+of a person: `docker-compose.yml` (the stack), `docker-compose.image.yml` (the
+override of the published images, `build: !reset null` and the number of the
+release) and `docker-compose.override.yml` (the overlay of the local stack — the
+symmetric key of the development mode and the token of the portal). The stack of
+the repository is therefore the deployment of the release, and a deployment that
+runs the release **pulls** it and builds nothing.
+
+## The failure that the deployment found
+
+The API of the platform was in a **crash loop** before this round — **512**
+restarts — and it died at startup on the connection of the sink of the diagnostic
+logs:
+
+```console
+    Severity: FATAL
+    SqlState: 28P01
+    MessageText: password authentication failed for user "workflow_manager_logs"
+```
+
+The cause was **not** in the platform and **not** in the image: it was in the
+**state** of the database of this host. The scripts of the initialisation of the
+database run **once**, on the first start of an **empty** volume, and they created
+the roles of the split with the passwords of the environment of that day
+(`docker/postgres/init/02-create-runtime-roles.sql`). The volume of this host was
+created on **2026-12-17**, the password of the role of the logs was **changed** in
+`.env` afterwards, and the role kept the password of the day of its creation. The
+repository says the rule in one line — **a password that was changed is changed by
+the deployment itself** (`ALTER ROLE`) — and the deployment had not changed it.
+
+### The check that was green and was worth nothing
+
+The cause was nearly missed, because the **first** check of the credentials looked
+perfect:
+
+```console
+$ docker exec -e PGPASSWORD="$DATABASE_LOGS_PASSWORD" workflow-manager-postgres \
+    psql -U workflow_manager_logs -d workflow_manager -c "select current_user"
+     current_user
+----------------------
+ workflow_manager_logs
+(1 row)
+```
+
+That check runs **inside** the container of the database, and the `pg_hba.conf` of
+that database **trusts the loopback** — so the password was never asked. The API
+connects over the **network** of the stack (`Host=postgres`), and the last line of
+the `pg_hba.conf` is the only one that asks the password:
+
+```
+host all all all scram-sha-256
+```
+
+The check that answers the truth comes from **outside** the container of the
+database, and it is the one that failed:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -c "select current_user"
+psql: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password authentication failed for user "workflow_manager_logs"
+```
+
+**The rule of the check of a credential of a database is the path it comes from:**
+a check over the loopback of the container of the database asks the `trust` lines
+of its `pg_hba.conf` and not the password, and a check that asks the `trust` lines
+proves **nothing** about the password.
+
+The remedy is the one the repository names: the role was given the password of
+`.env` by the owner of the database (`ALTER ROLE … PASSWORD`), and the API of the
+platform started.
+
+## The proof of the deployment
+
+| What | How it was asked | What it answered |
+|---|---|---|
+| the API of the **released** image | `GET http://127.0.0.1:8090/health/ready` | `Healthy` |
+| the portal of the **released** image | `GET http://127.0.0.1:8091/health` | `Healthy` |
+| the digest of the API container | `docker inspect workflow-manager-api --format '{{.Image}}'` | `sha256:e62e221b…` — the digest of the run of the tag |
+| the digest of the portal container | `docker inspect workflow-manager-ui --format '{{.Image}}'` | `sha256:c3102f29…` — the digest of the run of the tag |
+| the schema of the platform | the tables of `workflow_mgr` | **67** — the schema of this host, carried by the migrations of the release of the day |
+| the migrations of the release | the run of the migrator, **inside the image** | the schema is up and the roles of the split are granted |
+| the authorisation of the release | a call with the token of the development mode | `PermissionDenied` — the chain of the authentication and of the authorisation is whole |
+
+The number of the tables of the schema of **this host** is **67** and the number of
+the probe of the release is **61**: the probe starts from an **empty** volume, and
+this host carries the tables of the **CMS Phase 1** baseline and the **monthly
+partitions** of the trail of the audit. The two numbers are numbers of two
+different schemas and neither of them is wrong.
+
+## The limits of this round
+
+- **No line of `src/` changed.** The cause of the crash loop was in the state of
+  the database of this host, and the remedy was an operation of the deployment
+  (`ALTER ROLE`). The state of the platform is the state of the release.
+- **The stack of the CMS of this host was not touched**, and neither were the
+  containers of the AI Manager nor the runner of the pipeline of this repository.
+- **The deployment of this host is a deployment of a development stack**: it runs
+  the mode of the development of the platform, because this host has no identity
+  provider. The release image refuses a symmetric key outside that mode, and a
+  deployment with an identity provider names its authority and its audience in the
+  environment and drops the overlay of the local stack.
+- **The number of the release is the name of the images, and the digest is their
+  address.** A deployment that wants a fixed address pins the digest
+  (`WORKFLOW_MANAGER_IMAGE=ghcr.io/mamed/workflow-manager@sha256:…`), and the
+  number of the release answers the digest of the **last** push under that name.
+- **A volume of a database carries the state of the day it was made.** A password
+  that is changed afterwards is changed by the deployment itself, and a
+  deployment that cannot change it starts from an empty volume
+  (`docker compose down -v`).
+
+## The state of the board
+
+The issue of the round is **WM-131**, and the branch is `feature/WM-131`. The
+transcript of the round is `docs/evidence/2026-12-31-the-release-on-this-host.md`,
+and the report of the round that made the release an image is
+`docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`.
