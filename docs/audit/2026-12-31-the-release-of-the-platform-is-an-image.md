@@ -50,30 +50,80 @@ pushed them by hand.
   repository — so the number of the release is read from the **tag**, and the two
   cannot drift apart.
 
-## The package has to be linked to the repository
+## The package of the registry has to be the worker's own
 
 The token of the workflow is the token of the **repository**, and it may write a
-package that the repository **owns**. The two packages of the platform
+package that the **workflow itself created**. The two packages of the platform
 (`ghcr.io/mamed/workflow-manager` and `ghcr.io/mamed/workflow-manager-ui`) were
 created by the **hand** of the owner — the images of the release of the day were
-pushed by a personal token and not by a workflow — and a package that was created
-by another token is **not** a package of the repository until it is **linked** to
-it. The push of the workflow was refused with it:
+pushed by a personal token and not by a workflow — and the push of the workflow
+was refused:
 
 ```console
 ERROR: failed to push ghcr.io/mamed/workflow-manager:sha-0dc12984b9fd2f760f4bef263e53eb36b9ebd0ef: denied: permission_denied: read_package
 ```
 
-The link is made by the registry itself: an image that carries the label
-`org.opencontainers.image.source` and is pushed into the package links the
-package to the repository that the label names. The workflow **carries that
-label** in every image it publishes (`org.opencontainers.image.source`), so the
-package of a repository that is published by the workflow for the **first** time
-is linked to it from the first push.
+The refusal names `read_package`: the token of the workflow may not **read** the
+package of the owner, and a token that may not read a package may not push into
+it. The package of the AI Manager (`ghcr.io/mamed/ai-manager`) carries the same
+token and no refusal, and the difference is measured and simple: **the workflow
+created it** (2026-12-31T07:19:42Z), while the two packages of the platform were
+created by a **personal token** (2026-12-31T07:54:38Z).
 
-The two packages of the platform were linked by hand — with the label of the
-source, pushed by the token of the owner — and the run of `develop` that followed
-published into them.
+Two things were tried before the cause was measured, and both are written down
+here, because a reader of this report should not repeat them:
+
+- **the link of the source** — an image that carries the label
+  `org.opencontainers.image.source` links its package to the repository the
+  label names. The two packages were linked that way (by hand, with the token of
+  the owner), the registry answered `repository: mamed/WorkflowManagerService` for
+  both of them, and the push of the workflow was **still** refused
+  (`denied: permission_denied: read_package` — the run of `develop` of
+  2026-12-31 at 09:42Z). A link that names the repository is not a grant of the
+  token.
+- **the API of the registry** — the endpoint that grants a repository access to a
+  package (`PUT /user/packages/container/{package}/repositories/{repository_id}`)
+  exists **for organizations only**. For a personal account every variant of it
+  answers **404** (`/user/…`, `/users/mamed/…`, `/orgs/mamed/…` and the
+  `actions/repositories` variant). The grant of the **UI** ("Manage Actions
+  access") is the only route of a personal account.
+
+The remedy that GitHub itself documents is the one that was applied: **the
+manually-pushed package is deleted, and the first successful workflow run
+creates it, which links it automatically.** The images of the release of the day
+were not lost by it — they were copied into holding packages with their digests
+**unchanged** (`ghcr.io/mamed/wm-hold-api:0.24.0` →
+`sha256:d7f9f755dddd67184c1d45205e59819bc2464c560d4eef937bb96696e34c98ac`,
+`ghcr.io/mamed/wm-hold-ui:0.24.0` →
+`sha256:ee44423aab74e8dafc19736efbe8336991a0229d8840d8b1ec7bb5b9f0b8950e`),
+and they were restored into the packages of the platform under the **same
+digests** afterwards. The packages that the workflow created are **new** packages
+(`18575893` and `18575906`, created 2026-12-31T10:01:31Z and 10:01:59Z) and they
+are linked to `mamed/WorkflowManagerService` by the registry itself.
+
+The rule is the rule of the whole of this repository: **the thing that publishes
+a release is the thing that owns the name of it.** A package that a person pushed
+by hand is a package of a person, and the release of the platform is published by
+the workflow, so the package of the platform is published by the workflow too.
+
+## The probe found a defect of the workflow that wrote it
+
+The first run of the publish that the workflow's own token carried pushed the
+two images and **failed in the probe**, and the probe found it:
+
+```console
+docker: 'docker run' requires at least 1 argument
+```
+
+The cause was in the workflow and not in the images. The comment that explains
+the identity provider of the probe stood **inside** a command that was continued
+with a backslash, and a `#` that follows a line continuation is a comment of the
+**whole** command: it swallowed the name of the image, and `docker run` was left
+with the options of the environment and with no image at all. The comment now
+stands **above** the command, and the probe of the run after the fix named the
+image of the registry with its digest:
+`ghcr.io/mamed/workflow-manager@sha256:e6bf15547ffda252e38cc1bde614a7ac19f5e9bfa7da062457a79def78f080f8`.
+
 
 ## The guard of the probe
 The probe runs the **migrations of the image inside the image**: a schema that the
