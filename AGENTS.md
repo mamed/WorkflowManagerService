@@ -1969,24 +1969,36 @@ each repository carries the half that is its own:
   **2026-12-31**.
 - **the shape of that release is a merge commit**, and not a squash: the content of
   `develop` reached `master` through the pull request **#243** (*`Release develop into
-  master`*, the head `develop` and the base `master`), so **`develop` is an ancestor of
-  `master`** and the two trees answer the **same** value —
+  master`*, the head `develop` and the base `master`), so **`develop` was an ancestor of
+  `master`** at the moment of the release, and the two trees answered the **same** value —
   **`f090547e3ea596d1c33e133663045c31edb22c9a`** (the tree of the release commit, and
   the tree of `master` at the moment of the release).
-- **the shape of a promotion is not the shape of a release, and the shape of a promotion
-  depends on the way it lands**: the promotion that carried the **record** of the release
-  (the pull request **#245**) was **squashed**, so the head of `master` is now
-  **`84d8b5b`** (*`Release develop into master (#245)`*) and **`develop` is no longer an
-  ancestor of it** — the two trees answer the **same** value
-  (**`9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03`**), but the history of the release branch
-  is not the history of `develop`. The **tree of `src/`** is the same in both, so the
-  **platform** of the release of the day is the platform of the head of `master`:
-  **`3790dff7480bf8b0f43234afa068833ee5a1161a`** in both. The tag `v0.25.0` still names
-  the release commit `60baa1a`, and the number `0.25.0` still names its image.
-- **the pipeline of the house is green on the two heads**: the run `52946236612`, whose
-  head is `7218f7b` on **`develop`**, and the run `52951579376`, whose head is `60baa1a`
-  on **`master`** — both **success**. The **publish** of the two heads is green as well:
-  the run `52951579015` (`master`) and the run `52951632904` (the tag `v0.25.0`).
+- **the shape of a promotion is not the shape of a release, and a promotion has no one
+  shape — it has the shape of the way it landed**: the promotion that carried the **first
+  record** of the release (the pull request **#245**) landed as a **squash** — the head of
+  `master` was **`84d8b5b`** and **`develop` was not its ancestor** — and the promotion
+  that carried the **second** one (the pull request **#247**) landed as a **merge commit**
+  (`9f03c34`), because **GitHub refused the squash**: the release branch already carried
+  the same content under other hashes, so the merge **conflicted**, and the fallback of
+  the promotion took the side of `develop` and committed the merge. **What holds in every
+  promotion is the content, not the graph**: the tree of `master` and the tree of
+  `develop` answer the **same** value, and the **tree of `src/`** is the same in the
+  release and in the head of `master` —
+  **`3790dff7480bf8b0f43234afa068833ee5a1161a`** in both — so a round that writes
+  documents only does not move the **platform**, and the platform of the release of the
+  day is the platform of the head of `master`. A reader who wants to know whether the
+  content of `develop` reached `master` asks the **trees** and not the graph: a squash
+  breaks the graph and keeps the content. The tag `v0.25.0` still names the release
+  commit `60baa1a`, and the number `0.25.0` still names its image.
+- **the pipeline of the house is green on the heads of the release of the day**: the run
+  `52946236612`, whose head is `7218f7b` on **`develop`**, and the run `52951579376`,
+  whose head is `60baa1a` on **`master`** — both **success**. The **publish** of the
+  two heads is green as well: the run `52951579015` (`master`) and the run `52951632904`
+  (the tag `v0.25.0`). The runs of the **later** heads are read from the transcript
+  (`docs/evidence/2026-12-31-the-publish-run.md`), and a head of `master` that the
+  records moved on from is a **different** head with its **own** runs — a name of a
+  commit is not the address of a run, and the number of a run is not the number of a
+  release.
 - **the last tag before it is `v0.24.0`** (2026-12-31), on `13f6088` (*`Merge pull
   request #237 from mamed/release/develop-into-master-20261231`*).
 - **a release is not an answer**: the cut of a tag says that the content of `develop`
