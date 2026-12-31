@@ -98,7 +98,7 @@ platform started.
 | the schema of the platform | the tables of `workflow_mgr` | **67** — the schema of this host, carried by the migrations of the release of the day |
 | the migrations of the release | the run of the migrator, **inside the image** | the schema is up and the roles of the split are granted |
 | the authorisation of the release | a call with the token of the development mode | `PermissionDenied` — the chain of the authentication and of the authorisation is whole |
-| the **trail** of the release | the count of the rows of `workflow_mgr.logs`, twice | it **grew** — the sink of the logs writes, and it does not write when the credential of its role is broken |
+| the **trail** of the release | the count of the rows of `workflow_mgr.logs` **that the deployment wrote**, twice | it **grew** — the sink of the logs writes, and it does not write when the credential of its role is broken |
 
 The number of the tables of the schema of **this host** is **67** and the number of
 the probe of the release is **61**: the probe starts from an **empty** volume, and
@@ -168,7 +168,57 @@ Three rules came out of the second silence as well:
 - **The trail of a deployment may be broken by the test suite of the repository**,
   and it breaks it **silently**: the container stays healthy and its trail stops.
 
+## The gate of the branch that failed twice
+
+The merge of the round needs the **gate** (`gitwf test`), and the gate **failed
+twice** before it passed: **21** failures and then **26**, every one of them in the
+project of the tests of the API, and every one of them a **refusal of a permission**
+(`403`, `Permission 'Workflow.Correspondence.Create' was denied on Correspondence
+'…'`) or a row that the test could not find afterwards. The two runs failed on
+**two different sets of tests**, so the failure was the property of the **state**
+that the runs measured and not the property of a test.
+
+The state is the **database of the tests of this host** (`workflow_manager_api_test`):
+it is **persistent** — it lives in the volume of the database of this host — while
+the pipeline of the repository runs against a database that is **made fresh** every
+time.
+
+The state **could not be reproduced**: a run of the whole solution afterwards was
+green (`465` of the API, `258` of the infrastructure, **0** failures) and the gate
+was green as well (`TESTS PASSED`, `codecheck` **0** findings). **The round does
+not claim a cause it did not prove.** What the evidence says is this:
+
+- the same commit is **green** in the pipeline of the repository (the run
+  `53024472137` on `develop`) and green on this host afterwards;
+- the failure was in the **state** that the suite of this host measures and not in
+  the **code** of the release — **no line of `src/` changed** in this round;
+- the two databases of the tests of this host were **dropped** afterwards, so the
+  next run of the suite starts from a fresh database — the state of the pipeline —
+  and the database of the **deployment** was not touched (`67` tables, `15` lists,
+  `46` entries).
+
+Three rules came out of it:
+
+- **A gate that runs against the database of the host measures the database of the
+  host.** A round that runs the gate on this host gives the suite **a database of
+  its own** — `WM_TEST_DATABASE=workflow_manager_api_test_<the round>` — so that
+  two rounds and two worktrees never empty the tables of one another.
+- **The suite of this repository measures a cluster and not a database.** It changes
+  the **role** of the cluster (`ALTER ROLE workflow_manager_logs PASSWORD …`), and a
+  role belongs to the cluster: a run of the suite against a cluster that a
+  deployment also uses **silences the trail of that deployment**, silently. The
+  card of the fix is `WM-133`.
+- **The trail of a deployment is proved by the rows the deployment wrote** and not by
+  the rows of the table: the table of the logs is shared on this host.
+
 ## The limits of this round
+
+- **The gate of the branch failed twice and the state that made it fail was not
+  reproduced.** The section above tells the whole of it. A reader who wants to know
+  whether the code of the release is sound may ask the **pipeline** (the run
+  `53024472137`, green) and the **tree of `src/`** (unchanged by this round) — and
+  the reader who wants to know why the gate of this host failed twice has to read
+  the state of the database of the tests, which is gone now.
 
 - **No line of `src/` changed.** The cause of the crash loop was in the state of
   the database of this host, and the remedy was an operation of the deployment
@@ -176,14 +226,17 @@ Three rules came out of the second silence as well:
 - **The stack of the CMS of this host was not touched**, and neither were the
   containers of the AI Manager nor the runner of the pipeline of this repository.
 - **A defect of the trail was found by the round and was not fixed by it.** The
-  trail of the test database showed **230** failures of the write of an audit
-  record in an hour: `AuditEvent.Create` refuses an empty id
+  trail of the test database carries the failures of the write of an audit
+  record: `AuditEvent.Create` refuses an empty id
   (`src/WorkflowManager.Core/Auditing/AuditEvent.cs:54`), and the requests that
   touch no resource of their own name one (`SweepOcrJobs`, `CreateOcrJob`,
   `IngestOcrIndex`, `AiRuns`). The record of such a request is therefore never
   written, and the answer of the request stands — the request succeeds and the
-  trail says nothing about it. The round wrote it down and left it alone: the fix
-  is the card **`WM-132`**, and a story that changes the platform is not this one.
+  trail says nothing about it. The run of the suite of the night of the round
+  left **57** of those failures in the trail of the test database, between
+  `00:09:06` and `00:35:59` — one per request that named no resource. The round
+  wrote it down and left it alone: the fix is the card **`WM-132`**, and a story
+  that changes the platform is not this one.
 - **The deployment of this host is a deployment of a development stack**: it runs
   the mode of the development of the platform, because this host has no identity
   provider. The release image refuses a symmetric key outside that mode, and a

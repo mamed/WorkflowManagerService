@@ -356,6 +356,11 @@ $ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
  1261726
 ```
 
+(The count of the **table** is what this check read, and the round learned later
+that the count of the table is not enough on a host that another suite writes
+into — see *The count of the trail is not proof; the rows of the deployment are*
+below. The check was the right one and it was not complete.)
+
 ## The remedy that had not reached the role
 
 The role of the logs was given the password of `.env` by the owner of the
@@ -465,3 +470,117 @@ $ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
 the logs proves that *something* wrote; the rows **of the deployment** prove that
 the deployment wrote. A table that other suites write into is shared ground, and
 a proof that cannot tell who wrote a row proves nothing about the deployment.
+
+## The gate of the branch that failed twice
+
+The merge of the round needs the **gate** (`gitwf test` — the suite of the
+repository and the mechanical gate), and the gate **failed twice** before it
+passed. The transcript of the second failure is this:
+
+```console
+$ gitwf test
+ Running: dotnet test
+TESTS FAILED (exit 1) - refusing to merge.
+...
+Failed!  - Failed:    26, Passed:   439, Skipped:     0, Total:   465, Duration: 8 m 12 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
+[xUnit.net 00:00:07.52]     WorkflowManager.Service.Api.Tests.AiRunTests.A_run_of_an_item_that_is_not_there_is_refused [FAIL]
+[xUnit.net 00:00:14.78]     WorkflowManager.Service.Api.Tests.AiRunTests.The_run_is_recorded_and_read_back [FAIL]
+[xUnit.net 00:00:19.50]     WorkflowManager.Service.Api.Tests.AiRunTests.A_run_that_is_recorded_twice_is_refused [FAIL]
+[xUnit.net 00:00:23.44]     WorkflowManager.Service.Api.Tests.ExportJobTests.A_job_of_another_tenant_is_not_there [FAIL]
+[xUnit.net 00:00:25.94]     WorkflowManager.Service.Api.Tests.ExportJobTests.The_claim_hands_the_fence_and_the_report_ends_the_job [FAIL]
+[xUnit.net 00:00:32.03]     WorkflowManager.Service.Api.Tests.AttachmentTests.A_caller_without_the_permission_cannot_register_an_attachment [FAIL]
+[xUnit.net 00:00:41.30]     WorkflowManager.Service.Api.Tests.AttachmentTests.The_item_of_another_tenant_is_not_there [FAIL]
+[xUnit.net 00:00:49.73]     WorkflowManager.Service.Api.Tests.DocumentTemplateTests.A_version_of_another_template_is_not_found [FAIL]
+...
+[xUnit.net 00:02:19.02]     WorkflowManager.Service.Api.Tests.RateLimitTests.A_tenant_that_asks_too_often_is_refused [FAIL]
+GITWF_TEST_EXIT=6
+```
+
+The first failure of the gate was the same shape: **21** failures, in another set of
+tests (the membership, the correspondence, the delegation, the signature, the
+trail), and the refusal of the permission was the symptom of both
+(`AuthorizationDeniedException: Permission 'Workflow.Correspondence.Create' was
+denied on Correspondence '…'`, and then a row that the test could not find:
+`KeyNotFoundException`).
+
+### What was measured, and what was not
+
+Two runs of the gate failed on **two different sets of tests**, so the failure was
+not the property of a test — it was the property of the **state** that the runs
+measured. The state is the **database of the tests of this host**:
+`workflow_manager_api_test`. It is **persistent** — it lives in the volume of the
+database of this host and carries every run that came before it — while the
+pipeline of the repository runs against a database that is **made fresh** every
+time (`TestDatabase.EnsureReady` creates it and the migrations bring it up).
+
+The state that made the two runs fail **could not be reproduced**. A run of the
+whole solution afterwards was green:
+
+```console
+$ dotnet test
+Passed!  - Failed:     0, Passed:   465, Skipped:     0, Total:   465, Duration: 6 m 38 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   258, Skipped:     0, Total:   258, Duration: 4 m 2 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+EXIT=0
+```
+
+and the gate of the branch was green as well:
+
+```console
+$ gitwf test
+Passed!  - Failed:     0, Passed:   465, Skipped:     0, Total:   465, Duration: 5 m 25 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   258, Skipped:     0, Total:   258, Duration: 3 m 22 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+
+TESTS PASSED
+PASS
+Checked languages: csharp, python, shell
+Findings: 0
+GATE_EXIT=0
+```
+
+**The round does not claim a cause it did not prove.** What it claims is what the
+evidence says:
+
+- the same commit is **green** in the pipeline of the repository (the run
+  `53024472137` on `develop`, and every run of the day before it) and green on
+  this host afterwards;
+- the failure was in the **state** that the suite of this host measures and not in
+  the **code** of the release: **no line of `src/` changed** in this round, and the
+  tree of `src/` of the release is the tree of `src/` of the head of the branch.
+
+### The state was removed, and the suite was proved from a fresh database
+
+The two databases of the tests of this host were **dropped** — they carry the
+state of every run that came before, and a state that cannot be explained is a
+state that cannot be trusted:
+
+```console
+$ PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -p 5432 -U workflow_manager -d postgres \
+    -c "DROP DATABASE IF EXISTS workflow_manager_api_test WITH (FORCE)" \
+    -c "DROP DATABASE IF EXISTS workflow_manager_infrastructure_test WITH (FORCE)"
+DROP DATABASE
+DROP DATABASE
+```
+
+The database of the **deployment** was not touched by any of it:
+
+```console
+$ PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -p 5432 -U workflow_manager -d workflow_manager -tAc \
+    "select (select count(*) from information_schema.tables where table_schema='workflow_mgr'),
+            (select count(*) from workflow_mgr.acls), (select count(*) from workflow_mgr.aces)"
+67|15|46
+```
+
+### The rule that this round adds, the third one
+
+- **A gate that runs against the database of the host measures the database of the
+  host.** The database of the tests is **persistent** on this host and fresh in the
+  pipeline, and the suite empties the tables it knows and leaves the rest. A round
+  that runs the gate on this host gives the suite **a database of its own**:
+  `WM_TEST_DATABASE=workflow_manager_api_test_<the round>` (`TestDatabase.TheDatabase`
+  reads it) — and the name of the round is in the name of the database, so two
+  rounds and two worktrees never empty the tables of one another.
+- **The suite of this repository measures a cluster and not a database.** It changes
+  the **role** of the cluster (`ALTER ROLE workflow_manager_logs PASSWORD …`) and it
+  grants rights on the cluster, and a role belongs to the cluster — so a run of the
+  suite against a cluster that a deployment also uses **silences the trail of that
+  deployment** (the section above). The card of the fix is `WM-133`.
