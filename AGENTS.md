@@ -1975,7 +1975,8 @@ each repository carries the half that is its own:
   the tree of `master` at the moment of the release).
 - **the pipeline of the house is green on the two heads**: the run `52946236612`, whose
   head is `7218f7b` on **`develop`**, and the run `52951579376`, whose head is `60baa1a`
-  on **`master`** — both **success**.
+  on **`master`** — both **success**. The **publish** of the two heads is green as well:
+  the run `52951579015` (`master`) and the run `52951632904` (the tag `v0.25.0`).
 - **the last tag before it is `v0.24.0`** (2026-12-31), on `13f6088` (*`Merge pull
   request #237 from mamed/release/develop-into-master-20261231`*).
 - **a release is not an answer**: the cut of a tag says that the content of `develop`

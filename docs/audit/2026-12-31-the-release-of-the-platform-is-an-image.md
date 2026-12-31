@@ -168,6 +168,17 @@ failed in the **same** place — the network of the runner and not the code:
 Error response from daemon: Get "https://ghcr.io/v2/mamed/workflow-manager/manifests/sha256:bdae3e494721a0accb6d6e340e469df125854e87e1aa8e3fb763b44651d21b19": dial tcp 20.233.83.147:443: i/o timeout
 ```
 
+The route of the runner to the registry failed **four** times before it
+answered, and the registry itself was never at fault: the runner reaches
+`ghcr.io` in a third of a second when the route holds.
+
+```console
+$ docker exec workflow-manager-ci-runner sh -c 'curl -s -o /dev/null -w "http=%{http_code} t=%{time_total}s ip=%{remote_ip}\n" --max-time 20 https://ghcr.io/v2/'
+http=401 t=0.352299s ip=20.233.83.147
+http=401 t=0.362321s ip=20.233.83.147
+http=401 t=0.314041s ip=20.233.83.147
+```
+
 A **transient** failure of the network is not a defect of the images and not a
 defect of the workflow, and the remedy of a transient failure is to run the
 step again: the failed job was re-run (`gh run rerun <run> --failed`), the
@@ -180,6 +191,9 @@ the tables of the platform: 61
 the API of the image is ready: Healthy
 the portal of the image is alive: Healthy
 ```
+
+The run of the push of `master` (`52951579015`) took **four** re-runs of the
+probe before the route held, and it is **success** as well.
 
 The two names of the release answer the **same** digest in the registry — the
 digest is the address of the image, and the number of the release and the name

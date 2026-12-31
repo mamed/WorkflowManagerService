@@ -18,7 +18,7 @@ reader cannot learn from.
 | `52946236584` | `push` (`develop`) | `7218f7b` | **success** | **success** |
 | `52946236612` | `push` (`develop`, the build) | `7218f7b` | success | — |
 | `52949145264` | `workflow_dispatch` (`develop`) | `7218f7b` | **success** | **success** |
-| `52951579015` | `push` (`master`) | `60baa1a` | **success** | **failure** (the network of the runner) |
+| `52951579015` | `push` (`master`) | `60baa1a` | **success** | **failure** ×4 (the network of the runner), then **success** |
 | `52951579376` | `push` (`master`, the build) | `60baa1a` | success | — |
 | `52951632904` | `push` (the tag `v0.25.0`) | `60baa1a` | **success** | **failure** (the network of the runner), then **success** after the re-run of the failed job |
 
@@ -196,6 +196,17 @@ failed in the **same** place — the network of the runner and not the code:
 the published images answer	the images are pulled again	2026-12-31T11:34:42.1994891Z Error response from daemon: Get "https://ghcr.io/v2/mamed/workflow-manager/manifests/sha256:bdae3e494721a0accb6d6e340e469df125854e87e1aa8e3fb763b44651d21b19": dial tcp 20.233.83.147:443: i/o timeout
 ```
 
+The route of the runner to the registry failed **four** times before it
+answered, and the registry itself was never at fault: the runner reaches
+`ghcr.io` in a third of a second when the route holds.
+
+```console
+$ docker exec workflow-manager-ci-runner sh -c 'curl -s -o /dev/null -w "http=%{http_code} t=%{time_total}s ip=%{remote_ip}\n" --max-time 20 https://ghcr.io/v2/'
+http=401 t=0.352299s ip=20.233.83.147
+http=401 t=0.362321s ip=20.233.83.147
+http=401 t=0.314041s ip=20.233.83.147
+```
+
 A **transient** failure of the network is not a defect of the images and not a
 defect of the workflow, and the remedy of a transient failure is to run the
 step again: the failed job was re-run (`gh run rerun <run> --failed`), the
@@ -255,7 +266,7 @@ The runs of the release of the day, in the order they happened:
 
 | Run | Trigger | Head | Publish | Probe |
 |---|---|---|---|---|
-| `52951579015` | `push` (`master`) | `60baa1a` | success | **failure** (the network of the runner) |
+| `52951579015` | `push` (`master`) | `60baa1a` | success | **failure** ×4 (the network of the runner), then **success** |
 | `52951579376` | `push` (`master`, the build) | `60baa1a` | success | — |
 | `52951632904` | `push` (the tag `v0.25.0`) | `60baa1a` | success | **failure** (the network of the runner), then **success** after the re-run of the failed job |
 
