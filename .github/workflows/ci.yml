@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [develop, master, main]
 
+# The repository grants the token of a workflow read and write by default, because
+# the publish of the images needs the write of the package. The build writes nothing
+# to the registry and nothing to the repository, so it names the read it needs and
+# does not inherit the default of the repository.
+permissions:
+  contents: read
+
 env:
   # The runner of the probe writes the SDK of the jobs in a directory it owns: the
   # default of the runner (/opt/hostedtoolcache) is owned by root in this container,
