@@ -833,3 +833,54 @@ changes the password of a role that belongs to the cluster, and every gate of th
 host breaks the deployment that shares it. The card `WM-133` stays **open**, and
 the round that closes it has to make the suite restore what it changed — or give
 the role of the logs of the tests a name of its own.
+
+## The gate of the merge of the documentation failed on a test of the suite
+
+The merge of the documentation of the round into `develop` — the gate of
+`gitwf finish` on the branch `feature/WM-131` — **failed** on one test of the
+**API** project, and the failure was not a failure of the documentation:
+
+```console
+  Failed WorkflowManager.Service.Api.Tests.TraceParentTests.A_request_without_a_traceparent_is_served_on_a_trace_of_its_own [2 ms]
+  Error Message:
+   System.InvalidOperationException : Collection was modified; enumeration operation may not execute.
+  Stack Trace:
+     at System.Collections.Generic.List`1.Enumerator.MoveNext()
+     at WorkflowManager.Service.Api.Tests.TraceParentTests.A_request_without_a_traceparent_is_served_on_a_trace_of_its_own() in .../TraceParentTests.cs:line 121
+```
+
+The test collects the trace ids that the platform served in a
+`List<ActivityTraceId>`, and the callback `ActivityStopped` appends to that list
+**from the thread of the platform**. The callback writes the list under a lock,
+and the **test read the list outside it** — the assertion of the line 121
+enumerated a list that was being changed. The other test of the same file read
+the list under the lock and asserted outside it, which is the same defect.
+
+The fix reads the list under the same lock the callback writes it under, in both
+tests of the file, and it changes **no line of `src/`**:
+
+```csharp
+            while (DateTime.UtcNow < deadline)
+            {
+                lock (captured)
+                {
+                    if (captured.Count > 0)
+                    {
+                        break;
+                    }
+                }
+
+                await Task.Delay(100);
+            }
+
+            lock (captured)
+            {
+                Assert.NotEmpty(captured);
+            }
+```
+
+The two tests of the file were run **twelve times in a row** after the fix, and
+every run was green (2 passed, 0 failed). The card is **`WM-135`**, and it is
+**Verified** — the fix is in the **test suite** and not in the service, so the tree
+of `src/` of the release (`3790dff7480bf8b0f43234afa068833ee5a1161a`) is the tree
+that the host runs.

@@ -307,7 +307,7 @@ The **tree** of `src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on
 `ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is the image of the
 promoted code, and the promotion of this round moved **no** line of the platform.
 
-The round left three cards behind. **One of them is closed by the round itself**
+The round left **four** cards behind. **Two of them are closed by the round itself**
 and two are **open**:
 
 - **`WM-132`** — the audit record of a request that names no resource of its own is
@@ -329,3 +329,12 @@ and two are **open**:
   round**: the project reads `WM_INFRA_TEST_DATABASE` now, both projects create the
   database they name, and the rule has a test of its own in each project. The card is
   **Verified**.
+- **`WM-135`** — the test of the **traceparent** of the API collects the trace ids
+  that the platform served in a list that the callback `ActivityStopped` appends to
+  from the thread of the platform, and it read the list **outside** the lock: the
+  assertion enumerated a list that was being changed, and the gate of the merge of
+  the documentation of this round failed with `Collection was modified; enumeration
+  operation may not execute`. **Closed by the round**: both tests of the file read
+  the list under the same lock the callback writes it under, the twelve runs of the
+  two tests in a row are green, and the change is in the **test suite** and not in
+  the service. The card is **Verified**.

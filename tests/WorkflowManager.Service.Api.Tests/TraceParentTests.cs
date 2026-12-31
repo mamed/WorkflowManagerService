@@ -75,7 +75,11 @@ public class TraceParentTests : IClassFixture<ApiFactory>
 
             // The trace of the caller is not among the traces the platform served: the
             // traceparent was not carried on, and the platform started a trace of its own.
-            Assert.Contains(expected, captured);
+            // The list is read under the lock the callback writes it under.
+            lock (captured)
+            {
+                Assert.Contains(expected, captured);
+            }
         }
         finally
         {
@@ -113,12 +117,26 @@ public class TraceParentTests : IClassFixture<ApiFactory>
             // The request is served, and the platform serves it on a trace of its own: a
             // request without a traceparent does not break the platform.
             var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (DateTime.UtcNow < deadline && captured.Count == 0)
+            while (DateTime.UtcNow < deadline)
             {
+                // The list is read under the same lock the callback writes it under: the
+                // callback runs on the thread of the platform, and a read that is not
+                // under the lock sees the list while it is being changed.
+                lock (captured)
+                {
+                    if (captured.Count > 0)
+                    {
+                        break;
+                    }
+                }
+
                 await Task.Delay(100);
             }
 
-            Assert.NotEmpty(captured);
+            lock (captured)
+            {
+                Assert.NotEmpty(captured);
+            }
         }
         finally
         {
