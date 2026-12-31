@@ -1973,6 +1973,16 @@ each repository carries the half that is its own:
   `master`** and the two trees answer the **same** value —
   **`f090547e3ea596d1c33e133663045c31edb22c9a`** (the tree of the release commit, and
   the tree of `master` at the moment of the release).
+- **the shape of a promotion is not the shape of a release, and the shape of a promotion
+  depends on the way it lands**: the promotion that carried the **record** of the release
+  (the pull request **#245**) was **squashed**, so the head of `master` is now
+  **`84d8b5b`** (*`Release develop into master (#245)`*) and **`develop` is no longer an
+  ancestor of it** — the two trees answer the **same** value
+  (**`9fb2f4a1227c5e62a1b1a3339e949dfe2b5b3e03`**), but the history of the release branch
+  is not the history of `develop`. The **tree of `src/`** is the same in both, so the
+  **platform** of the release of the day is the platform of the head of `master`:
+  **`3790dff7480bf8b0f43234afa068833ee5a1161a`** in both. The tag `v0.25.0` still names
+  the release commit `60baa1a`, and the number `0.25.0` still names its image.
 - **the pipeline of the house is green on the two heads**: the run `52946236612`, whose
   head is `7218f7b` on **`develop`**, and the run `52951579376`, whose head is `60baa1a`
   on **`master`** — both **success**. The **publish** of the two heads is green as well:
