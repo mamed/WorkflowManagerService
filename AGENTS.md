@@ -2143,6 +2143,34 @@ each repository carries the half that is its own:
   promotion of `WM-131` failed on **sixteen** tests of that project for that
   reason, the API project was green in the same run, and the Infrastructure project
   was green (258/258) when it ran **alone**. The card of the fix is `WM-134`.
+- **the rule of the name of the database holds for both projects now, and the
+  project creates the database it names** ✓: **both** test projects create the
+  database they name (the API project used to create the constant of the code and
+  the Infrastructure project used to create nothing at all). The rule has a test
+  of its own in each project (`TestDatabaseNameTests`), and the card `WM-134` is
+  **Verified**. The change was in the **test suite** and **not** in the service,
+  so **no line of `src/` changed** and the tree of `src/` of the release
+  (`3790dff…`) is the tree of the code that was promoted.
+- **a gate of this repository breaks the deployment of this host, and the repair
+  comes after the gate**: the suite changes the password of the **cluster-wide**
+  role of the logs, and the deployment of this host lives in the same cluster — so
+  the sink of the platform loses its credential and the **trail of the deployment
+  goes silent** while the container still answers `Healthy`. After every gate, the
+  role is restored with the value of the deployment (`.env`,
+  `DATABASE_LOGS_PASSWORD`, applied with `ALTER ROLE workflow_manager_logs
+  PASSWORD '…'` as the owner of the schema) and the trail is proved by the **rows
+  the deployment wrote** (`workflow_mgr.logs`, `message like 'Request finished%'`).
+  **The repair of the deployment is not the repair of the card**: the suite still
+  changes the password of a role that belongs to the cluster, so the card
+  `WM-133` stays **open**.
+- **the sink of the platform writes on a ten-minute tick, so the trail of a
+  deployment that just came back is empty for the first minutes**: a reader that
+  asks the table right after the repair reads a table that has not moved, and a
+  reader that asks the **count** of the table reads the rows of the tests of the
+  repository as well (they write into the same table). The proof is a row that
+  carries the **request of the deployment** (`Request finished "HTTP/1.1" "GET"
+  "http://"localhost:8080""/health/ready" - 200`) and a timestamp **after** the
+  repair.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow
