@@ -1,0 +1,362 @@
+# The publish of the images of the platform.
+#
+# The repository had the two `Dockerfile`s of the platform and **no** workflow that
+# published an image: a release of this platform was a tree, and a tree does not travel.
+# The image is the way the release travels — it is what a deployment pulls, and it is
+# what this workflow proves.
+#
+# Two jobs, and the order of them is the order of the proof:
+#
+# 1. **publish** — the images of the commit are built and pushed to the registry of the
+#    owner of the repository (GHCR);
+# 2. **probe** — the images that were **pushed** are pulled again by their digest and
+#    answered against a live database. A job that probes the images it built itself
+#    proves that a build works; a job that probes the images the **registry** holds
+#    proves that the registry holds them.
+#
+# The platform is **two** images, and both of them are published: the API of the
+# platform and the portal that reads it. A release of only one of them is a release
+# that a deployment cannot run.
+#
+# The names are two, and the second one is the release:
+#
+# * `sha-<commit>` — the image of **one** commit, always published. It is the name of a
+#   tree, and it never moves.
+# * `<number>` — the image of the **release**, published only for a commit that carries
+#   a release tag. The name of a release of this platform is an annotated tag
+#   `v<major>.<minor>[.<patch>]`, and the image of that release carries the **number**
+#   of the release alone: the tag names the release in the history of the repository,
+#   and the number names the image of it in the registry. The tree of the platform
+#   carries no version string of its own.
+#
+# The job runs on the **self-hosted** runner of this repository, like every other job
+# of it: a runner of the house runs on a machine of the house, and the daemon of the
+# runner is the one the runner builds its images in.
+name: publish
+
+on:
+  push:
+    branches: [develop, master]
+    # A release tag is the name of a release, and the release publishes the image that
+    # carries its name.
+    tags: ['v*']
+  pull_request:
+    branches: [develop]
+  # The publish may also be asked for by hand. It is the way the path is proved without
+  # waiting for a promotion of the release.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: the published images
+    runs-on: [self-hosted, Linux, X64, workflow-manager]
+    # The **digest** of an image is its address, and the probe needs it: a probe that
+    # pulls an image by its tag proves that the tag works, and a tag may move. The
+    # digests are handed to the next job here, and the next job pulls the images by
+    # them.
+    outputs:
+      api_digest: ${{ steps.api.outputs.digest }}
+      ui_digest: ${{ steps.ui.outputs.digest }}
+      api_tags: ${{ steps.names.outputs.api_tags }}
+      ui_tags: ${{ steps.names.outputs.ui_tags }}
+      release: ${{ steps.names.outputs.release }}
+    permissions:
+      contents: read
+      # The registry of the owner of the repository is written with the token of the
+      # workflow: the token of the job may write the package, and nothing else. A
+      # secret of the house is not needed and is not asked for.
+      packages: write
+
+    steps:
+      - name: the source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The tags are needed: the name of a release is a tag, and a checkout that
+          # carries no tags cannot tell whether the commit it built is a release.
+          fetch-depth: 0
+
+      - name: the names of the images
+        id: names
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          release=""
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            release="${GITHUB_REF_NAME}"
+          elif git describe --exact-match --tags HEAD >/dev/null 2>&1; then
+            release=$(git describe --exact-match --tags HEAD)
+          fi
+          if [ -n "$release" ] && ! printf '%s' "$release" | grep -Eq '^v[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+            echo "the name of the release is not the name of a release: ${release}" >&2
+            exit 1
+          fi
+          # The **number** of the release is the name of the release without its `v`:
+          # the tag of a release of this platform is `v<major>.<minor>[.<patch>]`, and the
+          # image of that release carries the number alone. The image that the registry
+          # already holds of the release of the day carries the same name, and a
+          # deployment that names one of them means the same image.
+          version=""
+          if [ -n "$release" ]; then
+            version="${release#v}"
+          fi
+          api_tags="ghcr.io/mamed/workflow-manager:sha-${sha}"
+          ui_tags="ghcr.io/mamed/workflow-manager-ui:sha-${sha}"
+          if [ -n "$version" ]; then
+            # The image of the release carries the number of the release, and only a
+            # commit that carries the name publishes it.
+            api_tags="${api_tags},ghcr.io/mamed/workflow-manager:${version}"
+            ui_tags="${ui_tags},ghcr.io/mamed/workflow-manager-ui:${version}"
+          fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "release=${release}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "api_tags=${api_tags}" >> "$GITHUB_OUTPUT"
+          echo "ui_tags=${ui_tags}" >> "$GITHUB_OUTPUT"
+
+      - name: the builder
+        # The builder of the **container** driver is the one that may export a cache
+        # and the one that builds the image of the release the same way every time.
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: the registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: the image of the API
+        id: api
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: src/WorkflowManager.Service.Api/Dockerfile
+          # A pull request does not publish anything: the image of a pull request is
+          # not a release, and a registry that holds the image of a pull request is a
+          # registry that a reader may mistake for a release.
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.names.outputs.api_tags }}
+          labels: |
+            org.opencontainers.image.title=workflow-manager
+            org.opencontainers.image.description=Workflow Manager API (Platform 1)
+            org.opencontainers.image.revision=${{ steps.names.outputs.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: the image of the portal
+        id: ui
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: src/WorkflowManager.UI.Web/Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.names.outputs.ui_tags }}
+          labels: |
+            org.opencontainers.image.title=workflow-manager-ui
+            org.opencontainers.image.description=Workflow Manager portal (Platform 1)
+            org.opencontainers.image.revision=${{ steps.names.outputs.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: the images that were published
+        # The names of the images are written down where a reader of the run can see
+        # them: the digest is the address of an image, and an address that nobody wrote
+        # down is an address that nobody can pull.
+        run: |
+          echo "the image of the API is ${{ steps.names.outputs.api_tags }}"
+          echo "the digest of the API is ${{ steps.api.outputs.digest }}"
+          echo "the image of the portal is ${{ steps.names.outputs.ui_tags }}"
+          echo "the digest of the portal is ${{ steps.ui.outputs.digest }}"
+
+      - name: the storage of the runner is given back
+        if: always()
+        run: docker system prune -af
+
+  probe:
+    name: the published images answer
+    needs: publish
+    # A pull request publishes nothing, and a job that probes an image that was not
+    # published would probe nothing.
+    if: github.event_name != 'pull_request'
+    runs-on: [self-hosted, Linux, X64, workflow-manager]
+    permissions:
+      contents: read
+      packages: read
+
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+        env:
+          POSTGRES_DB: workflow_manager
+          POSTGRES_USER: workflow_manager
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workflow_manager -d workflow_manager"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      # The images are named by their **digest**: the digest is the address of an
+      # image, and the address does not move.
+      API_IMAGE: ghcr.io/mamed/workflow-manager@${{ needs.publish.outputs.api_digest }}
+      UI_IMAGE: ghcr.io/mamed/workflow-manager-ui@${{ needs.publish.outputs.ui_digest }}
+      POSTGRES_PASSWORD: ci-only-password
+      # The passwords of the roles the deployment splits its database into. They are
+      # the passwords of the probe and nothing else.
+      WM_RUNTIME_PASSWORD: ci-only-runtime-password
+      WM_LOGS_PASSWORD: ci-only-logs-password
+
+    steps:
+      - name: the source
+        # The source is needed for the **script of the roles** only: the images of the
+        # release hold the platform and nothing else.
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: the registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: the images are pulled again
+        # The images are pulled from the **registry**, by their digest. A probe that
+        # runs the images the job built proves that a build works; a probe that runs
+        # the images the registry holds proves that the registry holds them.
+        run: |
+          set -euo pipefail
+          docker pull "$API_IMAGE"
+          docker pull "$UI_IMAGE"
+
+      - name: the schema and the roles of the deployment
+        # The script of the roles is the script of the deployment: the images of the
+        # release hold the platform, and the roles of the database belong to the
+        # deployment that owns it.
+        run: |
+          set -euo pipefail
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          for script in docker/postgres/init/*.sql; do
+            echo "the script ${script}"
+            WM_RUNTIME_PASSWORD="$WM_RUNTIME_PASSWORD" \
+            WM_LOGS_PASSWORD="$WM_LOGS_PASSWORD" \
+              psql "host=127.0.0.1 port=5432 user=workflow_manager dbname=workflow_manager" \
+                --set ON_ERROR_STOP=1 \
+                --file "$script"
+          done
+
+      - name: the migrations of the image
+        # The migrations run **in the image**: a schema that the image cannot migrate
+        # is a schema that the image cannot use.
+        run: |
+          set -euo pipefail
+          docker run --rm --network host \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e ConnectionStrings__WorkflowManager="Host=127.0.0.1;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=${POSTGRES_PASSWORD}" \
+            -e ConnectionStrings__WorkflowManagerLogs="Host=127.0.0.1;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=${POSTGRES_PASSWORD}" \
+            -e ConnectionStrings__WorkflowManagerAuditMaintenance="Host=127.0.0.1;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=${POSTGRES_PASSWORD}" \
+            -e Database__RuntimeRole=workflow_manager_runtime \
+            -e Database__LogsRole=workflow_manager_logs \
+            "$API_IMAGE" --migrate
+
+      - name: the schema is there
+        run: |
+          set -euo pipefail
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          tables=$(psql "host=127.0.0.1 port=5432 user=workflow_manager dbname=workflow_manager" \
+            --set ON_ERROR_STOP=1 --tuples-only --no-align \
+            --command "select count(*) from pg_tables where schemaname = 'workflow_mgr';")
+          echo "the tables of the platform: ${tables}"
+          if [ "${tables}" -lt 1 ]; then
+            echo "the image of the API did not bring the schema of the platform up" >&2
+            exit 1
+          fi
+
+      - name: the API of the image
+        run: |
+          set -euo pipefail
+          docker rm -f wm-published-api >/dev/null 2>&1 || true
+          # The platform refuses to start without an identity provider outside the
+          # development mode, and a symmetric key is refused there too. The probe
+          # names an authority that answers nothing: the probe asks the platform
+          # whether it is **ready**, and it asks it without a token.
+          #
+          # The comment stands **above** the command and not inside it: a `#` that
+          # follows a line continuation is a comment of the **whole** command, and
+          # it swallows the image with it. A probe that starts the image without
+          # naming it fails with a usage of `docker run`, and the reason of it is
+          # not in the image.
+          docker run -d --name wm-published-api --network host \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e ASPNETCORE_URLS=http://+:18080 \
+            -e ConnectionStrings__WorkflowManager="Host=127.0.0.1;Port=5432;Database=workflow_manager;Username=workflow_manager_runtime;Password=${WM_RUNTIME_PASSWORD}" \
+            -e ConnectionStrings__WorkflowManagerLogs="Host=127.0.0.1;Port=5432;Database=workflow_manager;Username=workflow_manager_logs;Password=${WM_LOGS_PASSWORD}" \
+            -e ConnectionStrings__WorkflowManagerAuditMaintenance="Host=127.0.0.1;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=${POSTGRES_PASSWORD}" \
+            -e Database__ApplyMigrations=false \
+            -e Jobs__PrepareSchemaIfNecessary=false \
+            -e Authentication__Authority=http://127.0.0.1:9999/probe \
+            -e Authentication__Audience=probe \
+            -e Authentication__ValidAudiences__0=probe \
+            -e Authentication__RequireHttpsMetadata=false \
+            "$API_IMAGE"
+
+      - name: the API answers
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 90); do
+            if answer=$(curl -fsS "http://127.0.0.1:18080/health/ready" 2>/dev/null); then
+              echo "the API of the image is ready: ${answer}"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the API of the image does not answer" >&2
+          docker logs wm-published-api >&2 || true
+          exit 1
+
+      - name: the portal of the image
+        run: |
+          set -euo pipefail
+          docker rm -f wm-published-ui >/dev/null 2>&1 || true
+          # The portal names an identity provider that answers nothing, and the
+          # metadata of it is read over plain HTTP: the probe asks the portal whether
+          # it is **alive**, and it asks it without a token.
+          #
+          # The comment stands **above** the command and not inside it: a `#` that
+          # follows a line continuation is a comment of the **whole** command, and it
+          # swallows the image with it.
+          docker run -d --name wm-published-ui --network host \
+            -e ASPNETCORE_ENVIRONMENT=Production \
+            -e ASPNETCORE_URLS=http://+:18081 \
+            -e WorkflowManager__BaseAddress=http://127.0.0.1:18080 \
+            -e Authentication__Authority=http://127.0.0.1:9999/probe \
+            -e Authentication__ClientId=probe \
+            -e Authentication__ClientSecret=probe \
+            -e Authentication__RequireHttpsMetadata=false \
+            "$UI_IMAGE"
+
+      - name: the portal answers
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 90); do
+            if answer=$(curl -fsS "http://127.0.0.1:18081/health" 2>/dev/null); then
+              echo "the portal of the image is alive: ${answer}"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the portal of the image does not answer" >&2
+          docker logs wm-published-ui >&2 || true
+          exit 1
+
+      - name: the containers are stopped
+        if: always()
+        run: |
+          docker rm -f wm-published-api wm-published-ui >/dev/null 2>&1 || true
+
+      - name: the storage of the runner is given back
+        if: always()
+        run: docker system prune -af

@@ -1,0 +1,46 @@
+# The override for a deployment that runs the **published** images.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.image.yml up -d
+#
+# The stack of the repository builds the images of the platform from the
+# source of the working copy (`build:`). A deployment that runs the
+# **release** builds nothing: it pulls the images that the release
+# published, and the images are the artifacts that were proved — a release
+# of this platform is a tag, and an image is the way a tag travels.
+#
+# The platform is **two** images, and both of them are named here: the API
+# of the platform and the portal that reads it. A deployment that runs the
+# API of the release and the portal of the working copy is a deployment of
+# two trees.
+#
+# The names are read from the environment, and the default of each is the
+# **number** of the release (`<major>.<minor>[.<patch>]`), published under the
+# name of the owner of the repository. The tag of the **commit** is always
+# published beside it (`sha-<commit>`), and a deployment that wants the
+# exact tree names that one:
+#
+#   WORKFLOW_MANAGER_IMAGE=ghcr.io/mamed/workflow-manager:sha-<commit> \
+#   WORKFLOW_MANAGER_UI_IMAGE=ghcr.io/mamed/workflow-manager-ui:sha-<commit> \
+#     docker compose -f docker-compose.yml -f docker-compose.image.yml up -d
+#
+# The three programs of the stack that carry the application are the **same
+# image**: the run that brings the schema up and the service that serves the
+# requests. A deployment that migrates one tree and serves another is a
+# deployment that migrates one thing and serves another.
+#
+# The `!reset` of the build is the way to say "there is no build here":
+# without it, compose would build the image from the source and tag it
+# under the name of the published image, and the image that runs would not
+# be the image that was published.
+services:
+  migrate:
+    build: !reset null
+    image: ${WORKFLOW_MANAGER_IMAGE:-ghcr.io/mamed/workflow-manager:0.25.0}
+
+  api:
+    build: !reset null
+    image: ${WORKFLOW_MANAGER_IMAGE:-ghcr.io/mamed/workflow-manager:0.25.0}
+
+  ui:
+    build: !reset null
+    image: ${WORKFLOW_MANAGER_UI_IMAGE:-ghcr.io/mamed/workflow-manager-ui:0.25.0}
