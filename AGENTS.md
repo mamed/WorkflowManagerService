@@ -2171,6 +2171,25 @@ each repository carries the half that is its own:
   carries the **request of the deployment** (`Request finished "HTTP/1.1" "GET"
   "http://"localhost:8080""/health/ready" - 200`) and a timestamp **after** the
   repair.
+- **a test that collects what the platform writes while the platform writes it reads
+  the collection under the lock the writer writes it under**: the callback
+  `ActivityStopped` of the test of the **traceparent** runs on the thread of the
+  platform and appends to a `List<ActivityTraceId>`, and the test read the list
+  outside the lock — so the assertion enumerated a list that was being changed, and
+  the gate of the merge of the documentation of `WM-131` failed with `Collection was
+  modified; enumeration operation may not execute` (the transcript is
+  `docs/evidence/2026-12-31-the-release-on-this-host.md`). The card is `WM-135`, and
+  the fix is in the **test suite** and not in the service.
+- **a statement of the test suite waits 180 seconds, and not the thirty of the
+  driver**: the suite empties the tables of the platform before every test — the
+  **thirty-five** tables with their cascades — and the emptying of a database that
+  carries the migrations of the engine and the work of the machine takes more than
+  the default wait when the host is loaded (the load average was above **29** on 32
+  cores when the gate of `WM-131` failed on it, and the same statement takes
+  **1.2 s** on a quiet machine). The two test projects give their statements that
+  wait through the **connection string of the test database**
+  (`CommandTimeout = CommandTimeoutSeconds`), and a statement that is slow is not a
+  broken statement. The card is `WM-136`.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow

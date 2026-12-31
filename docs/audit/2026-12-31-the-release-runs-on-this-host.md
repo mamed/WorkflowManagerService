@@ -294,8 +294,10 @@ Two more rules came out of it:
 
 The issue of the round is **WM-131**, and the branch was `feature/WM-131`. The
 story reached `develop` through the pull request **#257** and the pull request
-**#258**, and `develop` was promoted into `master` through the pull request
-**#259** (a **squash**). The transcript of the round is
+**#258**, the documentation of the round through the pull request **#260**, and
+`develop` was promoted into `master` — through the pull request **#259** (a
+**squash**) and again after the documentation of the round, so the content of
+`master` and of `develop` is **the same**. The transcript of the round is
 `docs/evidence/2026-12-31-the-release-on-this-host.md`, and the report of the round
 that made the release an image is
 `docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`.
@@ -305,7 +307,7 @@ The **tree** of `src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on
 `ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is the image of the
 promoted code, and the promotion of this round moved **no** line of the platform.
 
-The round left three cards behind. **One of them is closed by the round itself**
+The round left **five** cards behind. **Three of them are closed by the round itself**
 and two are **open**:
 
 - **`WM-132`** — the audit record of a request that names no resource of its own is
@@ -327,3 +329,23 @@ and two are **open**:
   round**: the project reads `WM_INFRA_TEST_DATABASE` now, both projects create the
   database they name, and the rule has a test of its own in each project. The card is
   **Verified**.
+- **`WM-135`** — the test of the **traceparent** of the API collects the trace ids
+  that the platform served in a list that the callback `ActivityStopped` appends to
+  from the thread of the platform, and it read the list **outside** the lock: the
+  assertion enumerated a list that was being changed, and the gate of the merge of
+  the documentation of this round failed with `Collection was modified; enumeration
+  operation may not execute`. **Closed by the round**: both tests of the file read
+  the list under the same lock the callback writes it under, the twelve runs of the
+  two tests in a row are green, and the change is in the **test suite** and not in
+  the service. The card is **Verified**.
+- **`WM-136`** — the wait of the driver of the test suite for a statement is the
+  default one (**thirty seconds**), and the suite empties the tables of the platform
+  before every test — thirty-five tables with their cascades. The gate of the merge
+  of the documentation failed on that emptying with `Npgsql: Exception while reading
+  from stream` and `System.TimeoutException: Timeout during reading attempt`, while
+  the machine was loaded (the load average of the host was above **29** on 32 cores);
+  the same statement takes **1.2 s** on a quiet machine, and the two tests that
+  failed passed in **4 s** when they ran alone. **Closed by the round**: the two test
+  projects give their statements a wait of **180 seconds** through the connection
+  string of the test database, and the change is in the **test suite** and not in
+  the service. The card is **Verified**.

@@ -833,3 +833,103 @@ changes the password of a role that belongs to the cluster, and every gate of th
 host breaks the deployment that shares it. The card `WM-133` stays **open**, and
 the round that closes it has to make the suite restore what it changed — or give
 the role of the logs of the tests a name of its own.
+
+## The gate of the merge of the documentation failed on a test of the suite
+
+The merge of the documentation of the round into `develop` — the gate of
+`gitwf finish` on the branch `feature/WM-131` — **failed** on one test of the
+**API** project, and the failure was not a failure of the documentation:
+
+```console
+  Failed WorkflowManager.Service.Api.Tests.TraceParentTests.A_request_without_a_traceparent_is_served_on_a_trace_of_its_own [2 ms]
+  Error Message:
+   System.InvalidOperationException : Collection was modified; enumeration operation may not execute.
+  Stack Trace:
+     at System.Collections.Generic.List`1.Enumerator.MoveNext()
+     at WorkflowManager.Service.Api.Tests.TraceParentTests.A_request_without_a_traceparent_is_served_on_a_trace_of_its_own() in .../TraceParentTests.cs:line 121
+```
+
+The test collects the trace ids that the platform served in a
+`List<ActivityTraceId>`, and the callback `ActivityStopped` appends to that list
+**from the thread of the platform**. The callback writes the list under a lock,
+and the **test read the list outside it** — the assertion of the line 121
+enumerated a list that was being changed. The other test of the same file read
+the list under the lock and asserted outside it, which is the same defect.
+
+The fix reads the list under the same lock the callback writes it under, in both
+tests of the file, and it changes **no line of `src/`**:
+
+```csharp
+            while (DateTime.UtcNow < deadline)
+            {
+                lock (captured)
+                {
+                    if (captured.Count > 0)
+                    {
+                        break;
+                    }
+                }
+
+                await Task.Delay(100);
+            }
+
+            lock (captured)
+            {
+                Assert.NotEmpty(captured);
+            }
+```
+
+The two tests of the file were run **twelve times in a row** after the fix, and
+every run was green (2 passed, 0 failed). The card is **`WM-135`**, and it is
+**Verified** — the fix is in the **test suite** and not in the service, so the tree
+of `src/` of the release (`3790dff7480bf8b0f43234afa068833ee5a1161a`) is the tree
+that the host runs.
+
+## The gate failed a second time, on the wait of the driver
+
+The gate of the merge of the documentation failed again, this time in the
+**Infrastructure** project and on the **emptying of the tables** of the platform:
+
+```console
+  Failed WorkflowManager.Infrastructure.Tests.DatabaseMigratorTests.The_migrations_of_a_replica_run_when_the_lock_is_free
+  Error Message:
+   Npgsql.NpgsqlException : Exception while reading from stream
+----- System.TimeoutException : Timeout during reading attempt
+  Stack Trace:
+     at WorkflowManager.Infrastructure.Tests.PostgresDatabase.Execute(NpgsqlConnection connection, String statement) in .../PostgresDatabase.cs:line 129
+     at WorkflowManager.Infrastructure.Tests.PostgresDatabase.ResetPlatformTables() in .../PostgresDatabase.cs:line 119
+     at WorkflowManager.Infrastructure.Tests.IntegrationTestHost..ctor(IInterceptor interceptor) in .../IntegrationTestHost.cs:line 24
+```
+
+The statement that timed out is the emptying of the **thirty-five** tables of the
+platform with their cascades, and the wait of the driver for it is the **default
+one — thirty seconds**. The machine was loaded at that moment (the load average of
+the host was above **29** on 32 cores: two suites of the gate, a leftover run of an
+earlier attempt and the runner of the pipeline at the same time), and the same
+statement takes **1.2 s** on a quiet machine:
+
+```console
+$ psql -d workflow_manager_infrastructure_test -c '\timing on' -c 'TRUNCATE … CASCADE;'
+TRUNCATE TABLE
+Time: 1187.199 ms (00:01.187)
+```
+
+The two tests that failed passed in **4 s** when they ran alone. The fix gives the
+statements of the two test projects a wait of **180 seconds** through the
+connection string of the test database:
+
+```csharp
+        var builder = new NpgsqlConnectionStringBuilder(
+            Environment.GetEnvironmentVariable("ConnectionStrings__WorkflowManager")
+            ?? "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=change-me-local-only")
+        {
+            Database = database ?? TheDatabase,
+            CommandTimeout = CommandTimeoutSeconds,
+        };
+```
+
+A statement that is slow is not a broken statement, and the wait of the driver is
+not the thing that decides whether the gate passes. The change is in the **test
+suite** and not in the service, so the tree of `src/` of the release
+(`3790dff7480bf8b0f43234afa068833ee5a1161a`) is the tree that the host runs. The
+card is **`WM-136`**.
