@@ -138,6 +138,119 @@ outside the development mode without an identity provider, and the symmetric key
 the development mode is refused there too, so the probe names an authority that
 answers nothing and turns the metadata of it off (`RequireHttpsMetadata=false`).
 
+## The release of the day
+
+The tag `v0.25.0` was cut on the release commit of `master`
+(`60baa1ab8cce82910774870e5010452e6551bf42`, the merge of `develop` into `master`
+through the pull request **#243**), and the push of the tag is the run
+`52951632904` — the run that publishes the **number** of the release beside the
+name of the commit:
+
+```console
+the image of the API is ghcr.io/mamed/workflow-manager:sha-60baa1ab8cce82910774870e5010452e6551bf42,ghcr.io/mamed/workflow-manager:0.25.0
+the digest of the API is sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+the image of the portal is ghcr.io/mamed/workflow-manager-ui:sha-60baa1ab8cce82910774870e5010452e6551bf42,ghcr.io/mamed/workflow-manager-ui:0.25.0
+the digest of the portal is sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618
+```
+
+The **first** attempt of that run failed — and it failed in the **probe**, after
+the publish had already succeeded — because the network of the runner reached
+the registry no more:
+
+```console
+Error response from daemon: Get "https://ghcr.io/v2/mamed/workflow-manager/manifests/sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b": Get "https://ghcr.io/token?account=mamed&scope=repository%3Amamed%2Fworkflow-manager%3Apull&service=ghcr.io": context deadline exceeded
+```
+
+The push of `master` that carried the same commit failed the same way, and it
+failed in the **same** place — the network of the runner and not the code:
+
+```console
+Error response from daemon: Get "https://ghcr.io/v2/mamed/workflow-manager/manifests/sha256:bdae3e494721a0accb6d6e340e469df125854e87e1aa8e3fb763b44651d21b19": dial tcp 20.233.83.147:443: i/o timeout
+```
+
+The route of the runner to the registry failed **four** times before it
+answered, and the registry itself was never at fault: the runner reaches
+`ghcr.io` in a third of a second when the route holds.
+
+```console
+$ docker exec workflow-manager-ci-runner sh -c 'curl -s -o /dev/null -w "http=%{http_code} t=%{time_total}s ip=%{remote_ip}\n" --max-time 20 https://ghcr.io/v2/'
+http=401 t=0.352299s ip=20.233.83.147
+http=401 t=0.362321s ip=20.233.83.147
+http=401 t=0.314041s ip=20.233.83.147
+```
+
+A **transient** failure of the network is not a defect of the images and not a
+defect of the workflow, and the remedy of a transient failure is to run the
+step again: the failed job was re-run (`gh run rerun <run> --failed`), the
+publish was **not** repeated, and the probe of the run of the tag pulled the
+**same** two digests and answered. The run `52951632904` is **success** and the
+two jobs of it are green. What the probe said:
+
+```console
+the tables of the platform: 61
+the API of the image is ready: Healthy
+the portal of the image is alive: Healthy
+```
+
+The run of the push of `master` (`52951579015`) took **four** re-runs of the
+probe before the route held, and it is **success** as well.
+
+The two names of the release answer the **same** digest in the registry — the
+digest is the address of the image, and the number of the release and the name
+of the commit are two names of one image:
+
+```console
+$ docker buildx imagetools inspect ghcr.io/mamed/workflow-manager:0.25.0
+Name:      ghcr.io/mamed/workflow-manager:0.25.0
+Digest:    sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+
+$ docker buildx imagetools inspect ghcr.io/mamed/workflow-manager:sha-60baa1ab8cce82910774870e5010452e6551bf42
+Name:      ghcr.io/mamed/workflow-manager:sha-60baa1ab8cce82910774870e5010452e6551bf42
+Digest:    sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+
+$ docker buildx imagetools inspect ghcr.io/mamed/workflow-manager-ui:0.25.0
+Name:      ghcr.io/mamed/workflow-manager-ui:0.25.0
+Digest:    sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618
+
+$ docker buildx imagetools inspect ghcr.io/mamed/workflow-manager-ui:sha-60baa1ab8cce82910774870e5010452e6551bf42
+Name:      ghcr.io/mamed/workflow-manager-ui:sha-60baa1ab8cce82910774870e5010452e6551bf42
+Digest:    sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618
+```
+
+## The name of a commit is not the address of an image
+
+The push of `master` and the push of the tag carried the **same** commit
+(`60baa1ab8cce82910774870e5010452e6551bf42`), and the two runs built it **twice** —
+and the two builds are **not** the same image:
+
+```console
+=== the push of master (52951579015) ===
+the image of the API is ghcr.io/mamed/workflow-manager:sha-60baa1ab8cce82910774870e5010452e6551bf42
+the digest of the API is sha256:bdae3e494721a0accb6d6e340e469df125854e87e1aa8e3fb763b44651d21b19
+the digest of the portal is sha256:779420353b6d917d70c6deeded152c01a3ee29e8f726e3cb25387689b181fae3
+
+=== the push of the tag (52951632904) ===
+the image of the API is ghcr.io/mamed/workflow-manager:sha-60baa1ab8cce82910774870e5010452e6551bf42,ghcr.io/mamed/workflow-manager:0.25.0
+the digest of the API is sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+the digest of the portal is sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618
+```
+
+The two runs pushed the **same** name — `sha-60baa1ab…` — and the second run
+moved it. The registry holds the digest of the **last** push under a name, and
+the name of a commit is not the address of an image: the **digest** is.
+
+This is why the probe pulls the images **by their digest** and not by their
+name, and why the images of the release are named in the release by their
+digest. It is also why the run of the tag is the run of the **release**: the
+number of the release (`0.25.0`) is published by the run of the tag alone, and
+it points at the image that the tag run built and that the tag run proved.
+
+**A build of this repository is not reproducible byte for byte** — the layers
+carry the time of the build — so two builds of one commit are two images. The
+rule of the names stays as it is (`sha-<commit>` names a commit, the number of
+the release names a release), and the **digest** is the only address of an
+image that a deployment may pin.
+
 ## The limits of this round
 
 - **The package is private.** The images are published and they are provable, and they
@@ -147,6 +260,11 @@ answers nothing and turns the metadata of it off (`RequireHttpsMetadata=false`).
 - **The publish of the number of the release comes from a commit that carries the
   tag alone.** A push to `develop` or to `master` publishes the image of the commit
   (`sha-<commit>`), and a pull request publishes **nothing**.
+- **A build of this repository is not reproducible byte for byte**, so two builds of
+  one commit are two images, and the registry holds the digest of the **last** push
+  under a name. The **digest** is the only address of an image that a deployment may
+  pin — the `docker-compose.image.yml` override names the images by their **tag**,
+  and a deployment that wants a fixed address has to pin the digest.
 - **The image carries the platform and not the programs of the repository.** The
   scripts of the roles of the database are **not** in the image: the job of the probe
   checks them out and runs them, and the images answer over the loopback of the runner.
@@ -155,4 +273,7 @@ answers nothing and turns the metadata of it off (`RequireHttpsMetadata=false`).
 
 ## The state of the board
 
-The issue of the round is **WM-123**, and the branch is `feature/WM-123`.
+The issue of the round is **WM-123**, and the branch is `feature/WM-123`. The
+round of the **release** — the tag, the promotion to `master`, the images of
+the release and the probe of them — is the issue **WM-125**, and the branch is
+`feature/WM-125`. Both issues are **merged**, and both are **verified**.
