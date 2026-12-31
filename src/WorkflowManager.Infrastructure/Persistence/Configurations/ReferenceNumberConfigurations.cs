@@ -50,3 +50,35 @@ public sealed class ReferenceNumberAllocationEntityConfiguration
             .IsUnique();
     }
 }
+
+/// <summary>
+/// The store of the idempotency of the reference-number allocations of the CMS.
+/// </summary>
+/// <remarks>
+/// The deduplication is scoped to <c>(tenant_id, request_key)</c> (CMS-P1-TS-001 §1.2):
+/// the same tenant and the same key is one request, and a request that is retried answers
+/// with the allocation that was made the first time. The row is appended and never
+/// changed - an allocation that was made is made once - so the table carries no update
+/// path.
+/// </remarks>
+public sealed class RefNumberIdempotencyEntityConfiguration
+    : IEntityTypeConfiguration<RefNumberIdempotencyEntity>
+{
+    /// <summary>The longest key of the request the table carries.</summary>
+    public const int MaxRequestKeyLength = 128;
+
+    public void Configure(EntityTypeBuilder<RefNumberIdempotencyEntity> builder)
+    {
+        builder.ToTable("ref_number_idempotency");
+
+        // The tenant and the key of the request are what makes the allocation
+        // idempotent: the same tenant and the same key is one request, and it can be
+        // asked for again. Two tenants that happen to use the same key are two requests.
+        builder.HasKey(idempotency => new { idempotency.TenantId, idempotency.RequestKey });
+
+        builder.Property(idempotency => idempotency.TenantId).HasMaxLength(128);
+        builder.Property(idempotency => idempotency.RequestKey).HasMaxLength(MaxRequestKeyLength);
+        builder.Property(idempotency => idempotency.SequenceName).HasMaxLength(64);
+        builder.Property(idempotency => idempotency.RefNumber).HasMaxLength(64);
+    }
+}

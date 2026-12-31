@@ -105,7 +105,10 @@ public class DeploymentProfileTests
 
         var response = await client.GetAsync("/hangfire");
 
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+        // The dashboard is not a route of the deployment of the CMS, and the matrix of the
+        // caller classes refuses it for every caller: the posture of default-deny answers
+        // with a 403, and it does not tell whether the route exists.
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
@@ -121,7 +124,10 @@ public class DeploymentProfileTests
 
         var response = await client.GetAsync("/api/v1/ai-invocations");
 
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
+        // The invocations of the AI Manager are not a route of the deployment of the CMS,
+        // and the route is not in the matrix of the caller classes: the posture of
+        // default-deny answers with a 403, and it does not tell whether the route exists.
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]

@@ -18,6 +18,41 @@ public sealed class FakeClock : IClock
     public DateTimeOffset UtcNow { get; set; }
 }
 
+/// <summary>
+/// The lease of the single active dispatcher, kept in memory. The tests of the
+/// Application layer run on one worker, so the lease is always free: the round takes it
+/// and the dispatch is not contended. The behaviour of the lease itself - the expiry, the
+/// heartbeat, the failover - is proved against the real database in the tests of the
+/// Infrastructure layer.
+/// </summary>
+public sealed class FakeDispatcherLease : IDispatcherLease
+{
+    /// <inheritdoc />
+    public Task<bool> TryAcquireAsync(
+        string leaseKey,
+        string holder,
+        TimeSpan lease,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(true);
+
+    /// <inheritdoc />
+    public Task<bool> RenewAsync(
+        string leaseKey,
+        string holder,
+        TimeSpan lease,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(true);
+
+    /// <inheritdoc />
+    public Task ReleaseAsync(
+        string leaseKey,
+        string holder,
+        CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+}
+
 public sealed class FakeWorkflowRepository : IWorkflowRepository
 {
     public Dictionary<Guid, WorkflowDefinition> Definitions { get; } = [];
@@ -1462,5 +1497,37 @@ public sealed class FakeReferenceNumberAllocator : IReferenceNumberAllocator
         _allocations[key] = allocation;
 
         return Task.FromResult(allocation);
+    }
+}
+
+/// <summary>
+/// The request-level idempotency of the reference-number allocations, kept in memory.
+/// The tests of the Application layer run on one clock that does not move, so the
+/// retention window never expires and a key that was recorded is always replayed. The
+/// retention window itself - the seven days of the specification - is proved against the
+/// real database in the tests of the Infrastructure layer.
+/// </summary>
+public sealed class FakeRefNumberIdempotencyStore : IRefNumberIdempotencyStore
+{
+    private readonly Dictionary<(string TenantId, string RequestKey), ReferenceNumberAllocation> _recorded = [];
+
+    public Task<ReferenceNumberAllocation?> TryReplayAsync(
+        string tenantId,
+        string requestKey,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(
+            _recorded.TryGetValue((tenantId, requestKey), out var allocation) ? allocation : null);
+
+    public Task RecordAsync(
+        string tenantId,
+        string requestKey,
+        ReferenceNumberAllocation allocation,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        _recorded[(tenantId, requestKey)] = allocation;
+
+        return Task.CompletedTask;
     }
 }

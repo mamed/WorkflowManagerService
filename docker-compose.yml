@@ -41,9 +41,13 @@ services:
       ConnectionStrings__WorkflowManager: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
       ConnectionStrings__WorkflowManagerLogs: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
       # The names of the roles the deployment splits its database into. The run grants them
-      # their rights: it is the run that owns the schema.
+      # their rights: it is the run that owns the schema. The roles of the CMS Phase 1
+      # baseline are optional: a deployment that names none leaves them ungranted, and the
+      # owner of the database keeps bringing the schema up.
       Database__RuntimeRole: ${DATABASE_RUNTIME_ROLE:-workflow_manager_runtime}
       Database__LogsRole: ${DATABASE_LOGS_ROLE:-workflow_manager_logs}
+      Database__MigratorRole: ${DATABASE_MIGRATOR_ROLE:-}
+      Database__AuditMaintainerRole: ${DATABASE_AUDIT_MAINTAINER_ROLE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,11 +65,28 @@ services:
       # role of the runtime, and it writes the logs with the role of the sink.
       ConnectionStrings__WorkflowManager: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${DATABASE_RUNTIME_ROLE:-workflow_manager_runtime};Password=${DATABASE_RUNTIME_PASSWORD:?DATABASE_RUNTIME_PASSWORD must be set in .env}"
       ConnectionStrings__WorkflowManagerLogs: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${DATABASE_LOGS_ROLE:-workflow_manager_logs};Password=${DATABASE_LOGS_PASSWORD:?DATABASE_LOGS_PASSWORD must be set in .env}"
+      # The connection that keeps the partitions of the audit trail in step with the
+      # calendar (the job "audit.partition-maintenance"). PostgreSQL refuses a partition of
+      # a table a role does not own, so the role of this connection must own the trail. The
+      # local stack points it at the owner of the database - the role that brought the trail
+      # up; a deployment that splits its database names the role that owns the trail
+      # instead (the audit maintainer, once the trail has been handed to it).
+      ConnectionStrings__WorkflowManagerAuditMaintenance: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-workflow_manager};Username=${POSTGRES_USER:-workflow_manager};Password=${POSTGRES_PASSWORD}"
       # The secrets come from the environment, never from the image. A deployment
       # authenticates through the authority of its identity provider; the symmetric key of
       # a local stack belongs to the development overlay.
       Authentication__Authority: ${AUTHENTICATION_AUTHORITY:-}
       Authentication__Audience: ${AUTHENTICATION_AUDIENCE:-}
+      # The audiences a token may be issued for, and the tolerance of the clock. The
+      # identity provider issues a token for more than one audience - the
+      # backend-for-frontend and the platform - so the platform validates the token
+      # against the list and not against a single audience (CMS-P1-TS-001 §3). A
+      # deployment names the audiences it issues tokens for; a deployment that names none
+      # keeps the single audience above. The skew is tight on purpose: the hosts are
+      # NTP-synced.
+      Authentication__ValidAudiences__0: ${AUTHENTICATION_VALID_AUDIENCE_0:-}
+      Authentication__ValidAudiences__1: ${AUTHENTICATION_VALID_AUDIENCE_1:-}
+      Authentication__ClockSkewSeconds: ${AUTHENTICATION_CLOCK_SKEW_SECONDS:-60}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-http://localhost:8081}
       ForwardedHeaders__KnownProxies__0: ${FORWARDED_KNOWN_PROXY:-}
       # The collector the traces and the metrics go to. Without it they are collected and

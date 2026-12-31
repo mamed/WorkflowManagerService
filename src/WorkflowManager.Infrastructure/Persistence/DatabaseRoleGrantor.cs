@@ -22,7 +22,20 @@ namespace WorkflowManager.Infrastructure.Persistence;
 /// <param name="LogsRole">
 /// The role the sink of the diagnostic logs writes with, when the deployment names one.
 /// </param>
-public sealed record DatabaseRoleGrants(string? RuntimeRole, string? LogsRole)
+/// <param name="MigratorRole">
+/// The role that brings the schema up, when the deployment names one: the DDL role of
+/// the platform. It is never used by a runtime pod.
+/// </param>
+/// <param name="AuditMaintainerRole">
+/// The role that keeps the partitions of the audit trail in step with the calendar, when
+/// the deployment names one. It creates, attaches and detaches partitions and it writes
+/// no row of the trail.
+/// </param>
+public sealed record DatabaseRoleGrants(
+    string? RuntimeRole,
+    string? LogsRole,
+    string? MigratorRole = null,
+    string? AuditMaintainerRole = null)
 {
     /// <summary>
     /// The roles of a deployment that does not split its database: nobody is granted
@@ -34,7 +47,8 @@ public sealed record DatabaseRoleGrants(string? RuntimeRole, string? LogsRole)
     /// Whether the deployment names a role at all.
     /// </summary>
     public bool HasRoles =>
-        !string.IsNullOrWhiteSpace(RuntimeRole) || !string.IsNullOrWhiteSpace(LogsRole);
+        !string.IsNullOrWhiteSpace(RuntimeRole) || !string.IsNullOrWhiteSpace(LogsRole) ||
+        !string.IsNullOrWhiteSpace(MigratorRole) || !string.IsNullOrWhiteSpace(AuditMaintainerRole);
 }
 
 /// <summary>
@@ -149,6 +163,113 @@ public sealed class DatabaseRoleGrantor(
             logger.LogInformation(
                 "The role {Role} of the sink may write into the table of the logs and read it.",
                 role);
+        }
+
+        if (!string.IsNullOrWhiteSpace(grants.MigratorRole))
+        {
+            var role = RoleName(grants.MigratorRole);
+
+            // The migrator of the platform is the DDL role: it brings the schema up and
+            // it hands the rights over. It may create and it may change every table of
+            // the platform - a runtime pod never runs with it.
+            foreach (var schema in schemas)
+            {
+                await ExecuteAsync(connection, $"""
+                    GRANT ALL ON SCHEMA "{schema}" TO "{role}";
+                    GRANT ALL ON ALL TABLES IN SCHEMA "{schema}" TO "{role}";
+                    GRANT ALL ON ALL SEQUENCES IN SCHEMA "{schema}" TO "{role}";
+                    """, cancellationToken);
+            }
+
+            // A table the owner brings up later is usable by the migrator without a
+            // second run of the grantor: the default privileges of the schema carry the
+            // right to the role that owns the future objects.
+            foreach (var schema in schemas)
+            {
+                await ExecuteAsync(connection, $"""
+                    ALTER DEFAULT PRIVILEGES IN SCHEMA "{schema}"
+                        GRANT ALL ON TABLES TO "{role}";
+                    ALTER DEFAULT PRIVILEGES IN SCHEMA "{schema}"
+                        GRANT ALL ON SEQUENCES TO "{role}";
+                    """, cancellationToken);
+            }
+
+            logger.LogInformation(
+                "The role {Role} of the migrator may create and change the data of the platform.",
+                role);
+        }
+
+        if (!string.IsNullOrWhiteSpace(grants.AuditMaintainerRole))
+        {
+            var role = RoleName(grants.AuditMaintainerRole);
+
+            // The maintainer of the audit trail keeps the partitions in step with the
+            // calendar: it creates, attaches and detaches the monthly partitions and it
+            // gives every partition its triggers and its grants. It needs CREATE on the
+            // schema of the trail and nothing more - it writes no row of the trail, and
+            // it may not read the data of the platform.
+            await ExecuteAsync(connection, $"""
+                GRANT CREATE, USAGE ON SCHEMA "{AuditTrail.Schema}" TO "{role}";
+                """, cancellationToken);
+
+            // A partition is given the trigger that refuses the emptying of the table,
+            // and a trigger that raises its refusal with a function needs the right to
+            // execute it. The function is there once the trail is.
+            await ExecuteAsync(connection, $"""
+                DO $$
+                BEGIN
+                    IF EXISTS (
+                        SELECT 1
+                        FROM pg_proc p
+                        JOIN pg_namespace n ON n.oid = p.pronamespace
+                        WHERE n.nspname = '{AuditTrail.Schema}'
+                          AND p.proname = '{AuditTrail.RefusalFunction}') THEN
+                        EXECUTE format(
+                            'GRANT EXECUTE ON FUNCTION %I.%I TO %I',
+                            '{AuditTrail.Schema}', '{AuditTrail.RefusalFunction}', '{role}');
+                    END IF;
+                END
+                $$;
+                """, cancellationToken);
+
+            logger.LogInformation(
+                "The role {Role} of the audit maintainer may keep the partitions of the trail in step with the calendar.",
+                role);
+        }
+
+        // The schemas of the platform are locked down: PUBLIC holds nothing in them, and
+        // a schema that anybody may use is a schema anybody may put a table in and read
+        // through. The run of the migrator is the one that locks them down, because it is
+        // the run that owns the schema.
+        await ExecuteAsync(connection, """
+            REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+            """, cancellationToken);
+
+        foreach (var schema in schemas)
+        {
+            await ExecuteAsync(connection, $"""
+                REVOKE ALL ON SCHEMA "{schema}" FROM PUBLIC;
+                """, cancellationToken);
+        }
+
+        // The runtime of the platform keeps its rights on the tables that come later: a
+        // table the owner brings up after this run is readable and writable by the role
+        // of the runtime without a second run of the grantor. The trail is the exception
+        // - its partitions are given their grants by the maintainer of the trail, and
+        // the runtime holds INSERT and SELECT on it alone.
+        if (!string.IsNullOrWhiteSpace(grants.RuntimeRole))
+        {
+            var role = RoleName(grants.RuntimeRole);
+
+            foreach (var schema in schemas)
+            {
+                await ExecuteAsync(connection, $"""
+                    ALTER DEFAULT PRIVILEGES IN SCHEMA "{schema}"
+                        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "{role}";
+                    ALTER DEFAULT PRIVILEGES IN SCHEMA "{schema}"
+                        GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO "{role}";
+                    """, cancellationToken);
+            }
         }
     }
 

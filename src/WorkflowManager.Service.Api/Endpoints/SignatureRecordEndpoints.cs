@@ -29,10 +29,17 @@ namespace WorkflowManager.Service.Api.Endpoints;
 /// the contract of the web client.
 /// </para>
 /// <para>
-/// **No route downloads the bytes of the signature**: the browser reads the metadata of
-/// the signature, and the signature itself stays with the record — the contract declares
-/// no route that carries it out, and a route that is not declared is a route that is not
-/// served.
+/// The **artifact** of a signature - the bytes of the CMS detached that were stored with
+/// the record - is carried out by the artifact route alone (A-21), and that route is
+/// **tenant and ACL filtered**: a record of a level the caller may not see is not there for
+/// the caller. The metadata routes carry no byte of the signature: the contract of the web
+/// client declares no route that carries it out, and a route that is not declared is a
+/// route that is not served.
+/// </para>
+/// <para>
+/// The platform verifies nothing and holds no trust chain of its own (D-2p is owed by the
+/// owner of the plan): the verify route reports the state the backend-for-frontend
+/// established and the consistency of the record with the rendering of the document.
 /// </para>
 /// </remarks>
 public static class SignatureRecordEndpoints
@@ -52,6 +59,23 @@ public static class SignatureRecordEndpoints
             RenderedPdfSha256 = record.RenderedPdfSha256,
             Classification = record.Classification,
             SignedAtUtc = record.SignedAtUtc,
+        };
+
+    /// <summary>
+    /// The result of the verification of a signature, as the contract of the CMS carries
+    /// it.
+    /// </summary>
+    private static SignatureVerificationDto ToVerificationDto(SignatureVerificationView view) =>
+        new()
+        {
+            SignatureId = view.SignatureId,
+            DocumentId = view.DocumentId,
+            Status = view.Status,
+            SignedRenderHash = view.SignedRenderHash,
+            CurrentRenderHash = view.CurrentRenderHash,
+            HashMatches = view.HashMatches,
+            Verified = view.Verified,
+            CheckedAtUtc = view.CheckedAtUtc,
         };
 
     /// <summary>
@@ -218,6 +242,58 @@ public static class SignatureRecordEndpoints
             return Results.Ok(ToDto(response.Record));
         });
 
+        // The artifact of the signature: the bytes of the CMS detached that were stored
+        // with the record. The route is declared by the amendment A-21 and by the matrix of
+        // the caller classes, and it is tenant and ACL filtered: a record of a level the
+        // caller may not see is not there for the caller.
+        group.MapGet("/{signatureId:guid}/artifact", async (
+            Guid signatureId,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher
+                .SendAsync<ReadSignatureArtifactRequest, ReadSignatureArtifactResponse>(
+                    new ReadSignatureArtifactRequest
+                    {
+                        TenantId = actor.TenantOf(),
+                        UserId = actor.UserOf(),
+                        SignatureId = signatureId,
+                    },
+                    cancellationToken);
+
+            // The bytes of the CMS detached are a PKCS#7 / CAdES structure. They are served
+            // as the record stores them: the platform verifies nothing and holds no trust
+            // chain of its own (D-2p is owed by the owner of the plan).
+            return Results.File(
+                new MemoryStream(response.Artifact),
+                "application/pkcs7-mime",
+                $"{signatureId}.p7s");
+        });
+
+        // The verification of the signature: the state the backend-for-frontend established
+        // and the consistency of the record with the rendering of the document. The
+        // platform holds no trust chain (D-2p), so the check it makes is the consistency of
+        // the hash that was signed with the hash the document carries now.
+        group.MapPost("/{signatureId:guid}/verify", async (
+            Guid signatureId,
+            IRequestDispatcher dispatcher,
+            IActorContext actor,
+            CancellationToken cancellationToken) =>
+        {
+            var response = await dispatcher
+                .SendAsync<VerifySignatureRequest, VerifySignatureResponse>(
+                    new VerifySignatureRequest
+                    {
+                        TenantId = actor.TenantOf(),
+                        UserId = actor.UserOf(),
+                        SignatureId = signatureId,
+                    },
+                    cancellationToken);
+
+            return Results.Ok(ToVerificationDto(response.Verification));
+        });
+
         // The signatures of a document: the page of the platform, and the boundary
         // translates it into the envelope of the contract of the web client.
         var documents = routes.MapGroup("/api/v1/documents")
@@ -254,4 +330,48 @@ public static class SignatureRecordEndpoints
             });
         });
     }
+}
+
+/// <summary>
+/// The result of the verification of a signature, as the contract of the CMS carries it.
+/// </summary>
+/// <remarks>
+/// The platform holds no trust chain of its own (D-2p is owed by the owner of the plan):
+/// the state it reports is the state the backend-for-frontend established, and the check it
+/// makes is the consistency of the hash that was signed with the hash the document carries
+/// now.
+/// </remarks>
+public sealed record SignatureVerificationDto
+{
+    /// <summary>The identity of the record that was verified.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("signature_id")]
+    public Guid SignatureId { get; init; }
+
+    /// <summary>The id of the document that was signed.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("document_id")]
+    public string DocumentId { get; init; } = string.Empty;
+
+    /// <summary>The state of the signature, as the backend-for-frontend established it.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("status")]
+    public string Status { get; init; } = string.Empty;
+
+    /// <summary>The hash of the bytes that were signed.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("signed_render_hash")]
+    public string SignedRenderHash { get; init; } = string.Empty;
+
+    /// <summary>The hash of the bytes the document carries now, when it carries one.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("current_render_hash")]
+    public string? CurrentRenderHash { get; init; }
+
+    /// <summary>Whether the signature is over the rendering the document carries now.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("hash_matches")]
+    public bool HashMatches { get; init; }
+
+    /// <summary>Whether the signature holds and is over the current rendering.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("verified")]
+    public bool Verified { get; init; }
+
+    /// <summary>The moment the check was made.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("checked_at_utc")]
+    public DateTimeOffset CheckedAtUtc { get; init; }
 }

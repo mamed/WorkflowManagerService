@@ -72,4 +72,16 @@ public static class WorkflowJobNames
     /// for a step that is not coming. This job is what drives it again.
     /// </remarks>
     public const string EngineSync = "engine.sync";
+
+    /// <summary>
+    /// The job that keeps the partitions of the audit trail in step with the calendar.
+    /// </summary>
+    /// <remarks>
+    /// The trail is split into one partition per month, and a month that has no partition
+    /// collects its records where they cannot be moved afterwards. The run that brings the
+    /// schema up creates the partitions, but the calendar moves on: this job is the one
+    /// that keeps the window ahead of the present, and it is the one that says when the
+    /// partition that takes what no month takes receives a record.
+    /// </remarks>
+    public const string AuditPartitionMaintenance = "audit.partition-maintenance";
 }

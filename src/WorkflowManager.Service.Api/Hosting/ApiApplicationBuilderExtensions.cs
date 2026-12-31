@@ -1,5 +1,8 @@
+using System.Text.Json;
 using Hangfire;
+using Microsoft.Extensions.DependencyInjection;
 using Serilog;
+using WorkflowManager.Client.Contracts.Common;
 using WorkflowManager.Client.Contracts.Events;
 using WorkflowManager.Service.Api.Endpoints;
 using WorkflowManager.Service.Api.Hubs;
@@ -47,6 +50,16 @@ public static class ApiApplicationBuilderExtensions
         // been validated.
         app.UseMiddleware<ActorContextMiddleware>();
 
+        // The caller-class matrix of the deployment of the CMS (Appendix A of
+        // CMS-P1-TS-001 §3): the routes a caller class may not reach are refused even
+        // when a request arrives anyway. It is the defence in depth of the proxy in front
+        // of the platform, and it runs only in the deployment of the CMS - the platform on
+        // its own serves its own portal and its own mobile companion.
+        if (profile == DeploymentProfile.Cms)
+        {
+            app.UseMiddleware<CallerClassMatrixMiddleware>();
+        }
+
         app.UseAuthorization();
 
         // The limiter runs after the token has been validated, so the limit belongs to the
@@ -60,6 +73,7 @@ public static class ApiApplicationBuilderExtensions
         app.MapApprovalStepEndpoints();
         app.MapAclEndpoints();
         app.MapAuditEndpoints();
+        app.MapCmsAuditEndpoints();
         app.MapJobEndpoints();
         app.MapUserGroupEndpoints();
         app.MapSystemSettingsEndpoints();
@@ -76,10 +90,12 @@ public static class ApiApplicationBuilderExtensions
         app.MapCorrespondenceLinkEndpoints();
         app.MapDelegationEndpoints();
         app.MapOcrJobEndpoints();
+        app.MapExportJobEndpoints();
         app.MapAiRunEndpoints();
         app.MapDocumentTemplateEndpoints();
         app.MapGraphSpecEndpoints();
         app.MapSignatureRecordEndpoints();
+        app.MapDocumentRenderHashEndpoints();
         app.MapMobileEndpoints();
 
         // The invocations of the AI Manager are the record of the calls the platform made
@@ -117,6 +133,33 @@ public static class ApiApplicationBuilderExtensions
         {
             Predicate = check => check.Tags.Contains("ready"),
         });
+
+        // The posture of default-deny: a path that matches no route is refused with a 403
+        // instead of a 404, so the platform does not tell which of its paths exist. It is
+        // the posture of the deployment of the CMS, where the proxy allows only the routes
+        // of the CMS and the platform refuses the rest - the routes that are not in the
+        // matrix of the caller classes are not exposed to anybody.
+        if (profile == DeploymentProfile.Cms)
+        {
+            var fallbackSerializer = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+
+            app.MapFallback(async context =>
+            {
+                var correlation = context.RequestServices.GetRequiredService<CorrelationContext>();
+
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                context.Response.ContentType = "application/json";
+
+                await context.Response.WriteAsync(
+                    JsonSerializer.Serialize(new ApiError
+                    {
+                        Code = "PermissionDenied",
+                        Message = "The route is not exposed in the deployment of the CMS.",
+                        CorrelationId = correlation.CorrelationId,
+                    }, fallbackSerializer),
+                    cancellationToken: context.RequestAborted);
+            });
+        }
 
         return app;
     }

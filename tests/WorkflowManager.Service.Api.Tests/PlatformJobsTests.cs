@@ -90,6 +90,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 WorkflowJobNames.CorrespondenceHiddenRestore,
                 WorkflowJobNames.LogRetention,
                 WorkflowJobNames.EngineSync,
+                WorkflowJobNames.AuditPartitionMaintenance,
             ],
             scheduler.ScheduledJobs.ToArray());
     }
@@ -118,6 +119,7 @@ public class PlatformJobsTests : IClassFixture<ApiFactory>, IAsyncLifetime
                 WorkflowJobNames.CorrespondenceHiddenRestore,
                 WorkflowJobNames.LogRetention,
                 WorkflowJobNames.EngineSync,
+                WorkflowJobNames.AuditPartitionMaintenance,
             ],
             scheduler.ScheduledJobs.ToArray());
 
