@@ -259,7 +259,7 @@ pull request **#257**). The transcript of the round is
 that made the release an image is
 `docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`.
 
-The round left two cards behind, and both are **open**:
+The round left three cards behind, and all three are **open**:
 
 - **`WM-132`** — the audit record of a request that names no resource of its own is
   lost (`AuditEvent.Create` refuses an empty id, and the requests that touch no
@@ -267,3 +267,8 @@ The round left two cards behind, and both are **open**:
 - **`WM-133`** — the test suite of this repository changes the password of the
   **cluster-wide** role of the logs and breaks every deployment that shares the
   cluster.
+- **`WM-134`** — the **Infrastructure** project of the test suite names its own
+  database in the code and does not read `WM_TEST_DATABASE`, so two runs of the
+  suite that are alive at the same moment empty the tables of one another. The
+  gate of the promotion of this round failed on sixteen tests of that project for
+  that reason, and the same project was green when it ran alone.

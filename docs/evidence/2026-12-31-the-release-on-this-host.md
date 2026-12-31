@@ -584,3 +584,67 @@ $ PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -p 5432 -U workflow_manager 
   grants rights on the cluster, and a role belongs to the cluster — so a run of the
   suite against a cluster that a deployment also uses **silences the trail of that
   deployment** (the section above). The card of the fix is `WM-133`.
+
+## The gate of the promotion collided with another run of the suite
+
+The promotion of the round needs the **gate** as well, and the gate of the
+promotion failed on **sixteen** tests of the **Infrastructure** project — and only
+there. The API project was green in the very same run:
+
+```console
+$ gitwf promote
+...
+Failed!  - Failed:    16, Passed:   242, Skipped:     0, Total:   258, Duration: 5 m 38 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   465, Skipped:     0, Total:   465, Duration: 8 m 19 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
+PROMOTE_EXIT=6
+```
+
+The sixteen are the tests that **read the tables of the tests**: the matrix of the
+roles, the lock of a document, the number of a version, the delegations, the trail
+of the hidden items, the lease of the dispatch, the records of the signatures and
+the records of the invocations.
+
+**Two runs of the suite were alive at the same moment.** One was the gate of the
+promotion; the other was a run of the whole solution that another round had
+started. The two runs shared the database of the **Infrastructure** project — and
+the name of that database is **written into the code** and not read from the
+environment:
+
+```console
+$ grep -rn "WM_TEST_DATABASE" tests/
+tests/WorkflowManager.Service.Api.Tests/TestDatabase.cs:27:        Environment.GetEnvironmentVariable("WM_TEST_DATABASE") ?? DatabaseName;
+```
+
+`tests/WorkflowManager.Infrastructure.Tests/TestDatabase.cs:17` names
+`workflow_manager_infrastructure_test` and nothing else, so the rule that the third
+section adds — a database of its own for every round — holds for the **API**
+project and not for the **Infrastructure** one. The two runs emptied the tables of
+one another, and the tests that read a table another run had just emptied failed.
+
+The round **proved** that the failure was the collision and not the code: the same
+project, run **alone**, was green:
+
+```console
+$ dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj
+Passed!  - Failed:     0, Passed:   258, Skipped:     0, Total:   258, Duration: 4 m 13 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+INFRA_EXIT=0
+```
+
+The card of the fix is **`WM-134`**: the Infrastructure project reads the name of
+its database from the environment like the API project does, so two rounds never
+empty the tables of one another. The round did not fix it — a change of the test
+suite is not a change of the release.
+
+### The rule that this round adds, the fourth one
+
+- **A gate measures the host it runs on, and the name of its database is part of
+  that measurement.** A round that runs the gate on a shared host gives the suite
+  a database of its own **only where the suite reads the name from the
+  environment** — and a project that names its database in the code measures the
+  same tables as every other round that runs at the same moment. The name of the
+  database of a project is read from the environment, or it is a shared table
+  waiting to be emptied.
+- **Two runs of the suite are one run.** The gate of a promotion and a run of the
+  solution that another round started at the same moment are not two independent
+  measurements — they are one measurement of one database, and the failures that
+  come out of it belong to the collision and not to the code that is promoted.

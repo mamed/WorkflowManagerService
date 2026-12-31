@@ -2111,6 +2111,16 @@ each repository carries the half that is its own:
   **rows of the deployment** are the proof and not the rows of the table: the
   table of the logs is shared on this host (the suite of the CMS repository writes
   into it), so the count of the table grows while the deployment writes nothing.
+- **the name of the database of a test project is part of the measurement of the
+  gate** ✓: the rule of `WM_TEST_DATABASE` above holds for the **API** project
+  (`tests/WorkflowManager.Service.Api.Tests/TestDatabase.cs:27` reads it) and **not**
+  for the **Infrastructure** one
+  (`tests/WorkflowManager.Infrastructure.Tests/TestDatabase.cs:17` names
+  `workflow_manager_infrastructure_test` in the code), so two runs of the suite that
+  are alive at the same moment empty the tables of one another. The gate of the
+  promotion of `WM-131` failed on **sixteen** tests of that project for that
+  reason, the API project was green in the same run, and the Infrastructure project
+  was green (258/258) when it ran **alone**. The card of the fix is `WM-134`.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow
