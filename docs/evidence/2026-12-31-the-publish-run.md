@@ -349,6 +349,10 @@ name them:
 | `52998270092` | `push` (`develop`, the build) | `997b464` | success | — |
 | `52999544974` | `push` (`master`) | `1ebab14` | success | success |
 | `52999544978` | `push` (`master`, the build) | `1ebab14` | success | — |
+| `53006194112` | `push` (`develop`) | `4a73c64` | success | success |
+| `53006194300` | `push` (`develop`, the build) | `4a73c64` | success | — |
+| `53006909174` | `push` (`master`) | `d94e886` | success | success |
+| `53006909139` | `push` (`master`, the build) | `d94e886` | success | — |
 
 The heads are the rounds themselves: `fabc6ac` is the merge of the round of the
 **release** into `develop` (the pull request **#244**), `84d8b5b` is the
@@ -361,9 +365,11 @@ promotion that carried the **third** record (the pull request **#249**, a
 **squash** again), `62e8dd1` is the merge of the round of the
 **permissions of the build** (the pull request **#250**, which touched
 `ci.yml` and not the path of the publish), `997b464` is the merge of the round
-of the **runs of the later heads** (the pull request **#251**), and `1ebab14` is
+of the **runs of the later heads** (the pull request **#251**), `1ebab14` is
 the promotion that carried the **fourth** record (the pull request **#252**, a
-**merge commit** again).
+**merge commit** again), `4a73c64` is the merge of the round of the **fourth**
+shape (the pull request **#253**) and `d94e886` is the promotion that carried
+it (the pull request **#254**, a **squash**).
 
 Every one of those runs published the two images under the name of **its own**
 head, and every one of them has **its own** digest:
@@ -379,6 +385,8 @@ head, and every one of them has **its own** digest:
 | `62e8dd1` | `sha256:740735e4771a84c4c724cb86f1d75caf62d9dcc8a8d213ac00e540909d120903` | `sha256:fcf186cee035e5a38c7a91a37be53d57a1d67fb13650e48953f2886d209976c5` |
 | `997b464` | `sha256:a6f760038a16843f499b91bd23bb890478c969967b202d31b31e68785f678033` | `sha256:1f16f9cbeaf5ce505714714441b73ea1d4a7196d98c1d85e76a98bffa46552b8` |
 | `1ebab14` | `sha256:320b2c7247cc5e81e5a93cb95673ce7beb84111e50840b477df56b337426a7df` | `sha256:d2df115b60ef7cd13593d5d4444018e4310302e63439e619fa5b9a888fd84113` |
+| `4a73c64` | `sha256:0f3ea0c51b4ba4b3094fab710732e5f22cd0aa066c19e3ed79c118af3bf84636` | `sha256:1eb2b19df411b9fd0f4d7ed0082fa6716c601cf670b3a92bf3c57cba59bfb348` |
+| `d94e886` | `sha256:5d0380d1e4dc081091d5383ad6156f27c718c51347fab1a1f5e8c016f82aed7a` | `sha256:c5686d46c4aaec2798e9015d897e11469c7802eb6ae888ad9a4050067df65012` |
 
 The digests are read from the **registry**, under the names the runs published:
 
