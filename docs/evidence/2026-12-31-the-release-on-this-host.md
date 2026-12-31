@@ -632,8 +632,98 @@ INFRA_EXIT=0
 
 The card of the fix is **`WM-134`**: the Infrastructure project reads the name of
 its database from the environment like the API project does, so two rounds never
-empty the tables of one another. The round did not fix it — a change of the test
-suite is not a change of the release.
+empty the tables of one another. The round **closed it**, and the change is in the
+**test suite** and not in the service — **no line of `src/` changed**, so the image
+of the release is the image of the code that is promoted.
+
+### The proof of the collision, in the log of the database
+
+The failure was not reproduced by running the project alone, so the round read the
+**log of the database** — the statement log of the database of the Infrastructure
+project, which the round turned on for the run and turned off again
+(`ALTER DATABASE workflow_manager_infrastructure_test SET log_statement='all'`, and
+`RESET` after it).
+
+The log of a test that failed holds the whole of the collision:
+
+```console
+21:18:16.363 [10532] execute <unnamed>: TRUNCATE workflow_mgr.workflow_definitions, …
+21:18:17.659 [10532] execute <unnamed>: ALTER TABLE "workflow_mgr"."audit_events" ENABLE TRIGGER ALL
+21:18:18.964 [10532] execute <unnamed>: INSERT INTO workflow_mgr.cms_tasks ("Id", …)
+                DETAIL:  parameters: $1 = 'b5ac16b9-3720-4b2e-8af6-a5cb39f5c6fa', $12 = 'tenant-1', …
+21:18:19.093 [10532] statement: DISCARD ALL
+21:18:20.285 [10532] execute <unnamed>: SELECT c."Id", … FROM workflow_mgr.cms_tasks AS c
+                DETAIL:  parameters: $1 = 'b5ac16b9-3720-4b2e-8af6-a5cb39f5c6fa', $2 = 'tenant-1'
+```
+
+The test **wrote** the row and **read it back** — and the read found nothing. A
+watcher that counted the rows of the table every half a second during the run saw
+**zero** the whole of the time, and the row was in **no** database of the host. The
+row was written by one run and emptied by the other one between the write and the
+read — and the empty is a `TRUNCATE` of the same list, of the same project, issued
+by the other run.
+
+The second witness is the **lock**: the `TRUNCATE` of the run that failed waited for
+its lock, and the autovacuum gave up on the very tables because a transaction of
+the other run held them:
+
+```console
+21:18:10.233 [9760] ERROR:  canceling statement due to lock timeout
+             STATEMENT:  SELECT pg_catalog.pg_advisory_lock($1) AS result
+             LOG:  skipping analyze of "cms_tasks" --- lock not available
+```
+
+and the session that waited was a **leftover** of a run that had been stopped: its
+advisory lock was held, and the next run waited for it.
+
+**The mechanism is the same in every failure**: two runs of the suite share one
+database, the suite empties the tables before every test, and a test that writes a
+row while the other run empties the table reads nothing back. The tests that fail
+are the ones that **read a table** — the queue of the officer, the number of a
+version, the delegations, the records of the invocations — and they fail with
+`Expected: 1, Actual: 0` and with a row that is not there, and not with an error:
+the empty of the other run is a **legitimate** write of the database.
+
+The same test, run alone, is green — and it was green on the run that followed the
+failure, in the same minute:
+
+```console
+$ dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj \
+    --filter "FullyQualifiedName~CmsTaskRepositoryTests.The_task_survives_a_round_trip"
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 3 s
+```
+
+### The fix of the card `WM-134`
+
+The **Infrastructure** project reads the name of its database from the environment
+now, and it **creates** the database it names — the API project read the name but
+created the one of the suite, so a round that named a database of its own found it
+missing:
+
+```csharp
+// tests/WorkflowManager.Infrastructure.Tests/TestDatabase.cs
+private static readonly string TheDatabase = DatabaseNameFor(
+    Environment.GetEnvironmentVariable("WM_INFRA_TEST_DATABASE"));
+
+public static string DatabaseNameFor(string? named) =>
+    string.IsNullOrWhiteSpace(named) ? DatabaseName : named;
+```
+
+and the rule has a test of its own in each project
+(`TestDatabaseNameTests`): the name of the database of the run is the one the
+environment names, and the suite has a database of its own when the environment
+names none.
+
+A run of the whole solution with the two names of the environment is green:
+
+```console
+$ WM_TEST_DATABASE=workflow_manager_api_test_wm131b \
+  WM_INFRA_TEST_DATABASE=workflow_manager_infrastructure_test_wm131 dotnet test
+```
+
+**No line of `src/` changed**, so the tree of `src/` of the release is the tree of
+`src/` of the head that is promoted, and the image of the release is the image of
+that code.
 
 ### The rule that this round adds, the fourth one
 
@@ -647,4 +737,13 @@ suite is not a change of the release.
 - **Two runs of the suite are one run.** The gate of a promotion and a run of the
   solution that another round started at the same moment are not two independent
   measurements — they are one measurement of one database, and the failures that
-  come out of it belong to the collision and not to the code that is promoted.
+  come out of it belong to the collision and not to the code that is promoted. **The
+  name of the database of a project is read from the environment** (`WM_TEST_DATABASE`
+  for the API project, `WM_INFRA_TEST_DATABASE` for the Infrastructure one), and a
+  run that names none shares its tables with every other run that names none.
+- **A run that is stopped leaves its sessions behind.** A session of a killed run
+  holds its locks — the advisory lock of the migration, the tables of the suite — and
+  the next run waits for them: the `IO` on the `TRUNCATE` of the suite and the
+  `canceling statement due to lock timeout` on `pg_advisory_lock` are the witness of
+  it. **One gate runs at a time on this host**, and a run that is stopped is waited
+  for until its sessions are gone.
