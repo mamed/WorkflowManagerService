@@ -322,10 +322,12 @@ Merge develop into master
 ## The runs of the later heads
 
 The release of the day is the head `60baa1a`, and the rounds that followed it
-moved `develop` and `master` **six** times. Every one of those heads has **its
-own** runs and **its own** images: a name of a commit is not the address of an
-image, and the number of a run is not the number of a release. The table is
-every **push** of the repository after the release of the day:
+moved `develop` and `master` again and again. Every one of those heads has
+**its own** runs and **its own** images: a name of a commit is not the address
+of an image, and the number of a run is not the number of a release. The table
+names the **pushes** of the heads that the rounds of the record carried; a head
+that comes after it has its **own** runs, and this section does not promise to
+name them:
 
 | Run | Trigger | Head | Publish | Probe |
 |---|---|---|---|---|
