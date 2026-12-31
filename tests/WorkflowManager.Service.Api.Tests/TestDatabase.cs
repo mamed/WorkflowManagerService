@@ -23,10 +23,22 @@ public static class TestDatabase
     /// Two worktrees of the repository would otherwise share one database and would
     /// empty the tables of one another in the middle of a test.
     /// </remarks>
-    private static readonly string TheDatabase =
-        Environment.GetEnvironmentVariable("WM_TEST_DATABASE") ?? DatabaseName;
+    private static readonly string TheDatabase = DatabaseNameFor(
+        Environment.GetEnvironmentVariable("WM_TEST_DATABASE"));
 
     private static bool _ready;
+
+    /// <summary>
+    /// The name of the database of the run.
+    /// </summary>
+    public static string Database => TheDatabase;
+
+    /// <summary>
+    /// The name of the database of the run: the one the environment names, or the one of
+    /// the suite.
+    /// </summary>
+    public static string DatabaseNameFor(string? named) =>
+        string.IsNullOrWhiteSpace(named) ? DatabaseName : named;
 
     public static string ConnectionString { get; } = BuildConnectionString();
 
@@ -48,7 +60,7 @@ public static class TestDatabase
             connection.Open();
 
             using var command = connection.CreateCommand();
-            command.CommandText = $"CREATE DATABASE \"{DatabaseName}\";";
+            command.CommandText = $"CREATE DATABASE \"{TheDatabase}\";";
 
             try
             {

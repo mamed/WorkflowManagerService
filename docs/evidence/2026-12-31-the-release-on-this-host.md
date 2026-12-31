@@ -1,0 +1,749 @@
+# The release of the platform on the containers of this host — 2026-12-31
+
+The transcript of the deployment of the **released** images of the platform on this
+host: the stack that ran the images of the **previous** release was replaced by the
+stack that runs the images of the release of the day, and the deployment was proved
+by the containers themselves.
+
+A failure that is not in this transcript is a failure that a reader cannot learn
+from, and there was one: the API of the platform was in a **crash loop** before the
+deployment, and the cause of it was neither the image nor the code.
+
+## The state that was found
+
+The stack of this host ran the images of the **previous** release (`0.24.0`), and the
+API of it was restarting:
+
+```console
+$ docker ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}'
+workflow-manager-ui	ghcr.io/mamed/workflow-manager-ui:0.24.0	Up 12 hours (healthy)
+workflow-manager-api	ghcr.io/mamed/workflow-manager:0.24.0	Restarting (139) 53 seconds ago
+workflow-manager-postgres	postgres:16-alpine	Up 8 hours (healthy)
+```
+
+and the log of the API said why:
+
+```console
+$ docker logs --tail 30 workflow-manager-api
+   at WorkflowManager.Infrastructure.Observability.DiagnosticLogTableProvisioner.EnsureTableAsync(CancellationToken cancellationToken) in /src/src/WorkflowManager.Infrastructure/Observability/DiagnosticLogTableProvisioner.cs:line 35
+   at Program.<Main>$(String[] args) in /src/src/WorkflowManager.Service.Api/Program.cs:line 64
+  Exception data:
+    Severity: FATAL
+    SqlState: 28P01
+    MessageText: password authentication failed for user "workflow_manager_logs"
+```
+
+The API died **at startup**, on the connection of the sink of the diagnostic logs,
+before it answered anything. The container had restarted **512** times.
+
+## The check that looked green and was not
+
+The first two checks of the credentials of the roles **answered as if everything was
+in order**, and both of them were worthless:
+
+```console
+$ docker exec -e PGPASSWORD="$DATABASE_LOGS_PASSWORD" workflow-manager-postgres \
+    psql -U workflow_manager_logs -d workflow_manager -c "select current_user"
+     current_user
+----------------------
+ workflow_manager_logs
+(1 row)
+```
+
+The check ran **inside** the container of the database, and the `pg_hba.conf` of that
+database **trusts** the loopback:
+
+```console
+$ docker exec workflow-manager-postgres psql -U workflow_manager -d workflow_manager -tAc "show hba_file"
+/var/lib/postgresql/data/pg_hba.conf
+
+$ docker exec workflow-manager-postgres cat /var/lib/postgresql/data/pg_hba.conf | grep -vE '^\s*#' | grep -v '^$'
+local   all             all                                     trust
+host    all             all             127.0.0.1/32            trust
+host    all             all             ::1/128                 trust
+local   replication     all                                     trust
+host    replication     all             127.0.0.1/32            trust
+host    replication     all             ::1/128                 trust
+host all all all scram-sha-256
+```
+
+A check of a password that runs over the **loopback** of the container of the
+database **never asks the password**: the last line is the only one that asks it,
+and the API connects over the **network** of the stack (`Host=postgres`). The check
+that answers the truth is the one that comes from **outside**:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -c "select current_user"
+psql: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password authentication failed for user "workflow_manager_logs"
+```
+
+The same check on the other role of the split was green, and it was green **for the
+same reason** (the loopback of the container) and not because the password was
+right:
+
+```console
+$ docker exec -e PGPASSWORD="$DATABASE_RUNTIME_PASSWORD" workflow-manager-postgres \
+    psql -h 127.0.0.1 -U workflow_manager_runtime -d workflow_manager -c "select current_user"
+     current_user
+----------------------
+ workflow_manager_runtime
+(1 row)
+```
+
+## The cause
+
+The scripts of the initialisation of the database run **once**, on the first start
+of an **empty** volume, and the roles of the split are created by them with the
+passwords of the environment of that moment
+(`docker/postgres/init/02-create-runtime-roles.sql`):
+
+```sql
+-- The roles are created once: a deployment that starts on an existing volume finds them
+-- already there, and a password that was changed is changed by the deployment itself.
+SELECT format('CREATE ROLE workflow_manager_runtime LOGIN PASSWORD %L', :'runtime_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'workflow_manager_runtime')
+\gexec
+
+SELECT format('CREATE ROLE workflow_manager_logs LOGIN PASSWORD %L', :'logs_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'workflow_manager_logs')
+\gexec
+```
+
+The volume of this host was created on **2026-12-17**, and the password of the role
+of the logs was **changed** in `.env` afterwards. The role kept the password of the
+day of its creation, and the API of the platform carries the password of `.env`:
+
+```console
+$ docker volume inspect workflow-manager_workflow-manager-postgres-data --format '{{.CreatedAt}}'
+2026-12-17T16:39:25+04:00
+```
+
+The rule of the repository says it in one line: **a password that was changed is
+changed by the deployment itself** (`ALTER ROLE`). The deployment had not changed it,
+and the API of the platform could not start.
+
+## The remedy
+
+The password of the role was set to the value of `.env`, by the owner of the
+database (`workflow_manager`):
+
+```console
+$ docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h 127.0.0.1 -U workflow_manager -d workflow_manager -v ON_ERROR_STOP=1
+ALTER ROLE
+```
+
+and the check that comes from **outside** turned green:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -c "select current_user"
+     current_user
+----------------------
+ workflow_manager_logs
+(1 row)
+```
+
+The API of the platform started and answered:
+
+```console
+$ docker logs --tail 3 workflow-manager-api
+ WHERE "LeaseKey" = @p0
+   AND "Holder" = @p1
+[19:49:09 INF] Removed 1000 outdated record(s) from 'job' table.
+```
+
+**No line of `src/` changed.** The cause was in the **state** of the database of
+this host and not in the platform.
+
+## The deployment of the release
+
+The first deployment of the round was made with a **file of a person** — an
+override written outside the repository, which pinned the images and carried the
+settings of the development mode — and it was **replaced** by the deployment with
+the **files of the repository**, which is the one that runs now. The file of the
+person is not a part of the release, and a deployment that is written by hand is a
+deployment that nobody else may run.
+
+The stack that was running the images of the previous release was replaced by the
+stack that runs the images of the release of the day, and it was replaced with the
+**files of the repository** — the override of the published images
+(`docker-compose.image.yml`) and the overlay of the local stack
+(`docker-compose.override.yml`):
+
+```console
+$ export API_PORT=8090 UI_PORT=8091
+$ export AUTHENTICATION_DEVELOPMENT_TOKEN=<the token of the portal>
+$ set -a && . ./.env && set +a
+$ docker compose -f docker-compose.yml -f docker-compose.image.yml \
+    -f docker-compose.override.yml up -d --force-recreate migrate api ui
+ Container workflow-manager-migrate Starting
+ Container workflow-manager-migrate Started
+ Container workflow-manager-migrate Waiting
+ Container workflow-manager-postgres Waiting
+ Container workflow-manager-postgres Healthy
+ Container workflow-manager-migrate Exited
+ Container workflow-manager-api Starting
+ Container workflow-manager-api Started
+ Container workflow-manager-api Waiting
+ Container workflow-manager-api Healthy
+ Container workflow-manager-ui Starting
+ Container workflow-manager-ui Started
+```
+
+The run of the migrations ran **inside** the image of the release — the same image
+that the API runs — and it brought the schema of the platform up:
+
+```console
+$ docker logs workflow-manager-migrate | tail -2
+[19:49:57 INF] The role workflow_manager_runtime of the runtime may read and write the data of the platform.
+[19:49:57 INF] The role workflow_manager_logs of the sink may write into the table of the logs and read it.
+```
+
+The stack that runs now, and the images it runs:
+
+```console
+$ docker compose -f docker-compose.yml -f docker-compose.image.yml \
+    -f docker-compose.override.yml ps --format '{{.Name}}\t{{.Image}}\t{{.State}}\t{{.Status}}\t{{.Ports}}'
+workflow-manager-api	ghcr.io/mamed/workflow-manager:0.25.0	running	Up 50 seconds (healthy)	0.0.0.0:8090->8080/tcp
+workflow-manager-postgres	postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93	running	Up 2 minutes (healthy)	0.0.0.0:5432->5432/tcp
+workflow-manager-ui	ghcr.io/mamed/workflow-manager-ui:0.25.0	running	Up 44 seconds (healthy)	0.0.0.0:8091->8080/tcp
+```
+
+The **digest** of the running containers is the digest of the registry, and the
+digest of the registry is the digest of the run of the tag `v0.25.0`:
+
+```console
+$ docker inspect workflow-manager-api --format '{{.Image}}'
+sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+$ docker inspect workflow-manager-ui --format '{{.Image}}'
+sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618
+
+$ docker inspect --format '{{index .RepoDigests 0}}' \
+    ghcr.io/mamed/workflow-manager:0.25.0 ghcr.io/mamed/workflow-manager-ui:0.25.0
+ghcr.io/mamed/workflow-manager@sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+ghcr.io/mamed/workflow-manager-ui@sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618
+```
+
+The **third** program of the stack — the run that brought the schema up — ran the
+**same** image of the API and the **same** digest, and it exited with **0**:
+
+```console
+$ docker ps -a --filter name=workflow-manager-migrate --format '{{.Names}} {{.Image}} {{.Status}}'
+workflow-manager-migrate ghcr.io/mamed/workflow-manager:0.25.0 Exited (0) 2 minutes ago
+$ docker inspect workflow-manager-migrate --format '{{.Image}}'
+sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+```
+
+And the API of the release did not restart **once** since the deployment:
+
+```console
+$ docker inspect workflow-manager-api --format '{{.RestartCount}} {{.State.Status}}'
+0 running
+```
+
+The two images were **pulled by the deployment** and not built by it, and the pull
+answered the digests of the release:
+
+```console
+$ docker pull ghcr.io/mamed/workflow-manager:0.25.0
+Digest: sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b
+Status: Image is up to date for ghcr.io/mamed/workflow-manager:0.25.0
+```
+
+## The proof of the deployment
+
+The two programs of the stack answer on the host:
+
+```console
+$ curl -s http://127.0.0.1:8090/health/ready
+Healthy
+$ curl -s http://127.0.0.1:8091/health
+Healthy
+```
+
+The schema of the platform is the schema of the release — the schema that the
+**image** of the release brought up with its own migrations:
+
+```console
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h 127.0.0.1 -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from information_schema.tables where table_schema='workflow_mgr'"
+67
+```
+
+(The count of the schema of this host is **67** and not the **61** of the probe of
+the release, and the difference is the state of this host and not the release: the
+probe of the release starts from an **empty** volume, and the volume of this host
+was created on **2026-12-17** and has been carried by the migrations of every
+release that ran on it since. What the extra tables are is visible in the list of
+the schema — the tables of the **CMS Phase 1** baseline (`cms_audit_append_replay`,
+`cms_tasks`, `export_jobs_cms_bff`) and the **monthly partitions** of the trail of
+the audit (`audit_events_2026_09` … `audit_events_2027_12`, and
+`audit_events_default`) — and the number of the tables of a schema that a host has
+been carrying for a while is **not** the number of the tables of a schema that was
+made a moment ago.)
+
+And the platform **refuses** what it has no right to do, with the body of the
+failure of the platform and not with an empty answer:
+
+```console
+$ curl -s -H "Authorization: Bearer $AUTHENTICATION_DEVELOPMENT_TOKEN" \
+    http://127.0.0.1:8090/api/v1/boxes
+{"code":"PermissionDenied","message":"Permission 'Workflow.Correspondence.Read' was denied on Correspondence ...
+```
+
+The token of the development mode names a user that holds **no** right in the
+database of this host, so the platform refuses it — and the refusal proves that the
+chain of the authentication and of the authorisation of the **released** image is
+whole.
+
+## What was not touched
+
+The stack of the **CMS** of this host (`cms-postgres`, `cms-openbao`, the other
+containers of the CMS) and the containers of the **AI Manager** were not touched by
+this deployment, and the runner of the pipeline of this repository was not stopped.
+
+## The state that the verification of the round found
+
+The deployment of the release was **whole** — the two images ran by their digest,
+the probe of each of them answered, and the API did not restart once — and the
+**trail** of the platform was **not**: the sink of the diagnostic logs had written
+nothing since the deployment, and the platform looked healthy while it had no trail
+at all.
+
+The check that answers the truth about the credential of the role of the logs is the
+one that comes from **outside** the container of the database, and it was **red**:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -c "select current_user"
+psql: error: connection to server at "127.0.0.1", port 5432 failed: FATAL:  password authentication failed for user "workflow_manager_logs"
+```
+
+while the role of the **runtime** was green over the same path:
+
+```console
+$ PGPASSWORD="$DATABASE_RUNTIME_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_runtime -d workflow_manager -c "select current_user"
+ current_user
+------------------
+ workflow_manager_runtime
+(1 row)
+```
+
+The remedy of the round above had reached the role of the **runtime** and not the
+role of the **logs**, and the API of the release had **started anyway**: the sink
+opens its connection and reports its own failure through Serilog's own channel — a
+failure of the sink is a line on the **error stream** of the container — and nobody
+reads the error stream of a healthy container.
+
+## The two things a healthy container does not prove
+
+- **A healthy container is not proof that the deployment works.** The probe of the
+  image answers about the API, and the route of the health check of the API does
+  not touch the table of the logs. The API answered `Healthy` for the whole of the
+  deployment while its trail was silent.
+- **A trail that does not grow is a failure that says nothing.** The check of the
+  trail is the **count** of the rows of `workflow_mgr.logs`, and the difference of
+  two counts over a minute is the whole check:
+
+```console
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs"
+ 1261726
+```
+
+(The count of the **table** is what this check read, and the round learned later
+that the count of the table is not enough on a host that another suite writes
+into — see *The count of the trail is not proof; the rows of the deployment are*
+below. The check was the right one and it was not complete.)
+
+## The remedy that had not reached the role
+
+The role of the logs was given the password of `.env` by the owner of the
+database. The statement is written down here in full — the round above left the
+statement out of the transcript, and a remedy that is not written down is a remedy
+that may not have been given. The password is not written down here either:
+
+```console
+$ docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -v ON_ERROR_STOP=1
+ALTER ROLE workflow_manager_logs PASSWORD '<the password of .env>';
+```
+
+and the check from **outside** turned green — over the published port of the
+database and over the network of the stack, which are the two paths the API takes:
+
+```console
+$ PGPASSWORD="$DATABASE_LOGS_PASSWORD" psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -tAc "select current_user"
+ workflow_manager_logs
+$ docker exec -e PGPASSWORD="$DATABASE_LOGS_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager_logs -d workflow_manager -tAc "select current_user"
+ workflow_manager_logs
+```
+
+The API was replaced with the released image again, and the trail began to grow:
+
+```console
+$ docker compose -f docker-compose.yml -f docker-compose.image.yml \
+    -f docker-compose.override.yml up -d --force-recreate api ui
+ Container workflow-manager-api Started
+ Container workflow-manager-api Healthy
+ Container workflow-manager-ui Started
+
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs"
+ 1261875
+```
+
+**The rule that this round adds:** a deployment of a release is proved by the
+**trail** of the platform and not by the health of its container — the health of a
+container is the health of the route it answers, and the trail is the whole of the
+platform.
+
+## The trail that went silent a second time, and the cause that was in the repository
+
+The remedy above worked — the trail grew — and the trail went **silent again**
+while nothing was wrong with the deployment. The first row of the container that
+was missing was this one:
+
+```console
+$ docker logs workflow-manager-api 2>&1 | grep "Exception while emitting periodic batch" \
+    | head -2 | cut -c1-150
+2026-12-31T20:01:05.0887501Z Exception while emitting periodic batch from Serilog.Sinks.PostgreSQL.PostgreSQLSink: Npgsql.PostgresException (0x80004005): 28P01: password authentication failed for user "workflow_manager_logs"
+2026-12-31T20:01:10.0977930Z Exception while emitting periodic batch from Serilog.Sinks.PostgreSQL.PostgreSQLSink: Npgsql.PostgresException (0x80004005): 28P01: password authentication failed for user "workflow_manager_logs"
+```
+
+The container started at **19:55:59Z** and the sink was refused at **20:01:05Z** —
+inside the window of the run of the **test suite** of this repository
+(`gitwf test`, whose log ended at `00:06:57` local = `20:06:57Z`). The role
+carried a password that the deployment did not know, and the password was the
+password of the **test**:
+
+```console
+$ PGPASSWORD=writer-identity-test-password psql -h 127.0.0.1 -p 5432 \
+    -U workflow_manager_logs -d workflow_manager -tAc "select current_user"
+ workflow_manager_logs
+```
+
+The cause is in the repository itself:
+`tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs:181` runs
+`ALTER ROLE workflow_manager_logs PASSWORD 'writer-identity-test-password';`
+and never puts the password of the deployment back. A **role** belongs to the
+**cluster** and not to a database, so a run of the test suite against a cluster
+that a deployment also uses **breaks the sink of the logs of that deployment** —
+and it breaks it **silently**: the container keeps answering, its health stays
+`Healthy`, and the trail stops growing.
+
+The card of the fix is **`WM-133`**. The round did not fix it: the round is about
+the release, and a change of the test suite is a change of the repository.
+
+## The count of the trail is not proof; the rows of the deployment are
+
+The check of the trail above counted the **rows of the table**, and the table is
+**shared** on this host: the test suite of the **CMS** repository writes its own
+lines into `workflow_mgr.logs` of this database (the fallback of its
+`Postgres.ConnectionString` names the database `workflow_manager`), and so the
+count of the table grew while the release wrote nothing.
+
+The check that is worth something counts the rows **the deployment itself
+wrote** — the lines of the requests of the container:
+
+```console
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs where message like '%localhost:8080%'"
+ 624
+$ for i in 1 2 3 4 5 6; do curl -s -o /dev/null http://127.0.0.1:8090/api/v1/workflow-definitions; sleep 10; done
+$ docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" workflow-manager-postgres \
+    psql -h postgres -U workflow_manager -d workflow_manager -tAc \
+    "select count(*) from workflow_mgr.logs where message like '%localhost:8080%'"
+ 628
+```
+
+**The rule that this round adds, the second one:** the count of the **table** of
+the logs proves that *something* wrote; the rows **of the deployment** prove that
+the deployment wrote. A table that other suites write into is shared ground, and
+a proof that cannot tell who wrote a row proves nothing about the deployment.
+
+## The gate of the branch that failed twice
+
+The merge of the round needs the **gate** (`gitwf test` — the suite of the
+repository and the mechanical gate), and the gate **failed twice** before it
+passed. The transcript of the second failure is this:
+
+```console
+$ gitwf test
+ Running: dotnet test
+TESTS FAILED (exit 1) - refusing to merge.
+...
+Failed!  - Failed:    26, Passed:   439, Skipped:     0, Total:   465, Duration: 8 m 12 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
+[xUnit.net 00:00:07.52]     WorkflowManager.Service.Api.Tests.AiRunTests.A_run_of_an_item_that_is_not_there_is_refused [FAIL]
+[xUnit.net 00:00:14.78]     WorkflowManager.Service.Api.Tests.AiRunTests.The_run_is_recorded_and_read_back [FAIL]
+[xUnit.net 00:00:19.50]     WorkflowManager.Service.Api.Tests.AiRunTests.A_run_that_is_recorded_twice_is_refused [FAIL]
+[xUnit.net 00:00:23.44]     WorkflowManager.Service.Api.Tests.ExportJobTests.A_job_of_another_tenant_is_not_there [FAIL]
+[xUnit.net 00:00:25.94]     WorkflowManager.Service.Api.Tests.ExportJobTests.The_claim_hands_the_fence_and_the_report_ends_the_job [FAIL]
+[xUnit.net 00:00:32.03]     WorkflowManager.Service.Api.Tests.AttachmentTests.A_caller_without_the_permission_cannot_register_an_attachment [FAIL]
+[xUnit.net 00:00:41.30]     WorkflowManager.Service.Api.Tests.AttachmentTests.The_item_of_another_tenant_is_not_there [FAIL]
+[xUnit.net 00:00:49.73]     WorkflowManager.Service.Api.Tests.DocumentTemplateTests.A_version_of_another_template_is_not_found [FAIL]
+...
+[xUnit.net 00:02:19.02]     WorkflowManager.Service.Api.Tests.RateLimitTests.A_tenant_that_asks_too_often_is_refused [FAIL]
+GITWF_TEST_EXIT=6
+```
+
+The first failure of the gate was the same shape: **21** failures, in another set of
+tests (the membership, the correspondence, the delegation, the signature, the
+trail), and the refusal of the permission was the symptom of both
+(`AuthorizationDeniedException: Permission 'Workflow.Correspondence.Create' was
+denied on Correspondence '…'`, and then a row that the test could not find:
+`KeyNotFoundException`).
+
+### What was measured, and what was not
+
+Two runs of the gate failed on **two different sets of tests**, so the failure was
+not the property of a test — it was the property of the **state** that the runs
+measured. The state is the **database of the tests of this host**:
+`workflow_manager_api_test`. It is **persistent** — it lives in the volume of the
+database of this host and carries every run that came before it — while the
+pipeline of the repository runs against a database that is **made fresh** every
+time (`TestDatabase.EnsureReady` creates it and the migrations bring it up).
+
+The state that made the two runs fail **could not be reproduced**. A run of the
+whole solution afterwards was green:
+
+```console
+$ dotnet test
+Passed!  - Failed:     0, Passed:   465, Skipped:     0, Total:   465, Duration: 6 m 38 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   258, Skipped:     0, Total:   258, Duration: 4 m 2 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+EXIT=0
+```
+
+and the gate of the branch was green as well:
+
+```console
+$ gitwf test
+Passed!  - Failed:     0, Passed:   465, Skipped:     0, Total:   465, Duration: 5 m 25 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   258, Skipped:     0, Total:   258, Duration: 3 m 22 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+
+TESTS PASSED
+PASS
+Checked languages: csharp, python, shell
+Findings: 0
+GATE_EXIT=0
+```
+
+**The round does not claim a cause it did not prove.** What it claims is what the
+evidence says:
+
+- the same commit is **green** in the pipeline of the repository (the run
+  `53024472137` on `develop`, and every run of the day before it) and green on
+  this host afterwards;
+- the failure was in the **state** that the suite of this host measures and not in
+  the **code** of the release: **no line of `src/` changed** in this round, and the
+  tree of `src/` of the release is the tree of `src/` of the head of the branch.
+
+### The state was removed, and the suite was proved from a fresh database
+
+The two databases of the tests of this host were **dropped** — they carry the
+state of every run that came before, and a state that cannot be explained is a
+state that cannot be trusted:
+
+```console
+$ PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -p 5432 -U workflow_manager -d postgres \
+    -c "DROP DATABASE IF EXISTS workflow_manager_api_test WITH (FORCE)" \
+    -c "DROP DATABASE IF EXISTS workflow_manager_infrastructure_test WITH (FORCE)"
+DROP DATABASE
+DROP DATABASE
+```
+
+The database of the **deployment** was not touched by any of it:
+
+```console
+$ PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -p 5432 -U workflow_manager -d workflow_manager -tAc \
+    "select (select count(*) from information_schema.tables where table_schema='workflow_mgr'),
+            (select count(*) from workflow_mgr.acls), (select count(*) from workflow_mgr.aces)"
+67|15|46
+```
+
+### The rule that this round adds, the third one
+
+- **A gate that runs against the database of the host measures the database of the
+  host.** The database of the tests is **persistent** on this host and fresh in the
+  pipeline, and the suite empties the tables it knows and leaves the rest. A round
+  that runs the gate on this host gives the suite **a database of its own**:
+  `WM_TEST_DATABASE=workflow_manager_api_test_<the round>` (`TestDatabase.TheDatabase`
+  reads it) — and the name of the round is in the name of the database, so two
+  rounds and two worktrees never empty the tables of one another.
+- **The suite of this repository measures a cluster and not a database.** It changes
+  the **role** of the cluster (`ALTER ROLE workflow_manager_logs PASSWORD …`) and it
+  grants rights on the cluster, and a role belongs to the cluster — so a run of the
+  suite against a cluster that a deployment also uses **silences the trail of that
+  deployment** (the section above). The card of the fix is `WM-133`.
+
+## The gate of the promotion collided with another run of the suite
+
+The promotion of the round needs the **gate** as well, and the gate of the
+promotion failed on **sixteen** tests of the **Infrastructure** project — and only
+there. The API project was green in the very same run:
+
+```console
+$ gitwf promote
+...
+Failed!  - Failed:    16, Passed:   242, Skipped:     0, Total:   258, Duration: 5 m 38 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+Passed!  - Failed:     0, Passed:   465, Skipped:     0, Total:   465, Duration: 8 m 19 s - WorkflowManager.Service.Api.Tests.dll (net10.0)
+PROMOTE_EXIT=6
+```
+
+The sixteen are the tests that **read the tables of the tests**: the matrix of the
+roles, the lock of a document, the number of a version, the delegations, the trail
+of the hidden items, the lease of the dispatch, the records of the signatures and
+the records of the invocations.
+
+**Two runs of the suite were alive at the same moment.** One was the gate of the
+promotion; the other was a run of the whole solution that another round had
+started. The two runs shared the database of the **Infrastructure** project — and
+the name of that database is **written into the code** and not read from the
+environment:
+
+```console
+$ grep -rn "WM_TEST_DATABASE" tests/
+tests/WorkflowManager.Service.Api.Tests/TestDatabase.cs:27:        Environment.GetEnvironmentVariable("WM_TEST_DATABASE") ?? DatabaseName;
+```
+
+`tests/WorkflowManager.Infrastructure.Tests/TestDatabase.cs:17` names
+`workflow_manager_infrastructure_test` and nothing else, so the rule that the third
+section adds — a database of its own for every round — holds for the **API**
+project and not for the **Infrastructure** one. The two runs emptied the tables of
+one another, and the tests that read a table another run had just emptied failed.
+
+The round **proved** that the failure was the collision and not the code: the same
+project, run **alone**, was green:
+
+```console
+$ dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj
+Passed!  - Failed:     0, Passed:   258, Skipped:     0, Total:   258, Duration: 4 m 13 s - WorkflowManager.Infrastructure.Tests.dll (net10.0)
+INFRA_EXIT=0
+```
+
+The card of the fix is **`WM-134`**: the Infrastructure project reads the name of
+its database from the environment like the API project does, so two rounds never
+empty the tables of one another. The round **closed it**, and the change is in the
+**test suite** and not in the service — **no line of `src/` changed**, so the image
+of the release is the image of the code that is promoted.
+
+### The proof of the collision, in the log of the database
+
+The failure was not reproduced by running the project alone, so the round read the
+**log of the database** — the statement log of the database of the Infrastructure
+project, which the round turned on for the run and turned off again
+(`ALTER DATABASE workflow_manager_infrastructure_test SET log_statement='all'`, and
+`RESET` after it).
+
+The log of a test that failed holds the whole of the collision:
+
+```console
+21:18:16.363 [10532] execute <unnamed>: TRUNCATE workflow_mgr.workflow_definitions, …
+21:18:17.659 [10532] execute <unnamed>: ALTER TABLE "workflow_mgr"."audit_events" ENABLE TRIGGER ALL
+21:18:18.964 [10532] execute <unnamed>: INSERT INTO workflow_mgr.cms_tasks ("Id", …)
+                DETAIL:  parameters: $1 = 'b5ac16b9-3720-4b2e-8af6-a5cb39f5c6fa', $12 = 'tenant-1', …
+21:18:19.093 [10532] statement: DISCARD ALL
+21:18:20.285 [10532] execute <unnamed>: SELECT c."Id", … FROM workflow_mgr.cms_tasks AS c
+                DETAIL:  parameters: $1 = 'b5ac16b9-3720-4b2e-8af6-a5cb39f5c6fa', $2 = 'tenant-1'
+```
+
+The test **wrote** the row and **read it back** — and the read found nothing. A
+watcher that counted the rows of the table every half a second during the run saw
+**zero** the whole of the time, and the row was in **no** database of the host. The
+row was written by one run and emptied by the other one between the write and the
+read — and the empty is a `TRUNCATE` of the same list, of the same project, issued
+by the other run.
+
+The second witness is the **lock**: the `TRUNCATE` of the run that failed waited for
+its lock, and the autovacuum gave up on the very tables because a transaction of
+the other run held them:
+
+```console
+21:18:10.233 [9760] ERROR:  canceling statement due to lock timeout
+             STATEMENT:  SELECT pg_catalog.pg_advisory_lock($1) AS result
+             LOG:  skipping analyze of "cms_tasks" --- lock not available
+```
+
+and the session that waited was a **leftover** of a run that had been stopped: its
+advisory lock was held, and the next run waited for it.
+
+**The mechanism is the same in every failure**: two runs of the suite share one
+database, the suite empties the tables before every test, and a test that writes a
+row while the other run empties the table reads nothing back. The tests that fail
+are the ones that **read a table** — the queue of the officer, the number of a
+version, the delegations, the records of the invocations — and they fail with
+`Expected: 1, Actual: 0` and with a row that is not there, and not with an error:
+the empty of the other run is a **legitimate** write of the database.
+
+The same test, run alone, is green — and it was green on the run that followed the
+failure, in the same minute:
+
+```console
+$ dotnet test tests/WorkflowManager.Infrastructure.Tests/WorkflowManager.Infrastructure.Tests.csproj \
+    --filter "FullyQualifiedName~CmsTaskRepositoryTests.The_task_survives_a_round_trip"
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 3 s
+```
+
+### The fix of the card `WM-134`
+
+The **Infrastructure** project reads the name of its database from the environment
+now, and it **creates** the database it names — the API project read the name but
+created the one of the suite, so a round that named a database of its own found it
+missing:
+
+```csharp
+// tests/WorkflowManager.Infrastructure.Tests/TestDatabase.cs
+private static readonly string TheDatabase = DatabaseNameFor(
+    Environment.GetEnvironmentVariable("WM_INFRA_TEST_DATABASE"));
+
+public static string DatabaseNameFor(string? named) =>
+    string.IsNullOrWhiteSpace(named) ? DatabaseName : named;
+```
+
+and the rule has a test of its own in each project
+(`TestDatabaseNameTests`): the name of the database of the run is the one the
+environment names, and the suite has a database of its own when the environment
+names none.
+
+A run of the whole solution with the two names of the environment is green:
+
+```console
+$ WM_TEST_DATABASE=workflow_manager_api_test_wm131b \
+  WM_INFRA_TEST_DATABASE=workflow_manager_infrastructure_test_wm131 dotnet test
+```
+
+**No line of `src/` changed**, so the tree of `src/` of the release is the tree of
+`src/` of the head that is promoted, and the image of the release is the image of
+that code.
+
+### The rule that this round adds, the fourth one
+
+- **A gate measures the host it runs on, and the name of its database is part of
+  that measurement.** A round that runs the gate on a shared host gives the suite
+  a database of its own **only where the suite reads the name from the
+  environment** — and a project that names its database in the code measures the
+  same tables as every other round that runs at the same moment. The name of the
+  database of a project is read from the environment, or it is a shared table
+  waiting to be emptied.
+- **Two runs of the suite are one run.** The gate of a promotion and a run of the
+  solution that another round started at the same moment are not two independent
+  measurements — they are one measurement of one database, and the failures that
+  come out of it belong to the collision and not to the code that is promoted. **The
+  name of the database of a project is read from the environment** (`WM_TEST_DATABASE`
+  for the API project, `WM_INFRA_TEST_DATABASE` for the Infrastructure one), and a
+  run that names none shares its tables with every other run that names none.
+- **A run that is stopped leaves its sessions behind.** A session of a killed run
+  holds its locks — the advisory lock of the migration, the tables of the suite — and
+  the next run waits for them: the `IO` on the `TRUNCATE` of the suite and the
+  `canceling statement due to lock timeout` on `pg_advisory_lock` are the witness of
+  it. **One gate runs at a time on this host**, and a run that is stopped is waited
+  for until its sessions are gone.

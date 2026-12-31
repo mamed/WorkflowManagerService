@@ -442,3 +442,9 @@ later heads are not in this table: the round of the first record (`e710b91`),
 the round of the shape (`2668774`) and the round of the permissions of the
 build (`85aa18b`) have their runs, and the publish of them pushed no image.
 
+## The release on the containers of this host
+
+The runs above publish the images and prove them; the round that **runs** the
+release of the day on the containers of this host, and that proves it there, has
+its own transcript:
+`docs/evidence/2026-12-31-the-release-on-this-host.md`.
