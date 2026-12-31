@@ -50,8 +50,32 @@ pushed them by hand.
   repository — so the number of the release is read from the **tag**, and the two
   cannot drift apart.
 
-## The guard of the probe
+## The package has to be linked to the repository
 
+The token of the workflow is the token of the **repository**, and it may write a
+package that the repository **owns**. The two packages of the platform
+(`ghcr.io/mamed/workflow-manager` and `ghcr.io/mamed/workflow-manager-ui`) were
+created by the **hand** of the owner — the images of the release of the day were
+pushed by a personal token and not by a workflow — and a package that was created
+by another token is **not** a package of the repository until it is **linked** to
+it. The push of the workflow was refused with it:
+
+```console
+ERROR: failed to push ghcr.io/mamed/workflow-manager:sha-0dc12984b9fd2f760f4bef263e53eb36b9ebd0ef: denied: permission_denied: read_package
+```
+
+The link is made by the registry itself: an image that carries the label
+`org.opencontainers.image.source` and is pushed into the package links the
+package to the repository that the label names. The workflow **carries that
+label** in every image it publishes (`org.opencontainers.image.source`), so the
+package of a repository that is published by the workflow for the **first** time
+is linked to it from the first push.
+
+The two packages of the platform were linked by hand — with the label of the
+source, pushed by the token of the owner — and the run of `develop` that followed
+published into them.
+
+## The guard of the probe
 The probe runs the **migrations of the image inside the image**: a schema that the
 image cannot migrate is a schema that the image cannot use. The roles of the database
 are **not** in the image — they belong to the deployment that owns the database — so
