@@ -253,7 +253,17 @@ Three rules came out of it:
 
 ## The state of the board
 
-The issue of the round is **WM-131**, and the branch is `feature/WM-131`. The
-transcript of the round is `docs/evidence/2026-12-31-the-release-on-this-host.md`,
-and the report of the round that made the release an image is
+The issue of the round is **WM-131**, and the branch was `feature/WM-131` (the
+pull request **#257**). The transcript of the round is
+`docs/evidence/2026-12-31-the-release-on-this-host.md`, and the report of the round
+that made the release an image is
 `docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`.
+
+The round left two cards behind, and both are **open**:
+
+- **`WM-132`** — the audit record of a request that names no resource of its own is
+  lost (`AuditEvent.Create` refuses an empty id, and the requests that touch no
+  resource of their own name one).
+- **`WM-133`** — the test suite of this repository changes the password of the
+  **cluster-wide** role of the logs and breaks every deployment that shares the
+  cluster.
