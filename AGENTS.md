@@ -1985,6 +1985,25 @@ each repository carries the half that is its own:
   the trust chain of the PKI, the tenant of the upstream service, the route that calls a
   run off and the identity provider of the ingress — and the cards of those rows live in
   the board of the **CMS** repository, not in this one.
+- **a release of the platform is also an image, and the image is the way it travels**:
+  the tree of a release does not travel, and the **workflow** `.github/workflows/publish.yml`
+  publishes the **two** images of the platform — the API (`ghcr.io/mamed/workflow-manager`)
+  and the portal (`ghcr.io/mamed/workflow-manager-ui`) — under the name of the owner of
+  the repository. The names are **two**: `sha-<commit>` is the image of one tree and never
+  moves, and the **number** of the release (`<major>.<minor>[.<patch>]`, the tag without
+  its `v`) is the image of the release. The **override** `docker-compose.image.yml` runs
+  those images and builds nothing (`build: !reset null`): a deployment that runs the
+  release pulls it, and a deployment that builds the tree runs another thing.
+- **the publish is proved by a probe that pulls the image back by its digest**: a job that
+  probes the image it built proves that a build works, and a job that probes the image the
+  **registry** holds proves that the registry holds it. The probe runs the migrations of
+  the image **inside** it against a live PostgreSQL, and asks the API and the portal
+  whether they answer. The rule of the files of the release — the names of the images,
+  the runner that builds them and the name of a release — is proved by
+  `tests/WorkflowManager.ArchTests/ReleaseImageContractTests.cs`.
+- **the runner of the publish is the runner of the house** (`[self-hosted, Linux, X64,
+  workflow-manager]`), like every other job of this repository: the house never uses a
+  runner of GitHub.
 
 ## Git and host tooling
 
