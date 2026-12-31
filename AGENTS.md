@@ -1999,7 +1999,8 @@ each repository carries the half that is its own:
   whose head is `60baa1a` on **`master`** — both **success**. The **publish** of the
   two heads is green as well: the run `52951579015` (`master`) and the run `52951632904`
   (the tag `v0.25.0`). The runs of the **later** heads are read from the transcript
-  (`docs/evidence/2026-12-31-the-publish-run.md`), and a head of `master` that the
+  (`docs/evidence/2026-12-31-the-publish-run.md`, the section **The runs of the later
+  heads**), and a head of `master` that the
   records moved on from is a **different** head with its **own** runs — a name of a
   commit is not the address of a run, and the number of a run is not the number of a
   release.

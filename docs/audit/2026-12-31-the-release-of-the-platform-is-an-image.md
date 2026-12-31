@@ -309,6 +309,21 @@ content. The tag `v0.25.0` still names the release commit `60baa1a`, and the
 number `0.25.0` still names the image that the run of the tag built and that
 the run of the tag proved.
 
+## The runs of the later heads
+
+Every head that the rounds after the release of the day carried has **its own**
+runs and **its own** images: a name of a commit is not the address of an image,
+and a number of a run is not the number of a release. Every one of those heads
+published the two images under its **own** name and **proved** them with the
+probe that pulls them back by their digest, and the transcript carries the runs
+and the digests (`docs/evidence/2026-12-31-the-publish-run.md`, the section
+**The runs of the later heads**).
+
+The **number** of the release did not move: the later heads published under
+their own names, and `0.25.0` still answers the digests of the run of the tag
+(`sha256:e62e221b…` for the API and `sha256:c3102f29…` for the portal). The
+release of the day is still the release.
+
 ## The limits of this round
 
 - **The package is private.** The images are published and they are provable, and they
