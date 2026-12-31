@@ -293,13 +293,13 @@ Two more rules came out of it:
 ## The state of the board
 
 The issue of the round is **WM-131**, and the branch was `feature/WM-131`. The
-story reached `develop` through the pull request **#257**, the pull request
-**#258** and the pull request **#262** (the last one carries the two fixes of the
-test suite and the documentation of the round), the documentation of the round
-through the pull request **#260** and the pull request **#264**, and `develop` was
-promoted into `master` — through the pull request **#259** (a **squash**), the
-pull request **#261**, the pull request **#263** (a **squash**) and the pull
-request **#265** (a **merge**), so the content of `master` and of `develop` is
+pull requests that carried the **platform** of the round into `develop` are
+**#257**, **#258** and **#262** (the last one carries the two fixes of the test
+suite), and the pull requests that carried it into `master` are **#259** (a
+**squash**), **#261**, **#263** (a **squash**), **#265** and **#267** (a
+**squash**). The pull requests that carried the **documentation** of the round —
+**#260**, **#264**, **#266**, and the one that carries this sentence — change
+**no** line of the platform, and the content of `master` and of `develop` is
 **the same**. The transcript of the round is
 `docs/evidence/2026-12-31-the-release-on-this-host.md`, and the report of the round
 that made the release an image is
