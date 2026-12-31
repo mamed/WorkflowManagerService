@@ -375,5 +375,8 @@ round that named the **shape** of a promotion is **WM-127** (the pull request
 later heads** into the transcript is **WM-128** (the pull request **#251**, and
 the promotion **#252**), and the round that carried the **fourth** shape of a
 promotion — and the rule that a promotion needs no record of its own to hold
-the content — is **WM-129**. Every issue of the round is
+the content — is **WM-129** (the pull request **#253**, and the promotion
+**#254**). The round that carried the **runs and the digests** of the two
+heads that the last promotion made into the transcript is **WM-130**. Every
+issue of the round is
 **merged**, and every issue of the round is **verified**.
