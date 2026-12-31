@@ -1982,9 +1982,18 @@ each repository carries the half that is its own:
   the same content under other hashes, so the merge **conflicted**, and the fallback of
   the promotion took the side of `develop` and committed the merge. The promotion that
   carried the **third** one (the pull request **#249**) landed as a **squash** again —
-  the head of `master` was **`f91de02`** and **`develop` was not its ancestor** — which
-  is the rule itself: the shape is whatever the way it landed made it, and the content
-  is the same in every one of them. **What holds in every
+  the head of `master` was **`f91de02`** and **`develop` was not its ancestor** — and
+  the promotion that carried the **fourth** one (the pull request **#252**) landed as a
+  **merge commit** again (`1ebab14`, *`Merge develop into master`*): **GitHub refused
+  the squash** once more, the merge conflicted in **two** files, and the fallback of
+  the promotion took the side of `develop` and committed the merge — so **`develop`
+  was an ancestor of `master`** again, and the two trees answered the **same** value
+  (`90b7b26f2d20ac0c7ecdd077e62a208658459fca`). That is the rule itself: the shape
+  is whatever the way it landed made it, and the content is the same in every one of
+  them. **The list of the shapes grows with every promotion that follows, and no
+  promotion needs a record of its own to hold the content** — the rule a reader asks
+  is the **tree** of `master` against the **tree** of `develop`, and not the shape of
+  the promotion that carried it. **What holds in every
   promotion is the content, not the graph**: the tree of `master` and the tree of
   `develop` answer the **same** value, and the **tree of `src/`** is the same in the
   release and in the head of `master` —
