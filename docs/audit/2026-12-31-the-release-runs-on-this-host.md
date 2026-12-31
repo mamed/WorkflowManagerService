@@ -142,6 +142,15 @@ released image again, and the trail began to grow.
   (`ALTER ROLE`). The state of the platform is the state of the release.
 - **The stack of the CMS of this host was not touched**, and neither were the
   containers of the AI Manager nor the runner of the pipeline of this repository.
+- **A defect of the trail was found by the round and was not fixed by it.** The
+  trail of the test database showed **230** failures of the write of an audit
+  record in an hour: `AuditEvent.Create` refuses an empty id
+  (`src/WorkflowManager.Core/Auditing/AuditEvent.cs:54`), and the requests that
+  touch no resource of their own name one (`SweepOcrJobs`, `CreateOcrJob`,
+  `IngestOcrIndex`, `AiRuns`). The record of such a request is therefore never
+  written, and the answer of the request stands — the request succeeds and the
+  trail says nothing about it. The round wrote it down and left it alone: the fix
+  is the card **`WM-132`**, and a story that changes the platform is not this one.
 - **The deployment of this host is a deployment of a development stack**: it runs
   the mode of the development of the platform, because this host has no identity
   provider. The release image refuses a symmetric key outside that mode, and a
