@@ -2180,6 +2180,16 @@ each repository carries the half that is its own:
   modified; enumeration operation may not execute` (the transcript is
   `docs/evidence/2026-12-31-the-release-on-this-host.md`). The card is `WM-135`, and
   the fix is in the **test suite** and not in the service.
+- **a statement of the test suite waits 180 seconds, and not the thirty of the
+  driver**: the suite empties the tables of the platform before every test — the
+  **thirty-five** tables with their cascades — and the emptying of a database that
+  carries the migrations of the engine and the work of the machine takes more than
+  the default wait when the host is loaded (the load average was above **29** on 32
+  cores when the gate of `WM-131` failed on it, and the same statement takes
+  **1.2 s** on a quiet machine). The two test projects give their statements that
+  wait through the **connection string of the test database**
+  (`CommandTimeout = CommandTimeoutSeconds`), and a statement that is slow is not a
+  broken statement. The card is `WM-136`.
 - **the package of the registry has to be the worker's own**: the token of the workflow
   may write a package that the **workflow itself created**. The two packages of the
   platform were created by a **personal token** at first, and every push of the workflow

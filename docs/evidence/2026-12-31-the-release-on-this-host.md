@@ -884,3 +884,52 @@ every run was green (2 passed, 0 failed). The card is **`WM-135`**, and it is
 **Verified** — the fix is in the **test suite** and not in the service, so the tree
 of `src/` of the release (`3790dff7480bf8b0f43234afa068833ee5a1161a`) is the tree
 that the host runs.
+
+## The gate failed a second time, on the wait of the driver
+
+The gate of the merge of the documentation failed again, this time in the
+**Infrastructure** project and on the **emptying of the tables** of the platform:
+
+```console
+  Failed WorkflowManager.Infrastructure.Tests.DatabaseMigratorTests.The_migrations_of_a_replica_run_when_the_lock_is_free
+  Error Message:
+   Npgsql.NpgsqlException : Exception while reading from stream
+----- System.TimeoutException : Timeout during reading attempt
+  Stack Trace:
+     at WorkflowManager.Infrastructure.Tests.PostgresDatabase.Execute(NpgsqlConnection connection, String statement) in .../PostgresDatabase.cs:line 129
+     at WorkflowManager.Infrastructure.Tests.PostgresDatabase.ResetPlatformTables() in .../PostgresDatabase.cs:line 119
+     at WorkflowManager.Infrastructure.Tests.IntegrationTestHost..ctor(IInterceptor interceptor) in .../IntegrationTestHost.cs:line 24
+```
+
+The statement that timed out is the emptying of the **thirty-five** tables of the
+platform with their cascades, and the wait of the driver for it is the **default
+one — thirty seconds**. The machine was loaded at that moment (the load average of
+the host was above **29** on 32 cores: two suites of the gate, a leftover run of an
+earlier attempt and the runner of the pipeline at the same time), and the same
+statement takes **1.2 s** on a quiet machine:
+
+```console
+$ psql -d workflow_manager_infrastructure_test -c '\timing on' -c 'TRUNCATE … CASCADE;'
+TRUNCATE TABLE
+Time: 1187.199 ms (00:01.187)
+```
+
+The two tests that failed passed in **4 s** when they ran alone. The fix gives the
+statements of the two test projects a wait of **180 seconds** through the
+connection string of the test database:
+
+```csharp
+        var builder = new NpgsqlConnectionStringBuilder(
+            Environment.GetEnvironmentVariable("ConnectionStrings__WorkflowManager")
+            ?? "Host=localhost;Port=5432;Database=workflow_manager;Username=workflow_manager;Password=change-me-local-only")
+        {
+            Database = database ?? TheDatabase,
+            CommandTimeout = CommandTimeoutSeconds,
+        };
+```
+
+A statement that is slow is not a broken statement, and the wait of the driver is
+not the thing that decides whether the gate passes. The change is in the **test
+suite** and not in the service, so the tree of `src/` of the release
+(`3790dff7480bf8b0f43234afa068833ee5a1161a`) is the tree that the host runs. The
+card is **`WM-136`**.

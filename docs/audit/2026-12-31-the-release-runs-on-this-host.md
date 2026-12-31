@@ -307,7 +307,7 @@ The **tree** of `src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on
 `ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is the image of the
 promoted code, and the promotion of this round moved **no** line of the platform.
 
-The round left **four** cards behind. **Two of them are closed by the round itself**
+The round left **five** cards behind. **Three of them are closed by the round itself**
 and two are **open**:
 
 - **`WM-132`** — the audit record of a request that names no resource of its own is
@@ -337,4 +337,15 @@ and two are **open**:
   operation may not execute`. **Closed by the round**: both tests of the file read
   the list under the same lock the callback writes it under, the twelve runs of the
   two tests in a row are green, and the change is in the **test suite** and not in
+  the service. The card is **Verified**.
+- **`WM-136`** — the wait of the driver of the test suite for a statement is the
+  default one (**thirty seconds**), and the suite empties the tables of the platform
+  before every test — thirty-five tables with their cascades. The gate of the merge
+  of the documentation failed on that emptying with `Npgsql: Exception while reading
+  from stream` and `System.TimeoutException: Timeout during reading attempt`, while
+  the machine was loaded (the load average of the host was above **29** on 32 cores);
+  the same statement takes **1.2 s** on a quiet machine, and the two tests that
+  failed passed in **4 s** when they ran alone. **Closed by the round**: the two test
+  projects give their statements a wait of **180 seconds** through the connection
+  string of the test database, and the change is in the **test suite** and not in
   the service. The card is **Verified**.
