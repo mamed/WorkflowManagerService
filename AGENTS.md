@@ -1955,6 +1955,37 @@ each repository carries the half that is its own:
   names no tenant, and the compatibility surface answers for the tenant of
   the deployment. The two seeds are not symmetric, and the report says so.
 
+## The releases of the platform
+
+- **a release of the platform is a tag, and the tag is its only name**: the tree keeps
+  no version string — there is no `<Version>`, no `VersionPrefix` and no
+  `AssemblyVersion` in any `*.csproj` or `*.props` of this repository — so a release is
+  named by an **annotated tag** `v<major>.<minor>[.<patch>]` on the **release commit of
+  `master`**. The tag cannot be merged again, and a branch can, so the branch of a
+  release is removed and the tag is kept.
+- **the release of the day is `v0.24.0`**, annotated, on
+  **`13f6088d6fa2bbda409034da3f88f03d74730397`** — the commit
+  *`Merge pull request #237 from mamed/release/develop-into-master-20261231`*, cut on
+  **2026-12-31**.
+- **the shape of that release is a merge commit**, and not a squash: the content of
+  `develop` reached `master` through the release branch
+  `release/develop-into-master-20261231`, so **`develop` is an ancestor of `master`** and
+  the two trees answer the **same** value — **`5691bcbccdbb928811eb090005fe70f9b7cba4b3`**
+  — and the branch of the release is gone from the remote.
+- **the pipeline of the house is green on the two heads**: the run `52807392702`, whose
+  head is `9b0fe35` on **`develop`**, and the run `52874827163`, whose head is `13f6088`
+  on **`master`** — both **success**.
+- **the last tag before it is `v0.23.0`** (2026-12-18), on `c6a4ab9` (*`Merge develop
+  into master`*). **The releases that landed between the two carry no tag of their
+  own**: the history of the platform between the two tags is in the commits and in the
+  pull requests of the repository, and a reader of a release that carries no tag reads
+  the commit that named it.
+- **a release is not an answer**: the cut of a tag says that the content of `develop`
+  reached `master`; it says nothing about the rows the owner of the plan still owes —
+  the trust chain of the PKI, the tenant of the upstream service, the route that calls a
+  run off and the identity provider of the ingress — and the cards of those rows live in
+  the board of the **CMS** repository, not in this one.
+
 ## Git and host tooling
 
 - `develop` is the base branch, `master` the release target. Never commit straight to `develop`.
