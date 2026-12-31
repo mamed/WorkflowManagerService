@@ -1963,23 +1963,21 @@ each repository carries the half that is its own:
   named by an **annotated tag** `v<major>.<minor>[.<patch>]` on the **release commit of
   `master`**. The tag cannot be merged again, and a branch can, so the branch of a
   release is removed and the tag is kept.
-- **the release of the day is `v0.24.0`**, annotated, on
-  **`13f6088d6fa2bbda409034da3f88f03d74730397`** — the commit
-  *`Merge pull request #237 from mamed/release/develop-into-master-20261231`*, cut on
+- **the release of the day is `v0.25.0`**, annotated, on
+  **`60baa1ab8cce82910774870e5010452e6551bf42`** — the commit
+  *`Merge develop into master`* (the pull request **#243**), cut on
   **2026-12-31**.
 - **the shape of that release is a merge commit**, and not a squash: the content of
-  `develop` reached `master` through the release branch
-  `release/develop-into-master-20261231`, so **`develop` is an ancestor of `master`** and
-  the two trees answer the **same** value — **`5691bcbccdbb928811eb090005fe70f9b7cba4b3`**
-  — and the branch of the release is gone from the remote.
-- **the pipeline of the house is green on the two heads**: the run `52807392702`, whose
-  head is `9b0fe35` on **`develop`**, and the run `52874827163`, whose head is `13f6088`
+  `develop` reached `master` through the pull request **#243** (*`Release develop into
+  master`*, the head `develop` and the base `master`), so **`develop` is an ancestor of
+  `master`** and the two trees answer the **same** value —
+  **`f090547e3ea596d1c33e133663045c31edb22c9a`** (the tree of the release commit, and
+  the tree of `master` at the moment of the release).
+- **the pipeline of the house is green on the two heads**: the run `52946236612`, whose
+  head is `7218f7b` on **`develop`**, and the run `52951579376`, whose head is `60baa1a`
   on **`master`** — both **success**.
-- **the last tag before it is `v0.23.0`** (2026-12-18), on `c6a4ab9` (*`Merge develop
-  into master`*). **The releases that landed between the two carry no tag of their
-  own**: the history of the platform between the two tags is in the commits and in the
-  pull requests of the repository, and a reader of a release that carries no tag reads
-  the commit that named it.
+- **the last tag before it is `v0.24.0`** (2026-12-31), on `13f6088` (*`Merge pull
+  request #237 from mamed/release/develop-into-master-20261231`*).
 - **a release is not an answer**: the cut of a tag says that the content of `develop`
   reached `master`; it says nothing about the rows the owner of the plan still owes —
   the trust chain of the PKI, the tenant of the upstream service, the route that calls a
@@ -1998,9 +1996,21 @@ each repository carries the half that is its own:
   probes the image it built proves that a build works, and a job that probes the image the
   **registry** holds proves that the registry holds it. The probe runs the migrations of
   the image **inside** it against a live PostgreSQL, and asks the API and the portal
-  whether they answer. The rule of the files of the release — the names of the images,
-  the runner that builds them and the name of a release — is proved by
+  whether they answer. The run of the release is `52951632904` (the push of the tag
+  `v0.25.0`, head `60baa1a`), and the images of the release are the API
+  `sha256:e62e221b12c53b406530501c2ba47331d871c51b08128eaf1d819a6ca3bb066b` and the
+  portal `sha256:c3102f2992b4ba85ba22e6eeb43f5f7cc0e14e79767aeea26327e33bc9d93618`.
+  The rule of the files of the release — the names of the images, the runner that builds
+  them and the name of a release — is proved by
   `tests/WorkflowManager.ArchTests/ReleaseImageContractTests.cs`.
+- **the package of the registry has to be the worker's own**: the token of the workflow
+  may write a package that the **workflow itself created**. The two packages of the
+  platform were created by a **personal token** at first, and every push of the workflow
+  was refused with it (`denied: permission_denied: read_package`) — the packages were
+  deleted (the images of the release of the day were preserved, with their digests
+  unchanged) and the workflow created them itself. The report is
+  `docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`, and the transcript
+  is `docs/evidence/2026-12-31-the-publish-run.md`.
 - **the runner of the publish is the runner of the house** (`[self-hosted, Linux, X64,
   workflow-manager]`), like every other job of this repository: the house never uses a
   runner of GitHub.
