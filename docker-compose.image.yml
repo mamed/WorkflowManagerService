@@ -35,12 +35,12 @@
 services:
   migrate:
     build: !reset null
-    image: ${WORKFLOW_MANAGER_IMAGE:-ghcr.io/mamed/workflow-manager:0.25.0}
+    image: ${WORKFLOW_MANAGER_IMAGE:-ghcr.io/mamed/workflow-manager:0.26.0}
 
   api:
     build: !reset null
-    image: ${WORKFLOW_MANAGER_IMAGE:-ghcr.io/mamed/workflow-manager:0.25.0}
+    image: ${WORKFLOW_MANAGER_IMAGE:-ghcr.io/mamed/workflow-manager:0.26.0}
 
   ui:
     build: !reset null
-    image: ${WORKFLOW_MANAGER_UI_IMAGE:-ghcr.io/mamed/workflow-manager-ui:0.25.0}
+    image: ${WORKFLOW_MANAGER_UI_IMAGE:-ghcr.io/mamed/workflow-manager-ui:0.26.0}
