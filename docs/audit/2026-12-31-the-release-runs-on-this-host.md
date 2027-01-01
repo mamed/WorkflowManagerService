@@ -322,10 +322,11 @@ and it **moves** with the card **`WM-132`**: that card is a change of the
 **release**, and a release is not the go/no-go of a change: the change is proved
 by the gate, and the deployment of the host is proved by its own trail.
 
-The round left **five** cards behind. **All of them are closed** — three by the
+The round left **six** cards behind. **All of them are closed** — three by the
 round itself, one (`WM-133`) by the round that carried the fix of the
-credential of the role of the logs, and one (`WM-132`) by the round that carried
-the rule of the record that names no resource:
+credential of the role of the logs, one (`WM-132`) by the round that carried
+the rule of the record that names no resource, and one (`WM-124`) by the round
+that carried the rule of the table that two services created:
 
 - **`WM-132`** — the audit record of a request that names no resource of its own is
   lost (`AuditEvent.Create` refuses an empty id, and the requests that touch no
@@ -383,3 +384,25 @@ the rule of the record that names no resource:
   projects give their statements a wait of **180 seconds** through the connection
   string of the test database, and the change is in the **test suite** and not in
   the service. The card is **Verified**.
+- **`WM-124`** — the table `workflow_mgr.export_jobs` is created by the **platform**
+  (`20261229234754_AddExportJobs`, released in `v0.24.0`) **and** by the **CMS**
+  (`20261230083528_AddExportJobs`, released in `v1.2.2`), with **two different
+  shapes**, and the two services write into **one** database: whichever migrator
+  ran second died with `42P07`, and there was **no order** in which both
+  succeeded. **The platform's half is closed by the round**: the published list
+  (`docs/platform-tables.json`) named `export_jobs` in **both** `tables` and
+  `cmsTables`, and the list is the contract the other service checks against —
+  a name in both lists says nothing about who owns it. The name leaves
+  `cmsTables` (it is a table of **Platform 1**: the export of a correspondence is
+  the work of the platform, §1.2, and the export of a box is a table of the CMS
+  with a name of its own), the rule of the two lists is written down in the file
+  itself, and the shape of the platform's table is pinned by a test (the columns
+  of §1.2 are there and the columns of the export of a box are not). The guard
+  was proved by **breaking** it: the name was put back into `cmsTables` and the
+  test failed with `Assert.DoesNotContain() Failure: Item found in collection`.
+  The **other** half is the CMS's own and it is done there (`caller_export_jobs`,
+  and the migration that tells the two tables apart by `Scope` against
+  `CorrespondenceId`); what the CMS still owes the platform is the re-vendor of
+  the list and `export_jobs` leaving `CmsTableNames.Owned` (the card
+  `CMS-137`). This card is a change of the **platform**, so the tree of `src/`
+  moved with it. The card is **Verified**.

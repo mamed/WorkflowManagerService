@@ -1351,3 +1351,72 @@ of `src/` **moves** with it: it is `02d5ec33f52917ac0192407a8b479799afc69e87` on
 the head of the story. The deployment of this host still runs the **released**
 image `0.25.0` (the tree `3790dff…`): a release is not the go/no-go of a change,
 and the change is proved by the gate.
+
+## The card of the table that two services created: WM-124
+
+The platform and the CMS write into **one** database (D13(a)), and the table
+`workflow_mgr.export_jobs` was created by **both** of them:
+
+- the **platform** — `20261229234754_AddExportJobs`, released in `v0.24.0` — with
+  the key `(Id, TenantId)` and the columns `CorrespondenceId`, `Kind`,
+  `ArtifactStorageKey`, `ArtifactContentType`, `ArtifactSizeBytes`,
+  `ArtifactSha256`, `FailureReason`, `ClaimedByUserId`, `ClaimedAtUtc`,
+  `CompletedAtUtc`, `CreatedAtUtc` and `UpdatedAtUtc`;
+- the **CMS** — `20261230083528_AddExportJobs`, released in `v1.2.2` — with the key
+  `Id` and the columns `UserId`, `Scope`, `BoxId`, `Format`, `ItemCount`,
+  `ErrorCode`, `RowsKey`, `StorageKey`, `FencingToken`, `CreatedAtUtc`,
+  `StartedAtUtc`, `FinishedAtUtc` and `ExpiresAtUtc`.
+
+Whichever migrator ran second died with `42P07`
+(`relation "export_jobs" already exists`), and there was **no order** in which
+the two migrators both succeeded — the proof is on the card of the CMS
+(`CMS-137`), with the released images against a real PostgreSQL.
+
+The platform's half of the fix is the **list of the tables**. The published list
+(`docs/platform-tables.json`) named `export_jobs` in **both** `tables` and
+`cmsTables`, and the list is the contract the other service checks against: a
+name that is in both lists says **nothing** about who owns it. The CMS's own
+list of the names of its tables carried `export_jobs` **once** — for the table
+that the backend-for-frontend writes, the export of a box — so one name stood
+for two tables of two shapes in one schema.
+
+The rule is now **one line** in the published file: `cmsTables` names the tables
+the platform **stores and serves for the CMS**, a table that the CMS creates for
+itself is named in neither list, and a name that is in `tables` and **not** in
+`cmsTables` is a name of **Platform 1 alone** — a table of the CMS may not take
+it. `export_jobs` is such a name: the export of a **correspondence** is the work
+of the platform (§1.2 of the contract of the boundary), the table keeps the name
+it was released with, and the export of a **box** is a table of the CMS with a
+name of its own.
+
+Two tests hold it, and the first one **bites**:
+
+- `The_table_of_the_export_of_a_correspondence_is_a_table_of_the_platform_alone`:
+  the name is in `tables` and it is **not** in `cmsTables`;
+- `The_table_of_the_export_of_a_correspondence_carries_the_columns_of_the_contract`:
+  the shape of the table is the shape of §1.2 (the key `(Id, TenantId)`, the
+  columns `CorrespondenceId`, `Kind`, `ArtifactStorageKey`, `ArtifactSha256`,
+  `ClaimedByUserId`) and not the shape of the export of a box (the columns
+  `Scope`, `BoxId`, `RowsKey` and `FencingToken` are not there).
+
+The proof that the guard is a test and not a sentence: the name was put **back**
+into `cmsTables`, the test failed with
+`Assert.DoesNotContain() Failure: Item found in collection`, and the name was
+taken out again. The five tests of `PlatformTableListTests` are green.
+
+The other half of the fix is the CMS's own (the card `CMS-137`), and it is done
+in the CMS repository: the table of the export of a box takes the name
+`caller_export_jobs`, the migration that creates it creates it under that name,
+and the migration that renames the table of the older release tells the two
+tables apart by **two** columns (`Scope` against `CorrespondenceId`) and refuses
+to touch the table of the platform. What the CMS still owes the platform: the
+vendored copy of the list (`contracts/vendor/platform1/platform-tables.json`) is
+re-vendored — the new list of the platform hashes to
+`2b7ed8458e3e9d935e5412f007899795c2d0c2f0a8fc62b1d0809c7ac7db12e8`, and the
+vendored one is pinned to `86d96c40885a7e88bf30f6e668bee6dd9900acc58489c3a2363987611f229977`
+— and `export_jobs` leaves the list of the tables of the CMS
+(`CmsTableNames.Owned`), because it is a table of Platform 1 that the CMS reads
+over the API of the platform and does not map.
+
+This card is a change of the **platform** and not of the test suite, so the tree
+of `src/` **moves** with it.

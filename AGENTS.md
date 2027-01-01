@@ -194,7 +194,7 @@ The domain rules below are fixed by the spec and are covered by `Core.Tests`. Re
 - **The engine resolves an activity's type through its activity registry, and the registry is filled when the host starts** (a startup task describes the registered activity types). A container that is built but never started has an empty registry, and every activity of a payload becomes a `NotFoundActivity` — a placeholder, not an error, so a wrong payload fails quietly. The platform cannot tell an unknown activity type from a known one: that case is still quiet.
 - **The engine does not register the activities of its own core assembly by default.** The module of the platform registers them (`AddActivitiesFrom<TMarker>()`, the marker type choosing the assembly that is scanned); without that, the flowchart of a payload cannot be read. `EngineWorkflowTests` proves both the read and the run.
 - **The engine's tables live in the schema `Elsa`** — that is the engine's own default (`ElsaDbContextBase.ElsaSchema`) — while the tables of the platform live in `workflow_mgr`, so the two never collide. The engine's migrations are applied by the `DatabaseMigrator` beside the platform's.
-- **The list of the tables of the platform is published** (`docs/platform-tables.json`): the services that write into the same database check their own table names against it, because a table of Platform 1 may not be reused — the table of the audit trail is the one exception, and it is extended in place. A test of the platform keeps the list in step with the model, so the list can never name fewer tables than there are. The **tables of the CMS are named apart** in the same file (`cmsTables`): the platform stores them and serves them, and they are not the tables of Platform 1 — the two lists are the two owners of the schema, and a name of the one may not be taken by the other.
+- **The list of the tables of the platform is published** (`docs/platform-tables.json`): the services that write into the same database check their own table names against it, because a table of Platform 1 may not be reused — the table of the audit trail is the one exception, and it is extended in place. A test of the platform keeps the list in step with the model, so the list can never name fewer tables than there are. The **tables of the CMS are named apart** in the same file (`cmsTables`): the ones the platform stores and serves for the CMS — a table that the CMS creates for itself is named in neither list. A name that is in `tables` and **not** in `cmsTables` is a name of Platform 1 alone, and a table of the CMS may not take it. The list is the contract the other service checks against, so it has to be unambiguous — a name that is in both lists says nothing about who owns it (the card `WM-124`).
 - **The engine's single-node tasks lock in a file, and the lock decides whether they run at all.** Elsa's own default puts the lock in `<working directory>/App_Data/locks`, and the image of the API runs as a user that may not write into `/app` — the lock then fails and the task that fills the activity registry **never runs**, which makes every published definition fail quietly. The platform points the lock at the temporary directory instead (`EngineServiceCollectionExtensions.LockDirectory`); `EngineLockTests` reproduces the failure with a working directory that cannot be written to.
 - **Elsa's own migration creates the schema `Elsa`** (`CREATE SCHEMA "Elsa"`), so nothing has to create it before the migrations run.
 - The API's own configuration lives in `appsettings.json` (no secrets) and `appsettings.Development.json` (local values); a deployment sets the connection string and the OIDC authority through the environment.
@@ -1526,8 +1526,12 @@ In the `cms` profile:
 ## The export jobs of the CMS (§1.2)
 
 - **The platform schedules the exports and fences the work** ✓ (P1-T8): the table
-  `export_jobs` lives in the schema `workflow_mgr` and is a **table of the CMS** (named
-  apart in the published list of the tables as a table of the CMS). The backend-for-frontend
+  `export_jobs` lives in the schema `workflow_mgr` and is a **table of Platform 1** — the
+  export of a **correspondence** is the work of the platform (§1.2 of the frozen
+  contract), the table keeps the name it was released with, and a name of Platform 1 is
+  never taken by a table of the CMS. The export of a **box** is a different feature and a
+  table of the CMS: the backend-for-frontend writes it itself, the platform has no
+  business in it, and it has a name of its own. The backend-for-frontend
   claims the pending jobs and reports the work; the platform owns the state and the fence.
 - **The three routes** ✓: `POST /api/v1/exports/jobs` (the platform schedules a job for a
   correspondence), `POST /api/v1/exports/jobs:claim` (the worker claims a job and **receives
@@ -1555,6 +1559,23 @@ In the `cms` profile:
   the contract of the clients, and the two catalogues are pinned to each other by a test.
   All three routes ask for it, and the tenant of the caller bounds every route: a job of
   another tenant is not there for the caller.
+- **The name of the table is the platform's, and it is named once** ✓ (the card `WM-124`):
+  the table `export_jobs` was created by the **platform** (`20261229234754_AddExportJobs`,
+  released in `v0.24.0`) **and** by the **CMS** (`20261230083528_AddExportJobs`, released
+  in `v1.2.2`), with **two different shapes** — the key `(Id, TenantId)` and the columns
+  `CorrespondenceId`, `Kind`, `ArtifactStorageKey`, `ArtifactSha256`, `ClaimedByUserId` on
+  the one side, the key `Id` and the columns `UserId`, `Scope`, `BoxId`, `RowsKey`,
+  `StorageKey`, `FencingToken` on the other — and the two services write into **one**
+  database, so whichever migrator ran second died with `42P07` and the two could not be
+  brought up together. The platform's half is done: `export_jobs` leaves `cmsTables` in
+  the published list (it is a table of **Platform 1**, and a name of Platform 1 is never
+  taken by a table of the CMS), the shape of the platform's table is pinned by a test
+  (the columns of §1.2 are there and the columns of the export of a box are not), and the
+  guard **bites**: putting the name back into `cmsTables` makes
+  `PlatformTableListTests` fail. The CMS's half is its own: the table of the export of a
+  box takes a name of its own (`caller_export_jobs`), the migration that renames it tells
+  the two tables apart by **two** columns (`Scope` against `CorrespondenceId`), and the
+  vendored copy of the list of the platform is re-vendored (the card `CMS-137`).
 
 ## The studio of the templates of the documents
 

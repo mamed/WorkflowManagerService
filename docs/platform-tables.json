@@ -1,6 +1,6 @@
 {
   "schema": "workflow_mgr",
-  "comment": "The tables of Platform 1. The services that write into the same database check their own table names against this list: a table of Platform 1 may not be reused. The tables of the CMS are listed apart: the platform stores them and serves them, and they are not the tables of Platform 1. The list is written by hand and a test of the platform keeps it in step with the model.",
+  "comment": "The tables of Platform 1. The services that write into the same database check their own table names against this list: a table of Platform 1 may not be reused. The tables of the CMS are listed apart: cmsTables names the ones the platform stores and serves, and a table that the CMS creates for itself is named in neither list. A name that is in tables and not in cmsTables is a name of Platform 1 alone, and a table of the CMS may not take it. The table export_jobs is such a name: the export of a correspondence is the work of the platform, the export of a box is a table of the CMS and it has a name of its own. The list is written by hand and a test of the platform keeps it in step with the model.",
   "cmsTables": [
     "ai_runs",
     "approval_steps",
@@ -15,7 +15,6 @@
     "document_template_versions",
     "document_templates",
     "email_outbox",
-    "export_jobs",
     "graphspec_template_versions",
     "graphspec_templates",
     "notes",
