@@ -2125,13 +2125,15 @@ each repository carries the half that is its own:
   (`IO` on the `TRUNCATE` of the suite is the witness of it).
 - **the trail of a deployment may be broken by the test suite of this repository**
   ✓: a **role** belongs to the **cluster** and not to a database, and
-  `tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs:181` runs
-  `ALTER ROLE workflow_manager_logs PASSWORD '…'` and never puts the password of
+  `tests/WorkflowManager.Infrastructure.Tests/LogsWriterIdentityTests.cs` used to run
+  `ALTER ROLE workflow_manager_logs PASSWORD '…'` and never put the password of
   the deployment back — so a run of the suite against a cluster that a deployment
-  also uses silences the **trail** of that deployment, silently: the container
-  stays `Healthy` and its trail stops. The card of the fix is `WM-133`. The
-  **rows of the deployment** are the proof and not the rows of the table: the
-  table of the logs is shared on this host (the suite of the CMS repository writes
+  also uses silenced the **trail** of that deployment, silently: the container
+  stayed `Healthy` and its trail stopped. The card of the fix is `WM-133`, and it
+  is **Verified**: the identity of the writer of the logs is proved with a change
+  of role, and the credential of the role is never touched. The
+  **rows of the deployment** are the proof and not the rows of the table:
+  the table of the logs is shared on this host (the suite of the CMS repository writes
   into it), so the count of the table grows while the deployment writes nothing.
 - **the name of the database of a test project is part of the measurement of the
   gate** ✓: the rule of `WM_TEST_DATABASE` above holds for the **API** project
@@ -2151,18 +2153,19 @@ each repository carries the half that is its own:
   **Verified**. The change was in the **test suite** and **not** in the service,
   so **no line of `src/` changed** and the tree of `src/` of the release
   (`3790dff…`) is the tree of the code that was promoted.
-- **a gate of this repository breaks the deployment of this host, and the repair
-  comes after the gate**: the suite changes the password of the **cluster-wide**
+- **a gate of this repository used to break the deployment of this host, and the
+  repair came after the gate**: the suite changed the password of the **cluster-wide**
   role of the logs, and the deployment of this host lives in the same cluster — so
-  the sink of the platform loses its credential and the **trail of the deployment
-  goes silent** while the container still answers `Healthy`. After every gate, the
-  role is restored with the value of the deployment (`.env`,
+  the sink of the platform lost its credential and the **trail of the deployment
+  went silent** while the container still answered `Healthy`. After every gate, the
+  role was restored with the value of the deployment (`.env`,
   `DATABASE_LOGS_PASSWORD`, applied with `ALTER ROLE workflow_manager_logs
-  PASSWORD '…'` as the owner of the schema) and the trail is proved by the **rows
+  PASSWORD '…'` as the owner of the schema) and the trail was proved by the **rows
   the deployment wrote** (`workflow_mgr.logs`, `message like 'Request finished%'`).
-  **The repair of the deployment is not the repair of the card**: the suite still
-  changes the password of a role that belongs to the cluster, so the card
-  `WM-133` stays **open**.
+  **The repair of the deployment was not the repair of the card**, and the card
+  `WM-133` is now **Verified**: the suite changes the role and never its credential,
+  so a gate of this host does not break the deployment any more — and the repair
+  above is the shape of the **last** gates that needed it.
 - **the sink of the platform writes on a ten-minute tick, so the trail of a
   deployment that just came back is empty for the first minutes**: a reader that
   asks the table right after the repair reads a table that has not moved, and a
@@ -2221,6 +2224,22 @@ each repository carries the half that is its own:
   (`185d1cc`), and the branch `feature/WM-131` is deleted on the remote and on this
   host — a branch can be merged again and a tag cannot, so the tag is the name that
   stays.
+- **the suite may not change the credential of a role** ✓ (`WM-133`): a role in
+  PostgreSQL belongs to the **cluster** and not to a database, and the deployment of
+  this host opens the connection of the sink of the logs with the credential of
+  `.env` (`DATABASE_LOGS_PASSWORD`) — so a suite that sets the password of the role
+  of the logs silences the **trail** of every deployment of the cluster while the
+  deployment keeps answering `Healthy` (the failure of the sink is a line on the
+  error stream of the container, and nobody reads it). The identity of the writer of
+  the logs is proved with a **change of role** now (`SET ROLE "workflow_manager_logs"`
+  on the connection of the owner of the database): the rights the test runs under are
+  the rights of the role — `current_user` is the role, the role is not a superuser,
+  the write and the read of a line of the trail succeed and the change of a line is
+  refused with `42501` — and the credential of the role is never touched. A third
+  test reads the credential of the role before the exercise and after it and says
+  that the two are the same, and a rule of the **architecture**
+  (`SharedRoleCredentialTests`) refuses a source of the suite that changes the
+  password of a role. The change is in the **test suite** and not in the service.
 
 ## Git and host tooling
 

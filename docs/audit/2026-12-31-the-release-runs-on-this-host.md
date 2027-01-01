@@ -315,20 +315,26 @@ The **tree** of `src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on
 `ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is the image of the
 promoted code, and the promotion of this round moved **no** line of the platform.
 
-The round left **five** cards behind. **Three of them are closed by the round itself**
-and two are **open**:
+The round left **five** cards behind. **Four of them are closed** — three by the
+round itself and one (`WM-133`) by the round that carried the fix of the
+credential of the role of the logs — and one is **open**:
 
 - **`WM-132`** — the audit record of a request that names no resource of its own is
   lost (`AuditEvent.Create` refuses an empty id, and the requests that touch no
   resource of their own name one). **Open.**
 - **`WM-133`** — the test suite of this repository changes the password of the
   **cluster-wide** role of the logs and breaks every deployment that shares the
-  cluster. **Open.** The round repaired the **deployment** of this host after every
-  gate it ran (the password of the role was restored to the value of the
-  deployment, `.env` `DATABASE_LOGS_PASSWORD`, and the trail of the deployment was
-  proved by its own rows again) — but **the repair of the deployment is not the
-  repair of the card**: the suite still changes the password of a role that belongs
-  to the cluster, and every gate of this host breaks the deployment that shares it.
+  cluster. **Closed by the round**: the identity of the writer of the logs is
+  proved with a **change of role** (`SET ROLE "workflow_manager_logs"` on the
+  connection of the owner of the database) and not with a password, so the rights
+  the test runs under are the rights of the role — the write and the read of a
+  line of the trail succeed and the change of a line is refused with `42501` —
+  and the credential of the role is never touched. A third test reads the
+  credential of the role before the exercise and after it and says that the two
+  are the same, and a rule of the **architecture** (`SharedRoleCredentialTests`)
+  refuses a source of the suite that changes the password of a role. The change
+  is in the **test suite** and not in the service, so no line of `src/` moved.
+  The card is **Verified**.
 - **`WM-134`** — the **Infrastructure** project of the test suite named its own
   database in the code and did not read the name from the environment, so two runs
   of the suite that are alive at the same moment empty the tables of one another.
