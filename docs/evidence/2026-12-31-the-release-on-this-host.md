@@ -1005,7 +1005,7 @@ The **state of the release** after the promotion of the round:
   `workflow_manager_api_test` and `workflow_manager_infrastructure_test` are
   left on the cluster.
 
-## The last promotion of the round, the repair of the deployment, and the trail after it
+## A promotion of the round (#267), the repair of the deployment, and the trail after it
 
 The documentation of the board of the report reached `develop` through the pull
 request **#266**, and `develop` was promoted into `master` through the pull
@@ -1093,3 +1093,67 @@ and the repair of the deployment is not the repair of the card.
 
 The count of the table is not the proof of the trail — the **rows of the
 deployment** are.
+
+## The promotion that carried the last documentation of the round (#269)
+
+The documentation of the board of the report reached `develop` through the pull
+request **#268**, and `develop` was promoted into `master` through the pull
+request **#269**. The gate of that promotion was green, and it ran **alone** (its
+own databases, `workflow_manager_api_test_wm131s` and
+`workflow_manager_infrastructure_test_wm131s`):
+
+```console
+Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30 - WorkflowManager.ArchTests.dll
+Passed!  - Failed: 0, Passed: 57, Skipped: 0, Total: 57 - WorkflowManager.UI.Web.Tests.dll
+Passed!  - Failed: 0, Passed: 260, Skipped: 0, Total: 260 - WorkflowManager.Infrastructure.Tests.dll
+Passed!  - Failed: 0, Passed: 467, Skipped: 0, Total: 467 - WorkflowManager.Service.Api.Tests.dll
+TESTS PASSED
+PASS
+Checked languages: csharp, python, shell
+Findings: 0
+
+merged : develop -> master
+push   : master
+```
+
+The state of the release after that promotion:
+
+- `origin/master` is `de02b7c80f8634e5a286ff72515989dbd6dbb958` and
+  `origin/develop` is `312a3768da2ea0320317e827cc99ad348d9b53b4`; the difference
+  between them is **empty**.
+- The tree of `src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on both —
+  the promotion moved **no** line of the platform.
+- The tag `v0.25.0` is **unmoved**: it still names the commit
+  `60baa1ab8cce82910774870e5010452e6551bf42`.
+- No pull request is open.
+
+### The trail of the deployment after that gate, once more
+
+The gate broke the password of the role of the logs for the **third** time, and
+the trail of the deployment stopped with it: the newest row of the deployment
+was `2026-12-31 23:57:49.824373` — the moment the gate began. The password of
+the role was restored to the value of the deployment at **2027-01-01 00:11:10
+UTC**, the role authenticated with its own password right after, and the trail
+**still** did not come back by itself. The remedy was the same **restart** of
+the container of the deployment — the **same** released image, `RestartCount 0`:
+
+```console
+$ docker restart workflow-manager-api
+workflow-manager-api
+```
+
+and the rows of the **deployment** wrote again, newer than the repair:
+
+```console
+2027-01-01 00:12:40.761183|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 0.9305ms
+2027-01-01 00:12:27.519894|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 1.0646ms
+2027-01-01 00:12:22.46833 |Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 0.9863ms
+2027-01-01 00:12:17.381733|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 3.746ms
+```
+
+So the lesson of the round is **three** times the same: every gate of this
+repository breaks the **cluster-wide** role of the logs, and every deployment
+that shares the cluster has to be **repaired** after every gate — the password
+of the role, and the **restart** of the container of the deployment when the
+sink has lost its connection. The card `WM-133` is **open**, and the repair of
+the deployment is not the repair of the card.
