@@ -1273,4 +1273,36 @@ no one shape: the eight promotions of the round landed as a **merge** four times
 is the **tree** of `master` against the **tree** of `develop`, and not the shape
 of the promotion that carried it.
 
+## The card of the credential of the role of the logs: WM-133
+
+The suite of this repository changed the **credential** of the role of the logs,
+and a role in PostgreSQL belongs to the **cluster** and not to a database. The
+deployment of this host runs on that cluster and opens the connection of the sink
+of the logs with the credential of `.env` (`DATABASE_LOGS_PASSWORD`), so every
+gate of this host silenced the **trail** of the deployment while the deployment
+kept answering `Healthy`: the failure of the sink is a line on the error stream
+of the container, and nobody reads it.
+
+The fix is in the **test suite** and not in the service, and it is a change of
+the **way the identity is proved**:
+
+- the identity of the writer of the logs is proved with a **change of role**
+  (`SET ROLE "workflow_manager_logs"` on the connection of the owner of the
+  database) and not with a password. The rights the exercise runs under are the
+  rights of the role: `current_user` is the role, the role is not a superuser,
+  the write and the read of a line of the trail succeed, and the change of a
+  line is refused with `42501` — and the credential of the role is never
+  touched;
+- the third test of the file reads the credential of the role **before** the
+  exercise and **after** it and says that the two are the same;
+- a rule of the **architecture** (`SharedRoleCredentialTests`) reads the sources
+  of the suite and refuses one that changes the password of a role.
+
+The proof that the rule is a test and not a sentence: a scratch source that
+carried the statement the suite used to run was put under `tests/`, the rule
+**failed** (`The_test_suite_never_changes_the_password_of_a_role`), and the
+scratch source was removed again. The three tests of the identity are green
+(`3 passed`), and the credential of the role of the deployment still
+authenticates from **outside** the container of the database.
+
 
