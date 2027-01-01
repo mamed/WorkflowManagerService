@@ -1306,3 +1306,48 @@ scratch source was removed again. The three tests of the identity are green
 authenticates from **outside** the container of the database.
 
 
+## The card of the record that names no resource: WM-132
+
+The trail of the platform writes **one record per request**, and the record names
+the resource the request touched. A request that touches **no resource of its
+own** — a list, a sweep, a read of a whole collection — named an **empty** id,
+and `AuditEvent.Create` refused such an id
+(`ArgumentException.ThrowIfNullOrWhiteSpace(resourceId)`). The record of such a
+request was therefore **never written**: the behaviour of the trail catches the
+failure of the write and lets the answer of the request stand, so the request
+succeeds and the trail says **nothing** about it. The trail of the test database
+of this host carried **230** such failures inside an hour, and the run of the
+suite of the night of the release round left **57** of them.
+
+The rule is in **one place** — the **domain**, next to `AuditEvent.Create` — and
+the requests name the resource they really mean:
+
+- `AuditEvent.NoResourceOfItsOwn` (`__no_resource__`) is the resource of a record
+  whose request touched no resource of its own. `Create` substitutes it for an
+  empty id instead of refusing to exist, so a record that names no resource is
+  still a record. It stands beside `AuditEvent.UnassignedTenant`
+  (`__unassigned__`), the placeholder of the record whose caller had no tenant —
+  the two are the same kind of thing: a fact the record has to carry so that it
+  can exist at all.
+- the four requests that touch no resource of their own name the **collection**
+  they belong to, in the house style (`ocr-jobs`, `ocr-index`, `ai-runs` — beside
+  `ai-invocations`, `audit` and `definitions`): `SweepOcrJobsRequest`,
+  `ListOcrJobsRequest`, `IngestOcrIndexRequest` and `ListAiRunsRequest`.
+
+The proof is **three tests**, one per layer:
+
+- the **domain** (`AuditEventTests`): a record created with an empty id exists,
+  and it carries the placeholder;
+- the **API** (`AuditTrailTests`): a list of the runs of the AI leaves a record in
+  the trail, and the record names the collection (`ai-runs`);
+- the **architecture** (`AuditResourceTests`): every request of the application
+  layer names a resource — the collection it belongs to, or the resource the
+  caller hands it. The rule was proved by **breaking** it: the resource id of
+  `ListAiRunsRequest` was set back to `string.Empty` and the rule failed with
+  `ListAiRunsRequest` in the list.
+
+This card is a change of the **platform** and not of the test suite, so the tree
+of `src/` **moves** with it: it is `02d5ec33f52917ac0192407a8b479799afc69e87` on
+the head of the story. The deployment of this host still runs the **released**
+image `0.25.0` (the tree `3790dff…`): a release is not the go/no-go of a change,
+and the change is proved by the gate.

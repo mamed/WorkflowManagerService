@@ -34,7 +34,11 @@ public sealed record SweepOcrJobsRequest
 
     public string ResourceType => "OcrJob";
 
-    public string ResourceId => string.Empty;
+    /// <summary>
+    /// The sweep touches no job of its own - it closes the jobs of every tenant - so the
+    /// record names the collection the sweep belongs to.
+    /// </summary>
+    public string ResourceId => "ocr-jobs";
 
     /// <summary>
     /// The permission that opens the sweep.

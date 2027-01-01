@@ -13,6 +13,19 @@ public sealed record AuditEvent
     /// </summary>
     public const string UnassignedTenant = "__unassigned__";
 
+    /// <summary>
+    /// The resource of a record whose request touched no resource of its own: a request
+    /// that reads a collection or that acts on the whole of a kind names no single
+    /// resource, and the record still has to exist - a record that names no resource at
+    /// all is a record that says nothing about the request.
+    /// </summary>
+    /// <remarks>
+    /// A request that knows the collection it belongs to names it (the collection is the
+    /// resource of the record); this placeholder is the net under the requests that name
+    /// nothing at all, so that the trail of a request is never silently empty.
+    /// </remarks>
+    public const string NoResourceOfItsOwn = "__no_resource__";
+
     public Guid EventId { get; init; } = Guid.NewGuid();
 
     public DateTimeOffset TimestampUtc { get; init; }
@@ -51,7 +64,15 @@ public sealed record AuditEvent
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentException.ThrowIfNullOrWhiteSpace(action);
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceType);
-        ArgumentException.ThrowIfNullOrWhiteSpace(resourceId);
+
+        // A request that touched no resource of its own names no resource: the record
+        // says so with the placeholder instead of refusing to exist. A record that was
+        // refused would hide the very request it is meant to explain - the behaviour of
+        // the trail catches the failure of the write and lets the answer of the request
+        // stand, so the request succeeds and the trail says nothing about it.
+        var resource = string.IsNullOrWhiteSpace(resourceId)
+            ? NoResourceOfItsOwn
+            : resourceId.Trim();
 
         return new AuditEvent
         {
@@ -59,7 +80,7 @@ public sealed record AuditEvent
             CorrelationId = correlationId?.Trim() ?? string.Empty,
             Action = action.Trim(),
             ResourceType = resourceType.Trim(),
-            ResourceId = resourceId.Trim(),
+            ResourceId = resource,
             Outcome = outcome,
             TimestampUtc = timestampUtc,
             ActorUserId = actorUserId?.Trim(),

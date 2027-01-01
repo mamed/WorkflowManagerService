@@ -275,7 +275,10 @@ Two more rules came out of it:
   left **57** of those failures in the trail of the test database, between
   `00:09:06` and `00:35:59` — one per request that named no resource. The round
   wrote it down and left it alone: the fix is the card **`WM-132`**, and a story
-  that changes the platform is not this one.
+  that changes the platform is not this one. The card is **Verified** now — the
+  rule is in the **domain** (`AuditEvent.NoResourceOfItsOwn`), so a record that
+  names no resource still exists, and the four requests name the collection they
+  really mean.
 - **The deployment of this host is a deployment of a development stack**: it runs
   the mode of the development of the platform, because this host has no identity
   provider. The release image refuses a symmetric key outside that mode, and a
@@ -310,18 +313,35 @@ transcript of the round is
 that made the release an image is
 `docs/audit/2026-12-31-the-release-of-the-platform-is-an-image.md`.
 
-The **tree** of `src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on
-`master`, on `develop` and on the head of the story — so the image
+The **tree** of `src/` was **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on
+`master`, on `develop` and on the head of the story when this round was written,
+and it **moves** with the card **`WM-132`**: that card is a change of the
+**platform** and not of the test suite, and the tree of `src/` it carries is
+**`02d5ec33f52917ac0192407a8b479799afc69e87`**. The image
 `ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is the image of the
-promoted code, and the promotion of this round moved **no** line of the platform.
+**release**, and a release is not the go/no-go of a change: the change is proved
+by the gate, and the deployment of the host is proved by its own trail.
 
-The round left **five** cards behind. **Four of them are closed** — three by the
-round itself and one (`WM-133`) by the round that carried the fix of the
-credential of the role of the logs — and one is **open**:
+The round left **five** cards behind. **All of them are closed** — three by the
+round itself, one (`WM-133`) by the round that carried the fix of the
+credential of the role of the logs, and one (`WM-132`) by the round that carried
+the rule of the record that names no resource:
 
 - **`WM-132`** — the audit record of a request that names no resource of its own is
   lost (`AuditEvent.Create` refuses an empty id, and the requests that touch no
-  resource of their own name one). **Open.**
+  resource of their own name one). **Closed by the round that carried the fix**:
+  the rule is in the **domain** (`AuditEvent.NoResourceOfItsOwn`, `__no_resource__`,
+  beside `AuditEvent.UnassignedTenant`), so a record that names no resource still
+  exists, and the four requests that touch no resource of their own name the
+  collection they really mean (`ocr-jobs`, `ocr-index`, `ai-runs`). Three tests
+  hold it: the domain (a record with an empty id carries the placeholder), the
+  API (a list of the runs of the AI leaves a record that names the collection),
+  and the **architecture** (every request of the application layer names a
+  resource — the collection it belongs to, or the one the caller hands it). The
+  rule was proved by breaking it: the resource id of `ListAiRunsRequest` was set
+  back to `string.Empty` and the rule failed with `ListAiRunsRequest` in the
+  list. This card is a change of the **platform**, so the tree of `src/` moved
+  with it. The card is **Verified**.
 - **`WM-133`** — the test suite of this repository changes the password of the
   **cluster-wide** role of the logs and breaks every deployment that shares the
   cluster. **Closed by the round**: the identity of the writer of the logs is
