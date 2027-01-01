@@ -1,16 +1,20 @@
 namespace WorkflowManager.Infrastructure.Persistence.Entities;
 
 /// <summary>
-/// An export job of the CMS: the platform schedules it, the backend-for-frontend renders
-/// it, and the row is what survives a restart of that service.
+/// An export job: the platform schedules it, the backend-for-frontend renders it, and the
+/// row is what survives a restart of that service.
 /// </summary>
 /// <remarks>
-/// The table is the one of the Correspondence Management System - the platform stores it
-/// and serves it - and it is named apart in the published list of the tables, because a
-/// name of the platform is never taken by a table of the CMS. The artifact is a reference -
-/// the key under which the backend-for-frontend wrote the rendered object - and never the
-/// bytes: the row carries the reference and the metadata of the object, and not the object
-/// itself, because the platform never renders.
+/// The table is a table of <b>Platform 1</b>: the export of a <b>correspondence</b> is the
+/// work of the platform (§1.2 of the contract of the boundary), and the table keeps the
+/// name it was released with in <c>v0.24.0</c> - a name of Platform 1 is never taken by a
+/// table of the CMS. The export of a <b>box</b> is a different feature and a table of the
+/// CMS, it is created by the CMS itself and it has a name of its own.
+/// <para>
+/// The artifact is a reference - the key under which the backend-for-frontend wrote the
+/// rendered object - and never the bytes: the row carries the reference and the metadata
+/// of the object, and not the object itself, because the platform never renders.
+/// </para>
 /// </remarks>
 public sealed class ExportJobEntity
 {

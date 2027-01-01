@@ -5,12 +5,13 @@ using WorkflowManager.Infrastructure.Persistence.Entities;
 namespace WorkflowManager.Infrastructure.Persistence.Configurations;
 
 /// <summary>
-/// The export jobs of the CMS.
+/// The export jobs of a correspondence.
 /// </summary>
 /// <remarks>
-/// The table is the one of the Correspondence Management System, and the name of it is
-/// written down in the CMS itself: the platform stores it and serves it, and a name of the
-/// platform is never taken by a table of the CMS.
+/// The table is a table of <b>Platform 1</b> and it keeps the name it was released with:
+/// the export of a correspondence is the work of the platform, and a name of Platform 1 is
+/// never taken by a table of the CMS. The export of a box is a table of the CMS, it is
+/// created by the CMS itself and it has a name of its own.
 /// </remarks>
 public sealed class ExportJobEntityConfiguration : IEntityTypeConfiguration<ExportJobEntity>
 {
