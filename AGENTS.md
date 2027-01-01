@@ -2025,9 +2025,10 @@ each repository carries the half that is its own:
   content of `develop` reached `master` asks the **trees** and not the graph: a squash
   breaks the graph and keeps the content. The tag `v0.25.0` still names the release
   commit `60baa1a`, and the number `0.25.0` still names its image.
-- **the head of `master` moved the platform with the card `WM-132`**: that card is a
-  change of the **platform** and not of the test suite, so the tree of `src/` of the
-  head of `master` is **`02d5ec33f52917ac0192407a8b479799afc69e87`** now, and not the
+- **the head of `master` moved the platform with the card `WM-132` and with the card
+  `WM-124`**: those cards are changes of the **platform** and not of the test suite, so
+  the tree of `src/` of the
+  head of `master` is **`dc8283f222842a1ca1b22b6ff2ad75727be93567`** now, and not the
   tree of the release (`3790dff…`) any more. The image the host runs is still the
   **released** image `0.25.0`: a release is not the go/no-go of a change, the change is
   proved by its gate, and the deployment of the host is proved by its own trail.

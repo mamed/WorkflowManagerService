@@ -1348,7 +1348,8 @@ The proof is **three tests**, one per layer:
 
 This card is a change of the **platform** and not of the test suite, so the tree
 of `src/` **moves** with it: it is `02d5ec33f52917ac0192407a8b479799afc69e87` on
-the head of the story. The deployment of this host still runs the **released**
+the head of the story. The card `WM-124` moves it **once more**, to
+`dc8283f222842a1ca1b22b6ff2ad75727be93567`. The deployment of this host still runs the **released**
 image `0.25.0` (the tree `3790dff…`): a release is not the go/no-go of a change,
 and the change is proved by the gate.
 
@@ -1419,4 +1420,7 @@ vendored one is pinned to `86d96c40885a7e88bf30f6e668bee6dd9900acc58489c3a236398
 over the API of the platform and does not map.
 
 This card is a change of the **platform** and not of the test suite, so the tree
-of `src/` **moves** with it.
+of `src/` **moves** with it: it is `dc8283f222842a1ca1b22b6ff2ad75727be93567` on
+the head of the story. The deployment of this host still runs the **released**
+image `0.25.0` (the tree `3790dff…`): a release is not the go/no-go of a change,
+and the change is proved by the gate.

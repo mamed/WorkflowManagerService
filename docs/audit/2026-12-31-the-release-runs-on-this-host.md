@@ -315,9 +315,10 @@ that made the release an image is
 
 The **tree** of `src/` was **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on
 `master`, on `develop` and on the head of the story when this round was written,
-and it **moves** with the card **`WM-132`**: that card is a change of the
-**platform** and not of the test suite, and the tree of `src/` it carries is
-**`02d5ec33f52917ac0192407a8b479799afc69e87`**. The image
+and it **moves** with the card **`WM-132`** and with the card **`WM-124`**: those
+cards are changes of the
+**platform** and not of the test suite, and the tree of `src/` they carry is
+**`dc8283f222842a1ca1b22b6ff2ad75727be93567`**. The image
 `ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is the image of the
 **release**, and a release is not the go/no-go of a change: the change is proved
 by the gate, and the deployment of the host is proved by its own trail.
