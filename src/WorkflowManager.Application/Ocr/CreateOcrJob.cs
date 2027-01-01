@@ -259,7 +259,11 @@ public sealed record ListOcrJobsRequest
 
     public string ResourceType => "OcrJob";
 
-    public string ResourceId => string.Empty;
+    /// <summary>
+    /// The list touches no job of its own - it reads the collection - so the record names
+    /// the collection the list belongs to.
+    /// </summary>
+    public string ResourceId => "ocr-jobs";
 
     public string RequiredPermission => PermissionKey.WorkflowCorrespondenceOcr.Value;
 

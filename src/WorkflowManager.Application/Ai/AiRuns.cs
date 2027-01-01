@@ -306,7 +306,11 @@ public sealed record ListAiRunsRequest
 
     public string ResourceType => "AiRun";
 
-    public string ResourceId => string.Empty;
+    /// <summary>
+    /// The list touches no run of its own - it reads the collection - so the record names
+    /// the collection the list belongs to.
+    /// </summary>
+    public string ResourceId => "ai-runs";
 
     public string RequiredPermission => PermissionKey.WorkflowCorrespondenceAiRun.Value;
 
