@@ -296,9 +296,10 @@ The issue of the round is **WM-131**, and the branch was `feature/WM-131`. The
 pull requests that carried the **platform** of the round into `develop` are
 **#257**, **#258** and **#262** (the last one carries the two fixes of the test
 suite), and the pull requests that carried it into `master` are **#259** (a
-**squash**), **#261**, **#263** (a **squash**), **#265** and **#267** (a
-**squash**). The pull requests that carried the **documentation** of the round —
-**#260**, **#264**, **#266**, and the one that carries this sentence — change
+**squash**), **#261**, **#263** (a **squash**), **#265**, **#267** (a
+**squash**) and the ones that follow this sentence. The pull requests that
+carried the **documentation** of the round — **#260**, **#264**, **#266**,
+**#268**, **#270**, and the one that carries this sentence — change
 **no** line of the platform, and the content of `master` and of `develop` is
 **the same**. The transcript of the round is
 `docs/evidence/2026-12-31-the-release-on-this-host.md`, and the report of the round

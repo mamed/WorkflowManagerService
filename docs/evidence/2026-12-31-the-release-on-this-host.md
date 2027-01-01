@@ -1094,7 +1094,7 @@ and the repair of the deployment is not the repair of the card.
 The count of the table is not the proof of the trail — the **rows of the
 deployment** are.
 
-## The promotion that carried the last documentation of the round (#269)
+## A promotion of the round (#269) and the trail of the deployment after it
 
 The documentation of the board of the report reached `develop` through the pull
 request **#268**, and `develop` was promoted into `master` through the pull
@@ -1157,3 +1157,73 @@ that shares the cluster has to be **repaired** after every gate — the password
 of the role, and the **restart** of the container of the deployment when the
 sink has lost its connection. The card `WM-133` is **open**, and the repair of
 the deployment is not the repair of the card.
+
+## The end of the round: the promotion that carries this sentence
+
+The last documentation of the round reached `develop` through the pull request
+**#270**, and `develop` was promoted into `master` through the pull request
+**#271** — the promotion that carries this sentence. The gate of that promotion
+was green, and it ran **alone** (its own databases,
+`workflow_manager_api_test_wm131u` and
+`workflow_manager_infrastructure_test_wm131u`):
+
+```console
+Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30 - WorkflowManager.ArchTests.dll
+Passed!  - Failed: 0, Passed: 57, Skipped: 0, Total: 57 - WorkflowManager.UI.Web.Tests.dll
+Passed!  - Failed: 0, Passed: 260, Skipped: 0, Total: 260 - WorkflowManager.Infrastructure.Tests.dll
+Passed!  - Failed: 0, Passed: 467, Skipped: 0, Total: 467 - WorkflowManager.Service.Api.Tests.dll
+TESTS PASSED
+PASS
+Checked languages: csharp, python, shell
+Findings: 0
+
+merged : develop -> master (via PR, squashed)
+```
+
+The repair of the deployment after that gate was the **fourth** one, and it was
+the same: the password of the role of the logs was restored at **2027-01-01
+00:33:13 UTC**, the trail of the deployment did **not** come back by itself (the
+newest row was `2027-01-01 00:16:42.08116`, the moment the gate began), the
+container of the deployment was **restarted** at `00:33:59 UTC`, and the rows of
+the **deployment** wrote again:
+
+```console
+2027-01-01 00:36:06.155473|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 0.692ms
+2027-01-01 00:36:05.352263|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 0.7499ms
+2027-01-01 00:36:01.11067 |Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 0.7327ms
+```
+
+### Two facts of the **host** of the round
+
+The **disk** of this host filled up during the round — the **build cache** of
+docker grew until there was no room left — and two services of the host felt it:
+
+- The **runner** of the CI of this repository could not copy its own helper
+  file and restarted in a loop (`cp: error copying
+  '/runner/run-helper.sh.template' … No space left on device`). The cache was
+  pruned, the runner reconnected (`Runner reconnected`, `Listening for Jobs`)
+  and the disk was at **92 %** with **39 GB** free.
+- The **board** of the projects (`myytproj`) stopped answering a **write** — a
+  comment could not be written and the request hung — while its **reads** kept
+  answering. The log of that service named the cause:
+  `Error writing to stream /opt/youtrack/logs/youtrack/notification.log … No
+  space left on device`. The service was **restarted**, its write path came
+  back, and the closing comment of this story was written (`7-257`).
+
+Both are facts of the **machine**, and neither is a fact of the platform: the
+platform of this story is the **release**, and the release is the image that the
+host runs.
+
+### The state of the release at the end of the round
+
+- `origin/master` and `origin/develop` differ by **nothing**, and the tree of
+  `src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on both — the
+  promotion moved **no** line of the platform.
+- The tag `v0.25.0` is **unmoved** on
+  `60baa1ab8cce82910774870e5010452e6551bf42`.
+- The stack of this host runs `ghcr.io/mamed/workflow-manager:0.25.0` and
+  `ghcr.io/mamed/workflow-manager-ui:0.25.0`; both are **healthy** and answer.
+- The databases of the **round** are gone: only `workflow_manager`,
+  `workflow_manager_api_test` and `workflow_manager_infrastructure_test` are
+  left on the cluster.
+
