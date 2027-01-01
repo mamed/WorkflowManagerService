@@ -1158,13 +1158,12 @@ of the role, and the **restart** of the container of the deployment when the
 sink has lost its connection. The card `WM-133` is **open**, and the repair of
 the deployment is not the repair of the card.
 
-## The end of the round: the promotion that carries this sentence
+## The end of the round: the promotion that carried the documentation before this one
 
-The last documentation of the round reached `develop` through the pull request
-**#270**, and `develop` was promoted into `master` through the pull request
-**#271** — the promotion that carries this sentence. The gate of that promotion
-was green, and it ran **alone** (its own databases,
-`workflow_manager_api_test_wm131u` and
+The documentation of the round that stood here reached `develop` through the
+pull request **#270**, and `develop` was promoted into `master` through the pull
+request **#271**. The gate of that promotion was green, and it ran **alone** (its
+own databases, `workflow_manager_api_test_wm131u` and
 `workflow_manager_infrastructure_test_wm131u`):
 
 ```console
@@ -1226,4 +1225,52 @@ host runs.
 - The databases of the **round** are gone: only `workflow_manager`,
   `workflow_manager_api_test` and `workflow_manager_infrastructure_test` are
   left on the cluster.
+
+## The pull requests of the round, named one by one
+
+The section above names the pull request that carried **the documentation that
+stood in it**, and the sentence that named it was written **before** the pull
+request that carried **it** existed. A round that keeps adding a sentence to the
+end of its own transcript therefore always names the promotion of the round
+**before** the last one — the sentence cannot name the pull request that is
+opened after it is written. The list below is the truth, read from the board of
+the project itself (`gh pr view` on each pull request) and not from the prose
+above:
+
+| Pull request | Into | Shape | What it carried |
+|---|---|---|---|
+| **#257** | `develop` | merge | the documentation of the round |
+| **#258** | `develop` | merge | the documentation of the round and the fix of **WM-134** (the test suite) |
+| **#259** | `master` | **squash** | the promotion of the round |
+| **#260** | `develop` | merge | the documentation of the round |
+| **#261** | `master` | merge | the promotion of the round |
+| **#262** | `develop` | merge | the documentation of the round and the fixes of **WM-135** and **WM-136** (the test suite) |
+| **#263** | `master` | **squash** | the promotion of the round |
+| **#264** | `develop` | merge | the documentation of the round |
+| **#265** | `master` | merge | the promotion of the round |
+| **#266** | `develop` | merge | the documentation of the round |
+| **#267** | `master` | **squash** | the promotion of the round |
+| **#268** | `develop` | merge | the documentation of the round |
+| **#269** | `master` | merge | the promotion of the round |
+| **#270** | `develop` | merge | the documentation of the round |
+| **#271** | `master` | **squash** | the promotion of the round |
+| **#272** | `develop` | merge | the documentation of the round |
+| **#273** | `master` | merge | the promotion of the round |
+
+**No** pull request of the round carried a line of the **platform**: the tree of
+`src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on `master`, on
+`develop` and at the head of the story, and it is the same tree the release
+commit `60baa1a` carries. What the pull requests above carried is the
+**documentation** of the round and **three fixes of the test suite** —
+`WM-134` (the name of the database from the environment), `WM-135` (the list of
+the traces read under the lock the callback writes it under) and `WM-136` (the
+wait of the statements of the suite) — and no line of the **service**.
+
+The **shape** of a promotion is not the shape of a release, and a promotion has
+no one shape: the eight promotions of the round landed as a **merge** four times
+(#261, #265, #269, #273) and as a **squash** four times (#259, #263, #267,
+#271). The content is the same in every one of them, and the rule a reader asks
+is the **tree** of `master` against the **tree** of `develop`, and not the shape
+of the promotion that carried it.
+
 
