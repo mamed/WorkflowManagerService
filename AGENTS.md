@@ -2204,6 +2204,23 @@ each repository carries the half that is its own:
 - **the runner of the publish is the runner of the house** (`[self-hosted, Linux, X64,
   workflow-manager]`), like every other job of this repository: the house never uses a
   runner of GitHub.
+- **a sentence that names the pull request that carries it names the pull request
+  before the last one**: a round that keeps adding a sentence to the end of its own
+  transcript writes the sentence **before** the pull request that carries it exists, so
+  the name in it is always the promotion of the round **before** the last one. The
+  round of the release of the day said in its last section that the pull request
+  **#271** carried it, and the pull request that carried that very sentence was
+  **#273**. The rule is: the truth about the pull requests of a round is read from
+  the **board** (`gh pr view` on each one) and not from the prose of the round, and a
+  round that says what it carried names every pull request **one by one** — the list
+  is in the transcript of the release, in the section *The pull requests of the round,
+  named one by one*, and the report names them too. The card of the correction is
+  `WM-137`.
+- **a story carries an annotated tag named after its card, and the branch is removed
+  afterwards**: the tag `WM-131` is annotated on the tip of the story branch
+  (`185d1cc`), and the branch `feature/WM-131` is deleted on the remote and on this
+  host — a branch can be merged again and a tag cannot, so the tag is the name that
+  stays.
 
 ## Git and host tooling
 
