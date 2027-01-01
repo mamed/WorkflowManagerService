@@ -1005,13 +1005,13 @@ The **state of the release** after the promotion of the round:
   `workflow_manager_api_test` and `workflow_manager_infrastructure_test` are
   left on the cluster.
 
-## The last promotion of the round, and the trail after it
+## The last promotion of the round, the repair of the deployment, and the trail after it
 
-The last documentation of the round — the board of the report and this
-transcript — reached `develop` through the pull request **#264**, and `develop`
-was promoted into `master` through the pull request **#265**. The gate of the
-promotion was green, and it ran **alone** (its own databases,
-`workflow_manager_api_test_wm131o` and `workflow_manager_infrastructure_test_wm131o`):
+The documentation of the board of the report reached `develop` through the pull
+request **#266**, and `develop` was promoted into `master` through the pull
+request **#267**. The gate of the promotion was green, and it ran **alone** (its
+own databases, `workflow_manager_api_test_wm131q` and
+`workflow_manager_infrastructure_test_wm131q`):
 
 ```console
 Passed!  - Failed: 0, Passed: 30, Skipped: 0, Total: 30 - WorkflowManager.ArchTests.dll
@@ -1023,45 +1023,73 @@ PASS
 Checked languages: csharp, python, shell
 Findings: 0
 
-merged : develop -> master
-push   : master
+merged : develop -> master (via PR, squashed)
 ```
 
 The state of the release after that promotion:
 
-- `origin/master` is `fad77c55932d19a9d2af6c270b4987eb3d5193a3` and
-  `origin/develop` is `960a5d075288232f9f27b0fd0234e73001565f71`; the
-  difference between them is empty, and the tree of `src/` is
-  **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on both — so the promotion
-  moved **no** line of the platform, and the image
+- The difference between `origin/master` and `origin/develop` is empty, and the
+  tree of `src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on both — so
+  the promotion moved **no** line of the platform, and the image
   `ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is the image of the
   promoted code.
 - The tag `v0.25.0` is **unmoved**: it still names the commit
   `60baa1ab8cce82910774870e5010452e6551bf42`.
-- Both containers still run the released images, are **healthy** and have never
-  been restarted (`RestartCount 0`).
+- Both containers still run the released images and are **healthy**.
 
 The gate breaks the password of the **cluster-wide** role of the logs (the card
 `WM-133`), so the **deployment** of this host was repaired again — the password
 of the role was restored to the value of the deployment (`.env`,
-`DATABASE_LOGS_PASSWORD`) at **23:23:44 UTC**, and the role authenticated with
+`DATABASE_LOGS_PASSWORD`) at **23:47:16 UTC**, and the role authenticated with
 its own password right after:
 
 ```console
 $ psql -U workflow_manager_logs -d workflow_manager -tAc \
-    "select count(*) from workflow_mgr.logs
-      where message like 'Request finished%' and timestamp > '2026-12-31 23:23:44'"
- 3
+    "select 'logs-role-authenticates', now()"
+ logs-role-authenticates | 2026-12-31 23:55:02.433678+00
 ```
 
-The three rows are the **requests of the deployment**, and every one of them is
-**after** the repair:
+### The trail did not come back by itself
+
+The repair of the **password** was **not** enough this time. The sink of the
+deployment had lost its connection while the password of the role was the
+password of the test suite, and it did **not** reconnect after the password was
+restored — a request of the deployment was answered, and no row of it was
+written:
 
 ```console
-2026-12-31 23:24:58.574201|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain"
-2026-12-31 23:24:28.469939|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain"
-2026-12-31 23:23:58.369893|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain"
+$ docker exec workflow-manager-api bash -c \
+    '(exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /health/ready HTTP/1.1\r\nHost: localhost:8080\r\nConnection: close\r\n\r\n" >&3 && head -1 <&3)'
+HTTP/1.1 200 OK
+
+$ psql -U workflow_manager_logs -d workflow_manager -tAc \
+    "select max(timestamp) from workflow_mgr.logs where message like 'Request finished%'"
+ 2026-12-31 23:32:34.684578
 ```
 
-The trail of the deployment writes again, and the **count** of the table is not
-the proof of it — the **rows of the deployment** are.
+The remedy is a **restart** of the container of the deployment — the **same**
+released image, no new image and no new configuration:
+
+```console
+$ docker restart workflow-manager-api
+workflow-manager-api
+```
+
+The trail wrote again right after, and the rows are the **requests of the
+deployment**:
+
+```console
+2026-12-31 23:55:19.125628|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 1.6471ms
+2026-12-31 23:54:48.862877|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 0.9589ms
+2026-12-31 23:54:22.937320|Request finished "HTTP/1.1" "GET" "http"://"localhost:8080"""/health/ready""" - 200 null "text/plain" 1.3458ms
+```
+
+The lesson of the round is therefore **twice** the same: the suite of this
+repository breaks the **cluster-wide** role of the logs, and every deployment
+that shares the cluster has to be **repaired** after every gate — the password
+of the role, and, when the sink of the deployment has lost its connection, the
+**restart** of the container of the deployment. The card `WM-133` is **open**,
+and the repair of the deployment is not the repair of the card.
+
+The count of the table is not the proof of the trail — the **rows of the
+deployment** are.
