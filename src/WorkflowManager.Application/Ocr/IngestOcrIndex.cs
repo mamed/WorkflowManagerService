@@ -55,7 +55,11 @@ public sealed record IngestOcrIndexRequest
 
     public string ResourceType => "OcrIndex";
 
-    public string ResourceId => string.Empty;
+    /// <summary>
+    /// The ingest touches no row of the index of its own - it writes the rows of the
+    /// collection - so the record names the collection the ingest belongs to.
+    /// </summary>
+    public string ResourceId => "ocr-index";
 
     public string RequiredPermission => PermissionKey.WorkflowCorrespondenceOcr.Value;
 

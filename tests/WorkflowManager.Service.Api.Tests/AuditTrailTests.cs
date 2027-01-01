@@ -209,6 +209,35 @@ public class AuditTrailTests : IClassFixture<ApiFactory>, IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task A_request_that_names_no_resource_of_its_own_still_leaves_a_record()
+    {
+        using var client = _factory.CreateAuthenticatedClient();
+
+        await ApiTestData.GrantPermissionAsync("Workflow.Correspondence.AiRun");
+
+        // The list of the runs touches no run of its own - it reads the collection - so
+        // the record names the collection the list belongs to.
+        var response = await client.GetAsync("/api/v1/ai-runs");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.True(
+            response.StatusCode == HttpStatusCode.OK,
+            $"The service answered with {(int)response.StatusCode}: {body}");
+
+        var records = _factory.Query(
+            """
+            select "ResourceId", "Outcome"
+            from workflow_mgr.audit_events
+            where "Action" = 'ai.runs_listed';
+            """);
+
+        var record = Assert.Single(records);
+
+        Assert.Equal("ai-runs", record["ResourceId"]);
+        Assert.Equal("Succeeded", record["Outcome"]);
+    }
+
+    [PostgresFact]
     public async Task A_refused_request_leaves_a_record_that_says_why()
     {
         using var client = _factory.CreateAuthenticatedClient();
