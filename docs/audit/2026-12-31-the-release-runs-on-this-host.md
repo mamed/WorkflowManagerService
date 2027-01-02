@@ -442,3 +442,21 @@ the deployment of this host onto it:
   green), and the **runner of the house was offline** for about twenty minutes
   (its container was gone, so the runs of the new heads stood in `queued` — a
   queued run is not a failed run). The card is **Verified**.
+- **`WM-141`** — the release was cut and the deployment of this host runs it, and
+  the repository still carried **seven branches of stories that were already
+  landed** (`feature/WM-123`, `feature/WM-125` … `feature/WM-130`): the tip of
+  each was already an ancestor of **both** `develop` and `master`, and none of
+  them carried the tag of its card — the rule that a story ends as an annotated
+  tag on the tip of its branch was adopted with `WM-124`, and these seven were
+  left behind by it. **Closed by the round**: each of them now carries an
+  **annotated tag** named after its card, on the tip of its own branch
+  (`WM-123` on `7f60224`, `WM-125` on `2bf10fb`, `WM-126` on `e710b91`,
+  `WM-127` on `2668774`, `WM-128` on `6f2d311`, `WM-129` on `ef24ae6`, `WM-130`
+  on `18fe8c2`), and the branch is deleted on the remote and on this host — the
+  tag is written **first** and the tip of the tag is **the tip of the branch**,
+  because a tag that names another commit is a name of nothing. The repository
+  carries now `develop`, `master` and the branch of the round, and **thirteen**
+  story tags. The card changed **no line of `src/`** (the tree of the platform
+  is `dc8283f222842a1ca1b22b6ff2ad75727be93567` before and after) and did not
+  touch the deployment of this host: it runs the images of the release `v0.26.0`
+  and answers `Healthy` on both surfaces, exactly as before.

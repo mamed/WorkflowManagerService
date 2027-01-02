@@ -1573,3 +1573,51 @@ a container:
 
 A release is not the go/no-go of a change: the change is proved by its gate, and
 the deployment is proved by its own trail.
+
+## The card of the branches that outlived their story: WM-141
+
+The release was cut, the images were published, the deployment of this host runs
+them and the card `WM-140` is closed — and the repository still carried **seven
+branches of stories that were already landed**:
+
+    feature/WM-123   feature/WM-125   feature/WM-126   feature/WM-127
+    feature/WM-128   feature/WM-129   feature/WM-130
+
+Each of them was on the remote, and the tip of each was already an ancestor of
+**both** `develop` and `master` — the content of the story was in the tree, and
+the branch was still there. None of them carried the tag of its card: the rule
+that a story ends as an annotated tag on the tip of its branch was adopted with
+`WM-124`, and the stories whose branch was already gone kept their tag while
+these seven kept neither. The house rule is one sentence long — *a branch can be
+merged again and a tag cannot, so the tag is the name that stays* — and seven
+branches of the house were the names that stayed.
+
+What the round did, in the order the rule asks for:
+
+1. the **tag** is written first, on the **tip of the branch**, and it is
+   **annotated**:
+
+   | card | the tip of its branch | the subject of the commit it names |
+   |---|---|---|
+   | `WM-123` | `7f60224` | the package of the registry has to be the worker's own |
+   | `WM-125` | `2bf10fb` | the first three runs that published at all are the ones that failed the push |
+   | `WM-126` | `e710b91` | the shape of a promotion is not the shape of a release |
+   | `WM-127` | `2668774` | the shape of a promotion is the shape of the way it landed |
+   | `WM-128` | `6f2d311` | the transcript carries the runs of the later heads and the digest of every one of them |
+   | `WM-129` | `ef24ae6` | the transcript carries the runs and the digests of the two heads the fourth promotion made |
+   | `WM-130` | `18fe8c2` | the transcript carries the runs and the digests of the two heads the last promotion made |
+
+2. the **branch** is removed on the remote and on this host, one by one, and
+   **only** after the check that the tip of the tag is the tip of the branch:
+   a tag that names another commit is a name of nothing, and a branch that is
+   removed before its tag is a story with no name at all.
+
+The repository carries now `develop`, `master` and the branch of the round, and
+**thirteen** story tags: `WM-123`, `WM-124`, `WM-125`, `WM-126`, `WM-127`,
+`WM-128`, `WM-129`, `WM-130`, `WM-131`, `WM-132`, `WM-133`, `WM-137` and
+`WM-140`.
+
+The card changed **no line of `src/`**: the tree of the platform is
+`dc8283f222842a1ca1b22b6ff2ad75727be93567` before the card and after it, and
+the deployment of this host was not touched by it — it runs the images of the
+release `v0.26.0` and answers `Healthy` on both surfaces, exactly as before.
