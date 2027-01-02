@@ -1424,3 +1424,119 @@ of `src/` **moves** with it: it is `dc8283f222842a1ca1b22b6ff2ad75727be93567` on
 the head of the story. The deployment of this host still runs the **released**
 image `0.25.0` (the tree `3790dff…`): a release is not the go/no-go of a change,
 and the change is proved by the gate.
+
+## The card of the release v0.26.0: WM-140
+
+The card is a change of the **deployment** and not of the platform: the tree of
+`src/` does **not** move — it is
+`dc8283f222842a1ca1b22b6ff2ad75727be93567` on `develop` and on `master` before
+the card and after it. What the card carries is the **name of the image** that
+the stack of this host runs: the three defaults of `docker-compose.image.yml`
+name the number of the release, and they name `0.26.0` now (they named
+`0.25.0` before).
+
+The story was carried by the branch `feature/WM-140`, and its commit is
+`7286aa9` (*`WM-140: the release of the platform v0.26.0 — the override of the
+stack runs the images of the release`*). The pull requests that carried it, named
+one by one:
+
+- **#282** — `feature/WM-140` → `develop`, the merge `e63f59d`;
+- **#283** — `develop` → `master`, the merge `2ee4c96`, and it landed as a
+  **squash** (the promotion that carried the first record of `v0.25.0` landed
+  as a squash too, and the promotion that carried the second one as a merge
+  commit — the shape of a promotion is the shape of the way it landed, and the
+  content is the same in every one of them).
+
+The content is the same in every one of them, and the trees say so: `git diff
+origin/master origin/develop` is **empty**, and the tree of `src/` is the same
+value on the two heads. The release is named by an **annotated tag** `v0.26.0`
+on the head of `master`, **`2ee4c96ba8d9eaac1f60489810158cb668e542d6`**, and the
+tag was pushed. The tag is the name of the release in the history of the
+repository, and the number `0.26.0` is the name of its **image** in the
+registry: the workflow of the publish publishes `sha-<commit>` **always** and the
+number **only** for a commit that carries a `v*` tag.
+
+The runs of the house on the heads of the release, all of them **success**:
+
+| run | what it is |
+|---|---|
+| `53144580713` | the build of the branch (`7286aa9`) |
+| `53144580723` | the publish of the branch (`7286aa9`) |
+| `53144584890` | the build of `develop` (`e63f59d`) |
+| `53144584873` | the publish of `develop` (`e63f59d`) |
+| `53256334082` | the build of the pull request of the promotion (`e63f59d`) |
+| `53256337965` | the build of `master` (`2ee4c96`) |
+| `53256337923` | the publish of `master` (`2ee4c96`) — with the probe |
+| `53256370714` | the publish of the **tag `v0.26.0`** — with the probe |
+
+The probe is the part that matters: it pulls the images the **registry** holds,
+**by their digest**, and it runs them against a PostgreSQL of its own — a job
+that probed the images it had built itself would only prove that a build works.
+
+Two things went wrong on the way, and they are written down here rather than
+smoothed away:
+
+- **The publish run of the previous head of `master` (`53141597520`) failed.** The
+  images were published, and the probe pulled the image of the API by its digest
+  — and the pull of the **image of the portal** died with
+  `Error response from daemon: Get "https://ghcr.io/v2/": net/http: request
+  canceled while waiting for connection (Client.Timeout exceeded while awaiting
+  headers)`. It is a **network** failure against the registry and not a defect
+  of an image: the job was re-run and it went **green**. The failure stays in
+  the history of the run, and the re-run is the answer.
+- **The runner of the house was **offline** for about twenty minutes.** The
+  runner `workflow-manager-ci-runner` was registered and it was *offline* — its
+  container was gone — and every run of the new heads stood in `queued` and
+  nothing failed: a queued run is not a failed run, and the difference is the
+  difference between a broken pipeline and a machine that is busy. The container
+  was brought back with the command of the house
+  (`docker compose -f ci/runner/docker-compose.yml up -d`), the runner answered
+  `online`, and the queue moved on.
+
+The **digests of the release** — the address of the images, and not their name:
+
+- the API: `sha256:b4ee7b5686df11dd404a6d8e4278114d2b2b034a18efbae7fcb9b7aa112456eb`;
+- the portal: `sha256:9ea220eb42cb7e1b0cb188f4a705d611376c57c15e2fdc8e7d326aca596d964c`.
+
+The name of a commit is not the address of an image, and the digest is: the
+`0.26.0` and the `sha-2ee4c96…` of the registry answer the **same** digests, and
+a deployment that wants a fixed address pins the digest.
+
+The **deployment** was made with the files of the repository and with nothing
+else:
+
+```console
+    API_PORT=8090 UI_PORT=8091 docker compose \
+      -f docker-compose.yml -f docker-compose.image.yml -f docker-compose.override.yml \
+      pull && up -d
+```
+
+The ports are named because the house's YouTrack listens on `8080`: the first
+attempt, without them, was refused by the daemon with
+`Bind for 0.0.0.0:8080 failed: port is already allocated`, and the stack of the
+repository names the ports of the deployment in the environment.
+
+The deployment is proved the way a deployment is proved and not by the image of
+a container:
+
+- the API answers `200 Healthy` on `/health/ready` (`8090`) and the portal
+  answers `200 Healthy` on `/health` (`8091`);
+- the digest of the **running container** is the digest of the registry: the API
+  container is `sha256:b4ee7b56…` and the portal container is `sha256:9ea220eb…`,
+  and the `RepoDigests` of the images the deployment pulled answer the same two
+  values — a container that answers a **name** proves nothing, because the name
+  is the name of the last push;
+- the **trail of the deployment** moves: the rows the deployment wrote
+  (`workflow_mgr.logs` where the message carries `localhost:8080`) were **7735**
+  before the move and are **7919** after it, and the newest of them are the
+  requests of the release (`Request finished "HTTP/1.1" "GET" "http"://"localhost:8080""""/health/ready""" - 200`).
+  The count of the whole table is **not** the proof — the table is shared with the
+  suite of the CMS — the proof is the rows the **deployment** wrote;
+- the **credential of the role of the logs** authenticates from **outside** the
+  container of the database (`psql -h 127.0.0.1 -p 5432 -U workflow_manager_logs`
+  answers `workflow_manager_logs`). The `pg_hba.conf` of the database **trusts**
+  `127.0.0.1` *inside* the container, so a check that runs inside it would answer
+  as if every password were right.
+
+A release is not the go/no-go of a change: the change is proved by its gate, and
+the deployment is proved by its own trail.

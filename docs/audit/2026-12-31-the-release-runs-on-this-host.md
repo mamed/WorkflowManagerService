@@ -319,15 +319,21 @@ and it **moves** with the card **`WM-132`** and with the card **`WM-124`**: thos
 cards are changes of the
 **platform** and not of the test suite, and the tree of `src/` they carry is
 **`dc8283f222842a1ca1b22b6ff2ad75727be93567`**. The image
-`ghcr.io/mamed/workflow-manager:0.25.0` that the host runs is the image of the
-**release**, and a release is not the go/no-go of a change: the change is proved
-by the gate, and the deployment of the host is proved by its own trail.
+`ghcr.io/mamed/workflow-manager:0.25.0` that the host ran when this round was
+written is the image of the **release**, and a release is not the go/no-go of a
+change: the change is proved by the gate, and the deployment of the host is
+proved by its own trail. **The host runs the image `0.26.0` now** — the card
+`WM-140` moved the stack of this host onto the release of the day, and the
+digests of the two containers are the digests of the registry (the bullet of
+`WM-140` below).
 
 The round left **six** cards behind. **All of them are closed** — three by the
 round itself, one (`WM-133`) by the round that carried the fix of the
 credential of the role of the logs, one (`WM-132`) by the round that carried
 the rule of the record that names no resource, and one (`WM-124`) by the round
-that carried the rule of the table that two services created:
+that carried the rule of the table that two services created. A **seventh** card
+(`WM-140`) is the release of the platform as the image `0.26.0` and the move of
+the deployment of this host onto it:
 
 - **`WM-132`** — the audit record of a request that names no resource of its own is
   lost (`AuditEvent.Create` refuses an empty id, and the requests that touch no
@@ -407,3 +413,29 @@ that carried the rule of the table that two services created:
   the list and `export_jobs` leaving `CmsTableNames.Owned` (the card
   `CMS-137`). This card is a change of the **platform**, so the tree of `src/`
   moved with it. The card is **Verified**.
+- **`WM-140`** — the release of the platform of the day was a **tag** and a pair of
+  images in a registry, and the stack of this host was still running the images of
+  the **previous** release. **Closed by the round**: the release is named by the
+  annotated tag **`v0.26.0`** on the head of `master`
+  (`2ee4c96ba8d9eaac1f60489810158cb668e542d6`, the pull request **#283**), the
+  images of the release are the ones the workflow of the publish published under
+  the number of the release, and the deployment of this host **runs** them now:
+  the API container is `sha256:b4ee7b5686df11dd404a6d8e4278114d2b2b034a18efbae7fcb9b7aa112456eb`
+  and the portal container is
+  `sha256:9ea220eb42cb7e1b0cb188f4a705d611376c57c15e2fdc8e7d326aca596d964c` —
+  the digests of the registry, unchanged. The card is a change of the
+  **deployment** and not of the platform: the tree of `src/` does **not** move
+  (`dc8283f222842a1ca1b22b6ff2ad75727be93567` on `develop` and on `master` before
+  the card and after it), and what the card carries is the **name of the image**
+  that the stack of this host runs — the three defaults of
+  `docker-compose.image.yml` name `0.26.0` now. The deployment is proved by its
+  **own trail** (the rows it wrote grew from **7735** to **7919**), by the
+  **digest of the running container** against the digest of the registry, and by
+  the health of the two surfaces (`/health/ready` → `Healthy` on `8090`,
+  `/health` → `Healthy` on `8091`). Two failures of the way are written down in
+  the transcript and not smoothed away: the probe of the publish run of the
+  previous head of `master` (`53141597520`) died on a **network** timeout while
+  it pulled the image of the portal by its digest (the job was re-run and it went
+  green), and the **runner of the house was offline** for about twenty minutes
+  (its container was gone, so the runs of the new heads stood in `queued` — a
+  queued run is not a failed run). The card is **Verified**.
