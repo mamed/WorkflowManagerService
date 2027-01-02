@@ -455,8 +455,24 @@ the deployment of this host onto it:
   on `18fe8c2`), and the branch is deleted on the remote and on this host — the
   tag is written **first** and the tip of the tag is **the tip of the branch**,
   because a tag that names another commit is a name of nothing. The repository
-  carries now `develop`, `master` and the branch of the round, and **thirteen**
-  story tags. The card changed **no line of `src/`** (the tree of the platform
+  carries now `develop`, `master` and the branch of the round, and **one
+  annotated tag for every story that has landed** — the set is read with
+  `git tag -l 'WM-*'` and is **not** counted here, because a number of tags
+  moves with every story that lands and a number written into a record is stale
+  the moment the next story is closed. The card changed **no line of `src/`** (the tree of the platform
   is `dc8283f222842a1ca1b22b6ff2ad75727be93567` before and after) and did not
   touch the deployment of this host: it runs the images of the release `v0.26.0`
   and answers `Healthy` on both surfaces, exactly as before.
+- **`WM-142`** — the card of the branches wrote **"thirteen story tags"** into the
+  transcript and into the report, and the sentence was **one behind the truth**
+  the moment the round wrote the tag of its own card: a number written into a
+  record is a **snapshot of the moment**, and the moment moves. **Closed by the
+  round**: the sentence was changed into the **rule** — *one annotated tag for
+  every story that has landed*, the set read with `git tag -l 'WM-*'` and **not
+  counted in the record** — and the comment of `WM-141` on the board was
+  **corrected in place**, because a comment that says a number and a correction
+  that says another number leave two numbers in the board. The card changed
+  **no line of `src/`** and touched **no image**: the tree of the platform is
+  `dc8283f222842a1ca1b22b6ff2ad75727be93567` before and after, and the
+  deployment of this host runs the images of the release `v0.26.0` and answers
+  `Healthy` on both surfaces, exactly as before.
