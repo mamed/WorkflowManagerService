@@ -1613,11 +1613,49 @@ What the round did, in the order the rule asks for:
    removed before its tag is a story with no name at all.
 
 The repository carries now `develop`, `master` and the branch of the round, and
-**thirteen** story tags: `WM-123`, `WM-124`, `WM-125`, `WM-126`, `WM-127`,
-`WM-128`, `WM-129`, `WM-130`, `WM-131`, `WM-132`, `WM-133`, `WM-137` and
-`WM-140`.
+**one annotated tag for every story that has landed**: `WM-123`, `WM-124`,
+`WM-125`, `WM-126`, `WM-127`, `WM-128`, `WM-129`, `WM-130`, `WM-131`, `WM-132`,
+`WM-133`, `WM-137`, `WM-140` and the tag of the card itself. The set is read
+with `git tag -l 'WM-*'` and **not** counted here: a number of tags moves with
+every story that lands, so a number written into a record is stale the moment
+the next story is closed — the rule is what holds, and the rule is one story,
+one tag, on the tip of its branch.
 
 The card changed **no line of `src/`**: the tree of the platform is
 `dc8283f222842a1ca1b22b6ff2ad75727be93567` before the card and after it, and
 the deployment of this host was not touched by it — it runs the images of the
 release `v0.26.0` and answers `Healthy` on both surfaces, exactly as before.
+
+## The card of the count that goes stale: WM-142
+
+The card of the branches (`WM-141`) wrote **"thirteen story tags"** into the
+transcript and into the report. The sentence was true when it was written — the
+round had not yet written the tag of its own card — and it was **false** the
+moment it did: the repository carried **fourteen** tags, and the number in the
+record was one behind the truth of the repository.
+
+That is the shape of a number written into a record: it is a **snapshot of the
+moment**, and the moment moves. The count of the branches, of the tags, of the
+runs and of the cards is read from the repository and from the board when a
+reader wants it — a record that names a number has to be corrected by the next
+round that changes it, and the correction is a round of its own.
+
+So the round changed the sentence into the **rule**, and the rule does not go
+stale:
+
+> The repository carries `develop`, `master` and the branch of the round, and
+> **one annotated tag for every story that has landed**. The set is read with
+> `git tag -l 'WM-*'` and is **not** counted in the record — a number of tags
+> moves with every story that lands, and a number written into a record is stale
+> the moment the next story is closed.
+
+The rule is one story, one tag, on the tip of its branch. The card of the
+branches (`WM-141`) carried the same truth in its own comment on the board, and
+the comment was **corrected in place** — a comment that says a number and a
+correction that says another number leaves two numbers in the board, and the
+board is a record too.
+
+The card changed **no line of `src/`** and touched **no image**: the tree of the
+platform is `dc8283f222842a1ca1b22b6ff2ad75727be93567` before the card and
+after it, and the deployment of this host runs the images of the release
+`v0.26.0` and answers `Healthy` on both surfaces, exactly as before.
