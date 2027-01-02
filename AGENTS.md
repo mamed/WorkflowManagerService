@@ -2292,6 +2292,21 @@ each repository carries the half that is its own:
   (`185d1cc`), and the branch `feature/WM-131` is deleted on the remote and on this
   host — a branch can be merged again and a tag cannot, so the tag is the name that
   stays.
+- **the branches that outlived their story are tidied the same way** ✓ (`WM-141`):
+  seven story branches of the rounds of the release — `feature/WM-123`,
+  `feature/WM-125`, `feature/WM-126`, `feature/WM-127`, `feature/WM-128`,
+  `feature/WM-129` and `feature/WM-130` — were still on the remote with their tip
+  already an ancestor of **both** `develop` and `master`, and without the tag of
+  their card: the rule of the tag was adopted with `WM-124`, and the branches that
+  were already gone kept their tag while these seven kept neither. Each of them now
+  carries an **annotated tag** named after its card, on the tip of its own branch
+  (`WM-123` on `7f60224`, `WM-125` on `2bf10fb`, `WM-126` on `e710b91`, `WM-127` on
+  `2668774`, `WM-128` on `6f2d311`, `WM-129` on `ef24ae6`, `WM-130` on `18fe8c2`),
+  and the branch is deleted on the remote and on this host. The tag is written
+  **before** the branch is removed, and the tip of the tag is **the tip of the
+  branch** — a tag that names another commit is a name of nothing. The repository
+  carries now **no branch of a story** but the one in flight: `develop`, `master`
+  and the branch of the round.
 - **the suite may not change the credential of a role** ✓ (`WM-133`): a role in
   PostgreSQL belongs to the **cluster** and not to a database, and the deployment of
   this host opens the connection of the sink of the logs with the credential of
