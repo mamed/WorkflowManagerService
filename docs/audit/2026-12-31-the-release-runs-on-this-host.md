@@ -417,7 +417,10 @@ the deployment of this host onto it:
   images in a registry, and the stack of this host was still running the images of
   the **previous** release. **Closed by the round**: the release is named by the
   annotated tag **`v0.26.0`** on the head of `master`
-  (`2ee4c96ba8d9eaac1f60489810158cb668e542d6`, the pull request **#283**), the
+  (`2ee4c96ba8d9eaac1f60489810158cb668e542d6`, the pull request **#283**; the
+  pull requests that carried the card are **#282** and **#284**, and the
+  promotions of the round are **#283** and **#285** — the truth about them is
+  read from the board), the
   images of the release are the ones the workflow of the publish published under
   the number of the release, and the deployment of this host **runs** them now:
   the API container is `sha256:b4ee7b5686df11dd404a6d8e4278114d2b2b034a18efbae7fcb9b7aa112456eb`

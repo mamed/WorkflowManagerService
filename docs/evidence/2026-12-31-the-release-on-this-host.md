@@ -1256,22 +1256,44 @@ above:
 | **#271** | `master` | **squash** | the promotion of the round |
 | **#272** | `develop` | merge | the documentation of the round |
 | **#273** | `master` | merge | the promotion of the round |
+| **#274** | `develop` | merge | the card **`WM-137`** — the truth about the pull requests is read from the board |
+| **#275** | `master` | **squash** | the promotion of the round |
+| **#276** | `develop` | merge | the card **`WM-133`** — the suite may not change the credential of a role |
+| **#277** | `master` | merge | the promotion of the round |
+| **#278** | `develop` | merge | the card **`WM-132`** — the record that names no resource of its own |
+| **#279** | `master` | **squash** | the promotion of the round |
+| **#280** | `develop` | merge | the card **`WM-124`** — the table that two services created |
+| **#281** | `master` | merge | the promotion of the round |
+| **#282** | `develop` | merge | the card **`WM-140`** — the release `v0.26.0` (the name of the image) |
+| **#283** | `master` | **squash** | the promotion of the round — the release commit `2ee4c96`, the one the tag `v0.26.0` names |
+| **#284** | `develop` | merge | the records of **`WM-140`** (the transcript, the report and the notes of the repository) |
+| **#285** | `master` | **squash** | the promotion of the round — the head of `master` is `249e916` |
 
-**No** pull request of the round carried a line of the **platform**: the tree of
-`src/` is **`3790dff7480bf8b0f43234afa068833ee5a1161a`** on `master`, on
-`develop` and at the head of the story, and it is the same tree the release
-commit `60baa1a` carries. What the pull requests above carried is the
+The table is read from the board of the project itself (`gh pr view` on each
+pull request), and the **last** row of it is the last pull request that existed
+when the sentence above was written: the pull request that carries **this**
+sentence is opened after the sentence is written, and it is named here when the
+next round reads the board again.
+
+**No** pull request of the round carried a line of the **platform** until the
+cards of the **platform** came: the tree of `src/` was
+**`3790dff7480bf8b0f43234afa068833ee5a1161a`** on `master`, on `develop` and at
+the head of the story, and it was the same tree the release commit `60baa1a`
+carries. What the pull requests above carried, until **#280**, is the
 **documentation** of the round and **three fixes of the test suite** —
 `WM-134` (the name of the database from the environment), `WM-135` (the list of
 the traces read under the lock the callback writes it under) and `WM-136` (the
-wait of the statements of the suite) — and no line of the **service**.
+wait of the statements of the suite) — and no line of the **service**. The
+cards **`WM-132`** and **`WM-124`** moved the **platform** (`dc8283f…`), and the
+card **`WM-140`** did **not** move it: it is a change of the **deployment**.
 
 The **shape** of a promotion is not the shape of a release, and a promotion has
-no one shape: the eight promotions of the round landed as a **merge** four times
-(#261, #265, #269, #273) and as a **squash** four times (#259, #263, #267,
-#271). The content is the same in every one of them, and the rule a reader asks
-is the **tree** of `master` against the **tree** of `develop`, and not the shape
-of the promotion that carried it.
+no one shape: the promotions of the round landed as a **merge** and as a
+**squash**, and the two are counted in the table above — as a **merge**
+(#261, #265, #269, #273, #277, #281) and as a **squash** (#259, #263, #267,
+#271, #275, #279, #283, #285). The content is the same in every one of them,
+and the rule a reader asks is the **tree** of `master` against the **tree** of
+`develop`, and not the shape of the promotion that carried it.
 
 ## The card of the credential of the role of the logs: WM-133
 
@@ -1440,21 +1462,32 @@ The story was carried by the branch `feature/WM-140`, and its commit is
 stack runs the images of the release`*). The pull requests that carried it, named
 one by one:
 
-- **#282** — `feature/WM-140` → `develop`, the merge `e63f59d`;
+- **#282** — `feature/WM-140` → `develop`, the merge `e63f59d`, carrying the
+  change of the **deployment** (the commit `7286aa9`);
 - **#283** — `develop` → `master`, the merge `2ee4c96`, and it landed as a
   **squash** (the promotion that carried the first record of `v0.25.0` landed
   as a squash too, and the promotion that carried the second one as a merge
   commit — the shape of a promotion is the shape of the way it landed, and the
-  content is the same in every one of them).
+  content is the same in every one of them). This is the commit the tag
+  `v0.26.0` names;
+- **#284** — `feature/WM-140` → `develop`, the merge `8ab6cb1`, carrying the
+  **records** of the card (the commit `0a74218`: this section, the report and
+  the notes of the repository);
+- **#285** — `develop` → `master`, the merge `249e916`, and it landed as a
+  **squash** too. It carried the **records** of the card and no line of the
+  **platform**: the head of `master` moved, and the tree of `src/` did not.
 
 The content is the same in every one of them, and the trees say so: `git diff
 origin/master origin/develop` is **empty**, and the tree of `src/` is the same
 value on the two heads. The release is named by an **annotated tag** `v0.26.0`
-on the head of `master`, **`2ee4c96ba8d9eaac1f60489810158cb668e542d6`**, and the
-tag was pushed. The tag is the name of the release in the history of the
-repository, and the number `0.26.0` is the name of its **image** in the
-registry: the workflow of the publish publishes `sha-<commit>` **always** and the
-number **only** for a commit that carries a `v*` tag.
+on the head of `master` at the time of the cut,
+**`2ee4c96ba8d9eaac1f60489810158cb668e542d6`**, and the tag was pushed. The tag
+is the name of the release in the history of the repository, and the number
+`0.26.0` is the name of its **image** in the registry: the workflow of the
+publish publishes `sha-<commit>` **always** and the number **only** for a commit
+that carries a `v*` tag. The head of `master` moved afterwards (the records),
+and the tag did not move with it — a tag names a release, and a release is not
+the go/no-go of what came after it.
 
 The runs of the house on the heads of the release, all of them **success**:
 
