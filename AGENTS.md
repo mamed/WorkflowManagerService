@@ -1990,9 +1990,11 @@ each repository carries the half that is its own:
   *`WM-140: the release of the platform v0.26.0 — the override of the stack runs
   the images of the release`* (the pull request **#283**, `develop` → `master`,
   landed as a **squash**), cut on **2027-01-02**. The story was carried by the
-  branch `feature/WM-140` (the commit `7286aa9`) and the pull request that
-  carried it into `develop` is **#282** (the merge `e63f59d`). The tree of
-  `src/` did **not** move with it — it is
+  branch `feature/WM-140` (the commit `7286aa9`); the pull request that carried
+  it into `develop` is **#282** (the merge `e63f59d`), the one that carried the
+  **records** of the card is **#284** (the merge `8ab6cb1`), and the promotion
+  that carried the records into `master` is **#285** (the merge `249e916`, a
+  **squash** too). The tree of `src/` did **not** move with any of them — it is
   `dc8283f222842a1ca1b22b6ff2ad75727be93567` on the two heads — because the
   card is a change of the **deployment** and not of the platform: what it
   carries is the **name of the image** that the stack of this host runs (the
