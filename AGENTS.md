@@ -1985,7 +1985,43 @@ each repository carries the half that is its own:
   named by an **annotated tag** `v<major>.<minor>[.<patch>]` on the **release commit of
   `master`**. The tag cannot be merged again, and a branch can, so the branch of a
   release is removed and the tag is kept.
-- **the release of the day is `v0.25.0`**, annotated, on
+- **the release of the day is `v0.26.0`**, annotated, on
+  **`2ee4c96ba8d9eaac1f60489810158cb668e542d6`** — the commit
+  *`WM-140: the release of the platform v0.26.0 — the override of the stack runs
+  the images of the release`* (the pull request **#283**, `develop` → `master`,
+  landed as a **squash**), cut on **2027-01-02**. The story was carried by the
+  branch `feature/WM-140` (the commit `7286aa9`) and the pull request that
+  carried it into `develop` is **#282** (the merge `e63f59d`). The tree of
+  `src/` did **not** move with it — it is
+  `dc8283f222842a1ca1b22b6ff2ad75727be93567` on the two heads — because the
+  card is a change of the **deployment** and not of the platform: what it
+  carries is the **name of the image** that the stack of this host runs (the
+  three defaults of `docker-compose.image.yml` name `0.26.0` now).
+- **the images of the release of the day are the ones the host runs**: the API is
+  `sha256:b4ee7b5686df11dd404a6d8e4278114d2b2b034a18efbae7fcb9b7aa112456eb` and
+  the portal is
+  `sha256:9ea220eb42cb7e1b0cb188f4a705d611376c57c15e2fdc8e7d326aca596d964c`.
+  The number of the release and the name of the commit (`sha-2ee4c96…`) answer
+  the **same** two digests, and the digest of the **running container** is the
+  digest of the registry: a container that answers a **name** proves nothing,
+  because the name is the name of the last push.
+- **the pipeline of the house is green on the heads of the release of the day**:
+  the build of `master` (`53256337965`) and its publish with the probe
+  (`53256337923`), the publish of the **tag `v0.26.0`** (`53256370714`), the
+  build of `develop` (`53144584890`) and its publish (`53144584873`), the build
+  of the branch (`53144580713`) and its publish (`53144580723`), and the build of
+  the pull request of the promotion (`53256334082`) — every one of them
+  **success**. Two things went wrong on the way and they are written down in
+  the transcript (`docs/evidence/2026-12-31-the-release-on-this-host.md`, the
+  section *The card of the release v0.26.0: WM-140*): the probe of the publish
+  run of the **previous** head of `master` (`53141597520`) died on a **network**
+  timeout while it pulled the image of the portal by its digest (the job was
+  re-run and it went green), and the **runner of the house was offline** for
+  about twenty minutes — its container was gone, so the runs of the new heads
+  stood in `queued`, and **a queued run is not a failed run**. The runner was
+  brought back with the command of the house
+  (`docker compose -f ci/runner/docker-compose.yml up -d`).
+- **the release before it is `v0.25.0`**, annotated, on
   **`60baa1ab8cce82910774870e5010452e6551bf42`** — the commit
   *`Merge develop into master`* (the pull request **#243**), cut on
   **2026-12-31**.
@@ -2029,8 +2065,9 @@ each repository carries the half that is its own:
   `WM-124`**: those cards are changes of the **platform** and not of the test suite, so
   the tree of `src/` of the
   head of `master` is **`dc8283f222842a1ca1b22b6ff2ad75727be93567`** now, and not the
-  tree of the release (`3790dff…`) any more. The image the host runs is still the
-  **released** image `0.25.0`: a release is not the go/no-go of a change, the change is
+  tree of the release (`3790dff…`) any more. The image the host runs is the
+  **released** image `0.26.0` now (the card `WM-140` moved the stack of this
+  host onto it): a release is not the go/no-go of a change, the change is
   proved by its gate, and the deployment of the host is proved by its own trail.
 - **the pipeline of the house is green on the heads of the release of the day**: the run
   `52946236612`, whose head is `7218f7b` on **`develop`**, and the run `52951579376`,
@@ -2042,7 +2079,7 @@ each repository carries the half that is its own:
   records moved on from is a **different** head with its **own** runs — a name of a
   commit is not the address of a run, and the number of a run is not the number of a
   release.
-- **the last tag before it is `v0.24.0`** (2026-12-31), on `13f6088` (*`Merge pull
+- **the tag before `v0.25.0` is `v0.24.0`** (2026-12-31), on `13f6088` (*`Merge pull
   request #237 from mamed/release/develop-into-master-20261231`*).
 - **a release is not an answer**: the cut of a tag says that the content of `develop`
   reached `master`; it says nothing about the rows the owner of the plan still owes —
